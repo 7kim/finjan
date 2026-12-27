@@ -36,6 +36,8 @@ from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
 from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
+from finjan.core.made_recipes import XBloomCopy as CoreXBloomCopy
+from finjan.core.made_recipes import XBloomState
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
@@ -343,6 +345,14 @@ class SyncOutcome(ApiModel):
     gone_from_account: int = Field(
         description="Local copies whose recipe is no longer in the account. They are kept."
     )
+    written: int = Field(
+        default=0, description="Recipes made in Finjan this run wrote to the account (#44)."
+    )
+    write_failed: int = Field(
+        default=0,
+        description="Recipes made in Finjan this run couldn't write. They stay in Finjan and "
+        "are tried again at the next sync.",
+    )
 
     @classmethod
     def from_core(cls, result: SyncResult) -> Self:
@@ -354,6 +364,8 @@ class SyncOutcome(ApiModel):
             unchanged=result.unchanged,
             not_brewable=result.not_brewable,
             gone_from_account=result.gone_from_account,
+            written=result.written,
+            write_failed=result.write_failed,
         )
 
 
@@ -1070,6 +1082,33 @@ def _degrees(value: float | SpecialTemperature) -> Temperature:
     return _whole(value)
 
 
+class MadeRecipeInXBloom(ApiModel):
+    """How a recipe made in Finjan stands in its maker's own xBloom account (#44)."""
+
+    state: XBloomState = Field(
+        description="`written`: the newest save is in the account and shows in the maker's "
+        "xBloom app. `waiting`: it goes there at this profile's next sync, which a save starts "
+        "at once. `failed`: the last try failed; the recipe stays in Finjan and is tried again "
+        "at the next sync. `no_account`: the profile has no xBloom account linked yet."
+    )
+    account_recipe_id: str | None = Field(
+        description="The recipe's id in the account once written, as the brew list knows it."
+    )
+    written_at: datetime | None = Field(description="UTC. When the last write worked.")
+    error: str | None = Field(description="Why the last try failed, for a person, when `failed`.")
+    failed_at: datetime | None = Field(description="UTC. When that try failed.")
+
+    @classmethod
+    def from_core(cls, copy: CoreXBloomCopy) -> Self:
+        return cls(
+            state=copy.state,
+            account_recipe_id=copy.account_recipe_id,
+            written_at=None if copy.written_at is None else _utc(copy.written_at),
+            error=copy.error,
+            failed_at=None if copy.failed_at is None else _utc(copy.failed_at),
+        )
+
+
 class MadeRecipe(ApiModel):
     """A recipe a person made in Finjan. It belongs to the profile that made it."""
 
@@ -1084,6 +1123,9 @@ class MadeRecipe(ApiModel):
         description="The number of the newest version, which is what this holds (#43). "
         "1 when the recipe is made, then one more for each change or restore.",
     )
+    xbloom: MadeRecipeInXBloom = Field(
+        description="How the recipe stands in the maker's own xBloom account (FR-13)."
+    )
 
     @classmethod
     def from_core(cls, made: CoreMadeRecipe) -> Self:
@@ -1095,6 +1137,7 @@ class MadeRecipe(ApiModel):
             made_at=_utc(made.made_at),
             changed_at=_utc(made.changed_at),
             version=made.version,
+            xbloom=MadeRecipeInXBloom.from_core(made.xbloom),
         )
 
 

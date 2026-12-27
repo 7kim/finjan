@@ -307,6 +307,15 @@ h3 {
   color: var(--warn);
 }
 
+/* Where a recipe made in Finjan stands in the person's xBloom app (#44). */
+.recipe .detail.xbloom.written {
+  color: var(--good);
+}
+
+.recipe .detail.xbloom.failed {
+  color: var(--bad);
+}
+
 /* A recipe's history (#43): one card for each version, newest first. */
 .version {
   display: flex;
