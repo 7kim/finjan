@@ -2617,6 +2617,38 @@
           }
         }
       }
+    },
+    "/api/v1/backup/restore-test": {
+      "get": {
+        "tags": [
+          "hub"
+        ],
+        "summary": "The weekly restore test: failing or not, last pass, newest runs",
+        "description": "Once a week the hub rebuilds a working hub from the newest backup, on the simulated machine, and checks it against the live database (#49). `failing` is true when the newest run failed; each run says why, as a stable code and a message for a person, and gives the record counts it compared.",
+        "operationId": "getRestoreTestStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreTestState"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4387,6 +4419,224 @@
         ],
         "title": "RequestStatus",
         "description": "Where a brew request stands in the queue."
+      },
+      "RestoreErrorCode": {
+        "type": "string",
+        "enum": [
+          "restore_no_key",
+          "restore_unreachable",
+          "restore_no_backup",
+          "restore_files_missing",
+          "restore_checksum_mismatch",
+          "restore_sql_failed",
+          "restore_counts_mismatch",
+          "restore_tables_missing",
+          "restore_live_has_fewer",
+          "restore_hub_failed",
+          "restore_backup_too_old",
+          "restore_busy",
+          "restore_unexpected"
+        ],
+        "title": "RestoreErrorCode",
+        "description": "Why a restore test failed. Stable, like the API's error codes."
+      },
+      "RestoreRunSummary": {
+        "properties": {
+          "trigger": {
+            "$ref": "#/components/schemas/RestoreTrigger",
+            "description": "`weekly`, or `by hand` from `finjan-restore-test`."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At",
+            "description": "UTC."
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At",
+            "description": "UTC."
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "True when the backup rebuilt a working hub."
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestoreErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run failed, as a stable code; `null` when it passed."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the run failed, for a person; `null` when it passed."
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit",
+            "description": "The backup commit it restored, once it had one."
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At",
+            "description": "UTC. When that backup was made."
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreTableCount"
+            },
+            "type": "array",
+            "title": "Tables",
+            "description": "The record counts it compared, by table; empty when it stopped before."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trigger",
+          "started_at",
+          "finished_at",
+          "ok",
+          "error_code",
+          "error",
+          "commit",
+          "exported_at",
+          "tables"
+        ],
+        "title": "RestoreRunSummary",
+        "description": "One run of the weekly restore test (#49)."
+      },
+      "RestoreTableCount": {
+        "properties": {
+          "table": {
+            "type": "string",
+            "title": "Table"
+          },
+          "backup": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup",
+            "description": "Rows in the backup's manifest; `null` when the backup has no such table."
+          },
+          "restored": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored",
+            "description": "Rows in the restored copy, brought up to this hub's migrations."
+          },
+          "live": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live",
+            "description": "Rows in the live database now; `null` when it has no such table."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "table",
+          "backup",
+          "restored",
+          "live"
+        ],
+        "title": "RestoreTableCount",
+        "description": "One table's rows, as the restore test compared them (#49)."
+      },
+      "RestoreTestState": {
+        "properties": {
+          "failing": {
+            "type": "boolean",
+            "title": "Failing",
+            "description": "True when the newest run failed."
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok At",
+            "description": "UTC. `null` before the first pass."
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreRunSummary"
+            },
+            "type": "array",
+            "title": "Runs",
+            "description": "Newest first, up to 30."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "failing",
+          "last_ok_at",
+          "runs"
+        ],
+        "title": "RestoreTestState",
+        "description": "The weekly restore test: whether it is failing, when it last passed, its newest runs."
+      },
+      "RestoreTrigger": {
+        "type": "string",
+        "enum": [
+          "weekly",
+          "by hand"
+        ],
+        "title": "RestoreTrigger",
+        "description": "Why a restore test ran."
       },
       "SaidBy": {
         "type": "string",

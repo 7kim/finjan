@@ -14,7 +14,17 @@ from pydantic import BaseModel, ConfigDict, Field
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivityAction, AiName, Surface
 from finjan.core.activity import ActivityEntry as CoreActivityEntry
-from finjan.core.backup import BackupErrorCode, BackupRun, BackupStatus, BackupTrigger
+from finjan.core.backup import (
+    BackupErrorCode,
+    BackupRun,
+    BackupStatus,
+    BackupTrigger,
+    RestoreErrorCode,
+    RestoreRun,
+    RestoreStatus,
+    RestoreTrigger,
+    TableCount,
+)
 from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
@@ -810,4 +820,75 @@ class BackupState(ApiModel):
             failing=status.failing,
             last_ok_at=None if status.last_ok_at is None else _utc(status.last_ok_at),
             runs=[BackupRunSummary.from_core(run) for run in status.runs],
+        )
+
+
+class RestoreTableCount(ApiModel):
+    """One table's rows, as the restore test compared them (#49)."""
+
+    table: str
+    backup: int | None = Field(
+        description="Rows in the backup's manifest; `null` when the backup has no such table."
+    )
+    restored: int | None = Field(
+        description="Rows in the restored copy, brought up to this hub's migrations."
+    )
+    live: int | None = Field(
+        description="Rows in the live database now; `null` when it has no such table."
+    )
+
+    @classmethod
+    def from_core(cls, count: TableCount) -> Self:
+        return cls(table=count.table, backup=count.backup, restored=count.restored, live=count.live)
+
+
+class RestoreRunSummary(ApiModel):
+    """One run of the weekly restore test (#49)."""
+
+    trigger: RestoreTrigger = Field(
+        description="`weekly`, or `by hand` from `finjan-restore-test`."
+    )
+    started_at: datetime = Field(description="UTC.")
+    finished_at: datetime = Field(description="UTC.")
+    ok: bool = Field(description="True when the backup rebuilt a working hub.")
+    error_code: RestoreErrorCode | None = Field(
+        description="Why the run failed, as a stable code; `null` when it passed."
+    )
+    error: str | None = Field(
+        description="Why the run failed, for a person; `null` when it passed."
+    )
+    commit: str | None = Field(description="The backup commit it restored, once it had one.")
+    exported_at: datetime | None = Field(description="UTC. When that backup was made.")
+    tables: list[RestoreTableCount] = Field(
+        description="The record counts it compared, by table; empty when it stopped before."
+    )
+
+    @classmethod
+    def from_core(cls, run: RestoreRun) -> Self:
+        return cls(
+            trigger=run.trigger,
+            started_at=_utc(run.started_at),
+            finished_at=_utc(run.finished_at),
+            ok=run.ok,
+            error_code=run.error_code,
+            error=run.error,
+            commit=run.commit,
+            exported_at=None if run.exported_at is None else _utc(run.exported_at),
+            tables=[RestoreTableCount.from_core(count) for count in run.tables],
+        )
+
+
+class RestoreTestState(ApiModel):
+    """The weekly restore test: whether it is failing, when it last passed, its newest runs."""
+
+    failing: bool = Field(description="True when the newest run failed.")
+    last_ok_at: datetime | None = Field(description="UTC. `null` before the first pass.")
+    runs: list[RestoreRunSummary] = Field(description="Newest first, up to 30.")
+
+    @classmethod
+    def from_core(cls, status: RestoreStatus) -> Self:
+        return cls(
+            failing=status.failing,
+            last_ok_at=None if status.last_ok_at is None else _utc(status.last_ok_at),
+            runs=[RestoreRunSummary.from_core(run) for run in status.runs],
         )
