@@ -7,7 +7,9 @@ Four layers (NFR-24):
 - ``finjan.api``: the HTTP API. Calls core only.
 - ``finjan.mcp``: the MCP server. Calls core only.
 
-The layer check in ``pyproject.toml`` (``lint-imports``) enforces this.
+``finjan.main`` is the entry point above the layers (``finjan-hub``): it puts
+them together and holds no rules. The layer check in ``pyproject.toml``
+(``lint-imports``) enforces all of this.
 """
 
 __version__ = "0.1.0"
