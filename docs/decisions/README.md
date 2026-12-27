@@ -16,3 +16,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0010](0010-recipe-sync.md) | Recipe sync keeps a local copy of every recipe, every 30 minutes and on demand | Accepted; interval is a working default |
 | [0011](0011-brew-commands.md) | Load and start are separate steps, each sent once and acknowledged; brew events come from the machine's own notifications | Accepted, to check on the machine |
 | [0012](0012-brew-action.md) | One brew action checks, loads, starts and saves every brew to history | Accepted; standby check to confirm on the machine |
+| [0013](0013-whole-bean-check.md) | The hub stops a brew at the first pour when water starts before the grinder has run | Accepted; notifications to check on the machine |

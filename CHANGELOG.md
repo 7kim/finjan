@@ -46,3 +46,5 @@ All notable changes to Finjan are recorded here. The format follows
 - Brew history: every brew is saved as requested, started, finished, stopped or failed, with the plain message, the machine's reasons and the water needed (#15).
 - Off the standby screen asks the person to go back to the machine's home screen; low water shows the machine's refusal with the water needed; a machine problem stops the brew and is never retried (NFR-04, NFR-22, NFR-23) (#15).
 - Brewing works with the internet unplugged (NFR-06) (#15).
+- Whole-bean check (NFR-21): for a recipe that grinds, water before the grinder has run stops the brew at the first pour, with one stop that is never sent again. The stop and its reason are saved in history with a plain message; grind 0 brews are never checked (#16).
+- Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0004), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).

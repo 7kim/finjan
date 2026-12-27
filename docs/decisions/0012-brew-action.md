@@ -10,8 +10,8 @@
   1. reads the recipe's local copy and runs the limits check again (`recipe_for_brewing` from #14), so a recipe that fails is never sent;
   2. the ready check, a `ReadyCheck` passed to `Brewer`. Stage 1 passes `no_ready_check`; #28 plugs the real one in here. It raises `NotReadyError` to stop the brew before the machine is touched;
   3. opens the link and checks the machine is on its home (standby) screen (NFR-22);
-  4. loads the recipe, then starts it, as two separate driver calls (decision 0011). The whole-bean check (#16) arms between them;
-  5. follows the brew's events in the background until it finishes, stops, fails or the link drops.
+  4. loads the recipe, then starts it, as two separate driver calls (decision 0011). The whole-bean check (#16, decision 0013) arms between them;
+  5. follows the brew's events in the background until it finishes, stops, fails or the link drops. The one command it may send then is the whole-bean check's stop (decision 0013).
 - The standby check reads the driver's `machine_state`. The simulator knows the screen; the real driver doesn't, because xbloom-py reads no screen state before a command. So on the real machine the check is the machine's own refusal of the recipe (`not_on_home_screen`), and it gets the same message: go back to the home screen. Nothing is sent after it.
 - Low water is the machine's refusal at load, shown with the water the recipe needs and the 270 ml a low tank has left (NFR-23). The warning before a brew is stage 2 (#39).
 - Every request is written to a new `brews` table first and updated at each step: requested, started, then finished, stopped or failed. A failure keeps its kind (`BrewFailure`), the plain message the person saw, the machine's own reasons and the water needed. A brew that never reached the machine (no local copy, limits, ready check, held link, off standby) is in history too, so #19 can show why.

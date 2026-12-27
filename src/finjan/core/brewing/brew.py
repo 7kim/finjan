@@ -10,7 +10,9 @@ The steps, in order, each run once:
    (NFR-22). Where the driver can't see the screen, the machine's own refusal
    of the recipe says so, and gets the same message.
 4. Load the recipe, then start it, as two separate steps (decision 0011).
-5. Follow the brew's events until it finishes, stops or fails.
+   The whole-bean check (NFR-21) arms between them, for a recipe that grinds.
+5. Follow the brew's events until it finishes, stops or fails. If water starts
+   before the grinder has run, send the machine one stop.
 
 Every request is written to history first and updated at each step, so a brew
 that never reached the machine is in history too, with its reason.
@@ -36,10 +38,12 @@ from finjan.core.brewing.history import (
     BrewFailure,
     BrewRecord,
     BrewStatus,
+    StopReason,
     add_brew,
     get_brew,
     update_brew,
 )
+from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 from finjan.core.recipes import CheckedRecipe, RecipeRefusedError
 from finjan.core.sync.local import (
     DEFAULT_PROFILE,
@@ -189,11 +193,11 @@ class Brewer:
         try:
             checked = self._checked_recipe(record)
             await self._run_ready_check(record, checked)
-            stream = await self._start(record, checked)
+            stream, check = await self._start(record, checked)
         except _BrewEndedError as ended:
             return BrewRun(ended.record, None)
         started = get_brew(self._engine, record.id)
-        task = asyncio.get_running_loop().create_task(self._follow(record.id, stream))
+        task = asyncio.get_running_loop().create_task(self._follow(record.id, stream, check))
         self._following.add(task)
         task.add_done_callback(self._following.discard)
         return BrewRun(started, task)
@@ -236,8 +240,12 @@ class Brewer:
 
     async def _start(
         self, record: BrewRecord, checked: CheckedRecipe
-    ) -> AsyncIterator[MachineEvent]:
-        """Open the link, check the screen, load, start. Returns the brew's event stream."""
+    ) -> tuple[AsyncIterator[MachineEvent], WholeBeanCheck]:
+        """Open the link, check the screen, load, start.
+
+        Returns the brew's event stream and its whole-bean check, armed before
+        the start, so the first event of the brew is already checked.
+        """
         driver = self._driver
         try:
             status = await driver.connect()
@@ -250,7 +258,7 @@ class Brewer:
             sent = recipe_to_json(checked.recipe)
             update_brew(self._engine, record.id, recipe=sent)
             await self._command(record, driver.load_recipe(sent))
-            # The whole-bean check (#16) arms here, between load and start.
+            check = WholeBeanCheck(checked.recipe)
             await self._command(record, driver.start())
         except BaseException:
             await _close(stream)
@@ -260,7 +268,7 @@ class Brewer:
         # The driver keeps the link while the brew runs, so its events are heard.
         await driver.disconnect()
         log.info("Brew %s of %r started", record.id, checked.recipe.name)
-        return stream
+        return stream, check
 
     def _check_screen(self, record: BrewRecord, state: MachineState | None) -> None:
         if state is MachineState.NOT_ON_STANDBY:
@@ -316,15 +324,53 @@ class Brewer:
 
     # --- Following the brew -----------------------------------------------
 
-    async def _follow(self, brew_id: int, stream: AsyncIterator[MachineEvent]) -> BrewRecord:
-        """Save how the brew ends. Never sends the machine anything."""
+    async def _follow(
+        self, brew_id: int, stream: AsyncIterator[MachineEvent], check: WholeBeanCheck
+    ) -> BrewRecord:
+        """Save how the brew ends.
+
+        The only thing it ever sends the machine is the one stop of the
+        whole-bean check.
+        """
         try:
             async for event in stream:
+                if check.tripped_by(event):
+                    failed = await self._stop_on_whole_beans(brew_id)
+                    if failed is not None:
+                        return failed
+                    continue
                 if event.kind in _BREW_ENDS:
                     return self._ended(brew_id, event)
         finally:
             await _close(stream)
         return get_brew(self._engine, brew_id)  # pragma: no cover - the stream never ends
+
+    async def _stop_on_whole_beans(self, brew_id: int) -> BrewRecord | None:
+        """Water started before the grinder ran: stop the brew, once (NFR-21, NFR-04).
+
+        The reason is saved before the stop goes out. Returns None when the
+        machine took the stop, so its stopped event ends the brew; otherwise
+        the brew is saved as failed, with the message to stop it at the machine.
+        """
+        log.warning("Brew %s: water started before the grinder ran; stopping it", brew_id)
+        update_brew(self._engine, brew_id, stop_reason=StopReason.WHOLE_BEANS)
+        try:
+            await self._driver.stop()
+        except DriverError as err:
+            log.warning("Brew %s: the machine didn't take the stop: %s", brew_id, err)
+            return update_brew(
+                self._engine,
+                brew_id,
+                status=BrewStatus.FAILED,
+                failure=BrewFailure.STOP_FAILED,
+                message=(
+                    "Water started before the grinder had run, so it was pouring onto "
+                    f"whole beans, and Finjan couldn't stop the brew: {err} Stop it at the "
+                    f"machine now. {NO_RETRY}"
+                ),
+                ended_at=self._clock(),
+            )
+        return None
 
     def _ended(self, brew_id: int, event: MachineEvent) -> BrewRecord:
         detail = event.detail
@@ -341,9 +387,16 @@ class Brewer:
             )
         if event.kind is EventKind.BREW_STOPPED:
             at_machine = detail.get("by") == "machine"
-            message = (
-                "The brew was stopped at the machine." if at_machine else "Finjan stopped the brew."
+            whole_beans = (
+                not at_machine
+                and get_brew(self._engine, brew_id).stop_reason is StopReason.WHOLE_BEANS
             )
+            if whole_beans:
+                message = WHOLE_BEANS_STOPPED
+            elif at_machine:
+                message = "The brew was stopped at the machine."
+            else:
+                message = "Finjan stopped the brew."
             log.info("Brew %s stopped (%s)", brew_id, detail.get("by"))
             return update_brew(
                 self._engine,
