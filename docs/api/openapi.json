@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Finjan hub API",
-    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n\nA brew request carries an `Idempotency-Key` header. A retry with the same key\ngets the same request back and never brews twice.\n",
+    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n\nA brew request carries an `Idempotency-Key` header. A retry with the same key\ngets the same request back and never brews twice.\n\nThe running brew's pour, weight and time left stream live from\n`/live-brew/stream` as server-sent events.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -1407,6 +1407,92 @@
           }
         }
       }
+    },
+    "/api/v1/live-brew": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "The running brew now: pour, weight, time left",
+        "description": "The same status the stream sends, once. While the machine has stopped reporting, `stale` is true and the readings are `null`.",
+        "operationId": "getLiveBrew",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveBrewStatus"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/live-brew/stream": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Stream the running brew: pour, weight, time left, stale readings",
+        "description": "Server-sent events (`text/event-stream`), for an `EventSource`. The first event is the status now; each later one is a newer status, sent when it changes: a new pour, weight or time left, the brew's start and end, and when the machine stops or starts reporting again (`stale`). A client that falls behind gets the newest status, not a backlog. The stream stays open across brews; a comment line keeps it alive when nothing changes. After a reconnect the first event is the status now.",
+        "operationId": "streamLiveBrew",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/LiveBrewStatus"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1528,6 +1614,18 @@
             "title": "Firmware",
             "description": "The firmware the machine reported on connect."
           },
+          "firmware_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Warning",
+            "description": "A plain warning when that firmware isn't V12.0D.500, the version Finjan was tested on; `null` for that version and when none was reported (NFR-07)."
+          },
           "requested_at": {
             "type": "string",
             "format": "date-time",
@@ -1577,6 +1675,7 @@
           "grams",
           "seconds",
           "firmware",
+          "firmware_warning",
           "requested_at",
           "started_at",
           "ended_at"
@@ -1916,6 +2015,202 @@
         "title": "LanguageChoice",
         "description": "The language for a profile's screens and messages."
       },
+      "LiveBrewStatus": {
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "title": "Sequence",
+            "description": "Goes up by one with every change, so a newer status is easy to tell."
+          },
+          "phase": {
+            "$ref": "#/components/schemas/LivePhase",
+            "description": "`idle` (no brew since the hub started), `brewing`, `finished`, `stopped` or `failed`. History holds the details of a brew that ended."
+          },
+          "brew_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brew Id",
+            "description": "The brew in history. `null` while idle, and for a moment at the start when the machine reports before the hub has saved the start."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "Who asked for the brew."
+          },
+          "recipe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "recipe_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Name",
+            "description": "The recipe's name."
+          },
+          "pour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pour",
+            "description": "The current pour, from 1. `null` before the first."
+          },
+          "pours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pours",
+            "description": "How many pours the recipe has."
+          },
+          "target_temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Temperature",
+            "description": "The recipe's **target** for the current pour, in degrees Celsius or `\"room temperature\"` or `\"boiling point\"`. The machine never reports a measured temperature, so this is never one.",
+            "examples": [
+              93.0,
+              "boiling point"
+            ]
+          },
+          "grams": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams",
+            "description": "The weight on the scale, as the machine reported it."
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left",
+            "description": "The brew time left."
+          },
+          "seconds_left_estimated": {
+            "type": "boolean",
+            "title": "Seconds Left Estimated",
+            "description": "True when the time left was worked out from the water poured and the recipe, rather than reported by the machine."
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "description": "True while a brew runs and the machine has sent nothing for a few seconds. The readings are `null` then; show that the machine stopped reporting."
+          },
+          "last_report_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Report At",
+            "description": "When the machine last reported during this brew (UTC), as of the last change, or as the status went stale."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "For a brew that stopped or failed, what the person was shown."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sequence",
+          "phase",
+          "brew_id",
+          "profile",
+          "recipe_id",
+          "recipe_name",
+          "pour",
+          "pours",
+          "target_temperature",
+          "grams",
+          "seconds_left",
+          "seconds_left_estimated",
+          "stale",
+          "last_report_at",
+          "message"
+        ],
+        "title": "LiveBrewStatus",
+        "description": "The running brew as the machine reports it, for the live brew screens.\n\nThe pour, weight, time left and target temperature are `null` until the\nmachine has reported them, and while `stale` is true: the hub never repeats\nold numbers. After the brew ends they hold its last report."
+      },
+      "LivePhase": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "brewing",
+          "finished",
+          "stopped",
+          "failed"
+        ],
+        "title": "LivePhase",
+        "description": "Where the brew stands, for the live screens."
+      },
       "MachineState": {
         "properties": {
           "connected": {
@@ -1938,6 +2233,18 @@
               "V12.0D.500"
             ]
           },
+          "firmware_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Warning",
+            "description": "A plain warning when the firmware isn't V12.0D.500, the version Finjan was tested on; `null` for that version and before the first connect (NFR-07)."
+          },
           "busy": {
             "type": "boolean",
             "title": "Busy",
@@ -1949,6 +2256,7 @@
         "required": [
           "connected",
           "firmware",
+          "firmware_warning",
           "busy"
         ],
         "title": "MachineState",

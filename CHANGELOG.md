@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Basic Pi touchscreen at `/screen/` (`/` opens it): lists the synced recipes, brews one on a tap of Brew, and shows starting, waiting, brewing, finished, stopped or failed with the machine's reason (#20).
+- The touchscreen says when the machine is busy, shows a waiting brew's place and lets it be cancelled, and shows the hub's plain messages for the home screen, a held link and low water (#20).
+- `firmware_warning` on the machine status and on each brew in the API: a plain warning when the firmware isn't V12.0D.500, written once in core (NFR-07, #20).
+- `make screen` and a CI job: a syntax check and `node --test` for the touchscreen's scripts (#20).
 - Hub repo layout with four layers: driver, core, api and mcp (#8).
 - Layer check that fails the build if anything but core imports the driver, if api or mcp import anything but core, or if xBloom code leaves the driver (#8).
 - Local SQLite database with Alembic migrations and an empty baseline migration (#8).
@@ -70,3 +74,7 @@ All notable changes to Finjan are recorded here. The format follows
 - Each profile with its own xBloom account syncs its recipes into its own list, side by side; one account's failure is logged and recorded on its own and never stops the other (R-05, #41).
 - `GET /api/v1/profiles/{profile_id}/recipes` and `POST /api/v1/profiles/{profile_id}/recipes/sync`, and the `no_xbloom_account` error code (#41).
 - `FINJAN_BROTHER_NAME` sets the name the brother's profile shows; it stays "Brother" until set (#41).
+- Live brew status (FR-04): `GET /api/v1/live-brew/stream` streams the running brew's pour, weight and time left as server-sent events, and `GET /api/v1/live-brew` gives it once (#35).
+- When the machine stops reporting mid-brew, the live status says it is stale and leaves the old numbers out, until the machine reports again (#35).
+- The live status carries each pour's temperature as the recipe's target, named as a target, because the machine never reports a measured one (#35).
+- The simulated xBloom Studio can fall silent mid-brew and start reporting again, for tests (#35).
