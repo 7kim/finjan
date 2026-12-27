@@ -13,6 +13,10 @@
 // to left. Each brew, cancel, sync and usual names that person's profile, so the
 // cup counts for them (FR-49, decision 0032).
 //
+// While a brew runs, the live panel on top shows its pour, weight, time left
+// and target temperature from the hub's stream, on every view, and says so
+// when the machine stops reporting (#36, FR-04). The person whose brew it is,
+// once they have tapped their name, gets Stop.
 // "Who's brewing?" is also the idle screen (#37, FR-05): the clock, the next
 // scheduled brew and the beans left sit above the names, so one tap of a name
 // leaves it and the usual is still three taps away (decision 0037).
@@ -58,6 +62,7 @@ import {
   unreachableView,
   usualRecipe,
 } from "./logic.js";
+import { livePanel } from "../i18n/live.js";
 import { showRating } from "./rating.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
@@ -143,12 +148,28 @@ async function call(path, { method = "GET", body, headers = {}, timeoutMs = 1000
   }
 }
 
+// The live brew panel (#36). The Pi's screen is the one control everyone at the
+// machine can reach, so it stops any running brew, from any view: the stop goes
+// in the name of the person who tapped their name, or of the brew's own person
+// when nobody has (on "Who's brewing?").
+const live = livePanel({
+  $,
+  doc: document,
+  call,
+  lang: () => state.lang,
+  viewer: () => state.brew?.profile ?? state.person?.id ?? null,
+  anyoneCanStop: true,
+  stopPath: (brewId, profile, owner) =>
+    `/profiles/${encodeURIComponent(profile ?? owner)}/brews/${encodeURIComponent(brewId)}/stop`,
+});
+
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
   for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
+  live.redraw();
 }
 
 /** The person's own path under /profiles, such as /profiles/brother. */
@@ -835,6 +856,7 @@ function showLanguage(lang) {
   if (!$("guest-settings").hidden) renderGuestChoices();
   if (!$("turn").hidden) $("turn-note").hidden = true;
   if (!$("progress").hidden && state.redraw) state.redraw();
+  live.redraw();
   state.rating?.redraw();
   refreshStatus();
 }
@@ -906,6 +928,7 @@ function start() {
 
   showLanguage(state.lang);
   show("who");
+  live.start();
   loadLanguage();
   loadPeople();
   loadIdle();

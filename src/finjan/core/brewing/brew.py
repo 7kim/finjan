@@ -52,6 +52,7 @@ from finjan.core.brewing.history import (
 )
 from finjan.core.brewing.water import low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
+from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.guest.menu import brewing_profile_for
 from finjan.core.recipes import CheckedRecipe, RecipeRefusedError
 from finjan.core.sync.local import (
@@ -88,6 +89,35 @@ GO_TO_HOME_SCREEN = (
 """What the person sees when the machine is off its standby screen (NFR-22)."""
 
 NO_RETRY = "Finjan won't try again by itself. Check the machine before you brew again."
+
+STOPPED_BY_PERSON = "The brew was stopped from Finjan, as asked."
+"""What history keeps for a brew its person stopped on the Pi or their iPhone (#36)."""
+
+
+class BrewNotRunningError(CoreError):
+    """The brew isn't the one running on the machine now, so it can't be stopped (#36)."""
+
+    code = ErrorCode.BREW_NOT_RUNNING
+
+    def __init__(self, brew_id: int) -> None:
+        self.brew_id = brew_id
+        super().__init__("This brew isn't running now, so there is nothing to stop.")
+
+
+class BrewNotStoppedError(CoreError):
+    """The machine didn't take a stop a person asked for (#36, NFR-04)."""
+
+    code = ErrorCode.BREW_NOT_STOPPED
+
+    def __init__(self, brew_id: int, detail: str) -> None:
+        self.brew_id = brew_id
+        super().__init__(
+            "Finjan sent the stop, but the machine didn't take it. Stop the brew at the "
+            "machine now.",
+            (detail,) if detail else (),
+        )
+
+
 """Added to every machine problem during a brew (NFR-04)."""
 
 _BREW_FAULTS: dict[BrewErrorReason, str] = {
@@ -236,6 +266,37 @@ class Brewer:
         self._following.add(task)
         task.add_done_callback(self._following.discard)
         return BrewRun(started, task)
+
+    async def stop(self, brew_id: int) -> None:
+        """Send the machine one stop for a running brew a person asked to stop (#36, FR-04).
+
+        The reason is saved before the stop goes out, so the machine's stopped
+        event ends the brew as stopped by a person. Nothing is retried
+        (NFR-04): when the machine doesn't take the stop, the reason is taken
+        back, the brew goes on as the machine runs it, and
+        :class:`BrewNotStoppedError` says to stop it at the machine.
+
+        Raises:
+            BrewNotRunningError: The brew isn't running now.
+            BrewNotStoppedError: The machine didn't take the stop.
+        """
+        record = get_brew(self._engine, brew_id)
+        if record.status is not BrewStatus.STARTED:
+            raise BrewNotRunningError(brew_id)
+        if record.stop_reason is not None:
+            # Finjan is already stopping it (the whole-bean check, or a tap a moment ago).
+            return
+        log.info("Brew %s: stopping it for the person who asked for it", brew_id)
+        update_brew(self._engine, brew_id, stop_reason=StopReason.PERSON)
+        try:
+            await self._driver.stop()
+        except Exception as err:
+            # A DriverError, or a raw Bluetooth error while the link drops: the
+            # stop may never have reached the machine. Never retried (NFR-04).
+            log.warning("Brew %s: the machine didn't take the stop: %s", brew_id, err)
+            update_brew(self._engine, brew_id, stop_reason=None)
+            detail = str(err) if isinstance(err, DriverError) else type(err).__name__
+            raise BrewNotStoppedError(brew_id, detail) from err
 
     # --- The steps --------------------------------------------------------
 
@@ -497,8 +558,13 @@ class Brewer:
                 not at_machine
                 and get_brew(self._engine, brew_id).stop_reason is StopReason.WHOLE_BEANS
             )
+            by_person = (
+                not at_machine and get_brew(self._engine, brew_id).stop_reason is StopReason.PERSON
+            )
             if whole_beans:
                 message = WHOLE_BEANS_STOPPED
+            elif by_person:
+                message = STOPPED_BY_PERSON
             elif at_machine:
                 message = "The brew was stopped at the machine."
             else:

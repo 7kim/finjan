@@ -17,6 +17,12 @@
 // by itself (NFR-04): "Try again" appears only after the hub couldn't be
 // reached, and it sends the same idempotency key, so the hub never brews twice.
 //
+// While a brew runs, the live panel on top shows its pour, weight, time left
+// and target temperature from the hub's stream, and says so when the machine
+// stops reporting (#36, FR-04). It shows any running brew, so a brew started
+// on the Pi can be watched here too; Stop shows only for this phone's own
+// person's brew.
+//
 // While the machine is busy, home names whose brew is running and each waiting
 // request's place, read again every few seconds while the app is on screen (#33).
 //
@@ -59,6 +65,7 @@ import { showBeans } from "./beans.js";
 import { showMadeRecipes } from "./made.js";
 import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
+import { livePanel } from "../i18n/live.js";
 import { showSharedRecipes } from "./shared.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
@@ -125,8 +132,21 @@ async function call(path, { method = "GET", body, headers: extra = {}, timeoutMs
   return { ok: response.ok, status: response.status, data };
 }
 
+// The live brew panel (#36): only this phone's own person can stop their brew.
+const live = livePanel({
+  $,
+  doc: document,
+  call,
+  lang: () => state.lang,
+  viewer: () => state.phone?.profile?.id ?? null,
+  stopPath: (brewId) => `/phone/brews/${encodeURIComponent(brewId)}/stop`,
+  // A phone that isn't signed in sees no one's brew.
+  shown: () => state.phone !== null,
+});
+
 function show(view) {
   for (const name of VIEWS) $(name).hidden = name !== view;
+  live.redraw();
 }
 
 // Each view takes a function that gives its words, so a language switch can
@@ -276,6 +296,7 @@ function showLanguage(lang) {
   // The switch names the other language, in that language.
   $("language").lang = otherLanguage(state.lang);
   if (state.redraw) state.redraw();
+  live.redraw();
   state.rating?.redraw();
 }
 
@@ -546,4 +567,5 @@ $("signout-yes").addEventListener("click", signOut);
 $("retry").addEventListener("click", start);
 
 showLanguage(state.lang);
+live.start();
 start();
