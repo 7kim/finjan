@@ -39,9 +39,12 @@ class ProfileRow(Base):
     usual_recipe_id: Mapped[str | None] = mapped_column(String(64))
     """The recipe "brew my usual" brews: an ``account_recipe_id`` of this profile's
     own synced recipes. None until the person picks one."""
-    xbloom_login: Mapped[str | None] = mapped_column(String(PROFILE_ID_LENGTH))
+    xbloom_login: Mapped[str | None] = mapped_column(
+        String(PROFILE_ID_LENGTH), index=True, unique=True
+    )
     """The name of this profile's ``[xbloom.<name>]`` login in the Pi-only secrets
-    file. Only the name is kept here, never the login. None for no account."""
+    file. Only the name is kept here, never the login. None for no account. One
+    login belongs to one profile (migration 0008)."""
 
 
 class ProfileFavouriteRow(Base):

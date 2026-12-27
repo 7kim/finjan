@@ -6,7 +6,7 @@
 
 ## Decision
 
-- **One table**, `activity_log`, written by migration 0007. Each entry has:
+- **One table**, `activity_log`, written by migration 0009. Each entry has:
 
   | Field | What it holds |
   | --- | --- |
@@ -33,7 +33,7 @@
 ## Working defaults (spec gaps and open decisions)
 
 - **What counts as an action.** The spec says "every action". Taken here: every hub action a person asks for that changes something. Reads are not logged, so the log stays readable. The 30-minute recipe sync timer isn't logged here: no surface asked for it, and each run is already kept in `recipe_sync_runs`.
-- **Which profile.** The profile the action was for. Until #25 (Q-12) decides who is on each iPhone, `POST /brews`, `DELETE /queue/{id}` and the sync still act as `hakim` (decisions 0016 and 0017), so their entries say `hakim`.
+- **Which profile.** The profile the action was for. `POST /profiles/{profile_id}/recipes/sync` (#41) logs the profile synced. Until #25 (Q-12) decides who is on each iPhone, `POST /brews`, `DELETE /queue/{id}` and `POST /recipes/sync` still act as `hakim` (decisions 0016 and 0017), so their entries say `hakim`.
 - **The AI's name** is the provider, not the model. A model name can be added to `detail` later without a migration.
 - **Header names**: `Finjan-Surface` and `Finjan-AI`.
 - **Time on the log page** shows in UTC until the screens are designed (#24) and Arabic is added (#31).
@@ -48,7 +48,7 @@
 
 ## Tests
 
-- `tests/test_activity.py`: each hub action through the API writes exactly one entry with the right fields; a retry with a kept key and an unknown profile write nothing; failures keep their code; a waiting request gets its brew once its turn comes; the guest's brews are logged; the surface and AI rules; the read endpoint's filters; the log page; the migration up from 0006 and back down.
+- `tests/test_activity.py`: each hub action through the API writes exactly one entry with the right fields; a retry with a kept key and an unknown profile write nothing; failures keep their code; a waiting request gets its brew once its turn comes; the guest's brews are logged; the surface and AI rules; the read endpoint's filters; the log page; the migration up from 0008 and back down.
 - `tests/test_api_contract.py`: `GET /activity` and the new 422 answers against the running API, and every change now sends `Finjan-Surface: pi`.
 - All values are fake. Nothing reaches xBloom or a machine.
 
@@ -56,4 +56,4 @@
 
 - Every surface sends `Finjan-Surface` on each change. The Pi touchscreen (#20) sends `pi` on every change from this PR on; the iPhone app (#30) `iphone`, Gahwaji (#70) `gahwaji` with its AI, the MCP server (#79) `mcp` with `claude` or `codex`.
 - #28 adds the override action. #56 (insights) can check a week of brews against this log.
-- Migration 0007 revises 0006, PR 121's brew stop reason (#16).
+- Migration 0009 revises 0008, PR 130's link of the brother's xBloom login (#41).

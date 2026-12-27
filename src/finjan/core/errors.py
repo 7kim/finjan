@@ -61,6 +61,8 @@ class ErrorCode(StrEnum):
     INVALID_ACTIVITY_SOURCE = "invalid_activity_source"
     """The request's surface and AI don't fit: one that acts through an AI named none,
     or one with no AI named one (#27, FR-51)."""
+    NO_XBLOOM_ACCOUNT = "no_xbloom_account"
+    """The profile has no xBloom account linked, so it has no recipes to sync (#41)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -223,4 +225,16 @@ class InvalidActivitySourceError(CoreError):
         super().__init__(
             "The request's surface and AI don't fit together, so Finjan can't log it.",
             details=(reason,),
+        )
+
+
+class NoXBloomAccountError(CoreError):
+    """The profile has no xBloom account linked, so there is nothing to sync (#41)."""
+
+    code = ErrorCode.NO_XBLOOM_ACCOUNT
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        super().__init__(
+            f"The {name} profile has no xBloom account linked, so it has no recipes to sync."
         )

@@ -7,7 +7,7 @@ restart still finds the brew it asked for. Times are stored in UTC.
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from finjan.core.storage.database import Base
@@ -20,7 +20,7 @@ class BrewRequestKeyRow(Base):
     __table_args__ = (UniqueConstraint("profile", "idempotency_key"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    profile: Mapped[str] = mapped_column(String(32))
+    profile: Mapped[str] = mapped_column(String(32), ForeignKey("profiles.id"))
     """Keys are kept per profile, so two people can't collide on one."""
     idempotency_key: Mapped[str] = mapped_column(String(128))
     account_recipe_id: Mapped[str] = mapped_column(String(64))

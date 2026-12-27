@@ -6,7 +6,7 @@ Times are stored in UTC.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from finjan.core.storage.database import Base
@@ -24,7 +24,7 @@ class SyncedRecipeRow(Base):
     __table_args__ = (UniqueConstraint("profile", "account_recipe_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    profile: Mapped[str] = mapped_column(String(32))
+    profile: Mapped[str] = mapped_column(String(32), ForeignKey("profiles.id"))
     account_recipe_id: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(200))
     recipe: Mapped[dict[str, Any]] = mapped_column(JSON)
@@ -45,7 +45,7 @@ class RecipeSyncRunRow(Base):
     __tablename__ = "recipe_sync_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    profile: Mapped[str] = mapped_column(String(32))
+    profile: Mapped[str] = mapped_column(String(32), ForeignKey("profiles.id"))
     trigger: Mapped[str] = mapped_column(String(16))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

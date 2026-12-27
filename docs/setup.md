@@ -74,6 +74,8 @@ A test (`test_models_match_migrations`) fails if a model changes without a migra
 
 The hub keeps a local copy of every recipe in Hakim's xBloom account, in the `synced_recipes` table, and brews only from that copy. It syncs every 30 minutes and on demand, with the login from the secrets file. A recipe outside the machine limits is kept and marked not brewable, with the reason. Tests never reach xBloom: they use a fake account or canned answers in `tests/fixtures/xbloom_account/`, and a fixture refuses any real HTTP session. See [decision 0010](decisions/0010-recipe-sync.md).
 
+The brother's recipes sync the same way, from his own account, into his own list (#41). Add his login to the secrets file as an `[xbloom.brother]` table (the example file shows it), then restart the hub. Each account syncs on its own, so one failing never stops the other. `GET /api/v1/profiles/brother/recipes` lists his recipes and `POST /api/v1/profiles/brother/recipes/sync` syncs them now. Set `FINJAN_BROTHER_NAME` to the name his profile shows; until then it shows "Brother". See [decision 0019](decisions/0019-brother-xbloom-login.md).
+
 ## The hub API
 
 `uv run finjan-hub` starts the hub: it loads the secrets file, brings the database up to date, starts the recipe sync and serves the API on `http://127.0.0.1:8000/api/v1` (`FINJAN_HOST` and `FINJAN_PORT` change it). Try `curl http://127.0.0.1:8000/api/v1/health`. Set `FINJAN_MACHINE=simulator` to run it on the simulated xBloom Studio; unset, it reports no machine.
