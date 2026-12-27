@@ -27,10 +27,10 @@ from finjan.core.storage.restore_tables import RestoreRunRow
 __all__ = [
     "ActivityRow",
     "BackupRunRow",
+    "Base",
     "BeanBagRow",
     "BeanDrawRow",
     "BeanStockRow",
-    "Base",
     "BrewRequestKeyRow",
     "BrewRow",
     "MadeRecipeRow",

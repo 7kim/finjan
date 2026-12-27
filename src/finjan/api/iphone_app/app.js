@@ -20,6 +20,9 @@
 // Home also lists the recipes this phone's person made in Finjan, and opens the
 // recipe editor (#42) to make one or change one. The hub checks each save against
 // the machine's limits and names each field that failed.
+//
+// Home also shows the shared beans (#51): the bag in use and what it has left,
+// a warning when it is low, every bag, and a form to add one by typing.
 
 import {
   POLL_MS,
@@ -44,13 +47,14 @@ import {
   unreachableView,
   usualView,
 } from "./logic.js";
+import { showBeans } from "./beans.js";
 import { showMadeRecipes } from "./made.js";
 import { showRecipes } from "./recipes.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "problem"];
+const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "bag", "problem"];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
 const FROM_IPHONE = { "Finjan-Surface": "iphone" };
@@ -149,6 +153,15 @@ async function showHome(thisPhone) {
     show,
     home: start,
   });
+  // The shared beans: the bag in use, every bag, and adding one (#51).
+  const beans = showBeans({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+  });
   state.redraw = () => {
     $("hello").textContent = hello(thisPhone, state.lang);
     const usual = usualView(thisPhone, state.lang);
@@ -160,6 +173,7 @@ async function showHome(thisPhone) {
       machine === undefined ? t(state.lang, "machine.checking") : machineLine(machine, state.lang);
     recipes.redraw();
     made.redraw();
+    beans.redraw();
   };
   $("who").textContent = thisPhone.profile.name;
   $("who").hidden = false;

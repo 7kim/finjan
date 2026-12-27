@@ -116,6 +116,8 @@ Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk m
 
 **Brewing from the Pi (#32).** The screen opens on **Who's brewing?**. Tap your name, so the brew counts for you, then your usual on top of your recipes, then **It's ready** (or tick beans, filter, water and cup and tap **Brew**). That's three taps for the usual. To pick your usual, tap one of your recipes and **Make this my usual**. After a finished brew, **Done** goes back to the names, and so does 90 seconds with no tap. See [decision 0032](decisions/0032-pi-brew-flow.md).
 
+**Beans (#51).** On the iPhone, open **Beans** on the home screen and tap **Add a bag**: the name and weight are needed, and the origin, roast date and price if you have them. The first bag is the one each brew takes its dose from; tap **Use this bag** on another to switch. The Pi's idle screen shows the grams left in that bag, and says **running low** below the level you set on the iPhone (50 g to start). See [decision 0043](decisions/0043-bean-bags.md).
+
 Its scripts have their own tests, run with Node 22 or later:
 
 ```sh

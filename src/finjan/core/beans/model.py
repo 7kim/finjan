@@ -120,9 +120,7 @@ def _finite(value: float | None) -> bool:
 def check_low_level(grams: float) -> float:
     """The low level, once it passes. Raises :class:`BeanBagInvalidError` naming ``grams``."""
     if not _finite(grams) or grams < 0 or grams > MAX_BAG_G:
-        raise BeanBagInvalidError(
-            (FieldProblem("grams", f"must be from 0 to {MAX_BAG_G:g} g"),)
-        )
+        raise BeanBagInvalidError((FieldProblem("grams", f"must be from 0 to {MAX_BAG_G:g} g"),))
     return float(grams)
 
 

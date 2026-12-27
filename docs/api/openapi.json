@@ -74,7 +74,7 @@
           "hub"
         ],
         "summary": "The Pi's idle screen: the next scheduled brew and the beans left",
-        "description": "What the Pi shows when nobody is brewing, besides its own clock (FR-05, #37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+        "description": "What the Pi shows when nobody is brewing, besides its own clock (FR-05, #37). `next_brew` is `null` when nothing is scheduled; until the morning schedule (#65) arrives it always is. `beans` is the bag in use (#51), and `null` before the first bag is added. Reading it changes nothing and isn't logged.",
         "operationId": "getIdleScreen",
         "responses": {
           "200": {
@@ -2484,6 +2484,378 @@
         }
       }
     },
+    "/api/v1/beans": {
+      "get": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "The shared bean stock: every bag, the one in use and the low level",
+        "description": "Beans are shared between the profiles. Each brew the machine starts takes its recipe's dose from the bag in use (an xPod or tea recipe takes none), so its `grams_left` goes down with each cup. A bag with fewer grams left than `low_below_g` is `low`. Reading it changes nothing and isn't logged.",
+        "operationId": "getBeanStock",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanStockState"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beans/bags": {
+      "post": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "Add a bag of beans by typing it in",
+        "description": "Name and weight are needed; origin, roast date and price may be left out. The first bag becomes the bag in use. A field that can't be right is refused with `bean_bag_invalid`, and `fields` names each one; nothing is saved then. Needs no internet.",
+        "operationId": "addBeanBag",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeanBagDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanBag"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `bean_bag_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beans/bags/{bag_id}": {
+      "get": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "Read one bag of beans",
+        "operationId": "getBeanBag",
+        "parameters": [
+          {
+            "name": "bag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The bag's id in Finjan.",
+              "title": "Bag Id"
+            },
+            "description": "The bag's id in Finjan."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanBag"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `bean_bag_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beans/in-use": {
+      "put": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "Choose the bag every brew takes its dose from",
+        "operationId": "chooseBeanBag",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeanBagChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanStockState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `bean_bag_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beans/low-level": {
+      "put": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "Change the grams below which a bag is low",
+        "description": "From 0 to 5000 g; it starts at 50 g. Outside that is `bean_bag_invalid`, with `fields` naming `grams`.",
+        "operationId": "setLowBeansLevel",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LowBeansLevel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanStockState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `bean_bag_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/live-brew": {
       "get": {
         "tags": [
@@ -3633,7 +4005,10 @@
           "phone_signed_out",
           "phone_removed",
           "recipe_made",
-          "recipe_changed"
+          "recipe_changed",
+          "bean_bag_added",
+          "bean_bag_chosen",
+          "low_beans_level_set"
         ],
         "title": "ActivityAction",
         "description": "Every core action that writes an entry."
@@ -3930,6 +4305,274 @@
         "title": "BackupTrigger",
         "description": "Why a backup ran."
       },
+      "BeanBag": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The bag's id in Finjan."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin",
+            "description": "Where the beans are from; `null` if not typed in."
+          },
+          "roast_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roast Date",
+            "description": "When they were roasted; `null` if not typed in."
+          },
+          "weight_g": {
+            "type": "number",
+            "title": "Weight G",
+            "description": "What the bag held when it was added, in grams."
+          },
+          "grams_left": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Grams Left",
+            "description": "Grams left, counted down by each brew's dose. Never below zero."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price",
+            "description": "What the bag cost, in the household's own currency; `null` if not typed in."
+          },
+          "added_by": {
+            "type": "string",
+            "title": "Added By",
+            "description": "The profile that typed it in. The bag is still everyone's."
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Added At",
+            "description": "UTC."
+          },
+          "in_use": {
+            "type": "boolean",
+            "title": "In Use",
+            "description": "True for the bag every brew takes its dose from."
+          },
+          "low": {
+            "type": "boolean",
+            "title": "Low",
+            "description": "True when it has fewer grams left than the low level."
+          },
+          "brews": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Brews",
+            "description": "How many brews took their dose from it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "origin",
+          "roast_date",
+          "weight_g",
+          "grams_left",
+          "price",
+          "added_by",
+          "added_at",
+          "in_use",
+          "low",
+          "brews"
+        ],
+        "title": "BeanBag",
+        "description": "One bag of beans in the shared stock. Every profile sees the same bags."
+      },
+      "BeanBagChoice": {
+        "properties": {
+          "bag_id": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Bag Id",
+            "description": "The bag's id in Finjan."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bag_id"
+        ],
+        "title": "BeanBagChoice",
+        "description": "The bag every brew should take its dose from."
+      },
+      "BeanBagDraft": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 400,
+            "title": "Name",
+            "description": "What the beans are called."
+          },
+          "weight_g": {
+            "type": "number",
+            "title": "Weight G",
+            "description": "What the bag holds, in grams: more than 0, at most 5000."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin",
+            "description": "Where they are from."
+          },
+          "roast_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roast Date",
+            "description": "When they were roasted."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price",
+            "description": "What the bag cost, in the household's own currency."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "weight_g"
+        ],
+        "title": "BeanBagDraft",
+        "description": "A bag of beans as a person typed it in. The hub checks each field; one that can't\nbe right is refused with `bean_bag_invalid`, naming the field in `fields`."
+      },
+      "BeanStockState": {
+        "properties": {
+          "bags": {
+            "items": {
+              "$ref": "#/components/schemas/BeanBag"
+            },
+            "type": "array",
+            "title": "Bags",
+            "description": "Every bag, in the order they were added."
+          },
+          "in_use_bag_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Use Bag Id",
+            "description": "The bag every brew takes its dose from; `null` before the first bag."
+          },
+          "grams_left": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams Left",
+            "description": "Grams left in the bag in use; `null` with no bag."
+          },
+          "low": {
+            "type": "boolean",
+            "title": "Low",
+            "description": "True when the bag in use is low."
+          },
+          "low_below_g": {
+            "type": "number",
+            "title": "Low Below G",
+            "description": "A bag with fewer grams left than this is low."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bags",
+          "in_use_bag_id",
+          "grams_left",
+          "low",
+          "low_below_g"
+        ],
+        "title": "BeanStockState",
+        "description": "The shared bean stock: every bag, the one in use and the low level."
+      },
       "BeansLeft": {
         "properties": {
           "grams": {
@@ -3941,7 +4584,7 @@
           "low": {
             "type": "boolean",
             "title": "Low",
-            "description": "True when the stock is low."
+            "description": "True when the bag in use has fewer grams left than the low level."
           }
         },
         "additionalProperties": false,
@@ -3951,7 +4594,7 @@
           "low"
         ],
         "title": "BeansLeft",
-        "description": "The beans left in stock."
+        "description": "The beans left in the bag in use (#51)."
       },
       "Brew": {
         "properties": {
@@ -4475,6 +5118,8 @@
           "pi_only",
           "not_over_tailscale",
           "no_usual",
+          "bean_bag_not_found",
+          "bean_bag_invalid",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -4579,7 +5224,7 @@
                 "type": "null"
               }
             ],
-            "description": "The beans left; `null` while Finjan doesn't count beans, and the screen then leaves them out. Always `null` until bean bags (#51) arrive."
+            "description": "The beans left in the bag in use (#51); `null` before the first bag is added, and the screen then leaves them out."
           }
         },
         "additionalProperties": false,
@@ -4922,6 +5567,35 @@
         ],
         "title": "LivePhase",
         "description": "Where the brew stands, for the live screens."
+      },
+      "LowBeansLevel": {
+        "properties": {
+          "grams": {
+            "type": "number",
+            "title": "Grams",
+            "description": "From 0 to 5000. 0 means a bag is never low."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "grams"
+        ],
+        "title": "LowBeansLevel",
+        "description": "The grams below which a bag is low."
       },
       "MachineState": {
         "properties": {

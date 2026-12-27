@@ -17,6 +17,7 @@ from sqlalchemy import Engine
 from finjan.api.app import API_PREFIX, create_app
 from finjan.api.errors import HTTP_STATUS, documented, install_error_handlers
 from finjan.api.models import RecipeSummary, SyncRunSummary
+from finjan.core.beans import BeanBagInvalidError, BeanBagNotFoundError
 from finjan.core.brewing.queue import (
     NotYourRequestError,
     RequestNotFoundError,
@@ -28,6 +29,7 @@ from finjan.core.errors import (
     BrewNotStartedError,
     CoreError,
     ErrorCode,
+    FieldProblem,
     IdempotencyKeyReusedError,
     InvalidActivitySourceError,
     LowWaterError,
@@ -131,6 +133,12 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NameTapOnlyOnThePiError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
+    (BeanBagNotFoundError(7), ErrorCode.BEAN_BAG_NOT_FOUND, 404),
+    (
+        BeanBagInvalidError((FieldProblem("weight_g", "must be more than 0 g"),)),
+        ErrorCode.BEAN_BAG_INVALID,
+        422,
+    ),
 ]
 
 
@@ -164,9 +172,14 @@ def test_each_core_error_keeps_its_code_and_message(
 ) -> None:
     response = TestClient(app_raising(error)).get("/boom")
     assert response.status_code == status
-    assert response.json() == {
-        "error": {"code": code, "message": error.message, "details": list(error.details)}
+    expected: dict[str, object] = {
+        "code": code,
+        "message": error.message,
+        "details": list(error.details),
     }
+    if error.fields:
+        expected["fields"] = [{"field": f.field, "message": f.message} for f in error.fields]
+    assert response.json() == {"error": expected}
 
 
 def test_limits_error_lists_each_failed_setting() -> None:

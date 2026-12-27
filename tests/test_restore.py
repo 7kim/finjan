@@ -409,13 +409,16 @@ def test_an_older_backup_is_brought_up_to_this_hub_s_migrations(
     make_tester: Callable[..., RestoreTester], live: Engine, remote: Path, tmp_path: Path
 ) -> None:
     # A backup made before the restore test's own migration (0014): without the
-    # tables of 0014 and of every migration after it (0019, the made recipes, #42).
+    # tables of 0014 and of every migration after it (0019, the made recipes, #42;
+    # 0029, the bean stock, #51).
     connection = sqlite3.connect(":memory:")
     source = sqlite3.connect(live.url.database or "")
     source.backup(connection)
     source.close()
     connection.execute("DROP TABLE restore_runs")
     connection.execute("DROP TABLE made_recipes")
+    for table in ("bean_stock", "bean_draws", "bean_bags"):
+        connection.execute(f"DROP TABLE {table}")
     connection.execute("UPDATE alembic_version SET version_num = '0013'")
     connection.commit()
     sql = ("\n".join(connection.iterdump()) + "\n").encode()

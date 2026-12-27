@@ -130,7 +130,7 @@ def _machine(body: dict[str, Any]) -> None:
 
 
 def _idle(body: dict[str, Any]) -> None:
-    # Nothing is scheduled and beans aren't counted until #65 and #51 (#37).
+    # Nothing is scheduled until #65, and no bag of beans is added yet (#37, #51).
     assert body == {"next_brew": None, "beans": None}
 
 
@@ -2044,6 +2044,175 @@ MADE_CASES = [
 ]
 
 CASES += MADE_CASES
+
+
+# --- Bean bags (#51) ------------------------------------------------------------
+
+BEANS = f"{API_PREFIX}/beans"
+BAGS = f"{API_PREFIX}/beans/bags"
+A_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}"
+IN_USE = f"{API_PREFIX}/beans/in-use"
+LOW_LEVEL = f"{API_PREFIX}/beans/low-level"
+NEW_BAG: dict[str, Any] = {
+    "name": "Ethiopia Guji",
+    "origin": "Guji, Ethiopia",
+    "roast_date": "2026-12-20",
+    "weight_g": 250,
+    "price": 65.5,
+    "profile_id": "brother",
+}
+
+
+def _no_beans(body: dict[str, Any]) -> None:
+    assert body == {
+        "bags": [],
+        "in_use_bag_id": None,
+        "grams_left": None,
+        "low": False,
+        "low_below_g": 50.0,
+    }
+
+
+def _new_bag(body: dict[str, Any]) -> None:
+    assert body["name"] == "Ethiopia Guji"
+    assert (body["weight_g"], body["grams_left"]) == (250.0, 250.0)
+    assert body["roast_date"] == "2026-12-20"
+    assert body["added_by"] == "brother"
+    assert (body["in_use"], body["low"], body["brews"]) == (True, False, 0)
+
+
+def _bean_field(field: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["error"]["code"] == "bean_bag_invalid"
+        assert [found["field"] for found in body["error"]["fields"]] == [field]
+
+    return check
+
+
+def _the_bag(_running: RunningHub) -> dict[str, str]:
+    return {"bag_id": str(SEEN["bag"]["id"])}
+
+
+def _choose_the_bag() -> dict[str, Any]:
+    return {"bag_id": SEEN["bag"]["id"]}
+
+
+def _stock_with_bag(body: dict[str, Any]) -> None:
+    assert body["in_use_bag_id"] == SEEN["bag"]["id"]
+    assert body["grams_left"] == 250.0
+    assert [bag["name"] for bag in body["bags"]] == ["Ethiopia Guji"]
+
+
+def _low_now(body: dict[str, Any]) -> None:
+    assert (body["low_below_g"], body["low"]) == (300.0, True)
+    assert body["bags"][0]["low"] is True
+
+
+def _idle_beans(body: dict[str, Any]) -> None:
+    assert body["beans"] == {"grams": 250.0, "low": True}
+
+
+BEAN_CASES = [
+    Case("read the bean stock before any bag", "get", BEANS, 200, check=_no_beans),
+    Case(
+        "add a bag of beans from the iPhone",
+        "post",
+        BAGS,
+        201,
+        json=NEW_BAG,
+        source=FROM_IPHONE,
+        check=_new_bag,
+        remember="bag",
+    ),
+    Case(
+        "add a bag of 0 g",
+        "post",
+        BAGS,
+        422,
+        json={**NEW_BAG, "weight_g": 0},
+        check=_bean_field("weight_g"),
+    ),
+    Case(
+        "add a bag with no name",
+        "post",
+        BAGS,
+        422,
+        json={"weight_g": 250},
+        check=_bad_field("name"),
+    ),
+    Case(
+        "add a bag for an unknown profile",
+        "post",
+        BAGS,
+        404,
+        json={**NEW_BAG, "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case("read the bag", "get", A_BAG, 200, before=_the_bag, check=_new_bag),
+    Case(
+        "read bag 999",
+        "get",
+        A_BAG,
+        404,
+        {"bag_id": "999"},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case("read bag 0", "get", A_BAG, 422, {"bag_id": "0"}, check=_error("invalid_request")),
+    Case("choose the bag in use", "put", IN_USE, 200, body=_choose_the_bag, check=_stock_with_bag),
+    Case(
+        "choose bag 999",
+        "put",
+        IN_USE,
+        404,
+        json={"bag_id": 999},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case(
+        "choose a bag for an unknown profile",
+        "put",
+        IN_USE,
+        404,
+        body=lambda: {**_choose_the_bag(), "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "choose a bag with no id",
+        "put",
+        IN_USE,
+        422,
+        json={},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "raise the low level above the bag",
+        "put",
+        LOW_LEVEL,
+        200,
+        json={"grams": 300},
+        source=FROM_IPHONE,
+        check=_low_now,
+    ),
+    Case(
+        "set a low level below 0 g",
+        "put",
+        LOW_LEVEL,
+        422,
+        json={"grams": -1},
+        check=_bean_field("grams"),
+    ),
+    Case(
+        "set the low level for an unknown profile",
+        "put",
+        LOW_LEVEL,
+        404,
+        json={"grams": 50, "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case("read the bean stock", "get", BEANS, 200, check=_low_now),
+    Case("idle screen with the bag in use", "get", f"{API_PREFIX}/idle", 200, check=_idle_beans),
+]
+
+CASES += BEAN_CASES
 
 
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:

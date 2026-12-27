@@ -7,6 +7,9 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Bean bags (FR-23, FR-25, #51): a **Beans** panel on the iPhone home to add a bag by typing (name and weight, and origin, roast date and price if known), with no internet needed. Each brew the machine starts takes its recipe's dose from the bag in use, whoever brews, so the grams go down with each cup; xPod and tea brews take none. A bag below a level that can be changed (50 g to start) is low, and the Pi's idle screen and the iPhone say so.
+- `bean_bags`, `bean_draws` and `bean_stock` (migration 0029), and `GET /api/v1/beans`, `POST /api/v1/beans/bags`, `GET /api/v1/beans/bags/{bag_id}`, `PUT /api/v1/beans/in-use` and `PUT /api/v1/beans/low-level`. Three activity log actions, `bean_bag_added`, `bean_bag_chosen` and `low_beans_level_set`, and two error codes, `bean_bag_not_found` and `bean_bag_invalid`. Every new word is in English and Arabic. Decision 0043 (#51).
+
 - Pi idle screen (FR-05, NFR-17, #37): "Who's brewing?" now shows a large clock that reads from about a metre, the day, the next scheduled brew and the grams of beans left, above the names. One tap of a name leaves it, so the usual is still three taps away. Until the morning schedule (#65) arrives it says **Nothing scheduled**, and until bean bags (#51) arrive it leaves the beans out.
 - `GET /api/v1/idle` (`getIdleScreen`): the next scheduled brew and the beans left, read from two sources in core (`finjan.core.idle`) that #65 and #51 plug in. Every new word is in English and Arabic. Decision 0037 (#37).
 

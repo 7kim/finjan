@@ -62,7 +62,7 @@ def _brews(session: Session, bag_id: int | None = None) -> dict[int, int]:
     query = select(BeanDrawRow.bag_id, func.count()).group_by(BeanDrawRow.bag_id)
     if bag_id is not None:
         query = query.where(BeanDrawRow.bag_id == bag_id)
-    return {bag: count for bag, count in session.execute(query).tuples()}
+    return {bag: count for bag, count in session.execute(query).all()}  # noqa: C416 - rows
 
 
 def _read_stock(session: Session) -> BeanStock:
@@ -164,11 +164,12 @@ def take_dose(
         stock = _stock_row(session)
         if stock.bag_in_use is None or session.get(BeanDrawRow, brew_id) is not None:
             return None
-        bag = _own_bag(session, stock.bag_in_use)
+        bag_id = stock.bag_in_use
+        bag = _own_bag(session, bag_id)
         grams = float(recipe.dose_g)
         bag.grams_left = max(0.0, bag.grams_left - grams)
-        session.add(BeanDrawRow(brew_id=brew_id, bag_id=bag.id, grams=grams, at=clock()))
-    log.info("Brew %s took %.1f g from bag %s", brew_id, grams, stock.bag_in_use)
+        session.add(BeanDrawRow(brew_id=brew_id, bag_id=bag_id, grams=grams, at=clock()))
+    log.info("Brew %s took %.1f g from bag %s", brew_id, grams, bag_id)
     return grams
 
 

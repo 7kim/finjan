@@ -67,6 +67,20 @@
           <p id="no-made" class="note" data-i18n="app.no_made" hidden>No recipes made in Finjan yet.</p>
           <button id="new-recipe" class="button secondary" type="button" data-i18n="app.new_recipe">New recipe</button>
         </div>
+        <div id="beans-panel" class="panel">
+          <h3 data-i18n="app.beans_title">Beans</h3>
+          <p id="beans-line" class="note" role="status" aria-live="polite"></p>
+          <p id="beans-message" class="message" role="alert" hidden></p>
+          <ul id="bags" class="recipes" data-i18n-label="app.beans_title" aria-label="Beans"></ul>
+          <button id="add-bag" class="button secondary" type="button" data-i18n="beans.add">Add a bag</button>
+          <div class="field">
+            <label for="field-low_grams" class="label" data-i18n="beans.low_label">Warn when a bag has less than (g)</label>
+            <input id="field-low_grams" class="number" type="text" inputmode="decimal" aria-describedby="error-low_grams">
+            <p id="error-low_grams" class="message field-message" role="alert" hidden></p>
+          </div>
+          <button id="low-save" class="button secondary" type="button" data-i18n="beans.low_save">Save the level</button>
+          <p id="low-note" class="note" role="status" aria-live="polite" hidden></p>
+        </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
@@ -159,6 +173,40 @@
           <p id="editor-message" class="message" role="alert" hidden></p>
           <button id="editor-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
           <button id="editor-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+        </form>
+      </section>
+
+      <section id="bag" class="view" hidden>
+        <h2 id="bag-title"></h2>
+        <form id="bag-form" class="stack" novalidate>
+          <div class="field">
+            <label for="bag-field-name" class="label" data-i18n="beans.name">Name</label>
+            <input id="bag-field-name" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="bag-error-name">
+            <p id="bag-error-name" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="bag-field-origin" class="label" data-i18n="beans.origin">Origin (optional)</label>
+            <input id="bag-field-origin" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="bag-error-origin">
+            <p id="bag-error-origin" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="bag-field-roast_date" class="label" data-i18n="beans.roast_date">Roast date (optional)</label>
+            <input id="bag-field-roast_date" type="date" aria-describedby="bag-error-roast_date">
+            <p id="bag-error-roast_date" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="bag-field-weight_g" class="label" data-i18n="beans.weight">Weight (g)</label>
+            <input id="bag-field-weight_g" class="number" type="text" inputmode="decimal" aria-describedby="bag-error-weight_g">
+            <p id="bag-error-weight_g" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="bag-field-price" class="label" data-i18n="beans.price">Price (optional)</label>
+            <input id="bag-field-price" class="number" type="text" inputmode="decimal" aria-describedby="bag-error-price">
+            <p id="bag-error-price" class="message field-message" role="alert" hidden></p>
+          </div>
+          <p id="bag-message" class="message" role="alert" hidden></p>
+          <button id="bag-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
+          <button id="bag-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
         </form>
       </section>
 
