@@ -26,3 +26,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0020](0020-basic-pi-touchscreen.md) | The basic Pi touchscreen is one plain page the hub serves, calling API v1 like any surface | Accepted; layout and URL are working defaults until Q-04 |
 | [0021](0021-stage-1-installer.md) | The stage 1 installer is one script, run from a clone on the Pi | Accepted; follows the working default for #6, to check on a real Pi |
 | [0022](0022-live-brew-status-stream.md) | The live brew status streams as server-sent events, and goes stale instead of showing old numbers | Accepted; stale time is a working default |
+| [0024](0024-ready-check.md) | The ready check runs in the hub at each brew's turn, and only a person on the Pi or their iPhone can skip it | Accepted; time to answer, override surfaces and the Pi's check screens are working defaults |

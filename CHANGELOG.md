@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Ready check in the hub (FR-03, #28): before any brew a person says the beans, filter, water and cup are in place, or skips the check for that one brew. A brew asked for with no answer doesn't start (`not_ready`). Every answer says who said it; one an AI decided alone is refused (`ready_check_needs_a_person`).
+- The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).
+- A queued brew asks the ready check again when its turn comes: `ready_check_answer_by` on the request, answered at `POST /api/v1/queue/{request_id}/ready` (FR-02, #28).
+- The Pi touchscreen ticks off beans, filter, water and cup before Brew, offers "Skip the check this once", and asks again when a queued brew's turn comes (#28).
 - Basic Pi touchscreen at `/screen/` (`/` opens it): lists the synced recipes, brews one on a tap of Brew, and shows starting, waiting, brewing, finished, stopped or failed with the machine's reason (#20).
 - The touchscreen says when the machine is busy, shows a waiting brew's place and lets it be cancelled, and shows the hub's plain messages for the home screen, a held link and low water (#20).
 - `firmware_warning` on the machine status and on each brew in the API: a plain warning when the firmware isn't V12.0D.500, written once in core (NFR-07, #20).

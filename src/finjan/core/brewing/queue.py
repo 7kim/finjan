@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from finjan.core.brewing.brew import Brewer, BrewRun
+from finjan.core.brewing.brew import Brewer, BrewRun, ReadyCheck
 from finjan.core.brewing.history import BrewFailure, BrewRecord, StopReason
 from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.machine import MachineStatus, MachineStatusSource
@@ -280,6 +280,11 @@ class BrewQueue:
         self._running: BrewTicket | None = None
         self._worker: asyncio.Task[None] | None = None
 
+    @property
+    def ready_check(self) -> ReadyCheck:
+        """The ready check the brew action runs at each request's turn (#28)."""
+        return self._brewer.ready_check
+
     def request(self, account_recipe_id: str, profile: str = DEFAULT_PROFILE) -> BrewTicket:
         """Ask for a brew of a synced recipe. Call it from the hub's event loop.
 
@@ -370,7 +375,9 @@ class BrewQueue:
     async def _take_turn(self, ticket: BrewTicket) -> None:
         log.info("Brew request %s for %r takes its turn", ticket.request_id, ticket.profile)
         try:
-            run = await self._brewer.brew(ticket.account_recipe_id, ticket.profile)
+            run = await self._brewer.brew(
+                ticket.account_recipe_id, ticket.profile, request_id=ticket.request_id
+            )
             ticket._brew_started(run)
             record = await run.ended()
         except Exception as err:

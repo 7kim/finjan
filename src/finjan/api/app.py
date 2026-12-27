@@ -35,6 +35,7 @@ from finjan.api.models import (
     MachineState,
     Profile,
     ProfileList,
+    ReadyAnswer,
     RecipeDetail,
     RecipeList,
     RecipeSummary,
@@ -203,6 +204,7 @@ _START_ERRORS = (
     ErrorCode.RECIPE_NOT_SUPPORTED,
     ErrorCode.IDEMPOTENCY_KEY_REUSED,
     ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.READY_CHECK_NEEDS_A_PERSON,
     ErrorCode.INVALID_REQUEST,
     ErrorCode.DRIVER_ERROR,
     ErrorCode.MACHINE_UNAVAILABLE,
@@ -235,8 +237,10 @@ RequestId = Annotated[int, Path(ge=1, description="The queue's id for the brew r
     summary="Ask for a brew of a synced recipe",
     description="Runs at once when the machine is free, and otherwise waits in the queue, "
     "first come first. When its turn comes at once, the answer comes once the machine has "
-    "started the brew. A retry with the same `Idempotency-Key` gets the same request as it "
-    "stands now, or the same error, and never brews twice. A key is kept for 24 hours.",
+    "started the brew. The hub's ready check runs at the brew's turn: the body's `ready` "
+    "answer counts when the turn comes at once, and a queued brew asks again at its turn. "
+    "A retry with the same `Idempotency-Key` gets the same request as it stands now, "
+    "or the same error, and never brews twice. A key is kept for 24 hours.",
     status_code=202,
     responses=_start_responses(),
 )
@@ -257,7 +261,8 @@ async def start_brew(
         ),
     ],
 ) -> BrewRequest:
-    started = await hub.start_brew(body.recipe_id, idempotency_key, source=source)
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.start_brew(body.recipe_id, idempotency_key, source=source, ready=ready)
     if started.replayed:
         response.headers[REPLAYED] = "true"
     return BrewRequest.from_core(started.view)
@@ -302,6 +307,34 @@ def get_brew_request(hub: HubDep, request_id: RequestId) -> BrewRequest:
 )
 def cancel_brew_request(hub: HubDep, source: SourceDep, request_id: RequestId) -> BrewRequest:
     return BrewRequest.from_core(hub.cancel_brew_request(request_id, source=source))
+
+
+def _ready_responses() -> dict[int | str, dict[str, Any]]:
+    codes = {
+        ErrorCode.BREW_REQUEST_NOT_FOUND,
+        ErrorCode.READY_CHECK_NOT_ASKED,
+        *_START_ERRORS,
+    } - {ErrorCode.IDEMPOTENCY_KEY_REUSED}
+    return documented(*sorted(codes))
+
+
+@router.post(
+    "/queue/{request_id}/ready",
+    operation_id="answerReadyCheck",
+    tags=["brews"],
+    summary="Answer the ready check of a queued brew whose turn has come",
+    description="A queued brew asks again when its turn comes: its request shows "
+    "`ready_check_answer_by`. A person says the beans, filter, water and cup are in place, "
+    "or skips the check for this one brew with `override`. The answer comes once the "
+    "machine has started the brew. An answer an AI decided alone, and an override from "
+    "anywhere but the Pi or a person's iPhone, are refused.",
+    responses=_ready_responses(),
+)
+async def answer_ready_check(
+    hub: HubDep, source: SourceDep, request_id: RequestId, body: ReadyAnswer
+) -> BrewRequest:
+    view = await hub.answer_ready_check(request_id, body.to_core(), source=source)
+    return BrewRequest.from_core(view)
 
 
 @router.get(

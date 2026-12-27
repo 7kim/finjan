@@ -63,6 +63,11 @@ class ErrorCode(StrEnum):
     or one with no AI named one (#27, FR-51)."""
     NO_XBLOOM_ACCOUNT = "no_xbloom_account"
     """The profile has no xBloom account linked, so it has no recipes to sync (#41)."""
+    READY_CHECK_NEEDS_A_PERSON = "ready_check_needs_a_person"
+    """The ready check's answer or override wasn't a person's to give: an AI decided it
+    alone, or an override came through an AI or the schedule (#28, FR-03)."""
+    READY_CHECK_NOT_ASKED = "ready_check_not_asked"
+    """The brew request isn't waiting for its ready check, so there is nothing to answer (#28)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -237,4 +242,30 @@ class NoXBloomAccountError(CoreError):
         self.name = name
         super().__init__(
             f"The {name} profile has no xBloom account linked, so it has no recipes to sync."
+        )
+
+
+class ReadyCheckNeedsAPersonError(CoreError):
+    """The ready check's answer wasn't a person's to give (#28, FR-03)."""
+
+    code = ErrorCode.READY_CHECK_NEEDS_A_PERSON
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            "Only a person can answer the ready check or skip it, so Finjan didn't take this "
+            "answer.",
+            details=(reason,),
+        )
+
+
+class ReadyCheckNotAskedError(CoreError):
+    """The brew request isn't waiting for its ready check (#28)."""
+
+    code = ErrorCode.READY_CHECK_NOT_ASKED
+
+    def __init__(self, request_id: int) -> None:
+        self.request_id = request_id
+        super().__init__(
+            f"Brew request {request_id} isn't waiting for its ready check, so there is "
+            "nothing to answer."
         )
