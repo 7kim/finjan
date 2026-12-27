@@ -27,12 +27,13 @@ from finjan.driver.interface import (
     MachineConnectError,
     MachineEvent,
     MachineHeldError,
+    MachineNoReplyError,
     MachineNotFoundError,
     MachineRefusedError,
     MachineState,
     RecipeData,
 )
-from finjan.driver.refusals import refusal_code, refusal_for
+from finjan.driver.refusals import refusal_code, refusals_for
 
 log = logging.getLogger("finjan.driver.simulator")
 
@@ -63,6 +64,8 @@ class SimulatedPour:
     water_ml: float
     flow_ml_s: float
     pause_s: float = 0.0
+    temperature: float | str | None = None
+    """The recipe's target, passed on with the pour. The machine measures none."""
 
     @property
     def seconds(self) -> float:
@@ -81,6 +84,10 @@ class SimulatedRecipe:
     @property
     def grinds(self) -> bool:
         return self.grind > 0
+
+    @property
+    def water_ml(self) -> float:
+        return sum(pour.water_ml for pour in self.pours)
 
 
 def parse_recipe(recipe: RecipeData) -> SimulatedRecipe | None:
@@ -118,7 +125,9 @@ def _parse_pour(raw: object) -> SimulatedPour | None:
         return None
     if water <= 0 or flow <= 0 or pause < 0:
         return None
-    return SimulatedPour(water_ml=water, flow_ml_s=flow, pause_s=pause)
+    temperature = raw.get("temperature")
+    target = temperature if isinstance(temperature, str) else _number(temperature)
+    return SimulatedPour(water_ml=water, flow_ml_s=flow, pause_s=pause, temperature=target)
 
 
 def _number(value: object) -> float | None:
@@ -182,6 +191,7 @@ class SimulatedStudio:
         self._listener: EventListener | None = None
         self._on_lost: LinkLostListener | None = None
         self._forced: list[tuple[str | None, CommandRefusal]] = []
+        self._silent: list[tuple[str | None, bool]] = []
         self._hooks: dict[int, list[StudioAction]] = {}
         self._loaded: SimulatedRecipe | None = None
         self._brew: asyncio.Task[None] | None = None
@@ -196,6 +206,8 @@ class SimulatedStudio:
         """Every event the machine sent, whether or not anyone was listening."""
         self.accepted: list[str] = []
         """Every command the machine accepted, in order."""
+        self.received: list[str] = []
+        """Every command that reached the machine, refused or not, in order."""
         self.link_opens = 0
         """How many times a link to the machine was opened."""
 
@@ -259,6 +271,17 @@ class SimulatedStudio:
         if command is not None and command not in COMMANDS:
             raise ValueError(f"Unknown command {command!r}; use one of {COMMANDS}")
         self._forced.append((command, reason))
+
+    def stay_silent_next(self, command: str | None = None, *, took_it: bool = False) -> None:
+        """Send no answer to the next command (or the next ``command``).
+
+        With ``took_it`` the machine carries the command out and only its
+        answer is lost, as when the link drops after it arrived; otherwise the
+        command never reached it. Either way the sender can't tell which.
+        """
+        if command is not None and command not in COMMANDS:
+            raise ValueError(f"Unknown command {command!r}; use one of {COMMANDS}")
+        self._silent.append((command, took_it))
 
     def at_pour(self, pour: int, action: StudioAction) -> None:
         """Run ``action`` when pour ``pour`` (1-based) of the next brew starts.
@@ -360,40 +383,68 @@ class SimulatedStudio:
 
     def load_recipe(self, owner: object, recipe: RecipeData) -> None:
         """Take a recipe for the next ``start``, or refuse it."""
-        self._require_link(owner)
+        self._receive(owner, LOAD_RECIPE)
+        took_it = self._take_silence(LOAD_RECIPE)
+        if took_it is False:
+            raise MachineNoReplyError(LOAD_RECIPE, "recipe")
         reasons = self._refusals(LOAD_RECIPE)
         parsed = parse_recipe(recipe)
         if parsed is None:
             reasons.append(CommandRefusal.RECIPE_REJECTED)
         if parsed is None or reasons:
-            self._refuse(LOAD_RECIPE, reasons)
+            self._refuse(LOAD_RECIPE, reasons, parsed)
         self._loaded = parsed
         self.accepted.append(LOAD_RECIPE)
+        if took_it:
+            raise MachineNoReplyError(LOAD_RECIPE, "recipe")
 
     def start(self, owner: object) -> None:
         """Start the loaded recipe, or refuse."""
-        self._require_link(owner)
+        self._receive(owner, START)
+        took_it = self._take_silence(START)
+        if took_it is False:
+            raise MachineNoReplyError(START, "execute")
         reasons = self._refusals(START)
         recipe = self._loaded
         if recipe is None:
             # The firmware's "not in a state that accepts this command".
             reasons.append(CommandRefusal.MACHINE_BUSY)
         if recipe is None or reasons:
-            self._refuse(START, reasons)
+            self._refuse(START, reasons, recipe)
         self._loaded = None
         self.accepted.append(START)
         self._begin(recipe)
         self._brew = asyncio.get_running_loop().create_task(self._run(recipe))
+        if took_it:
+            raise MachineNoReplyError(START, "execute")
 
     def stop(self, owner: object) -> None:
         """Stop the brew that is running. Accepted, and does nothing, when idle."""
-        self._require_link(owner)
+        self._receive(owner, STOP)
+        took_it = self._take_silence(STOP)
+        if took_it is False:
+            raise MachineNoReplyError(STOP, "stop")
         reasons = self._refusals(STOP)
         if reasons:
-            self._refuse(STOP, reasons)
+            self._refuse(STOP, reasons, None)
         self.accepted.append(STOP)
         if self._brewing:
             self._stop_requested = True
+        if took_it:
+            raise MachineNoReplyError(STOP, "stop")
+
+    def _receive(self, owner: object, command: str) -> None:
+        self._require_link(owner)
+        self.received.append(command)
+
+    def _take_silence(self, command: str) -> bool | None:
+        """None to answer; False to drop the command unheard; True to do it unanswered."""
+        for index, (wanted, took_it) in enumerate(self._silent):
+            if wanted is None or wanted == command:
+                del self._silent[index]
+                log.info("The simulated xBloom Studio sends no answer to %s", command)
+                return took_it
+        return None
 
     def _require_link(self, owner: object) -> None:
         if not self.has_link(owner):
@@ -419,13 +470,16 @@ class SimulatedStudio:
         return []
 
     @staticmethod
-    def _refuse(command: str, reasons: list[CommandRefusal]) -> NoReturn:
-        # The firmware ORs every condition into one field; the reason is read
+    def _refuse(
+        command: str, reasons: list[CommandRefusal], recipe: SimulatedRecipe | None
+    ) -> NoReturn:
+        # The firmware ORs every condition into one field; the reasons are read
         # from it bit by bit, as the app does.
         code = refusal_code(*reasons)
-        reason = refusal_for(code) or reasons[0]
-        log.info("The simulated xBloom Studio refused %s: %s (0x%06X)", command, reason, code)
-        raise MachineRefusedError(command, reason, code)
+        read = refusals_for(code) or (reasons[0],)
+        water = recipe.water_ml if recipe is not None and CommandRefusal.NO_WATER in read else None
+        log.info("The simulated xBloom Studio refused %s: %s (0x%06X)", command, read, code)
+        raise MachineRefusedError(command, read[0], code, reasons=read, water_needed_ml=water)
 
     # --- The brew -----------------------------------------------------------
 
@@ -447,7 +501,10 @@ class SimulatedStudio:
                 self._pour = number
                 if number == 1:
                     self._emit(EventKind.WATERING_STARTED)
-                self._emit(EventKind.POUR, {"pour": number, "pours": len(recipe.pours)})
+                detail: dict[str, object] = {"pour": number, "pours": len(recipe.pours)}
+                if pour.temperature is not None:
+                    detail["target_temperature"] = pour.temperature
+                self._emit(EventKind.POUR, detail)
                 self._run_hooks(number)
                 await self._advance(pour.seconds, flow_ml_s=pour.flow_ml_s)
                 if number == 1 and recipe.grinds and self.water_before_grinder:
@@ -488,7 +545,7 @@ class SimulatedStudio:
 
     def _check_for_end(self, *, pouring: bool) -> None:
         if self._stop_requested:
-            self._end(EventKind.BREW_STOPPED, {"pour": self._pour})
+            self._end(EventKind.BREW_STOPPED, {"pour": self._pour, "by": "finjan"})
             raise _BrewOverError
         reason = self._fault
         if reason is None and pouring and self._water_low:

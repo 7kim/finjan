@@ -5,10 +5,22 @@ implements it on xbloom-py's ``XBloomBleClient``; tests put a fake in its place,
 so nothing in the test suite needs a real machine or a Bluetooth adapter.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Protocol
 
-from xbloom.ble import NotTheMachine, XBloomBleClient
+from xbloom.ble import (
+    CMD_BREW_STOP,
+    CMD_EXECUTE,
+    SETTLE_AFTER_ECHO_S,
+    CommandRefused,
+    NotTheMachine,
+    XBloomBleClient,
+    _build_frame,
+    build_brew_frames,
+    frame_command_code,
+    refusal_code,
+)
 
 from finjan.driver.interface import (
     MachineConnectError,
@@ -16,6 +28,7 @@ from finjan.driver.interface import (
     MachineNotFoundError,
     MachineUnavailableError,
 )
+from finjan.driver.recipe import BrewPlan, to_xbloom_recipe
 
 NotificationHandler = Callable[[Mapping[str, object]], Awaitable[None]]
 """Called with each decoded notification the machine sends."""
@@ -41,9 +54,97 @@ class BleLink(Protocol):
         """Ask the machine for its status reply, or None if it didn't answer in time."""
         ...
 
+    async def send_recipe(self, plan: BrewPlan, timeout_s: float) -> None:
+        """Send a recipe without starting it, one frame at a time, each sent once.
+
+        Each frame waits up to
+        ``timeout_s`` for the machine's answer before the next goes. Raises
+        :class:`LinkRefusedError` or :class:`LinkNoReplyError` and sends nothing
+        more.
+        """
+        ...
+
+    async def send_start(self, timeout_s: float) -> None:
+        """Start the recipe the machine was sent. Raises as :meth:`send_recipe` does."""
+        ...
+
+    async def send_stop(self, timeout_s: float) -> None:
+        """Stop the brew that is running. Raises as :meth:`send_recipe` does."""
+        ...
+
+
+class LinkRefusedError(Exception):
+    """The machine answered a frame with a refusal.
+
+    Attributes:
+        step: The frame's name, such as "recipe" or "execute".
+        code: The raw 24-bit refusal field from the reply, 0 if it couldn't be read.
+    """
+
+    def __init__(self, step: str, code: int) -> None:
+        super().__init__(f"The machine refused {step!r} (0x{code:06X})")
+        self.step = step
+        self.code = code
+
+
+class LinkNoReplyError(Exception):
+    """The machine sent no answer to a frame, so whether it took it is unknown."""
+
+    def __init__(self, step: str) -> None:
+        super().__init__(f"The machine didn't answer {step!r}")
+        self.step = step
+
 
 LinkFactory = Callable[[NotificationHandler], BleLink]
 """Makes a fresh, unopened link that passes notifications to the handler."""
+
+
+LOAD_STEPS = ("bypass+dose", "set_cup", "recipe")
+"""The frames that load a recipe, in order. The handshake went out on connect."""
+START_STEP = "execute"
+STOP_STEP = "stop"
+
+
+def load_frames(plan: BrewPlan) -> list[tuple[str, bytes]]:
+    """The frames that load ``plan``, named, in send order.
+
+    These are xbloom-py's brew frames without the handshake, which went out on
+    connect, and without execute, which is :data:`START_FRAME`: loading and
+    starting are separate steps, as in the machine's own app.
+    """
+    frames = build_brew_frames(to_xbloom_recipe(plan))[1:4]
+    return list(zip(LOAD_STEPS, frames, strict=True))
+
+
+# xbloom-py builds these inside its own brew calls only, so the frames are made
+# with its frame builder here: execute (8002) and the full brew stop (40519).
+START_FRAME = _build_frame(CMD_EXECUTE)
+STOP_FRAME = _build_frame(CMD_BREW_STOP)
+
+
+class _ReplyKeepingClient(XBloomBleClient):
+    """xbloom-py's client, keeping the last reply frame to each command.
+
+    ``write_confirmed`` reports a refusal by its reason only; the driver needs
+    the raw field too, to read every bit it carries (NFR-22, NFR-23).
+    """
+
+    def __init__(
+        self,
+        device_or_name: object,
+        *,
+        timeout: float,
+        on_event: NotificationHandler,
+    ) -> None:
+        super().__init__(device_or_name, timeout=timeout, on_event=on_event)
+        self.replies: dict[int, bytes] = {}
+
+    def note_reply(self, frame: bytes) -> None:
+        code = frame_command_code(frame)
+        if code is not None:
+            # Kept before the waiter is told, so the raw frame is there when it wakes.
+            self.replies[code] = bytes(frame)
+        super().note_reply(frame)
 
 
 class XBloomLink:
@@ -56,7 +157,9 @@ class XBloomLink:
         *,
         timeout_s: float = 15.0,
     ) -> None:
-        self._client = XBloomBleClient(device_or_name, timeout=timeout_s, on_event=on_notification)
+        self._client = _ReplyKeepingClient(
+            device_or_name, timeout=timeout_s, on_event=on_notification
+        )
 
     async def open(self) -> None:
         # XBloomBleClient connects in its async context entry; the driver needs
@@ -73,6 +176,39 @@ class XBloomLink:
     async def read_machine_info(self, timeout_s: float) -> Mapping[str, object] | None:
         info = await self._client.read_status_snapshot(timeout=timeout_s)
         return dict(info) if info is not None else None
+
+    async def send_recipe(self, plan: BrewPlan, timeout_s: float) -> None:
+        for number, (step, frame) in enumerate(load_frames(plan)):
+            if number:
+                await asyncio.sleep(SETTLE_AFTER_ECHO_S)
+            await self._send(step, frame, timeout_s)
+
+    async def send_start(self, timeout_s: float) -> None:
+        await self._send(START_STEP, START_FRAME, timeout_s)
+
+    async def send_stop(self, timeout_s: float) -> None:
+        await self._send(STOP_STEP, STOP_FRAME, timeout_s)
+
+    async def _send(self, step: str, frame: bytes, timeout_s: float) -> None:
+        """Send one frame once and wait for its answer (NFR-04: never re-sent)."""
+        code = frame_command_code(frame)
+        if code is not None:
+            self._client.replies.pop(code, None)
+        try:
+            accepted = await self._client.send_command(
+                step,
+                frame,
+                timeout=timeout_s,
+                max_attempts=1,
+                retry_only_when_sleeping=False,
+            )
+        except CommandRefused as err:
+            reply = self._client.replies.get(code) if code is not None else None
+            raise LinkRefusedError(step, (refusal_code(reply) or 0) if reply else 0) from err
+        if not accepted:
+            # No answer, or no way to read answers on this link: either way the
+            # machine's side is unknown.
+            raise LinkNoReplyError(step)
 
 
 def xbloom_link_factory(device_or_name: object, *, timeout_s: float = 15.0) -> LinkFactory:

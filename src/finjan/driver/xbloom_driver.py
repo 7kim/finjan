@@ -13,28 +13,52 @@ On every new link the driver reads the firmware version, logs it and warns when
 it isn't the tested one (NFR-07). When another device holds the link, connect
 raises :class:`MachineHeldError` or :class:`MachineNotFoundError`, never a
 silent failure.
+
+Loading a recipe and starting it are separate steps (#11), each returning only
+once the machine acknowledged it. A loaded recipe keeps the link open until it
+is started, for up to ``loaded_hold_s``, and a running brew keeps it until the
+brew ends, so its events are heard. Every command goes out once: a refusal or
+a missing answer is reported, never re-sent (NFR-04).
 """
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
-from collections.abc import AsyncIterator, Mapping
+import time
+from collections.abc import AsyncIterator, Callable, Mapping
 
+from finjan.driver.brew_events import LACK_OF_WATER, MACHINE_INFO, BrewTracker
 from finjan.driver.events import EventHub
 from finjan.driver.firmware import check_firmware
 from finjan.driver.interface import (
+    CommandRefusal,
     EventKind,
     LinkState,
     MachineEvent,
+    MachineNoReplyError,
+    MachineRefusedError,
+    MachineState,
     MachineStatus,
     MachineUnavailableError,
+    NothingLoadedError,
     RecipeData,
 )
-from finjan.driver.link import BleLink, LinkFactory, classify_connect_error
+from finjan.driver.link import (
+    BleLink,
+    LinkFactory,
+    LinkNoReplyError,
+    LinkRefusedError,
+    classify_connect_error,
+)
+from finjan.driver.recipe import BrewPlan, plan_recipe
+from finjan.driver.refusals import refusals_for
 
 log = logging.getLogger("finjan.driver")
 
-_COMMANDS_TICKET = "Loading, starting and stopping a recipe come with issue #11."
+LOAD_RECIPE = "load_recipe"
+START = "start"
+STOP = "stop"
 
 
 class XBloomDriver:
@@ -48,14 +72,23 @@ class XBloomDriver:
             0 lets it go at once.
         firmware_timeout_s: How long to wait for the machine's status reply
             that carries the firmware version.
+        command_timeout_s: How long each frame of a command waits for the
+            machine's answer. 3 s is xbloom-py's wait for a brew step.
+        loaded_hold_s: How long a loaded recipe keeps the link open waiting
+            for ``start``. After that the link is let go; the machine may keep
+            the recipe, but the driver no longer counts on it.
+        clock: Seconds, for brew timings. Tests pass a fake one.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 (one factory and keyword-only settings)
         self,
         link_factory: LinkFactory,
         *,
         release_after_s: float = 0.0,
         firmware_timeout_s: float = 3.0,
+        command_timeout_s: float = 3.0,
+        loaded_hold_s: float = 120.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._link_factory = link_factory
         self._release_after_s = release_after_s
@@ -65,6 +98,12 @@ class XBloomDriver:
         self._users = 0
         self._held = False
         self._release_task: asyncio.Task[None] | None = None
+        self._command_timeout_s = command_timeout_s
+        self._loaded_hold_s = loaded_hold_s
+        self._command_lock = asyncio.Lock()
+        self._loaded: BrewPlan | None = None
+        self._loaded_task: asyncio.Task[None] | None = None
+        self._brew = BrewTracker(clock)
         self._events = EventHub()
         self._status = MachineStatus(link=LinkState.DISCONNECTED)
 
@@ -76,24 +115,68 @@ class XBloomDriver:
         return self.status()
 
     async def disconnect(self) -> None:
+        """Let the link go, once no recipe waits for start and no brew runs on it."""
         self._held = False
-        if self._users == 0:
+        if not self._needs_link:
             await self._close()
 
     def status(self) -> MachineStatus:
         link = self._link
         if link is not None and self._status.link is LinkState.CONNECTED and not link.is_connected:
             self._lost()
-        return self._status
+        status = self._status
+        if status.link is LinkState.CONNECTED and self._brew.active:
+            return dataclasses.replace(status, machine_state=MachineState.BUSY)
+        return status
 
     async def load_recipe(self, recipe: RecipeData) -> None:
-        raise NotImplementedError(_COMMANDS_TICKET)
+        plan = plan_recipe(recipe)  # a malformed recipe fails before the link opens
+        async with self._command_lock, self.session():
+            link = self._require_link()
+            try:
+                await link.send_recipe(plan, self._command_timeout_s)
+            except LinkRefusedError as err:
+                raise self._refused(LOAD_RECIPE, err, plan) from err
+            except LinkNoReplyError as err:
+                raise self._unanswered(LOAD_RECIPE, err) from err
+            log.info("The xBloom Studio took the recipe %r; it waits for start", plan.name)
+            self._hold_loaded(plan)
 
     async def start(self) -> None:
-        raise NotImplementedError(_COMMANDS_TICKET)
+        plan = self._loaded
+        if plan is None:
+            raise NothingLoadedError()
+        async with self._command_lock, self.session():
+            link = self._require_link()
+            # Followed from before the start goes out, so a notification that
+            # comes on the heels of the machine's answer is heard as this brew's.
+            self._brew.begin(plan)
+            try:
+                await link.send_start(self._command_timeout_s)
+            except LinkRefusedError as err:
+                self._brew.forget()
+                raise self._refused(START, err, plan) from err
+            except LinkNoReplyError as err:
+                # Whether a brew started is unknown, so the recipe isn't kept
+                # for another start: a second start could brew twice.
+                self._brew.forget()
+                self._drop_loaded()
+                raise self._unanswered(START, err) from err
+            self._drop_loaded()
+            log.info("The xBloom Studio started the recipe %r", plan.name)
 
     async def stop(self) -> None:
-        raise NotImplementedError(_COMMANDS_TICKET)
+        async with self._command_lock, self.session():
+            link = self._require_link()
+            try:
+                await link.send_stop(self._command_timeout_s)
+            except LinkRefusedError as err:
+                raise self._refused(STOP, err, None) from err
+            except LinkNoReplyError as err:
+                raise self._unanswered(STOP, err) from err
+            log.info("The xBloom Studio took the stop")
+            for event in self._brew.stopped():
+                self._events.emit(event)
 
     def events(self) -> AsyncIterator[MachineEvent]:
         return self._events.subscribe()
@@ -111,8 +194,13 @@ class XBloomDriver:
             self._users -= 1
             await self._release_if_idle()
 
+    @property
+    def _needs_link(self) -> bool:
+        """Something still needs the link: a caller, a recipe waiting, or a brew."""
+        return self._users > 0 or self._held or self._loaded is not None or self._brew.active
+
     async def _release_if_idle(self) -> None:
-        if self._users > 0 or self._held:
+        if self._needs_link:
             return
         if self._release_after_s <= 0:
             await self._close()
@@ -151,12 +239,15 @@ class XBloomDriver:
                 self._fail(failure, err)
                 raise failure from err
             self._link = link
-            firmware = await self._read_firmware(link)
+            info = await self._read_info(link)
+            firmware = _firmware_of(info)
+            water = info.get("water_enough") if info is not None else None
             self._set_status(
                 MachineStatus(
                     link=LinkState.CONNECTED,
                     firmware_version=firmware,
                     firmware_tested=check_firmware(firmware),
+                    water_low=water == 0 if water in (0, 1) else None,
                 )
             )
             log.info("Connected to the xBloom Studio")
@@ -168,21 +259,17 @@ class XBloomDriver:
                 )
             )
 
-    async def _read_firmware(self, link: BleLink) -> str | None:
+    async def _read_info(self, link: BleLink) -> Mapping[str, object] | None:
         try:
-            info = await link.read_machine_info(self._firmware_timeout_s)
+            return await link.read_machine_info(self._firmware_timeout_s)
         except Exception as err:  # a failed read is logged; the link stays usable
             log.warning("Reading the machine's status reply failed: %s", err)
             return None
-        if info is None:
-            return None
-        version = info.get("fw_version")
-        return version if isinstance(version, str) else None
 
     async def _close(self, *, only_if_idle: bool = False) -> None:
         self._cancel_release()
         async with self._lock:
-            if only_if_idle and (self._users > 0 or self._held):
+            if only_if_idle and self._needs_link:
                 return  # someone started using the link while this waited
             link = self._link
             self._link = None
@@ -202,6 +289,10 @@ class XBloomDriver:
 
     def _lost(self) -> None:
         self._link = None
+        # Nothing more can be heard on the link, so neither the waiting recipe
+        # nor the brew is followed any further.
+        self._drop_loaded()
+        self._brew.forget()
         self._set_status(
             MachineStatus(
                 link=LinkState.DISCONNECTED,
@@ -224,5 +315,80 @@ class XBloomDriver:
     def _set_status(self, status: MachineStatus) -> None:
         self._status = status
 
+    # --- Commands -----------------------------------------------------------
+
+    def _require_link(self) -> BleLink:
+        link = self._link
+        if link is None:  # the session opened it; only a drop since can clear it
+            raise MachineUnavailableError("The Bluetooth link to the xBloom Studio dropped.")
+        return link
+
+    def _refused(
+        self, command: str, err: LinkRefusedError, plan: BrewPlan | None
+    ) -> MachineRefusedError:
+        reasons = refusals_for(err.code) or (CommandRefusal.MACHINE_BUSY,)
+        water = plan.water_ml if plan is not None and CommandRefusal.NO_WATER in reasons else None
+        if CommandRefusal.NO_WATER in reasons:
+            self._set_water_low(low=True)
+        log.warning(
+            "The xBloom Studio refused %s at %r: %s (0x%06X)",
+            command,
+            err.step,
+            ", ".join(reasons),
+            err.code,
+        )
+        return MachineRefusedError(
+            command, reasons[0], err.code, reasons=reasons, water_needed_ml=water
+        )
+
+    @staticmethod
+    def _unanswered(command: str, err: LinkNoReplyError) -> MachineNoReplyError:
+        log.warning("The xBloom Studio didn't answer %s at %r; not re-sent", command, err.step)
+        return MachineNoReplyError(command, err.step)
+
+    def _hold_loaded(self, plan: BrewPlan) -> None:
+        self._drop_loaded()
+        self._loaded = plan
+        self._loaded_task = asyncio.create_task(self._let_loaded_go())
+
+    async def _let_loaded_go(self) -> None:
+        await asyncio.sleep(self._loaded_hold_s)
+        self._loaded_task = None
+        if self._loaded is not None:
+            log.info("No start came for the loaded recipe; letting the link go")
+            self._loaded = None
+            await self._release_if_idle()
+
+    def _drop_loaded(self) -> None:
+        self._loaded = None
+        task = self._loaded_task
+        self._loaded_task = None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
+    # --- What the machine says -------------------------------------------
+
+    def _set_water_low(self, *, low: bool) -> None:
+        if self._status.link is LinkState.CONNECTED:
+            self._set_status(dataclasses.replace(self._status, water_low=low))
+
     async def _on_notification(self, decoded: Mapping[str, object]) -> None:
         self._events.emit(MachineEvent(EventKind.MACHINE_NOTICE, dict(decoded)))
+        cmd = decoded.get("cmd")
+        water = decoded.get("water_enough")
+        if cmd in (LACK_OF_WATER, MACHINE_INFO) and water in (0, 1):
+            low = water == 0
+            changed = self._status.water_low is not low
+            self._set_water_low(low=low)
+            if cmd == LACK_OF_WATER and changed:
+                self._events.emit(MachineEvent(EventKind.WATER_LEVEL, {"low": low}))
+        was_brewing = self._brew.active
+        for event in self._brew.feed(decoded):
+            self._events.emit(event)
+        if was_brewing and not self._brew.active:
+            await self._release_if_idle()
+
+
+def _firmware_of(info: Mapping[str, object] | None) -> str | None:
+    version = info.get("fw_version") if info is not None else None
+    return version if isinstance(version, str) else None

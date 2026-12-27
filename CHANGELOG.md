@@ -25,3 +25,9 @@ All notable changes to Finjan are recorded here. The format follows
 - Brew events in the driver interface: grinder started and ran, watering started, pour number, weight, time left, finished, stopped, and error with a reason (#10).
 - Scriptable simulator scenarios: settable firmware, scripted refusals, faults and actions at a pour, and the whole-bean path where water starts before the grinder runs (#10).
 - A simulated link, so the real driver's connect, firmware check and held-link error run against the simulator (#10).
+- The xBloom Studio driver loads a recipe and starts it as two separate steps, each returning once the machine has acknowledged it, and stops a running brew (#11).
+- Refusals are read bit by bit and every reason is shown: off the standby screen asks to go back to standby (NFR-22), and short of water gives the water the recipe needs (NFR-23) (#11).
+- The driver never sends a command twice by itself: a refusal or a missing answer is reported, and an unanswered start keeps no recipe for a second start (NFR-04) (#11).
+- Brew events from the machine's own notifications: grinder ran, watering started, pour number with the recipe's target temperature, weight, an estimated time left, finished, stopped and error with the machine's reason (#11).
+- Recipes reach the driver in Finjan's field names from #12; a recipe with bypass water is refused until the driver can send it (#11).
+- The simulated link carries load, start and stop, and sends the machine's notifications, so the real driver's brew runs end to end against the simulator; the simulator can leave a command unanswered (#11).
