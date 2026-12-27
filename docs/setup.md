@@ -45,7 +45,7 @@ gitleaks runs before every commit and in CI. If it stops a commit, take the secr
 
 ## The secrets file
 
-xBloom passwords and AI keys live in one file, by default `~/.config/finjan/secrets.toml` (or `$XDG_CONFIG_HOME/finjan/secrets.toml`). Set `FINJAN_SECRETS_PATH` to use another file. [secrets.example.toml](secrets.example.toml) shows the layout. To make one:
+xBloom passwords, AI keys and the Tailscale auth key live in one file, by default `~/.config/finjan/secrets.toml` (or `$XDG_CONFIG_HOME/finjan/secrets.toml`). Set `FINJAN_SECRETS_PATH` to use another file. [secrets.example.toml](secrets.example.toml) shows the layout. To make one:
 
 ```sh
 install -d -m 700 ~/.config/finjan
@@ -139,12 +139,14 @@ The repo is private, so git asks for your GitHub login or a token. The installer
 2. makes the `finjan` user, which runs the hub (home `/var/lib/finjan`, in the `bluetooth` group), and the `finjan-screen` user, which runs the screen and can't read the secrets,
 3. copies the hub to `/opt/finjan` and installs it from `uv.lock`, with no dev tools; the code belongs to root,
 4. asks for Hakim's xBloom email and password and writes them to `/var/lib/finjan/.config/finjan/secrets.toml` (mode 600). The password isn't shown, and the login stays on the Pi,
-5. writes `/etc/finjan/hub.env` for settings with no secrets (`FINJAN_MACHINE`, `FINJAN_PORT`, `FINJAN_HOST`),
-6. installs and starts `finjan-hub.service` and `finjan-screen.service`, both on boot.
+5. writes `/etc/finjan/hub.env` for settings with no secrets (`FINJAN_MACHINE`, `FINJAN_PORT`),
+6. installs Tailscale, asks for a Tailscale auth key (not shown, Enter skips it), keeps it in the same secrets file, and adds the Pi to the tailnet as `finjan` (see [Tailscale](#tailscale-the-tailnet-and-the-iphones)),
+7. once the Pi is on the tailnet, opens the hub to the home network and the tailnet only, behind its own firewall (`finjan-firewall.service`),
+8. installs and starts `finjan-hub.service` and `finjan-screen.service`, both on boot.
 
-`sudo ./deploy/pi/install.sh --no-screen` sets up the hub alone. Stage 2 (Tailscale, the daily backup and the restore test) is not in it yet (#6).
+`sudo ./deploy/pi/install.sh --no-screen` sets up the hub alone. `--no-tailscale` leaves Tailscale out and keeps the hub on the Pi only. The daily backup and the restore test are not in it yet (#48, #49).
 
-**Running it again is safe.** It updates the code and dependencies, keeps the secrets file and `hub.env` as they are, and restarts the hub. To update the hub: `git pull`, then run it again. To change the xBloom login, edit the secrets file as `finjan` (`sudo -u finjan nano /var/lib/finjan/.config/finjan/secrets.toml`), or move it away and run the installer again.
+**Running it again is safe.** It updates the code and dependencies, keeps the secrets file and `hub.env` as they are, keeps the Pi on the tailnet without using the key again, and restarts the hub. To update the hub: `git pull`, then run it again. To change the xBloom login, edit the secrets file as `finjan` (`sudo -u finjan nano /var/lib/finjan/.config/finjan/secrets.toml`), or move it away and run the installer again.
 
 **Checking it:**
 
@@ -158,4 +160,36 @@ The hub restarts by itself 5 seconds after a crash, with no limit. A bad secrets
 
 Until the real machine is wired in, the hub reports no machine. To try the whole flow with the simulated xBloom Studio, put `FINJAN_MACHINE=simulator` in `/etc/finjan/hub.env` and restart the hub.
 
-**Testing the installer without a Pi:** `make installer` runs shellcheck on the scripts, then runs the installer four times in a fresh Debian container with a fake login and checks the result. It needs Docker, and CI runs it in the `Pi installer dry run` job. The units and scripts are in `deploy/pi/`. See [decision 0021](decisions/0021-stage-1-installer.md).
+**Testing the installer without a Pi:** `make installer` runs shellcheck on the scripts, then runs the installer several times in a fresh Debian container with a fake login, a fake Tailscale key and a mock `tailscale` that never reaches Tailscale, and checks the result, the firewall included. It needs Docker, and CI runs it in the `Pi installer dry run` job. The units and scripts are in `deploy/pi/`. See [decision 0021](decisions/0021-stage-1-installer.md) and [decision 0023](decisions/0023-installer-tailscale.md).
+
+### Tailscale: the tailnet and the iPhones
+
+The iPhones and computers reach the hub through Tailscale, on Hakim's tailnet (NFR-08, #29). Phones and the touchscreen at home reach it on the home network too, so it works when the internet is down. Nothing else reaches it: the firewall drops every other address. Everything here fits Tailscale's free Personal plan (NFR-20): it uses no tags, access rule changes, Funnel, Serve or subnet routes.
+
+**Before the installer, once (Hakim):**
+
+1. Sign in to the [Tailscale admin console](https://login.tailscale.com/admin) with your account.
+2. Open **Settings > Keys** and choose **Generate auth key**. Leave **Reusable** off, so the key works once; a short expiry, like 1 day, is fine. Leave **Ephemeral** off, or the Pi drops off the tailnet when it goes offline. Copy the key. It starts with `tskey-`.
+3. Run the installer on the Pi and paste the key when it asks. It isn't shown and stays only in the Pi's secrets file. Don't paste it anywhere else.
+4. Back in the admin console, open **Machines**, find `finjan`, and choose **Disable key expiry**, so the Pi stays on the tailnet (by default it would have to log in again after 180 days).
+
+The installer ends by printing the hub's tailnet address, like `http://finjan.<your-tailnet>.ts.net:8000/`. **Machines** in the admin console shows the same name.
+
+To add the key later, run the installer again: it asks while the Pi isn't on the tailnet. If the key was spent or expired, make a new one and replace `auth_key` in the `[tailscale]` table of the secrets file (`sudo -u finjan nano /var/lib/finjan/.config/finjan/secrets.toml`), then run the installer again.
+
+**On each iPhone:**
+
+1. Install **Tailscale** from the App Store.
+2. Sign in. Hakim signs in with his own account. For his brother, Hakim either invites him in the admin console (**Users > Invite users**) or shares only the Pi with him (**Machines > finjan > Share**); then the brother signs in with his own account and accepts. Sharing shows him only the Pi.
+3. Allow the VPN configuration when iOS asks, and leave Tailscale connected.
+4. Open the tailnet address in Safari.
+
+**Checking it** (the test in #29): on mobile data, with Tailscale on, the address opens the web app; with Tailscale off, it doesn't. On the Pi:
+
+```sh
+tailscale status
+systemctl status finjan-firewall
+sudo nft list table inet finjan
+```
+
+**Taking it out:** `sudo ./deploy/pi/install.sh --no-tailscale` puts the hub back on the Pi only and removes the firewall. Tailscale stays installed and logged in; `sudo tailscale logout` takes the Pi off the tailnet.

@@ -22,6 +22,8 @@ dependencies = [
 finjan-secrets-check = "finjan.core.secrets.startup:main"
 # Make the secrets file on the Pi, asking for the xBloom login there; the installer runs it (#21).
 finjan-secrets-setup = "finjan.core.secrets.setup:main"
+# Hand the Tailscale auth key from the secrets file to `tailscale up`, through a pipe (#29).
+finjan-tailscale-key = "finjan.core.secrets.tailscale_key:main"
 # Start the hub: secrets, database, recipe sync and the API (#18).
 finjan-hub = "finjan.main:main"
 

@@ -1,0 +1,24 @@
+# The Finjan hub's firewall (#29). Installed by deploy/pi/install.sh once the Pi
+# is on the tailnet. It loads /etc/finjan/firewall.nft, which lets only this Pi,
+# the local network and the tailnet reach the hub's port, before the network
+# comes up. The hub needs it (finjan-hub.service.d/tailnet.conf), so the hub is
+# never open to every address without it.
+[Unit]
+Description=Finjan firewall: only this Pi, the local network and the tailnet reach the hub
+Documentation=https://github.com/7kim/finjan/blob/main/docs/decisions/0023-installer-tailscale.md
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target finjan-hub.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/finjan/firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/finjan/firewall.nft
+ExecStop=/usr/sbin/nft delete table inet finjan
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=sysinit.target
