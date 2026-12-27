@@ -7,6 +7,9 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Make and edit recipes in Finjan on the iPhone (FR-13, NFR-01, #42): a "Recipes you made" panel and an editor with every setting, from dose, ratio, grind and grinder speed to each pour's water, temperature, pattern, flow, pause and agitation, and bypass water. Every save runs the limits check, and a failing value is shown next to its field, in English and Arabic.
+- `made_recipes` (migration 0019), and `GET`, `POST /api/v1/profiles/{profile_id}/made-recipes` and `GET`, `PUT /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}`. Each recipe belongs to the profile that made it; the guest keeps none. Two activity log actions, `recipe_made` and `recipe_changed` (#42).
+- Errors now name the field each problem is in, in `fields`, for a recipe outside the limits and for a request that doesn't match the models. It is left out when no field is named. Decision 0033 (#42).
 - Pi brew flow (FR-49, NFR-17, #32): the Pi touchscreen opens on **Who's brewing?**. A person taps their name, then their usual, then **It's ready**, and the brew, its history and its activity log entry count for them: three taps from the names. Each person sees only their own recipes, with their usual on top, and the screen follows their language.
 - `POST /api/v1/profiles/{profile_id}/brews` and `DELETE /api/v1/profiles/{profile_id}/queue/{request_id}`, for the Pi's own touchscreen only; from anywhere else they answer `pi_only` (#32).
 - **Make this my usual** on the Pi's recipe screen, and the Pi's ready check override now reads **It's ready**. The Pi goes back to the names after a finished brew and after 90 seconds with no tap. Decision 0032 (#32).
