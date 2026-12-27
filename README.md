@@ -30,6 +30,10 @@ make check     # lint, format check, type check, layer check and tests
 
 Every surface uses one API, under `/api/v1` (FR-48, NFR-25). Its OpenAPI document is [docs/api/openapi.json](docs/api/openapi.json); run `make openapi` after changing a route or a model. See [decision 0013](docs/decisions/0013-hub-api-v1.md).
 
+## The Pi touchscreen
+
+The hub serves a basic touchscreen at `/` for the Pi's 5-inch Touch Display 2: pick a synced recipe, tap Brew, see the result. It calls API v1 like any surface. See [docs/setup.md](docs/setup.md#the-pi-touchscreen) and [decision 0017](docs/decisions/0017-basic-pi-touchscreen.md).
+
 ## More
 
 - [docs/decisions/](docs/decisions/): a short record of each design decision

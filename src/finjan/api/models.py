@@ -16,7 +16,7 @@ from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
-from finjan.core.machine import MachineStatus
+from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.recipes import (
     Bypass,
     DripperType,
@@ -84,11 +84,20 @@ class MachineState(ApiModel):
         description="The firmware version read on the last connect; `null` before the first.",
         examples=["V12.0D.500"],
     )
+    firmware_warning: str | None = Field(
+        description="A plain warning when the firmware isn't V12.0D.500, the version Finjan "
+        "was tested on; `null` for that version and before the first connect (NFR-07)."
+    )
     busy: bool = Field(description="True while a brew runs.")
 
     @classmethod
     def from_core(cls, status: MachineStatus) -> Self:
-        return cls(connected=status.connected, firmware=status.firmware, busy=status.busy)
+        return cls(
+            connected=status.connected,
+            firmware=status.firmware,
+            firmware_warning=status.firmware_warning,
+            busy=status.busy,
+        )
 
 
 # --- Recipes ----------------------------------------------------------------
@@ -323,6 +332,10 @@ class Brew(ApiModel):
     grams: float | None = Field(description="The weight at the end, as the machine reported it.")
     seconds: float | None = Field(description="How long it ran, as the machine reported it.")
     firmware: str | None = Field(description="The firmware the machine reported on connect.")
+    firmware_warning: str | None = Field(
+        description="A plain warning when that firmware isn't V12.0D.500, the version Finjan "
+        "was tested on; `null` for that version and when none was reported (NFR-07)."
+    )
     requested_at: datetime = Field(description="UTC.")
     started_at: datetime | None = Field(
         description="When the machine acknowledged the start (UTC); `null` if it never started."
@@ -347,6 +360,7 @@ class Brew(ApiModel):
             grams=_optional_number(record.grams),
             seconds=_optional_number(record.seconds),
             firmware=record.firmware_version,
+            firmware_warning=firmware_warning(record.firmware_version),
             requested_at=_utc(record.requested_at),
             started_at=None if record.started_at is None else _utc(record.started_at),
             ended_at=None if record.ended_at is None else _utc(record.ended_at),

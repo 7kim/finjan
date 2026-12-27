@@ -262,6 +262,7 @@ def test_machine_status_before_the_driver_is_wired(engine: Engine) -> None:
         assert test_client.get(f"{API_PREFIX}/machine").json() == {
             "connected": False,
             "firmware": None,
+            "firmware_warning": None,
             "busy": False,
         }
 
@@ -273,6 +274,11 @@ def test_machine_status_comes_from_core(engine: Engine) -> None:
         assert test_client.get(f"{API_PREFIX}/machine").json() == {
             "connected": True,
             "firmware": "V12.0D.600",
+            "firmware_warning": (
+                "The machine runs firmware V12.0D.600, but Finjan was tested on V12.0D.500. "
+                "Brews may be refused or behave differently until the machine is updated "
+                "to V12.0D.500."
+            ),
             "busy": True,
         }
 
@@ -311,6 +317,7 @@ def test_machine_status_from_the_simulator(engine: Engine) -> None:
         assert test_client.get(f"{API_PREFIX}/machine").json() == {
             "connected": True,
             "firmware": TESTED_FIRMWARE,
+            "firmware_warning": None,
             "busy": False,
         }
         test_client.portal.call(driver.disconnect)
