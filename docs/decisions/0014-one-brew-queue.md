@@ -11,6 +11,8 @@
 - The machine counts as busy from the moment a request takes its turn (its checks included) until its brew ends.
 - Any surface reads the busy state and the queue with `state()`: the running request and the waiting ones, each with its profile, recipe, time asked, status and place (0 running, 1 next). `get(request_id)` gives one request, also after it has left the queue. Who is brewing on screen is stage 2 (#33).
 - `cancel(request_id, profile)` takes a waiting request out of the queue. Only the profile that made it may; anyone else gets "Only the person who asked for this brew can cancel it." A request whose turn has come can't be cancelled from the queue.
+- The queue's errors are core errors in the one error format (decision 0013), with new stable codes: `brew_request_not_found` (404), `not_your_brew_request` (403) and `brew_request_not_waiting` (409).
+- `QueueMachineStatus` adds the queue's busy state to the machine status that decision 0013 serves: busy while the queue runs a brew, or while the machine itself says it is busy.
 - Each request runs the whole brew action at its turn, so the limits, ready and standby checks see the machine as it is then. This is how FR-02's proposed "a queued brew runs the ready check again before it starts" is met once #28 plugs the ready check in.
 - When a brew ends with a machine problem whose aftermath Finjan can't see (a fault during the brew, a dropped link, no answer, a driver error), every waiting request ends as `not_started`, with a message to check the machine and ask again. Nothing is started by itself after such a problem (NFR-04). A request that failed before the machine did anything (no local copy, limits, the ready check, off the standby screen, a refusal) doesn't stop the queue.
 - The queue lives in memory. A waiting request is written to history only when its turn comes, by the brew action. A cancelled or not-started request is not in brew history; the activity log (#27) will record it. A hub restart empties the queue.
@@ -30,4 +32,4 @@ R-04: two people share one machine and could both press Brew at once. Putting th
 ## What follows
 
 - In stage 1 there is no ready check, so a waiting request starts as soon as the brew before it ends, before anyone has swapped the cup and filter. Hakim's stage 1 check (#22) should confirm this is acceptable until #28, or ask for a pause between queued brews.
-- The API endpoints for the queue, with idempotency keys, are #19. Who is brewing and each request's place on every screen are #33.
+- Wiring the queue into `Hub` and `finjan.main` waits for the ticket that gives the hub its machine driver (decision 0013's "wiring the real machine"). The API endpoints for the queue, with idempotency keys, are #19. Who is brewing and each request's place on every screen are #33.

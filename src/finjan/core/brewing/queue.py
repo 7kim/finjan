@@ -42,6 +42,8 @@ from enum import StrEnum
 
 from finjan.core.brewing.brew import Brewer, BrewRun
 from finjan.core.brewing.history import BrewFailure, BrewRecord, StopReason
+from finjan.core.errors import CoreError, ErrorCode
+from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.sync.local import DEFAULT_PROFILE
 
 log = logging.getLogger(__name__)
@@ -128,28 +130,30 @@ class QueueState:
         return self.running is not None
 
 
-class BrewQueueError(Exception):
-    """A queue action that can't be done. Its message is shown to the person."""
-
-
-class RequestNotFoundError(BrewQueueError):
+class RequestNotFoundError(CoreError):
     """No request has that id."""
+
+    code = ErrorCode.BREW_REQUEST_NOT_FOUND
 
     def __init__(self, request_id: int) -> None:
         self.request_id = request_id
         super().__init__(f"Finjan has no brew request {request_id}.")
 
 
-class NotYourRequestError(BrewQueueError):
+class NotYourRequestError(CoreError):
     """Someone other than its maker tried to cancel a request."""
+
+    code = ErrorCode.NOT_YOUR_BREW_REQUEST
 
     def __init__(self, request_id: int) -> None:
         self.request_id = request_id
         super().__init__("Only the person who asked for this brew can cancel it.")
 
 
-class RequestNotWaitingError(BrewQueueError):
+class RequestNotWaitingError(CoreError):
     """The request has left the queue, so it can't be cancelled."""
+
+    code = ErrorCode.BREW_REQUEST_NOT_WAITING
 
     def __init__(self, request_id: int, status: RequestStatus) -> None:
         self.request_id = request_id
@@ -256,12 +260,21 @@ class BrewQueue:
     Args:
         brewer: The brew action. The queue is the only caller of its ``brew``.
         clock: The time now, in UTC. Tests pass a fixed one.
+        first_request_id: The id of the first request. The hub starts it above
+            every id an idempotency key still holds (#19), so an id from an
+            earlier hub run never names a new request.
     """
 
-    def __init__(self, brewer: Brewer, *, clock: Callable[[], datetime] = _now) -> None:
+    def __init__(
+        self,
+        brewer: Brewer,
+        *,
+        clock: Callable[[], datetime] = _now,
+        first_request_id: int = 1,
+    ) -> None:
         self._brewer = brewer
         self._clock = clock
-        self._ids = itertools.count(1)
+        self._ids = itertools.count(first_request_id)
         self._tickets: dict[int, BrewTicket] = {}
         self._waiting: deque[BrewTicket] = deque()
         self._running: BrewTicket | None = None
@@ -306,6 +319,13 @@ class BrewQueue:
         if ticket.status is RequestStatus.WAITING:
             return ticket.view(position=self._waiting.index(ticket) + 1)
         return ticket.view()
+
+    async def wait_started(self, request_id: int) -> None:
+        """Wait until a request's brew has started or failed, or it left the queue.
+
+        Raises what broke the brew action, if anything did.
+        """
+        await self._ticket(request_id).started()
 
     def cancel(self, request_id: int, profile: str) -> QueuedBrew:
         """Take a waiting request out of the queue. Only the profile that made it may.
@@ -372,3 +392,24 @@ class BrewQueue:
             log.warning(
                 "Brew request %s was not started after a machine problem", ticket.request_id
             )
+
+
+class QueueMachineStatus:
+    """The machine status with the queue's busy state added (decision 0013).
+
+    Busy while the queue has a brew running, from its checks until it ends, or
+    while the machine itself says it is busy, such as a brew started at the
+    machine. Connected and firmware come from ``machine`` as they are.
+    """
+
+    def __init__(self, queue: BrewQueue, machine: MachineStatusSource) -> None:
+        self._queue = queue
+        self._machine = machine
+
+    async def machine_status(self) -> MachineStatus:
+        status = await self._machine.machine_status()
+        return MachineStatus(
+            connected=status.connected,
+            firmware=status.firmware,
+            busy=status.busy or self._queue.state().busy,
+        )

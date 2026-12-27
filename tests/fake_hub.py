@@ -2,6 +2,7 @@
 
 The recipes go through the real recipe sync, from a fake account that never
 reaches xBloom, so the database holds exactly what a real sync would save.
+Brews go through the real brew action and queue, on a simulated xBloom Studio.
 """
 
 import asyncio
@@ -11,12 +12,13 @@ from typing import NoReturn
 from sqlalchemy import Engine
 
 from finjan.core.about import HubInfo
-from finjan.core.hub import Hub
+from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import MachineStatus
 from finjan.core.secrets import Secret, Secrets, XBloomLogin
 from finjan.core.storage import migrate
 from finjan.core.sync import RecipeSyncer, SyncResult
 from finjan.driver.account import AccountPour, AccountRecipe, AccountUnavailableError
+from finjan.driver.simulator import SimulatedDriver, SimulatedStudio
 
 FAKE_EMAIL = "hakim@example.invalid"
 FAKE_PASSWORD = "fake-xbloom-pass-0001"
@@ -112,6 +114,12 @@ class SeededHub:
     hub: Hub
     account: FakeAccount
     machine: FakeMachine
+    driver: SimulatedDriver
+    """The simulated machine the hub brews on. Its status isn't the hub's: that's ``machine``."""
+
+    @property
+    def studio(self) -> SimulatedStudio:
+        return self.driver.studio
 
 
 def seeded_hub(engine: Engine) -> SeededHub:
@@ -122,5 +130,12 @@ def seeded_hub(engine: Engine) -> SeededHub:
     result = asyncio.run(syncer.sync_now())
     assert result.ok, result.error
     machine = FakeMachine()
-    hub = Hub(engine=engine, sync=syncer, machine=machine, about=lambda: FAKE_INFO)
-    return SeededHub(hub=hub, account=account, machine=machine)
+    driver = SimulatedDriver()
+    hub = Hub(
+        engine=engine,
+        sync=syncer,
+        machine=machine,
+        about=lambda: FAKE_INFO,
+        queue=brew_queue(engine, driver),
+    )
+    return SeededHub(hub=hub, account=account, machine=machine, driver=driver)

@@ -18,11 +18,12 @@ from dataclasses import dataclass
 import uvicorn
 
 from finjan.api.app import create_app
-from finjan.core.hub import Hub
+from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
 from finjan.core.secrets import EXIT_CONFIG, install_log_redaction, load_secrets_or_exit
 from finjan.core.storage import create_db_engine, migrate
 from finjan.core.sync import RecipeSyncer
+from finjan.driver.interface import MachineDriver
 from finjan.driver.simulator import SimulatedDriver
 from finjan.driver.xbloom_account import XBloomAccount
 
@@ -62,22 +63,32 @@ def listen_address(environ: dict[str, str] | None = None) -> Address:
     return Address(host=host, port=port)
 
 
-def machine_source(environ: dict[str, str] | None = None) -> MachineStatusSource:
-    """The machine the hub reports on, from ``FINJAN_MACHINE``.
+def machine_driver(environ: dict[str, str] | None = None) -> MachineDriver | None:
+    """The machine the hub drives, from ``FINJAN_MACHINE``.
 
-    ``simulator`` serves a simulated xBloom Studio, for trying the API with no
-    machine. Unset or ``none`` reports no machine until the hub is set up to
-    reach the real one over Bluetooth. Anything else stops the hub with exit
-    code 78.
+    ``simulator`` drives a simulated xBloom Studio, for trying the API, brews
+    included, with no machine. Unset or ``none`` gives no machine (None) until
+    the hub is set up to reach the real one over Bluetooth. Anything else stops
+    the hub with exit code 78.
     """
     env = os.environ if environ is None else environ
     choice = (env.get(MACHINE_ENV) or "none").strip().lower()
     if choice == "none":
-        return NoMachineDriver()
+        return None
     if choice == "simulator":
-        return DriverMachineStatus(SimulatedDriver())
+        return SimulatedDriver()
     print(f"Finjan can't start: {MACHINE_ENV} must be none or simulator.", file=sys.stderr)
     raise SystemExit(EXIT_CONFIG)
+
+
+def machine_source(environ: dict[str, str] | None = None) -> MachineStatusSource:
+    """The machine status the hub reports, from ``FINJAN_MACHINE`` (see :func:`machine_driver`)."""
+    return status_source(machine_driver(environ))
+
+
+def status_source(driver: MachineDriver | None) -> MachineStatusSource:
+    """The machine status of ``driver``, or "not connected" with no machine."""
+    return NoMachineDriver() if driver is None else DriverMachineStatus(driver)
 
 
 def main() -> None:
@@ -87,13 +98,15 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     address = listen_address()
-    machine = machine_source()
+    driver = machine_driver()
     engine = create_db_engine()
     migrate(engine)
     hub = Hub(
         engine=engine,
         sync=RecipeSyncer(engine, secrets, XBloomAccount()),
-        machine=machine,
+        machine=status_source(driver),
+        # The brew action and the status read the same driver (decision 0016).
+        queue=None if driver is None else brew_queue(engine, driver),
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
     uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)

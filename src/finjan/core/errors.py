@@ -10,7 +10,6 @@ it. Add a new code rather than reuse one for something else.
 """
 
 from enum import StrEnum
-from typing import ClassVar
 
 
 class ErrorCode(StrEnum):
@@ -31,6 +30,30 @@ class ErrorCode(StrEnum):
     """The machine refused because the tank's low-water switch tripped (NFR-23)."""
     SYNC_FAILED = "sync_failed"
     """The recipe sync didn't work; the local copies are unchanged (FR-12)."""
+    BREW_REQUEST_NOT_FOUND = "brew_request_not_found"
+    """No brew request in the queue has that id (FR-02)."""
+    NOT_YOUR_BREW_REQUEST = "not_your_brew_request"
+    """Only the profile that made a queued brew request may cancel it (FR-02)."""
+    BREW_REQUEST_NOT_WAITING = "brew_request_not_waiting"
+    """The brew request has started or left the queue, so it can't be cancelled (FR-02)."""
+    MACHINE_UNAVAILABLE = "machine_unavailable"
+    """The hub couldn't reach the machine: off, out of range, or none set up (#19)."""
+    MACHINE_BUSY = "machine_busy"
+    """The machine said it is busy with something started at the machine (#19)."""
+    MACHINE_REFUSED = "machine_refused"
+    """The machine refused the brew for a reason in ``details`` (#19)."""
+    MACHINE_NO_REPLY = "machine_no_reply"
+    """The machine didn't answer, so whether it took the command is unknown (#19)."""
+    RECIPE_NOT_SUPPORTED = "recipe_not_supported"
+    """The driver can't send this recipe to the machine yet (#19)."""
+    NOT_READY = "not_ready"
+    """The ready check stopped the brew (FR-03, stage 2) (#19)."""
+    DRIVER_ERROR = "driver_error"
+    """The machine driver reported another problem (#19)."""
+    IDEMPOTENCY_KEY_REUSED = "idempotency_key_reused"
+    """A brew request reused a key that already asked for another recipe (#19)."""
+    BREW_NOT_FOUND = "brew_not_found"
+    """Brew history has no brew with that id (#19)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -50,7 +73,8 @@ class CoreError(Exception):
     are extra lines, such as each limit a recipe failed.
     """
 
-    code: ClassVar[ErrorCode]
+    code: ErrorCode
+    """Set on each subclass; :class:`BrewNotStartedError` sets it per error."""
 
     def __init__(self, message: str, details: tuple[str, ...] = ()) -> None:
         self.message = message
@@ -106,3 +130,56 @@ class SyncFailedError(CoreError):
             "The recipe sync didn't work. Your recipes on the hub are unchanged and still brew.",
             details=(reason,),
         )
+
+
+class BrewNotStartedError(CoreError):
+    """A brew request whose brew failed before the machine started it (#19).
+
+    Its code says why, from the brew's failure in history, and its message is
+    the one the brew action saved there. :attr:`brew_id` names that brew.
+    """
+
+    code = ErrorCode.DRIVER_ERROR
+
+    def __init__(
+        self, code: ErrorCode, message: str, details: tuple[str, ...], brew_id: int
+    ) -> None:
+        super().__init__(message, details)
+        self.code = code
+        self.brew_id = brew_id
+
+
+class NoMachineError(CoreError):
+    """The hub has no machine to brew on yet (#19)."""
+
+    code = ErrorCode.MACHINE_UNAVAILABLE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Finjan isn't set up to reach a machine yet, so it can't brew. "
+            "Start the hub with FINJAN_MACHINE=simulator to try brewing without one."
+        )
+
+
+class IdempotencyKeyReusedError(CoreError):
+    """A brew request reused a key that already asked for another recipe (#19)."""
+
+    code = ErrorCode.IDEMPOTENCY_KEY_REUSED
+
+    def __init__(self, first_recipe_id: str) -> None:
+        self.first_recipe_id = first_recipe_id
+        super().__init__(
+            "This idempotency key was already used to ask for another recipe. "
+            "Send a new key for a new brew.",
+            details=(f"The key first asked for recipe {first_recipe_id}.",),
+        )
+
+
+class BrewNotFoundError(CoreError):
+    """Brew history has no brew with that id (#19)."""
+
+    code = ErrorCode.BREW_NOT_FOUND
+
+    def __init__(self, brew_id: int) -> None:
+        self.brew_id = brew_id
+        super().__init__(f"Finjan has no brew {brew_id} in its history.")

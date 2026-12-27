@@ -56,7 +56,13 @@ All notable changes to Finjan are recorded here. The format follows
 - Layer check: the entry point sits above the four layers, and the web framework stays out of core and the driver (#18).
 - One brew at a time (FR-02): every brew request goes through a first-come queue in core, and a request made while the machine is busy waits its turn, in the order received (#17).
 - Any surface can read the busy state and the queue, and the person who made a waiting request can cancel it (#17).
+- The machine status counts a brew the queue is running as busy, and the queue's errors have stable codes: `brew_request_not_found`, `not_your_brew_request` and `brew_request_not_waiting` (#17).
 - After a brew ends with a machine problem, the requests waiting behind it are not started, and each says to check the machine and ask again (NFR-04) (#17).
+- Brew endpoints (FR-48): ask for a brew by recipe id, read the queue and the busy state, read or cancel one request, and read brew history with each result and reason (#19).
+- Every brew request takes an `Idempotency-Key`; a retry with the same key gets the same request back and never brews twice, also after a hub restart. Keys are kept for 24 hours (#19).
+- A brew that fails before the machine starts it answers with a stable code, such as `not_on_standby`, `machine_held` or `low_water`, and nine new codes cover the rest (#19).
+- `FINJAN_MACHINE=simulator` now brews on the simulated xBloom Studio (#19).
 - Whole-bean check (NFR-21): for a recipe that grinds, water before the grinder has run stops the brew at the first pour, with one stop that is never sent again. The stop and its reason are saved in history with a plain message; grind 0 brews are never checked (#16).
-- Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0004), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
+- Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0005), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
 - After a whole-bean stop, or a stop the machine didn't take, the requests waiting in the queue are not started (NFR-04) (#16).
+- The brew history API shows why Finjan stopped a brew, as `stop_reason` (#16).

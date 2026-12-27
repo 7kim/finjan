@@ -7,16 +7,42 @@ rule stays in core and is written once. A method that fails raises a
 
 The hub's entry point (``finjan.main``) builds a :class:`Hub` with the real
 database, recipe sync and machine status; tests build one with fakes.
+
+Brewing (#19) goes through the one brew queue (decision 0014): a brew request
+carries an idempotency key, and a retry with the same key gets the same
+request back and never asks for a second brew (decision 0016).
 """
 
+import asyncio
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import NoReturn, Protocol
 
 from sqlalchemy import Engine
+from sqlalchemy.exc import NoResultFound
 
 from finjan.core.about import HubInfo, hub_info
-from finjan.core.errors import SyncFailedError
+from finjan.core.brewing import Brewer, BrewFailure, BrewRecord, BrewStatus, get_brew, list_brews
+from finjan.core.brewing.keys import BrewKey, find_key, next_request_id, save_brew_id, save_key
+from finjan.core.brewing.queue import (
+    BrewQueue,
+    BrewTicket,
+    QueuedBrew,
+    QueueMachineStatus,
+    QueueState,
+    RequestNotFoundError,
+    RequestStatus,
+)
+from finjan.core.errors import (
+    BrewNotFoundError,
+    BrewNotStartedError,
+    ErrorCode,
+    IdempotencyKeyReusedError,
+    NoMachineError,
+    SyncFailedError,
+)
 from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.sync import (
     DEFAULT_PROFILE,
@@ -27,6 +53,73 @@ from finjan.core.sync import (
     last_sync_run,
     list_local_recipes,
 )
+from finjan.driver.interface import MachineDriver
+
+log = logging.getLogger(__name__)
+
+RESTARTED_MESSAGE = "Finjan restarted before this brew's turn came, so it didn't start. Ask again."
+"""What a retry gets for a keyed request that the queue lost in a hub restart."""
+
+START_FAILURES: dict[BrewFailure, ErrorCode] = {
+    BrewFailure.NO_LOCAL_COPY: ErrorCode.RECIPE_NOT_FOUND,
+    BrewFailure.NOT_BREWABLE: ErrorCode.RECIPE_NOT_BREWABLE,
+    BrewFailure.LIMITS: ErrorCode.RECIPE_OUTSIDE_LIMITS,
+    BrewFailure.NOT_READY: ErrorCode.NOT_READY,
+    BrewFailure.MACHINE_UNAVAILABLE: ErrorCode.MACHINE_UNAVAILABLE,
+    BrewFailure.MACHINE_HELD: ErrorCode.MACHINE_HELD,
+    BrewFailure.NOT_ON_STANDBY: ErrorCode.NOT_ON_STANDBY,
+    BrewFailure.LOW_WATER: ErrorCode.LOW_WATER,
+    BrewFailure.MACHINE_BUSY: ErrorCode.MACHINE_BUSY,
+    BrewFailure.MACHINE_REFUSED: ErrorCode.MACHINE_REFUSED,
+    BrewFailure.NO_REPLY: ErrorCode.MACHINE_NO_REPLY,
+    BrewFailure.RECIPE_NOT_SUPPORTED: ErrorCode.RECIPE_NOT_SUPPORTED,
+    BrewFailure.DRIVER_ERROR: ErrorCode.DRIVER_ERROR,
+}
+"""The error code for each way a brew can fail before the machine starts it.
+
+A machine fault, a dropped link and a whole-bean stop the machine didn't take
+only happen once a brew has started, so a brew that failed with them was
+started, and is no error to the request.
+"""
+
+
+def brew_queue(engine: Engine, driver: MachineDriver) -> BrewQueue:
+    """The brew action and its queue on ``driver``, with request ids above every kept key."""
+    return BrewQueue(Brewer(engine, driver), first_request_id=next_request_id(engine))
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class BrewRequestView:
+    """One brew request as a surface reads it, with its brew once it has one."""
+
+    request: QueuedBrew
+    brew: BrewRecord | None
+    """The brew in history, once the request's turn came."""
+
+
+@dataclass(frozen=True)
+class StartedBrewRequest:
+    """What asking for a brew gave."""
+
+    view: BrewRequestView
+    replayed: bool
+    """True when the key had already asked: this is that request, not a new one."""
+
+
+@dataclass(frozen=True)
+class QueueView:
+    """The busy state and the queue, each request with its brew once it has one."""
+
+    running: BrewRequestView | None
+    waiting: tuple[BrewRequestView, ...]
+
+    @property
+    def busy(self) -> bool:
+        return self.running is not None
 
 
 class RecipeSync(Protocol):
@@ -53,7 +146,7 @@ class RecipeList:
 class Hub:
     """The core actions every surface uses."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - each is a separate thing a test can swap
         self,
         engine: Engine,
         sync: RecipeSync,
@@ -61,19 +154,30 @@ class Hub:
         *,
         profile: str = DEFAULT_PROFILE,
         about: Callable[[], HubInfo] = hub_info,
+        queue: BrewQueue | None = None,
+        clock: Callable[[], datetime] = _now,
     ) -> None:
         self._engine = engine
         self._sync = sync
-        self._machine = machine
+        # The queue's busy state joins the machine's own (decision 0014).
+        self._machine = machine if queue is None else QueueMachineStatus(queue, machine)
         self._profile = profile
         self._about = about
+        self._queue = queue
+        """None when the hub has no machine to brew on: brewing says so."""
+        self._clock = clock
+        self._noting: set[asyncio.Task[None]] = set()
 
     def info(self) -> HubInfo:
         """The hub's version and the xbloom-py version it runs on."""
         return self._about()
 
     async def machine_status(self) -> MachineStatus:
-        """Whether the machine is connected, its firmware, and whether it is busy."""
+        """Whether the machine is connected, its firmware, and whether it is busy.
+
+        Busy while the machine says so, and while the queue has a brew running,
+        its checks included (decision 0014).
+        """
         return await self._machine.machine_status()
 
     def recipes(self) -> RecipeList:
@@ -98,6 +202,152 @@ class Hub:
             raise SyncFailedError(result.error or "The reason wasn't recorded.")
         return result
 
+    # --- Brewing (#19) -----------------------------------------------------
+
+    async def start_brew(
+        self, recipe_id: str, key: str, profile: str = DEFAULT_PROFILE
+    ) -> StartedBrewRequest:
+        """Ask for a brew of a synced recipe, once for each idempotency key.
+
+        A new key asks the queue for a brew. A key already used by ``profile``
+        within a day gives that same request back, as it stands now, and asks
+        for nothing. When the request's turn comes at once, this returns once
+        the machine has started the brew.
+
+        Raises:
+            IdempotencyKeyReusedError: The key already asked for another recipe.
+            BrewNotStartedError: The brew failed before the machine started it,
+                with the code for why. A retry with the key gets the same error.
+            NoMachineError: The hub has no machine to brew on.
+        """
+        queue = self._brewing()
+        now = self._clock()
+        kept = find_key(self._engine, profile, key, now)
+        if kept is not None:
+            if kept.account_recipe_id != recipe_id:
+                raise IdempotencyKeyReusedError(kept.account_recipe_id)
+            view = await self._settled(self._kept_request(queue, kept))
+            return StartedBrewRequest(view=view, replayed=True)
+        # Nothing awaits between the look-up and the save, so two requests with
+        # one key can't both get here.
+        ticket = queue.request(recipe_id, profile)
+        save_key(self._engine, profile, key, recipe_id, ticket.request_id, now)
+        self._note_brew_when_started(ticket)
+        view = await self._settled(queue.get(ticket.request_id))
+        return StartedBrewRequest(view=view, replayed=False)
+
+    def brew_queue(self) -> QueueView:
+        """The busy state and the queue, as they stand now. Empty with no machine."""
+        if self._queue is None:
+            return QueueView(running=None, waiting=())
+        state: QueueState = self._queue.state()
+        return QueueView(
+            running=None if state.running is None else self._view(state.running),
+            waiting=tuple(self._view(request) for request in state.waiting),
+        )
+
+    def brew_request(self, request_id: int) -> BrewRequestView:
+        """One brew request, waiting, running or gone from the queue.
+
+        Raises :class:`~finjan.core.brewing.queue.RequestNotFoundError`.
+        """
+        if self._queue is None:
+            raise RequestNotFoundError(request_id)
+        return self._view(self._queue.get(request_id))
+
+    def cancel_brew_request(
+        self, request_id: int, profile: str = DEFAULT_PROFILE
+    ) -> BrewRequestView:
+        """Take a waiting brew request out of the queue. Only its maker may.
+
+        Raises the queue's errors, each with its code: not found, not yours, not waiting.
+        """
+        if self._queue is None:
+            raise RequestNotFoundError(request_id)
+        return self._view(self._queue.cancel(request_id, profile))
+
+    def brews(self, limit: int = 50) -> list[BrewRecord]:
+        """Brew history, newest first, for everyone: each brew's result or reason."""
+        return list_brews(self._engine, limit=limit)
+
+    def brew(self, brew_id: int) -> BrewRecord:
+        """One brew from history. Raises :class:`~finjan.core.errors.BrewNotFoundError`."""
+        try:
+            return get_brew(self._engine, brew_id)
+        except NoResultFound as err:
+            raise BrewNotFoundError(brew_id) from err
+
+    # --- Brewing helpers --------------------------------------------------
+
+    def _brewing(self) -> BrewQueue:
+        if self._queue is None:
+            raise NoMachineError()
+        return self._queue
+
+    def _view(self, request: QueuedBrew) -> BrewRequestView:
+        brew = None if request.brew_id is None else get_brew(self._engine, request.brew_id)
+        return BrewRequestView(request=request, brew=brew)
+
+    def _kept_request(self, queue: BrewQueue, kept: BrewKey) -> QueuedBrew:
+        """The request a kept key made: from the queue, or rebuilt after a restart."""
+        try:
+            return queue.get(kept.request_id)
+        except RequestNotFoundError:
+            pass
+        if kept.brew_id is not None:
+            status, message = RequestStatus.DONE, None
+        else:
+            status, message = RequestStatus.NOT_STARTED, RESTARTED_MESSAGE
+        return QueuedBrew(
+            request_id=kept.request_id,
+            profile=kept.profile,
+            account_recipe_id=kept.account_recipe_id,
+            requested_at=kept.created_at,
+            status=status,
+            position=None,
+            brew_id=kept.brew_id,
+            message=message,
+        )
+
+    async def _settled(self, request: QueuedBrew) -> BrewRequestView:
+        """The request once its start is known, or the error its brew failed with.
+
+        A request whose turn has come but whose brew hasn't started yet is
+        waited for, so the answer says whether the machine started it.
+        """
+        if request.status is RequestStatus.RUNNING and request.brew_id is None:
+            assert self._queue is not None  # noqa: S101 - only queued requests run
+            await self._queue.wait_started(request.request_id)
+            request = self._queue.get(request.request_id)
+        view = self._view(request)
+        brew = view.brew
+        if brew is not None and brew.status is BrewStatus.FAILED and brew.started_at is None:
+            raise _not_started(brew)
+        return view
+
+    def _note_brew_when_started(self, ticket: BrewTicket) -> None:
+        """Save the brew id a keyed request gets, so a retry after a restart finds it."""
+
+        async def note() -> None:
+            try:
+                run = await ticket.started()
+            except Exception:  # the queue logged it; there is no brew to note
+                return
+            if run is not None:
+                save_brew_id(self._engine, ticket.request_id, run.brew_id)
+
+        task = asyncio.get_running_loop().create_task(note())
+        self._noting.add(task)
+        task.add_done_callback(self._noting.discard)
+
     async def run_background(self) -> NoReturn:
         """Run the hub's timed work until cancelled: the recipe sync timer (FR-12)."""
         await self._sync.run_on_timer()
+
+
+def _not_started(brew: BrewRecord) -> BrewNotStartedError:
+    code = ErrorCode.DRIVER_ERROR if brew.failure is None else START_FAILURES.get(brew.failure)
+    message = brew.message or "The brew failed before the machine started it."
+    return BrewNotStartedError(
+        code or ErrorCode.DRIVER_ERROR, message, brew.machine_reasons, brew.id
+    )
