@@ -294,6 +294,7 @@ _START_ERRORS = (
     ErrorCode.NOT_ON_STANDBY,
     ErrorCode.MACHINE_HELD,
     ErrorCode.LOW_WATER,
+    ErrorCode.LOW_WATER_WARNING,
     ErrorCode.MACHINE_BUSY,
     ErrorCode.MACHINE_REFUSED,
     ErrorCode.NOT_READY,

@@ -28,7 +28,7 @@ from finjan.core.backup import (
 from finjan.core.beans import BagDraft
 from finjan.core.beans import BeanBag as CoreBeanBag
 from finjan.core.beans import BeanStock as CoreBeanStock
-from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus, StopReason
+from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
@@ -124,6 +124,16 @@ class MachineState(ApiModel):
         "was tested on; `null` for that version and before the first connect (NFR-07)."
     )
     busy: bool = Field(description="True while a brew runs.")
+    water_low: bool | None = Field(
+        description="True when the tank's low-water switch read low on the machine's last "
+        "report; `null` before the machine has said. A brew reads the switch again when it "
+        "starts (NFR-23)."
+    )
+    water_left_when_low_ml: float = Field(
+        description="About how much water is left in the tank once it reads low. A brew "
+        "that needs more gets the `low_water_warning` first (NFR-23, #39).",
+        examples=[LOW_WATER_LEFT_ML],
+    )
 
     @classmethod
     def from_core(cls, status: MachineStatus) -> Self:
@@ -132,6 +142,8 @@ class MachineState(ApiModel):
             firmware=status.firmware,
             firmware_warning=status.firmware_warning,
             busy=status.busy,
+            water_low=status.water_low,
+            water_left_when_low_ml=LOW_WATER_LEFT_ML,
         )
 
 
@@ -229,6 +241,10 @@ class RecipeSummary(ApiModel):
     in_account: bool = Field(
         description="False once the recipe has left the xBloom account. The copy still brews."
     )
+    water_ml: float | None = Field(
+        description="All the water a brew of it takes from the tank, every pour and the "
+        "bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+    )
     last_seen_at: datetime = Field(description="The last sync that found it in the account (UTC).")
     changed_at: datetime = Field(description="The last sync that changed the local copy (UTC).")
 
@@ -245,9 +261,18 @@ def _summary_fields(local: LocalRecipe) -> dict[str, object]:
         "brewable": local.brewable,
         "not_brewable_reason": local.not_brewable_reason,
         "in_account": local.in_account,
+        "water_ml": _water_ml(local),
         "last_seen_at": _utc(local.last_seen_at),
         "changed_at": _utc(local.changed_at),
     }
+
+
+def _water_ml(local: LocalRecipe) -> float | None:
+    try:
+        total = local.recipe.water_ml
+    except TypeError:  # an account value that isn't a number
+        return None
+    return _number(total)
 
 
 class ListedRecipe(RecipeSummary):
@@ -400,10 +425,19 @@ class ReadyAnswer(ApiModel):
         "person on the Pi (`Finjan-Surface: pi`) or their iPhone (`iphone`) with no "
         "`Finjan-AI`; from anywhere else it is refused with `ready_check_needs_a_person`.",
     )
+    brew_on_low_water: bool = Field(
+        default=False,
+        description="True when the person saw the `low_water_warning` and wants this one "
+        "brew anyway: the tank reads low and the recipe needs more water than is left, so "
+        "the machine may run out part way (NFR-23, #39). It doesn't skip the ready check.",
+    )
 
     def to_core(self) -> CoreReadyAnswer:
         return CoreReadyAnswer(
-            said_by=self.said_by, in_place=frozenset(self.in_place), override=self.override
+            said_by=self.said_by,
+            in_place=frozenset(self.in_place),
+            override=self.override,
+            brew_on_low_water=self.brew_on_low_water,
         )
 
 

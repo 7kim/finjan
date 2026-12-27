@@ -408,7 +408,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `machine_busy`, `machine_refused`, `not_ready`",
+            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `low_water_warning`, `machine_busy`, `machine_refused`, `not_ready`",
             "content": {
               "application/json": {
                 "schema": {
@@ -817,7 +817,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `low_water`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `ready_check_not_asked`, `recipe_not_brewable`",
+            "description": "Conflict. Codes: `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `ready_check_not_asked`, `recipe_not_brewable`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1929,7 +1929,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `machine_busy`, `machine_refused`, `not_ready`",
+            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `low_water_warning`, `machine_busy`, `machine_refused`, `not_ready`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4467,7 +4467,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `low_water`, `machine_busy`, `machine_held`, `machine_refused`, `no_usual`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
+            "description": "Conflict. Codes: `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `no_usual`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
             "content": {
               "application/json": {
                 "schema": {
@@ -5698,6 +5698,7 @@
           "machine_held",
           "not_on_standby",
           "low_water",
+          "low_water_warning",
           "machine_busy",
           "machine_refused",
           "no_reply",
@@ -6046,6 +6047,7 @@
           "not_on_standby",
           "machine_held",
           "low_water",
+          "low_water_warning",
           "sync_failed",
           "brew_request_not_found",
           "not_your_brew_request",
@@ -6266,6 +6268,18 @@
             "title": "In Account",
             "description": "False once the recipe has left the xBloom account. The copy still brews."
           },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -6323,6 +6337,7 @@
           "brewable",
           "not_brewable_reason",
           "in_account",
+          "water_ml",
           "last_seen_at",
           "changed_at",
           "favourite",
@@ -6596,6 +6611,26 @@
             "type": "boolean",
             "title": "Busy",
             "description": "True while a brew runs."
+          },
+          "water_low": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Low",
+            "description": "True when the tank's low-water switch read low on the machine's last report; `null` before the machine has said. A brew reads the switch again when it starts (NFR-23)."
+          },
+          "water_left_when_low_ml": {
+            "type": "number",
+            "title": "Water Left When Low Ml",
+            "description": "About how much water is left in the tank once it reads low. A brew that needs more gets the `low_water_warning` first (NFR-23, #39).",
+            "examples": [
+              270
+            ]
           }
         },
         "additionalProperties": false,
@@ -6604,7 +6639,9 @@
           "connected",
           "firmware",
           "firmware_warning",
-          "busy"
+          "busy",
+          "water_low",
+          "water_left_when_low_ml"
         ],
         "title": "MachineState",
         "description": "The machine as the hub sees it now. Asking never connects to the machine."
@@ -7169,6 +7206,12 @@
             "title": "Override",
             "description": "True to skip the ready check for this one brew. Taken only from a person on the Pi (`Finjan-Surface: pi`) or their iPhone (`iphone`) with no `Finjan-AI`; from anywhere else it is refused with `ready_check_needs_a_person`.",
             "default": false
+          },
+          "brew_on_low_water": {
+            "type": "boolean",
+            "title": "Brew On Low Water",
+            "description": "True when the person saw the `low_water_warning` and wants this one brew anyway: the tank reads low and the recipe needs more water than is left, so the machine may run out part way (NFR-23, #39). It doesn't skip the ready check.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -7277,6 +7320,18 @@
             "title": "In Account",
             "description": "False once the recipe has left the xBloom account. The copy still brews."
           },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -7302,6 +7357,7 @@
           "brewable",
           "not_brewable_reason",
           "in_account",
+          "water_ml",
           "last_seen_at",
           "changed_at",
           "settings"
@@ -7668,6 +7724,18 @@
             "title": "In Account",
             "description": "False once the recipe has left the xBloom account. The copy still brews."
           },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -7690,6 +7758,7 @@
           "brewable",
           "not_brewable_reason",
           "in_account",
+          "water_ml",
           "last_seen_at",
           "changed_at"
         ],

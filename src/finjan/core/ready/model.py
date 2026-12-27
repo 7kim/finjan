@@ -57,6 +57,11 @@ class ReadyAnswer:
     said_by: SaidBy
     in_place: frozenset[ReadyItem] = frozenset()
     override: bool = False
+    brew_on_low_water: bool = False
+    """The person saw the low-water warning and wants this brew anyway (NFR-23, #39).
+
+    It only lets the brew past the warning: the ready check itself still has
+    to pass. Like the rest of the answer, it has to be a person's word."""
 
     @property
     def missing(self) -> tuple[ReadyItem, ...]:
@@ -72,10 +77,14 @@ class ReadyAnswer:
     def detail(self) -> str:
         """The answer in a few words, for the activity log."""
         if self.override:
-            return "override for this brew, said by a person"
-        if not self.missing:
-            return "beans, filter, water and cup in place, said by a person"
-        return "missing: " + ", ".join(item.value for item in self.missing)
+            said = "override for this brew, said by a person"
+        elif not self.missing:
+            said = "beans, filter, water and cup in place, said by a person"
+        else:
+            said = "missing: " + ", ".join(item.value for item in self.missing)
+        if self.brew_on_low_water:
+            said += "; brew even if the tank reads low"
+        return said
 
 
 def accept_answer(answer: ReadyAnswer, source: ActivitySource) -> None:

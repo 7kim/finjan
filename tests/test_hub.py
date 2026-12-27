@@ -140,7 +140,9 @@ def test_driver_status_while_connected_to_the_simulator() -> None:
             await driver.disconnect()
 
     status = asyncio.run(connect_and_read())
-    assert status == MachineStatus(connected=True, firmware=TESTED_FIRMWARE, busy=False)
+    assert status == MachineStatus(
+        connected=True, firmware=TESTED_FIRMWARE, busy=False, water_low=False
+    )
 
 
 def test_driver_status_busy() -> None:

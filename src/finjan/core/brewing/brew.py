@@ -10,7 +10,9 @@ The steps, in order, each run once:
    ``Brewer(ready_check=...)`` (#28, decision 0024).
 3. Open the link and check the machine is on its home (standby) screen
    (NFR-22). Where the driver can't see the screen, the machine's own refusal
-   of the recipe says so, and gets the same message.
+   of the recipe says so, and gets the same message. Then the low-water
+   warning (NFR-23, #39): while the tank reads low, a recipe that needs more
+   water than is left doesn't go on unless the person said to brew it anyway.
 4. Load the recipe, then start it, as two separate steps (decision 0011).
    The whole-bean check (NFR-21) arms between them, for a recipe that grinds.
    Once the machine has started, the recipe's dose is taken from the bag of
@@ -48,6 +50,7 @@ from finjan.core.brewing.history import (
     get_brew,
     update_brew,
 )
+from finjan.core.brewing.water import low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 from finjan.core.recipes import CheckedRecipe, RecipeRefusedError
 from finjan.core.sync.local import (
@@ -118,11 +121,20 @@ class NotReadyError(Exception):
     """Raised by a ready check to stop a brew. Its message is shown to the person."""
 
 
-ReadyCheck = Callable[[BrewRequest], Awaitable[None]]
+@dataclass(frozen=True)
+class ReadyResult:
+    """What a passed ready check tells the rest of the brew."""
+
+    brew_on_low_water: bool = False
+    """The person said to brew this one even if the tank reads low (NFR-23, #39)."""
+
+
+ReadyCheck = Callable[[BrewRequest], Awaitable[ReadyResult | None]]
 """Runs after the limits check and before anything reaches the machine.
 
 It returns to let the brew go on, or raises :class:`NotReadyError`. The
-stage 2 ready check (#28) plugs in here.
+stage 2 ready check (#28) plugs in here. ``None`` is the same as a plain
+:class:`ReadyResult`: no go-ahead for a low tank.
 """
 
 
@@ -214,8 +226,8 @@ class Brewer:
         record = add_brew(self._engine, profile, account_recipe_id, self._clock())
         try:
             checked = self._checked_recipe(record)
-            await self._run_ready_check(record, checked, request_id)
-            stream, check = await self._start(record, checked)
+            ready = await self._run_ready_check(record, checked, request_id)
+            stream, check = await self._start(record, checked, ready)
         except _BrewEndedError as ended:
             return BrewRun(ended.record, None)
         started = get_brew(self._engine, record.id)
@@ -255,19 +267,20 @@ class Brewer:
 
     async def _run_ready_check(
         self, record: BrewRecord, checked: CheckedRecipe, request_id: int | None
-    ) -> None:
+    ) -> ReadyResult:
         request = BrewRequest(
             record.id, record.profile, record.account_recipe_id, checked, request_id
         )
         try:
-            await self._ready_check(request)
+            result = await self._ready_check(request)
         except NotReadyError as err:
             self._fail(record, BrewFailure.NOT_READY, str(err))
+        return result or ReadyResult()
 
     async def _start(
-        self, record: BrewRecord, checked: CheckedRecipe
+        self, record: BrewRecord, checked: CheckedRecipe, ready: ReadyResult
     ) -> tuple[AsyncIterator[MachineEvent], WholeBeanCheck]:
-        """Open the link, check the screen, load, start.
+        """Open the link, check the screen and the water, load, start.
 
         Returns the brew's event stream and its whole-bean check, armed before
         the start, so the first event of the brew is already checked.
@@ -283,6 +296,7 @@ class Brewer:
         try:
             update_brew(self._engine, record.id, firmware_version=status.firmware_version)
             self._check_screen(record, status.machine_state)
+            self._check_water(record, checked, status.water_low, ready)
             sent = recipe_to_json(checked.recipe)
             update_brew(self._engine, record.id, recipe=sent)
             await self._command(record, driver.load_recipe(sent))
@@ -323,6 +337,35 @@ class Brewer:
         # STANDBY goes on. None means the driver can't see the screen; the
         # machine refuses the recipe if it is off standby, and that refusal
         # gets the same message.
+
+    def _check_water(
+        self,
+        record: BrewRecord,
+        checked: CheckedRecipe,
+        water_low: bool | None,
+        ready: ReadyResult,
+    ) -> None:
+        """Warn before a brew that needs more water than a low tank has left (NFR-23).
+
+        The reading is the one the machine gave on this connect. The brew goes
+        on when the person already said to brew it anyway.
+        """
+        if not warns_on_low_water(checked.recipe, water_low):
+            return
+        needed = checked.recipe.water_ml
+        if ready.brew_on_low_water:
+            log.info(
+                "Brew %s needs %s ml and the tank reads low; the person said to brew it anyway",
+                record.id,
+                needed,
+            )
+            return
+        self._fail(
+            record,
+            BrewFailure.LOW_WATER_WARNING,
+            low_water_warning(needed),
+            water_needed_ml=needed,
+        )
 
     async def _command(self, record: BrewRecord, command: Awaitable[None]) -> None:
         """Run one driver command, once. Any problem ends the brew (NFR-04)."""

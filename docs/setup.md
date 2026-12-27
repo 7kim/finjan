@@ -216,6 +216,8 @@ The app's home shows your usual with a **Brew** button (#34, decision 0030). The
 2. If the machine is busy, the app says your brew's place in the queue. Keep the app open: when its turn comes, it asks the ready check again, since the cup and filter of the brew before it may still be in.
 3. The app says when the machine has started, and when your coffee is ready.
 
+**When the tank reads low** (#39, decision 0039): a low tank has about 270 ml left. If your recipe needs more, the Pi and the app say **Not enough water?** with the water it needs, before anything reaches the machine. Fill the tank and brew again, or tap **Brew anyway**: the machine may run out part way and end the brew.
+
 **Picking your usual:** on the Pi, tap your name, then one of your recipes, then **Make this my usual** (#32). From a terminal on the Pi it also works: list your recipes, then set one by its `id`:
 
 ```sh

@@ -327,6 +327,8 @@ def test_machine_status_before_the_driver_is_wired(engine: Engine) -> None:
             "firmware": None,
             "firmware_warning": None,
             "busy": False,
+            "water_low": None,
+            "water_left_when_low_ml": 270,
         }
 
 
@@ -343,6 +345,8 @@ def test_machine_status_comes_from_core(engine: Engine) -> None:
                 "to V12.0D.500."
             ),
             "busy": True,
+            "water_low": None,
+            "water_left_when_low_ml": 270,
         }
 
 
@@ -382,5 +386,9 @@ def test_machine_status_from_the_simulator(engine: Engine) -> None:
             "firmware": TESTED_FIRMWARE,
             "firmware_warning": None,
             "busy": False,
+            "water_low": False,
+            "water_left_when_low_ml": 270,
         }
+        driver.studio.water_low = True
+        assert test_client.get(f"{API_PREFIX}/machine").json()["water_low"] is True
         test_client.portal.call(driver.disconnect)

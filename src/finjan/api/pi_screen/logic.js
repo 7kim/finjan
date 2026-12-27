@@ -121,6 +121,7 @@ const START_ERROR_TITLES = {
   not_on_standby: "title.not_on_standby",
   machine_held: "title.machine_held",
   low_water: "title.low_water",
+  low_water_warning: "title.low_water_warning",
   machine_busy: "title.machine_busy",
   machine_unavailable: "title.machine_unavailable",
   machine_no_reply: "title.no_reply",
@@ -139,6 +140,7 @@ const FAILURE_TITLES = {
   not_on_standby: "title.not_on_standby",
   machine_held: "title.machine_held",
   low_water: "title.low_water",
+  low_water_warning: "title.low_water_warning",
   machine_busy: "title.machine_busy",
   machine_unavailable: "title.machine_unavailable",
   no_reply: "title.no_reply",
@@ -171,6 +173,22 @@ export function readyAnswer(ticked, override = false) {
     : { said_by: "person", in_place: inPlace };
 }
 
+/**
+ * The same answer after a tap of "Brew anyway" on the low-water warning (#39,
+ * NFR-23): the person saw it and wants this one brew even if the tank runs out.
+ */
+export function brewAnywayAnswer(ready) {
+  return { ...ready, brew_on_low_water: true };
+}
+
+/** The low-water warning's text, with the water the brew needs when it is known. */
+function lowWaterWarning(english, waterMl, lang) {
+  if (typeof waterMl === "number") {
+    return hubText(lang, "hub.low_water_warning_ml", english, { ml: formatMl(waterMl, lang) });
+  }
+  return hubText(lang, "hub.low_water_warning", english);
+}
+
 const OVER = new Set(["done", "cancelled", "not_started"]);
 
 /** True once a brew request has left the queue: nothing more will change. */
@@ -191,14 +209,22 @@ function view(kind, title, message, extra = {}) {
   return { kind, title, message, lines: [], warning: null, over: true, ...extra };
 }
 
-/** What to show for an error answer to a brew or sync request. */
-export function errorView(status, body, lang = "en") {
+/**
+ * What to show for an error answer to a brew or sync request. ``recipe`` is the
+ * recipe the screen asked to brew, for the water it needs (#39).
+ */
+export function errorView(status, body, lang = "en", recipe = null) {
   const error = body && typeof body === "object" ? body.error : undefined;
   if (!error || typeof error.message !== "string") {
     return view("failed", t(lang, "view.error"), t(lang, "view.error_status", { status }));
   }
   const title = t(lang, START_ERROR_TITLES[error.code] ?? "view.error");
   const lines = Array.isArray(error.details) ? error.details.map(String) : [];
+  if (error.code === "low_water_warning") {
+    // The person can still go ahead: "Brew anyway" asks again with a new key (#39).
+    const message = lowWaterWarning(error.message, recipe?.water_ml, lang);
+    return view("warning", title, message, { lines, code: error.code, brewAnyway: true });
+  }
   const message = hubText(lang, `hub.${error.code}`, error.message);
   return view("failed", title, message, { lines, code: error.code });
 }
@@ -212,6 +238,9 @@ export function unreachableView(lang = "en") {
 
 /** The hub's message for a failed brew, in the screen's language. */
 function failureMessage(brew, lang) {
+  if (brew.failure === "low_water_warning") {
+    return lowWaterWarning(brew.message, brew.water_needed_ml, lang);
+  }
   if (brew.failure === "low_water" && typeof brew.water_needed_ml === "number") {
     return hubText(lang, "hub.low_water_ml", brew.message, { ml: formatMl(brew.water_needed_ml, lang) });
   }
@@ -270,6 +299,13 @@ export function brewView(brew, lang = "en") {
       const title = t(lang, FAILURE_TITLES[brew.failure] ?? "view.failed");
       const reasons = Array.isArray(brew.machine_reasons) ? brew.machine_reasons : [];
       const lines = reasons.map((reason) => t(lang, "view.machine_reason", { reason }));
+      if (brew.failure === "low_water_warning") {
+        return view("warning", title, failureMessage(brew, lang), {
+          lines,
+          warning,
+          brewAnyway: true,
+        });
+      }
       return view("failed", title, failureMessage(brew, lang), { lines, warning });
     }
   }
