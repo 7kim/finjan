@@ -19,7 +19,23 @@
     <p id="language-note" class="warning" role="status" aria-live="polite" hidden></p>
 
     <main>
-      <section id="home" class="view">
+      <section id="who" class="view">
+        <h2 data-i18n="pi.who">Who's brewing?</h2>
+        <p class="note" data-i18n="pi.who_note">Tap your name, so the cup counts for you.</p>
+        <ul id="people" class="people" data-i18n-label="pi.people_label" aria-label="People"></ul>
+        <p id="no-people" class="note" data-i18n="pi.no_people" hidden>Finjan can't find anyone to brew for yet.</p>
+      </section>
+
+      <section id="home" class="view" hidden>
+        <div class="row">
+          <h2 id="hello"></h2>
+          <button id="not-me" class="button secondary" type="button" data-i18n="pi.not_me">Not you?</button>
+        </div>
+        <div id="usual-panel" class="usual">
+          <p class="label" data-i18n="pi.your_usual">Your usual</p>
+          <ul id="usual" class="recipes" data-i18n-label="pi.your_usual" aria-label="Your usual"></ul>
+          <p id="no-usual" class="note" data-i18n="pi.no_usual" hidden>No usual yet. Open one of your recipes and tap Make this my usual.</p>
+        </div>
         <div class="row">
           <h2 data-i18n="pi.pick">Pick a recipe</h2>
           <button id="sync" class="button secondary" type="button" data-i18n="pi.sync">Sync recipes</button>
@@ -40,9 +56,11 @@
           <label class="check"><input id="confirm-ready-water" type="checkbox" name="confirm-ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
           <label class="check"><input id="confirm-ready-cup" type="checkbox" name="confirm-ready" value="cup"> <span data-i18n="ready.cup">A cup under the dripper</span></label>
         </fieldset>
+        <p id="usual-note" class="note" role="status" aria-live="polite" hidden></p>
         <div class="actions">
           <button id="back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
-          <button id="skip-check" class="button secondary" type="button" data-i18n="pi.skip">Skip the check this once</button>
+          <button id="make-usual" class="button secondary" type="button" data-i18n="pi.make_usual" hidden>Make this my usual</button>
+          <button id="skip-check" class="button secondary" type="button" data-i18n="pi.skip">It's ready</button>
           <button id="brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
         </div>
       </section>
@@ -60,7 +78,7 @@
         </fieldset>
         <p id="turn-note" class="note" role="status" aria-live="polite" hidden></p>
         <div class="actions">
-          <button id="turn-skip" class="button secondary" type="button" data-i18n="pi.skip">Skip the check this once</button>
+          <button id="turn-skip" class="button secondary" type="button" data-i18n="pi.skip">It's ready</button>
           <button id="turn-brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
         </div>
       </section>

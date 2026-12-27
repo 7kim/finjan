@@ -1,4 +1,6 @@
-// The basic Pi touchscreen (#20): pick a synced recipe, tap Brew, see the result.
+// The Pi touchscreen (#20, #32): tap your name, pick your usual or another of your
+// recipes, pass the ready check, see the result. Brewing the usual takes three
+// taps from "Who's brewing?": the name, the usual and "It's ready" (NFR-17).
 //
 // It talks only to the hub API under /api/v1 (NFR-25), like every surface.
 // Each tap changes the screen before any request goes out, so a tap is
@@ -7,9 +9,12 @@
 // same idempotency key, so the hub never brews twice.
 //
 // Every word on it is in English or Arabic, from ../i18n/strings.js (#31). The
-// Pi follows the language of the profile it brews for; Arabic runs right to left.
+// Pi follows the language of the person who tapped their name; Arabic runs right
+// to left. Each brew, cancel, sync and usual names that person's profile, so the
+// cup counts for them (FR-49, decision 0032).
 
 import {
+  IDLE_MS,
   POLL_MS,
   READY_ITEMS,
   allInPlace,
@@ -22,21 +27,32 @@ import {
   firmwareWarning,
   isOver,
   newIdempotencyKey,
+  people,
   requestView,
   sortRecipes,
   unreachableView,
+  usualRecipe,
 } from "./logic.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
 
-// The profile the Pi brews for, and whose language it shows. Until tapping your
-// name on the Pi (#32), every Pi brew is Hakim's (decisions 0016 and 0017).
-const PI_PROFILE = "hakim";
+// Whose language "Who's brewing?" shows when the screen starts: the owner's.
+// After that it keeps the language of the last person who tapped their name.
+const OWNER = "hakim";
+
+// The views that belong to the person who tapped their name. With no tap for
+// IDLE_MS on one of them, the screen goes back to "Who's brewing?".
+const PERSON_VIEWS = new Set(["home", "confirm"]);
 
 const state = {
   lang: "en",
+  people: [],
+  person: null, // the profile that tapped its name, as the hub sent it
+  view: "who",
+  lastTouch: Date.now(),
+  doneGoesTo: "home", // where Done goes: "who" after a finished brew
   redraw: null, // shows the progress view again, in a new language
   recipes: [],
   busy: false,
@@ -77,12 +93,107 @@ async function call(path, { method = "GET", body, headers = {}, timeoutMs = 1000
 }
 
 function show(id) {
-  for (const section of ["home", "confirm", "turn", "progress"]) {
+  state.view = id;
+  state.lastTouch = Date.now();
+  for (const section of ["who", "home", "confirm", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
 }
 
-// --- Home: the recipe list and the busy state ---------------------------
+/** The person's own path under /profiles, such as /profiles/brother. */
+function mine(path = "") {
+  return `/profiles/${encodeURIComponent(state.person.id)}${path}`;
+}
+
+// --- Who's brewing? (#32, FR-49): one tap of your name ---------------------
+
+function personButton(profile) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button primary person";
+  const name = document.createElement("bdi"); // a name keeps its own direction
+  name.textContent = profile.name;
+  button.append(name);
+  button.addEventListener("click", () => pickPerson(profile));
+  const item = document.createElement("li");
+  item.append(button);
+  return item;
+}
+
+function renderPeople() {
+  $("people").replaceChildren(...state.people.map(personButton));
+  $("no-people").hidden = state.people.length > 0;
+}
+
+async function loadPeople() {
+  try {
+    const answer = await call("/profiles");
+    if (answer.ok && answer.data) {
+      state.people = people(answer.data.profiles);
+      renderPeople();
+    }
+  } catch {
+    // The busy line already says when the hub can't be reached.
+  }
+}
+
+function greet() {
+  $("hello").textContent = state.person ? t(state.lang, "pi.hello", { name: state.person.name }) : "";
+  $("hello").dir = "auto";
+}
+
+function pickPerson(profile) {
+  // The screen changes at once (NFR-19); their recipes follow from the hub.
+  state.person = profile;
+  state.recipes = [];
+  if (profile.language && profile.language !== state.lang) {
+    showLanguage(profile.language);
+  }
+  greet();
+  renderRecipes();
+  $("sync-note").hidden = true;
+  show("home");
+  loadPerson();
+  loadRecipes();
+}
+
+/** Read the person again, for a usual or a language changed elsewhere. */
+async function loadPerson() {
+  const asked = state.person;
+  try {
+    const answer = await call(mine());
+    if (answer.ok && answer.data && state.person === asked) {
+      state.person = answer.data;
+      if (answer.data.language !== state.lang) showLanguage(answer.data.language);
+      greet();
+      renderRecipes();
+    }
+  } catch {
+    // The person stays as the names list had them.
+  }
+}
+
+function backToPeople() {
+  stopPolling();
+  state.redraw = null;
+  state.brew = null;
+  state.selected = null;
+  state.person = null;
+  state.recipes = [];
+  $("language-note").hidden = true;
+  show("who");
+  refreshStatus();
+  loadPeople();
+}
+
+/** Back to "Who's brewing?" once a person's own screens have had no tap for a while. */
+function checkIdle() {
+  if (PERSON_VIEWS.has(state.view) && Date.now() - state.lastTouch >= IDLE_MS) {
+    backToPeople();
+  }
+}
+
+// --- Home: the person's usual, their recipes and the busy state -----------
 
 function recipeButton(recipe) {
   const button = document.createElement("button");
@@ -108,12 +219,20 @@ function renderRecipes() {
   const list = $("recipes");
   list.replaceChildren(...sortRecipes(state.recipes).map(recipeButton));
   $("no-recipes").hidden = state.recipes.length > 0;
+  // The usual on top, one tap from the ready check (NFR-17: 3 taps from idle).
+  const usual = usualRecipe(state.person, state.recipes);
+  const shown = usual === null ? [] : [recipeButton(usual)];
+  for (const item of shown) item.children[0].classList.add("usual-recipe");
+  $("usual").replaceChildren(...shown);
+  $("no-usual").hidden = usual !== null || state.recipes.length === 0;
 }
 
 async function loadRecipes() {
+  if (!state.person) return;
+  const asked = state.person.id;
   try {
-    const answer = await call("/recipes");
-    if (answer.ok && answer.data) {
+    const answer = await call(mine("/recipes"));
+    if (answer.ok && answer.data && state.person && state.person.id === asked) {
       state.recipes = answer.data.recipes;
       renderRecipes();
     }
@@ -152,7 +271,8 @@ async function syncNow() {
   note.hidden = false;
   note.textContent = t(state.lang, "pi.sync_copying");
   try {
-    const answer = await call("/recipes/sync", { method: "POST", timeoutMs: 60000 });
+    if (!state.person) return;
+    const answer = await call(mine("/recipes/sync"), { method: "POST", timeoutMs: 60000 });
     if (answer.ok) {
       const added = answer.data ? answer.data.added : 0;
       note.textContent =
@@ -202,9 +322,17 @@ function describeRecipe(recipe) {
     : `${t(state.lang, "pi.cant_brew")} ${recipe.not_brewable_reason ?? ""}`.trim();
 }
 
+function showMakeUsual() {
+  const recipe = state.selected;
+  const isUsual = Boolean(recipe && state.person && state.person.usual_recipe_id === recipe.id);
+  $("make-usual").hidden = !recipe || !recipe.brewable || isUsual;
+}
+
 function openRecipe(recipe) {
   state.selected = recipe;
   resetChecklist("confirm-ready", "brew");
+  $("usual-note").hidden = true;
+  showMakeUsual();
   $("confirm-check").hidden = !recipe.brewable;
   $("skip-check").hidden = !recipe.brewable;
   $("confirm-name").textContent = recipe.name;
@@ -236,6 +364,7 @@ function renderProgress(shown) {
   $("retry").hidden = !shown.retry;
   $("done").hidden = !shown.over;
   $("done").textContent = t(state.lang, shown.kind === "finished" ? "pi.done" : "pi.back_to_recipes");
+  state.doneGoesTo = shown.kind === "finished" ? "who" : "home";
   show("progress");
 }
 
@@ -308,7 +437,7 @@ async function startBrew() {
   state.redraw = () => renderProgress(starting());
   state.redraw();
   try {
-    const answer = await call("/brews", {
+    const answer = await call(`/profiles/${encodeURIComponent(state.brew.profile)}/brews`, {
       method: "POST",
       body: { recipe_id: recipe.id, ready: state.brew.ready },
       headers: { "Idempotency-Key": key },
@@ -354,9 +483,10 @@ async function answerTurn(override) {
 }
 
 function tapBrew(override) {
-  if (!state.selected || !state.selected.brewable) return;
+  if (!state.person || !state.selected || !state.selected.brewable) return;
   // One key per tap of Brew: a second tap is a second brew.
   state.brew = {
+    profile: state.person.id,
     recipe: state.selected,
     key: newIdempotencyKey(),
     ready: readyAnswer(ticked("confirm-ready"), override),
@@ -370,7 +500,8 @@ async function cancelBrew() {
   $("cancel").hidden = true;
   $("result-message").textContent = t(state.lang, "pi.cancelling");
   try {
-    const answer = await call(`/queue/${state.brew.requestId}`, { method: "DELETE" });
+    const path = `/profiles/${encodeURIComponent(state.brew.profile)}/queue/${state.brew.requestId}`;
+    const answer = await call(path, { method: "DELETE" });
     if (answer.ok && answer.data) {
       followRequest(answer.data);
     } else {
@@ -383,6 +514,10 @@ async function cancelBrew() {
 }
 
 function backHome() {
+  if (!state.person) {
+    backToPeople();
+    return;
+  }
   stopPolling();
   state.redraw = null;
   state.brew = null;
@@ -392,6 +527,36 @@ function backHome() {
   loadRecipes();
 }
 
+/** A finished brew goes back to "Who's brewing?"; anything else to the person's recipes. */
+function tapDone() {
+  if (state.doneGoesTo === "who") backToPeople();
+  else backHome();
+}
+
+// --- The usual (#32): picked on the Pi, from the person's own recipes ------
+
+async function makeUsual() {
+  const recipe = state.selected;
+  if (!state.person || !recipe) return;
+  $("make-usual").hidden = true;
+  $("usual-note").hidden = false;
+  $("usual-note").textContent = t(state.lang, "pi.sending");
+  try {
+    const answer = await call(mine("/usual"), { method: "PUT", body: { recipe_id: recipe.id } });
+    if (answer.ok && answer.data) {
+      state.person = answer.data;
+      $("usual-note").textContent = t(state.lang, "pi.usual_saved");
+      renderRecipes();
+    } else {
+      $("usual-note").textContent = errorView(answer.status, answer.data, state.lang).message;
+      showMakeUsual();
+    }
+  } catch {
+    $("usual-note").textContent = unreachableView(state.lang).message;
+    showMakeUsual();
+  }
+}
+
 // --- Language (#31): the profile's own, switched with one tap -------------
 
 function showLanguage(lang) {
@@ -399,6 +564,7 @@ function showLanguage(lang) {
   // The switch names the other language, in that language.
   $("language").lang = otherLanguage(state.lang);
   $("busy").textContent = t(state.lang, "machine.checking");
+  greet();
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   if (!$("turn").hidden) $("turn-note").hidden = true;
@@ -408,8 +574,9 @@ function showLanguage(lang) {
 
 async function loadLanguage() {
   try {
-    const answer = await call(`/profiles/${PI_PROFILE}`);
-    if (answer.ok && answer.data && answer.data.language !== state.lang) {
+    const answer = await call(`/profiles/${OWNER}`);
+    // Only while nobody has tapped their name yet: then their language counts.
+    if (answer.ok && answer.data && !state.person && answer.data.language !== state.lang) {
       showLanguage(answer.data.language);
     }
   } catch {
@@ -422,9 +589,11 @@ async function switchLanguage() {
   // The screen changes at once (NFR-19); the profile keeps it for next time.
   showLanguage(language);
   $("language-note").hidden = true;
+  // Before anyone taps their name, the switch changes only the screen.
+  if (!state.person) return;
   let saved = false;
   try {
-    const answer = await call(`/profiles/${PI_PROFILE}/language`, {
+    const answer = await call(mine("/language"), {
       method: "PUT",
       body: { language },
     });
@@ -432,6 +601,7 @@ async function switchLanguage() {
   } catch {
     saved = false;
   }
+  if (saved && state.person) state.person = { ...state.person, language };
   if (!saved) {
     $("language-note").textContent = t(state.lang, "language.not_saved");
     $("language-note").hidden = false;
@@ -442,7 +612,9 @@ function start() {
   $("language").addEventListener("click", switchLanguage);
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
-  $("done").addEventListener("click", backHome);
+  $("not-me").addEventListener("click", backToPeople);
+  $("make-usual").addEventListener("click", makeUsual);
+  $("done").addEventListener("click", tapDone);
   $("brew").addEventListener("click", () => tapBrew(false));
   $("skip-check").addEventListener("click", () => tapBrew(true));
   $("turn-brew").addEventListener("click", () => answerTurn(false));
@@ -454,13 +626,20 @@ function start() {
   $("cancel").addEventListener("click", cancelBrew);
   // Nothing on this screen needs a right click or a long press.
   document.addEventListener("contextmenu", (event) => event.preventDefault());
+  // Any touch keeps a person's own screens up; IDLE_MS with none goes back to the names.
+  document.addEventListener("pointerdown", () => {
+    state.lastTouch = Date.now();
+  });
 
   showLanguage(state.lang);
+  show("who");
   loadLanguage();
-  loadRecipes();
+  loadPeople();
   setInterval(refreshStatus, STATUS_MS);
+  setInterval(checkIdle, 5000);
   setInterval(() => {
     if (!$("home").hidden) loadRecipes();
+    if (!$("who").hidden) loadPeople();
   }, 60000);
 }
 

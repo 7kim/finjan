@@ -126,6 +126,36 @@ main {
   touch-action: manipulation;
 }
 
+/* "Who's brewing?" (#32): one large button per person, the first tap of three. */
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--gap);
+}
+
+.button.person {
+  width: 100%;
+  font-size: 2rem;
+}
+
+/* The person's usual, on top of their recipes: the second tap. */
+.usual {
+  margin-block-end: var(--gap);
+}
+
+.usual .label {
+  color: var(--muted);
+  margin-block-end: 0.5rem;
+}
+
+.recipe.usual-recipe {
+  border-color: var(--primary);
+  min-height: 96px;
+}
+
 .button:active,
 .recipe:active {
   background: var(--pressed);

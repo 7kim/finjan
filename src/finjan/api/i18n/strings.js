@@ -33,6 +33,16 @@ export const STRINGS = {
 
     // --- Pi touchscreen ----------------------------------------------------
     "pi.phones": "Phones",
+    "pi.who": "Who's brewing?",
+    "pi.who_note": "Tap your name, so the cup counts for you.",
+    "pi.people_label": "People",
+    "pi.no_people": "Finjan can't find anyone to brew for yet.",
+    "pi.hello": "Hello, {name}",
+    "pi.not_me": "Not you?",
+    "pi.your_usual": "Your usual",
+    "pi.no_usual": "No usual yet. Open one of your recipes and tap Make this my usual.",
+    "pi.make_usual": "Make this my usual",
+    "pi.usual_saved": "Saved as your usual.",
     "pi.pick": "Pick a recipe",
     "pi.sync": "Sync recipes",
     "pi.syncing": "Syncing…",
@@ -46,7 +56,7 @@ export const STRINGS = {
     "pi.confirm_busy":
       "The machine is busy. Your brew will wait its turn, and ask this again then.",
     "pi.back": "Back",
-    "pi.skip": "Skip the check this once",
+    "pi.skip": "It's ready",
     "pi.brew": "Brew",
     "pi.turn_title": "Your turn: ready check",
     "pi.turn_note":
@@ -226,6 +236,16 @@ export const STRINGS = {
 
     // --- Pi touchscreen ----------------------------------------------------
     "pi.phones": "الهواتف",
+    "pi.who": "من سيحضّر؟",
+    "pi.who_note": "اضغط اسمك ليُحسب الكوب لك.",
+    "pi.people_label": "الأشخاص",
+    "pi.no_people": "لا يجد فنجان أحدًا للتحضير له بعد.",
+    "pi.hello": "مرحبًا، {name}",
+    "pi.not_me": "لست أنت؟",
+    "pi.your_usual": "مشروبك المعتاد",
+    "pi.no_usual": "لا يوجد مشروب معتاد بعد. افتح إحدى وصفاتك واضغط «اجعلها مشروبي المعتاد».",
+    "pi.make_usual": "اجعلها مشروبي المعتاد",
+    "pi.usual_saved": "حُفظت مشروبًا معتادًا لك.",
     "pi.pick": "اختر وصفة",
     "pi.sync": "مزامنة الوصفات",
     "pi.syncing": "جارٍ المزامنة…",
@@ -238,7 +258,7 @@ export const STRINGS = {
     "pi.cant_brew": "لا يمكن تحضير هذه الوصفة.",
     "pi.confirm_busy": "الآلة مشغولة. سينتظر تحضيرك دوره، وسيُطرح هذا السؤال مرة أخرى حينها.",
     "pi.back": "رجوع",
-    "pi.skip": "تخطَّ الفحص هذه المرة",
+    "pi.skip": "الآلة جاهزة",
     "pi.brew": "حضّر",
     "pi.turn_title": "حان دورك: فحص الجاهزية",
     "pi.turn_note": "انتهى التحضير الذي قبلك. ضع حبوبًا جديدة وفلترًا وماءً وكوبًا.",

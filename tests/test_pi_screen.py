@@ -113,15 +113,27 @@ def test_the_screen_only_calls_api_v1() -> None:
     assert 'const API = "/api/v1";' in script
     called = set(re.findall(r'call\(\s*[`"](/[a-z/?=0-9]+)', script))
     assert called == {
-        "/recipes",
-        "/recipes/sync",
         "/machine",
         "/queue",
         "/queue/",  # followed by the request id
-        "/brews",
         "/brews?limit=1",
-        "/profiles/",  # the Pi's profile, and its language (#31)
+        "/profiles",  # the names on "Who's brewing?" (#32)
+        "/profiles/",  # the owner's language before anyone taps a name (#31)
     }
+    # Everything else is the person who tapped their name (#32): their own recipes,
+    # sync, usual, language, brews and cancels, all under /profiles/{id}.
+    assert "return `/profiles/${encodeURIComponent(state.person.id)}${path}`;" in script
+    assert set(re.findall(r'mine\(\s*"(/[a-z/]+)"', script)) == {
+        "/recipes",
+        "/recipes/sync",
+        "/usual",
+        "/language",
+    }
+    assert "`/profiles/${encodeURIComponent(state.brew.profile)}/brews`" in script
+    assert (
+        "`/profiles/${encodeURIComponent(state.brew.profile)}/queue/${state.brew.requestId}`"
+        in (script)
+    )
 
 
 # --- Offline, touch only (NFR-06, NFR-17) -------------------------------------
