@@ -35,6 +35,7 @@ from finjan.core.errors import (
     NoMachineError,
     NotOnStandbyError,
     NotOverTailscaleError,
+    NoUsualError,
     NoXBloomAccountError,
     PhoneNotFoundError,
     PhoneNotSignedInError,
@@ -125,6 +126,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (PhoneNotFoundError(7), ErrorCode.PHONE_NOT_FOUND, 404),
     (PiOnlyError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
+    (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
 ]
 
 

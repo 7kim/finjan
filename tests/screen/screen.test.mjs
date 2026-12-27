@@ -39,6 +39,12 @@ class FakeElement {
   addEventListener(kind, listener) {
     (this.listeners[kind] ??= []).push(listener);
   }
+  setAttribute(name, value) {
+    (this.attributes ??= {})[name] = String(value);
+  }
+  getAttribute(name) {
+    return this.attributes?.[name] ?? null;
+  }
   tap() {
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
   }
@@ -64,8 +70,24 @@ function fakePage() {
     element.hidden = /\shidden[\s>]/.test(`${match[0]}`);
     elements.set(match[2], element);
   }
+  // Every element marked with its words (#31), the same object when it has an id.
+  const marked = [];
+  for (const match of html.matchAll(/<(\w+)\s[^>]*data-i18n[^>]*>/g)) {
+    const id = match[0].match(/\sid="([^"]+)"/)?.[1];
+    const element = (id && elements.get(id)) || new FakeElement(match[1]);
+    element.dataset = {
+      i18n: match[0].match(/\sdata-i18n="([^"]+)"/)?.[1],
+      i18nLabel: match[0].match(/\sdata-i18n-label="([^"]+)"/)?.[1],
+    };
+    element.setAttribute = (name, value) => (element[name] = value);
+    marked.push(element);
+  }
   return {
     elements,
+    marked,
+    documentElement: { lang: "en", dir: "ltr" },
+    querySelectorAll: (selector) =>
+      marked.filter((el) => (selector === "[data-i18n]" ? el.dataset.i18n : el.dataset.i18nLabel)),
     getElementById: (id) => elements.get(id) ?? null,
     createElement: (tag) => new FakeElement(tag),
     addEventListener() {},
@@ -306,4 +328,209 @@ test("a queued brew asks the ready check again when its turn comes", async () =>
   assert.equal($("result-title").textContent, "Finished");
   globalThis.setTimeout = realSetTimeout;
   globalThis.clearTimeout = realClearTimeout;
+});
+
+// --- Arabic and English (#31) -------------------------------------------------
+
+/** The hub, with Hakim's profile in `language` and a PUT that saves a new one. */
+function hubWithLanguage(language, saves = true) {
+  const fake = hub(() => assert.fail("must not brew"));
+  const profile = { id: "hakim", name: "Hakim", language };
+  const fetch = async (url, options = {}) => {
+    if (url === "/api/v1/profiles/hakim") {
+      fake.calls.push({ url, ...options });
+      return jsonAnswer(200, profile);
+    }
+    if (url === "/api/v1/profiles/hakim/language" && options.method === "PUT") {
+      fake.calls.push({ url, ...options });
+      if (!saves) return jsonAnswer(500, { error: { code: "internal_error", message: "No." } });
+      profile.language = JSON.parse(options.body).language;
+      return jsonAnswer(200, profile);
+    }
+    return fake.fetch(url, options);
+  };
+  return { calls: fake.calls, fetch };
+}
+
+const markedText = (page, key) => page.marked.find((el) => el.dataset.i18n === key).textContent;
+
+test("the Pi opens in its profile's language, and Arabic runs right to left", async () => {
+  const page = await loadScreen(hubWithLanguage("ar").fetch);
+  const $ = (id) => page.elements.get(id);
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(markedText(page, "pi.pick"), "اختر وصفة");
+  assert.equal(markedText(page, "ready.cup"), "كوب تحت المقطّر");
+  assert.equal($("brew").textContent, "حضّر");
+  assert.equal($("busy").textContent, "الآلة متاحة.");
+  // The switch names English, in English.
+  assert.equal($("language").textContent, "English");
+  assert.equal($("language").lang, "en");
+  // A recipe's own name stays as written; Finjan's words around it are Arabic.
+  const button = recipeButton(page, "House omni");
+  assert.equal(button.children[0].dir, "auto");
+  assert.equal(button.children[1].textContent, "مقطّر Omni");
+  recipeButton(page, "Odd one").tap();
+  assert.equal($("confirm-detail").textContent, "لا يمكن تحضير هذه الوصفة. Bad grind.");
+});
+
+test("one tap switches the Pi's language and saves it to the profile", async () => {
+  const fake = hubWithLanguage("en");
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.deepEqual(page.documentElement, { lang: "en", dir: "ltr" });
+  assert.equal($("language").textContent, "العربية");
+  assert.equal($("brew").textContent, "Brew");
+
+  $("language").tap();
+  // The screen changes before the hub answers (NFR-19).
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal($("brew").textContent, "حضّر");
+  await settle();
+  const put = fake.calls.find((call) => call.method === "PUT");
+  assert.equal(put.url, "/api/v1/profiles/hakim/language");
+  assert.deepEqual(JSON.parse(put.body), { language: "ar" });
+  assert.equal(put.headers["Finjan-Surface"], "pi");
+  assert.equal($("language-note").hidden, true);
+
+  $("language").tap();
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "en", dir: "ltr" });
+  assert.equal(markedText(page, "pi.pick"), "Pick a recipe");
+});
+
+test("a result on screen shows again in the new language", async () => {
+  const fake = hubWithLanguage("en");
+  const brewed = hub(() => jsonAnswer(202, FINISHED));
+  const fetch = async (url, options = {}) =>
+    url === "/api/v1/brews" && options.method === "POST" ? brewed.fetch(url, options) : fake.fetch(url, options);
+  const page = await loadScreen(fetch);
+  const $ = (id) => page.elements.get(id);
+  recipeButton(page, "House omni").tap();
+  tickAll(page);
+  $("brew").tap();
+  await settle();
+  await settle();
+  assert.equal($("result-title").textContent, "Finished");
+  $("language").tap();
+  assert.equal($("result-title").textContent, "انتهى");
+  assert.equal($("done").textContent, "تم");
+  const lines = $("result-lines").children.map((item) => item.textContent);
+  assert.deepEqual(lines, ["الوزن: 240 غ", "الوقت: 3:20"]);
+});
+
+test("a language the hub couldn't save says so, and the screen keeps it", async () => {
+  const page = await loadScreen(hubWithLanguage("en", false).fetch);
+  const $ = (id) => page.elements.get(id);
+  $("language").tap();
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal($("language-note").hidden, false);
+  assert.match($("language-note").textContent, /لم يتمكّن فنجان من حفظ اللغة/);
+});
+
+// --- Sorting the list (#46) ---------------------------------------------------
+
+const SORTED = {
+  recipes: [
+    { id: "r-2", name: "Odd one", dripper: "x", brewable: false, not_brewable_reason: "Bad grind.",
+      favourite: false, brews: 0, last_brewed_at: null, rating: null },
+    { id: "r-3", name: "Zed omni", dripper: "omni", brewable: true, not_brewable_reason: null,
+      favourite: true, brews: 4, last_brewed_at: "2026-12-27T06:00:00Z", rating: null },
+    { id: "r-1", name: "House omni", dripper: "omni", brewable: true, not_brewable_reason: null,
+      favourite: false, brews: 1, last_brewed_at: "2026-12-26T06:00:00Z", rating: null },
+  ],
+  last_sync: null,
+  sort: "most_used",
+  sort_note: null,
+};
+const NO_RATINGS = {
+  ...RECIPES,
+  sort: "rating",
+  sort_note: "No cup ratings yet, so this list is in name order.",
+};
+
+/** The hub, answering the sorted lists too. */
+function sortingHub(base = hub(() => assert.fail("no brew"))) {
+  const fetch = async (url, options = {}) => {
+    if (url === "/api/v1/recipes?sort=most_used") {
+      base.calls.push({ url, ...options });
+      return jsonAnswer(200, SORTED);
+    }
+    if (url === "/api/v1/recipes?sort=rating") return jsonAnswer(200, NO_RATINGS);
+    return base.fetch(url, options);
+  };
+  return { calls: base.calls, fetch };
+}
+
+function sortButton(page, label) {
+  return page.elements.get("sort").children.find((node) => node.textContent === label);
+}
+
+test("a sort button lists the recipes in the hub's order and keeps the choice", async () => {
+  const kept = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  };
+  const fake = sortingHub();
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.deepEqual(
+    $("sort").children.map((button) => button.textContent),
+    ["Name", "Favourites", "Rating", "Recent", "Most used"],
+  );
+  assert.equal(sortButton(page, "Name").getAttribute("aria-pressed"), "true");
+
+  sortButton(page, "Most used").tap();
+  // The button shows as chosen at once, before the hub answers (NFR-19).
+  assert.equal(sortButton(page, "Most used").getAttribute("aria-pressed"), "true");
+  await settle();
+  await settle();
+  const names = $("recipes").children.map((item) => item.children[0].children[0].textContent);
+  // In the hub's order, with the one that can't brew still last.
+  assert.deepEqual(names, ["Zed omni", "House omni", "Odd one"]);
+  const detail = $("recipes").children[0].children[0].children[1].textContent;
+  assert.equal(detail, "Omni dripper · Favourite · Brewed 4 times");
+  assert.equal(kept.get("finjan.recipeSort"), "most_used");
+  assert.ok(fake.calls.some((call) => call.url === "/api/v1/recipes?sort=most_used"));
+  assert.ok(fake.calls.every((call) => !call.method || call.method === "GET"));
+
+  // Opened again, the screen starts on the sort it kept.
+  const again = await loadScreen(fake.fetch);
+  assert.equal(
+    again.elements.get("sort").children.find((b) => b.textContent === "Most used")
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  delete globalThis.localStorage;
+});
+
+test("a sort with nothing to go on says so", async () => {
+  const page = await loadScreen(sortingHub().fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.equal($("sort-note").hidden, true);
+  sortButton(page, "Rating").tap();
+  await settle();
+  await settle();
+  assert.equal($("sort-note").hidden, false);
+  assert.equal($("sort-note").textContent, "No cup ratings yet, so this list is in name order.");
+});
+
+test("in Arabic, the sort buttons, each line and the note read in Arabic", async () => {
+  const page = await loadScreen(sortingHub(hubWithLanguage("ar")).fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.deepEqual(
+    $("sort").children.map((button) => button.textContent),
+    ["الاسم", "المفضّلة", "التقييم", "الأحدث", "الأكثر استخدامًا"],
+  );
+  sortButton(page, "التقييم").tap();
+  await settle();
+  await settle();
+  assert.equal($("sort-note").textContent, "لا توجد تقييمات للأكواب بعد، لذلك القائمة مرتّبة حسب الاسم.");
+  sortButton(page, "الأكثر استخدامًا").tap();
+  await settle();
+  await settle();
+  const detail = $("recipes").children[0].children[0].children[1].textContent;
+  assert.equal(detail, "مقطّر Omni · مفضّلة · حُضّرت 4 مرات");
 });

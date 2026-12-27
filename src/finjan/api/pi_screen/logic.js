@@ -4,6 +4,14 @@
 // them. The hub's core writes the plain messages (NFR-22, NFR-23, NFR-05,
 // NFR-07); this file only picks a short title for each answer and lays the
 // rest out, so no rule is written twice (NFR-24).
+//
+// Every function takes the screen's language, `en` or `ar` (#31). Each text
+// comes from the one catalog in ../i18n/strings.js; in Arabic a hub message
+// shows as Finjan's Arabic text for its code (decision 0029).
+
+import { formatGrams, formatMl, formatSeconds, hubText, t } from "../i18n/strings.js";
+
+export { formatGrams, formatSeconds };
 
 /** How often the screen reads a brew request while it waits or runs, in ms. */
 export const POLL_MS = 1000;
@@ -14,38 +22,40 @@ export const STATUS_MS = 3000;
 /** How long the screen waits for the hub to answer a brew request, in ms. */
 export const START_TIMEOUT_MS = 20000;
 
+// The title key for each error code a brew or sync request can answer with.
 const START_ERROR_TITLES = {
-  not_on_standby: "Go back to the home screen",
-  machine_held: "Another device is connected",
-  low_water: "Water needed",
-  machine_busy: "The machine is busy",
-  machine_unavailable: "Can't reach the machine",
-  machine_no_reply: "The machine didn't answer",
-  machine_refused: "The machine refused the brew",
-  recipe_not_found: "Recipe not found",
-  recipe_not_brewable: "This recipe can't brew",
-  recipe_outside_limits: "This recipe can't brew",
-  recipe_not_supported: "This recipe can't brew yet",
-  not_ready: "Not ready to brew",
-  ready_check_not_asked: "Not asking any more",
-  sync_failed: "The sync didn't work",
+  not_on_standby: "title.not_on_standby",
+  machine_held: "title.machine_held",
+  low_water: "title.low_water",
+  machine_busy: "title.machine_busy",
+  machine_unavailable: "title.machine_unavailable",
+  machine_no_reply: "title.no_reply",
+  machine_refused: "title.machine_refused",
+  recipe_not_found: "title.recipe_not_found",
+  recipe_not_brewable: "title.recipe_not_brewable",
+  recipe_outside_limits: "title.recipe_not_brewable",
+  recipe_not_supported: "title.recipe_not_supported",
+  not_ready: "title.not_ready",
+  ready_check_not_asked: "title.ready_check_not_asked",
+  sync_failed: "title.sync_failed",
 };
 
+// The title key for each way a brew in history can fail.
 const FAILURE_TITLES = {
-  not_on_standby: "Go back to the home screen",
-  machine_held: "Another device is connected",
-  low_water: "Water needed",
-  machine_busy: "The machine is busy",
-  machine_unavailable: "Can't reach the machine",
-  no_reply: "The machine didn't answer",
-  machine_refused: "The machine refused the brew",
-  machine_error: "The machine stopped the brew",
-  link_lost: "Lost the link to the machine",
-  no_local_copy: "Recipe not found",
-  not_brewable: "This recipe can't brew",
-  limits: "This recipe can't brew",
-  recipe_not_supported: "This recipe can't brew yet",
-  not_ready: "Not ready to brew",
+  not_on_standby: "title.not_on_standby",
+  machine_held: "title.machine_held",
+  low_water: "title.low_water",
+  machine_busy: "title.machine_busy",
+  machine_unavailable: "title.machine_unavailable",
+  no_reply: "title.no_reply",
+  machine_refused: "title.machine_refused",
+  machine_error: "title.machine_error",
+  link_lost: "title.link_lost",
+  no_local_copy: "title.recipe_not_found",
+  not_brewable: "title.recipe_not_brewable",
+  limits: "title.recipe_not_brewable",
+  recipe_not_supported: "title.recipe_not_supported",
+  not_ready: "title.not_ready",
 };
 
 /** The ready check's four things, in the order the screen asks (FR-03, #28). */
@@ -83,96 +93,103 @@ export function newIdempotencyKey(cryptoApi = globalThis.crypto) {
   return `pi-${Date.now().toString(16)}-${random()}${random()}`;
 }
 
-/** Seconds as m:ss, such as 3:05. */
-export function formatSeconds(seconds) {
-  const whole = Math.max(0, Math.round(seconds));
-  const minutes = Math.floor(whole / 60);
-  const rest = String(whole % 60).padStart(2, "0");
-  return `${minutes}:${rest}`;
-}
-
-/** Grams with at most one decimal, such as 241.5 g. */
-export function formatGrams(grams) {
-  return `${Math.round(grams * 10) / 10} g`;
-}
-
 function view(kind, title, message, extra = {}) {
   return { kind, title, message, lines: [], warning: null, over: true, ...extra };
 }
 
 /** What to show for an error answer to a brew or sync request. */
-export function errorView(status, body) {
+export function errorView(status, body, lang = "en") {
   const error = body && typeof body === "object" ? body.error : undefined;
   if (!error || typeof error.message !== "string") {
-    return view("failed", "Something went wrong", `The hub answered with an error (${status}).`);
+    return view("failed", t(lang, "view.error"), t(lang, "view.error_status", { status }));
   }
-  const title = START_ERROR_TITLES[error.code] ?? "Something went wrong";
+  const title = t(lang, START_ERROR_TITLES[error.code] ?? "view.error");
   const lines = Array.isArray(error.details) ? error.details.map(String) : [];
-  return view("failed", title, error.message, { lines, code: error.code });
+  const message = hubText(lang, `hub.${error.code}`, error.message);
+  return view("failed", title, message, { lines, code: error.code });
 }
 
 /** What to show when the screen couldn't reach the hub at all. */
-export function unreachableView() {
-  return view(
-    "failed",
-    "Can't reach Finjan",
-    "The screen couldn't reach the hub. Make sure it is running, then try again.",
-    { retry: true },
-  );
+export function unreachableView(lang = "en") {
+  return view("failed", t(lang, "view.unreachable"), t(lang, "view.unreachable_pi"), {
+    retry: true,
+  });
+}
+
+/** The hub's message for a failed brew, in the screen's language. */
+function failureMessage(brew, lang) {
+  if (brew.failure === "low_water" && typeof brew.water_needed_ml === "number") {
+    return hubText(lang, "hub.low_water_ml", brew.message, { ml: formatMl(brew.water_needed_ml, lang) });
+  }
+  if (lang === "en") return brew.message ?? t(lang, "view.failed_message");
+  const key = `hub.failure.${brew.failure}`;
+  return hubText(lang, key, null);
+}
+
+/** The firmware warning in the screen's language: the hub's own in English (NFR-07). */
+export function warningText(warning, firmware, lang = "en") {
+  if (!warning) return null;
+  return hubText(lang, "hub.firmware_warning", warning, { firmware: firmware ?? "" });
 }
 
 /** What to show for one brew from history. */
-export function brewView(brew) {
-  const warning = brew.firmware_warning ?? null;
+export function brewView(brew, lang = "en") {
+  const warning = warningText(brew.firmware_warning ?? null, brew.firmware, lang);
   switch (brew.status) {
     case "requested":
-      return view("starting", "Starting", "Sending the recipe to the machine.", {
+      return view("starting", t(lang, "view.starting"), t(lang, "pi.sending"), {
         over: false,
         warning,
       });
     case "started":
-      return view("brewing", "Brewing", "The machine has started. Your coffee is on its way.", {
+      return view("brewing", t(lang, "view.brewing"), t(lang, "view.brewing_message"), {
         over: false,
         warning,
       });
     case "finished": {
       const lines = [];
-      if (typeof brew.grams === "number") lines.push(`Weight: ${formatGrams(brew.grams)}`);
-      if (typeof brew.seconds === "number") lines.push(`Time: ${formatSeconds(brew.seconds)}`);
-      return view("finished", "Finished", "Your coffee is ready.", { lines, warning });
+      if (typeof brew.grams === "number") {
+        lines.push(t(lang, "view.weight", { value: formatGrams(brew.grams, lang) }));
+      }
+      if (typeof brew.seconds === "number") {
+        lines.push(t(lang, "view.time", { value: formatSeconds(brew.seconds) }));
+      }
+      return view("finished", t(lang, "view.finished"), t(lang, "view.finished_message"), {
+        lines,
+        warning,
+      });
     }
-    case "stopped":
-      return view(
-        "stopped",
-        "Stopped",
-        brew.message ?? "The brew was stopped before it finished.",
-        { warning },
-      );
+    case "stopped": {
+      const key = brew.stop_reason === "whole_beans" ? "hub.stopped_whole_beans" : "view.stopped_message";
+      return view("stopped", t(lang, "view.stopped"), hubText(lang, key, brew.message), {
+        warning,
+      });
+    }
     case "interrupted":
       return view(
         "failed",
-        "Interrupted",
-        brew.message ?? "Finjan restarted before this brew ended. Check the machine.",
+        t(lang, "view.interrupted"),
+        hubText(lang, "view.interrupted_message", brew.message),
         { warning },
       );
     default: {
-      const title = FAILURE_TITLES[brew.failure] ?? "The brew failed";
+      const title = t(lang, FAILURE_TITLES[brew.failure] ?? "view.failed");
       const reasons = Array.isArray(brew.machine_reasons) ? brew.machine_reasons : [];
-      const lines = reasons.map((reason) => `The machine's reason: ${reason}`);
-      return view("failed", title, brew.message ?? "The brew failed.", { lines, warning });
+      const lines = reasons.map((reason) => t(lang, "view.machine_reason", { reason }));
+      return view("failed", title, failureMessage(brew, lang), { lines, warning });
     }
   }
 }
 
 /** What to show for a brew request, from the queue's answer. */
-export function requestView(request) {
+export function requestView(request, lang = "en") {
   switch (request.status) {
     case "waiting": {
       const place =
         request.position === 1
-          ? "It's next, after the brew that is running now."
-          : `It's number ${request.position} in the queue.`;
-      return view("waiting", "Waiting its turn", `The machine is busy. ${place}`, {
+          ? t(lang, "view.waiting_next")
+          : t(lang, "view.waiting_place", { position: request.position });
+      return view("waiting", t(lang, "view.waiting"), place, {
         over: false,
         cancellable: true,
       });
@@ -180,56 +197,116 @@ export function requestView(request) {
     case "running":
       if (request.ready_check_answer_by) {
         // A queued brew's turn came: it asks the ready check again (FR-02, #28).
-        return view(
-          "asking",
-          "Your turn: ready check",
-          "Put in fresh beans, a filter, water and a cup, then tick each one.",
-          { over: false, asking: true },
-        );
+        return view("asking", t(lang, "pi.turn_title"), t(lang, "view.asking_message"), {
+          over: false,
+          asking: true,
+        });
       }
-      if (request.brew) return { ...brewView(request.brew), over: false };
-      return view("starting", "Starting", "Sending the recipe to the machine.", { over: false });
+      if (request.brew) return { ...brewView(request.brew, lang), over: false };
+      return view("starting", t(lang, "view.starting"), t(lang, "pi.sending"), { over: false });
     case "cancelled":
-      return view("stopped", "Cancelled", request.message ?? "This brew was cancelled.");
+      return view(
+        "stopped",
+        t(lang, "view.cancelled"),
+        hubText(lang, "view.cancelled_message", request.message),
+      );
     case "not_started":
-      return view("failed", "Didn't start", request.message ?? "This brew didn't start.");
+      return view(
+        "failed",
+        t(lang, "view.not_started"),
+        hubText(lang, "view.not_started_message", request.message),
+      );
     default:
-      if (request.brew) return { ...brewView(request.brew), over: true };
-      return view("failed", "Didn't start", request.message ?? "This brew didn't start.");
+      if (request.brew) return { ...brewView(request.brew, lang), over: true };
+      return view(
+        "failed",
+        t(lang, "view.not_started"),
+        hubText(lang, "view.not_started_message", request.message),
+      );
   }
 }
 
 /** The busy line for the top of the screen, from the machine and the queue. */
-export function busyView(machine, queue) {
+export function busyView(machine, queue, lang = "en") {
   const busy = Boolean((machine && machine.busy) || (queue && queue.busy));
-  if (!busy) return { busy: false, text: "The machine is free." };
+  if (!busy) return { busy: false, text: t(lang, "busy.free") };
   const waiting = queue && Array.isArray(queue.waiting) ? queue.waiting.length : 0;
-  if (waiting === 0) return { busy: true, text: "The machine is busy with a brew." };
-  const word = waiting === 1 ? "brew is" : "brews are";
-  return { busy: true, text: `The machine is busy. ${waiting} more ${word} waiting.` };
+  if (waiting === 0) return { busy: true, text: t(lang, "busy.brewing") };
+  return { busy: true, text: t(lang, "busy.waiting", { count: waiting }) };
 }
 
 /**
  * The firmware warning to keep on the home screen: the machine's own while it
  * is connected, or else the one saved with the newest brew (NFR-07).
  */
-export function firmwareWarning(machine, newestBrew) {
-  if (machine && machine.firmware_warning) return machine.firmware_warning;
-  if (newestBrew && newestBrew.firmware_warning) return newestBrew.firmware_warning;
+export function firmwareWarning(machine, newestBrew, lang = "en") {
+  if (machine && machine.firmware_warning) {
+    return warningText(machine.firmware_warning, machine.firmware, lang);
+  }
+  if (newestBrew && newestBrew.firmware_warning) {
+    return warningText(newestBrew.firmware_warning, newestBrew.firmware, lang);
+  }
   return null;
 }
 
-/** The recipes in the order the list shows them: brewable first, then by name. */
-export function sortRecipes(recipes) {
-  return [...recipes].sort((a, b) => {
-    if (a.brewable !== b.brewable) return a.brewable ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+/**
+ * The recipes in the order the list shows them: brewable first. By name for the
+ * name sort; for any other sort (#46), in the hub's order, which only the hub
+ * can work out from the profile's favourites and brews.
+ */
+export function sortRecipes(recipes, sort = "name") {
+  const brewableFirst = (a, b) => (a.brewable === b.brewable ? 0 : a.brewable ? -1 : 1);
+  if (sort !== "name") return [...recipes].sort(brewableFirst);
+  return [...recipes].sort((a, b) => brewableFirst(a, b) || a.name.localeCompare(b.name));
 }
 
-const DRIPPERS = { omni: "Omni dripper", other: "Other dripper", xpod: "xPod", tea: "Tea" };
+/** The ways the recipe list can be sorted (#46, FR-15), as the hub names them. */
+export const RECIPE_SORTS = ["name", "favourite", "rating", "recent", "most_used"];
+
+/** A sort that was kept from last time, or the name sort if it isn't one the hub knows. */
+export function knownSort(kept) {
+  return RECIPE_SORTS.includes(kept) ? kept : "name";
+}
+
+/** A sort button's label, in the screen's language. */
+export function sortLabel(sort, lang = "en") {
+  return t(lang, `sort.${knownSort(sort)}`);
+}
+
+/**
+ * The line over the list when the hub fell back to name order for this sort:
+ * the hub's own words in English, Finjan's Arabic for the sort in Arabic.
+ * ``null`` when there is nothing to say.
+ */
+export function sortNote(list, lang = "en") {
+  if (!list || !list.sort_note) return null;
+  return hubText(lang, `sort.note.${knownSort(list.sort)}`, list.sort_note);
+}
+
+/** How many times this profile brewed a recipe, in words. */
+export function brewCount(brews, lang = "en") {
+  if (!brews) return t(lang, "recipe.not_brewed");
+  return t(lang, "recipe.brewed", { count: brews });
+}
+
+/**
+ * The line under a recipe's name: its cup type, and what the list's sort is
+ * built from, so the order makes sense at a glance.
+ */
+export function recipeDetail(recipe, sort = "name", lang = "en") {
+  if (!recipe.brewable) return t(lang, "pi.cant_brew_tap");
+  const parts = [dripperLabel(recipe.dripper, lang)];
+  if (recipe.favourite) parts.push(t(lang, "recipe.favourite"));
+  if (sort === "recent" || sort === "most_used") parts.push(brewCount(recipe.brews, lang));
+  if (sort === "rating" && typeof recipe.rating === "number") {
+    parts.push(t(lang, "recipe.rated", { rating: recipe.rating }));
+  }
+  return parts.join(" · ");
+}
+
+const DRIPPERS = new Set(["omni", "other", "xpod", "tea"]);
 
 /** A short label for a recipe's cup type. */
-export function dripperLabel(dripper) {
-  return DRIPPERS[dripper] ?? "Unknown cup type";
+export function dripperLabel(dripper, lang = "en") {
+  return t(lang, DRIPPERS.has(dripper) ? `dripper.${dripper}` : "dripper.unknown");
 }

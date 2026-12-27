@@ -4,7 +4,11 @@
 // like the hub, and checks: a signed-in phone opens on its own profile with no
 // picker; a new phone is asked for the code and signs in with it; a wrong code
 // is shown; signing out takes two taps; a phone without Tailscale is told so;
-// and an unreachable hub offers "Try again". Every value is fake.
+// and an unreachable hub offers "Try again". Brew my usual (#34): the home shows
+// the usual with a Brew button; the ready check comes first; the brew names no
+// profile or recipe; an override is a person's; a queued brew asks again at its
+// turn; and a retry after the hub couldn't be reached sends the same key. Every
+// value is fake.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,10 +24,26 @@ class FakeElement {
     this.disabled = false;
     this.textContent = "";
     this.value = "";
+    this.checked = false;
+    this.className = "";
     this.listeners = {};
+    this.children = [];
+    this.attributes = {};
   }
   addEventListener(kind, listener) {
     (this.listeners[kind] ??= []).push(listener);
+  }
+  append(...nodes) {
+    this.children.push(...nodes);
+  }
+  replaceChildren(...nodes) {
+    this.children = nodes;
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+  }
+  getAttribute(name) {
+    return this.attributes[name] ?? null;
   }
   fire(kind) {
     for (const listener of this.listeners[kind] ?? []) listener({ preventDefault() {} });
@@ -38,7 +58,27 @@ function fakePage() {
     element.hidden = /\shidden[\s>]/.test(match[0]);
     elements.set(match[2], element);
   }
-  return { elements, getElementById: (id) => elements.get(id) ?? null };
+  // Every element marked with its words (#31), the same object when it has an id.
+  const marked = [];
+  for (const match of html.matchAll(/<(\w+)\s[^>]*data-i18n[^>]*>/g)) {
+    const id = match[0].match(/\sid="([^"]+)"/)?.[1];
+    const element = (id && elements.get(id)) || new FakeElement(match[1]);
+    element.dataset = {
+      i18n: match[0].match(/\sdata-i18n="([^"]+)"/)?.[1],
+      i18nLabel: match[0].match(/\sdata-i18n-label="([^"]+)"/)?.[1],
+    };
+    element.setAttribute = (name, value) => (element[name] = value);
+    marked.push(element);
+  }
+  return {
+    elements,
+    marked,
+    documentElement: { lang: "en", dir: "ltr" },
+    querySelectorAll: (selector) =>
+      marked.filter((el) => (selector === "[data-i18n]" ? el.dataset.i18n : el.dataset.i18nLabel)),
+    getElementById: (id) => elements.get(id) ?? null,
+    createElement: (tag) => new FakeElement(tag, null),
+  };
 }
 
 const HAKIMS_PHONE = {
@@ -62,8 +102,11 @@ function hub(routes) {
   return { calls, fetch };
 }
 
+let lastPage = null;
+
 async function load(fetch) {
   const page = fakePage();
+  lastPage = page;
   globalThis.document = page;
   globalThis.fetch = fetch;
   await import(`${new URL("app.js", APP)}?run=${Math.random()}`);
@@ -72,7 +115,8 @@ async function load(fetch) {
   return page.elements;
 }
 
-const shown = (els) => ["loading", "signin", "home", "problem"].filter((id) => !els.get(id).hidden);
+const VIEWS = ["loading", "signin", "home", "check", "progress", "problem"];
+const shown = (els) => VIEWS.filter((id) => !els.get(id).hidden);
 const MACHINE = { "GET /api/v1/machine": () => answer(200, { connected: true, busy: false }) };
 
 test("a signed-in phone opens on its own profile, with no picker", async () => {
@@ -184,4 +228,402 @@ test("an unreachable hub offers Try again, which asks again", async () => {
   await settle();
   await settle();
   assert.deepEqual(shown(els), ["home"]);
+});
+
+// --- Arabic and English (#31) -------------------------------------------------
+
+const markedText = (key) => lastPage.marked.find((el) => el.dataset.i18n === key).textContent;
+
+function withNavigatorLanguages(languages) {
+  Object.defineProperty(globalThis, "navigator", { value: { languages }, configurable: true });
+}
+
+test("a signed-in phone opens in its profile's language, right to left for Arabic", async () => {
+  const arabic = { ...HAKIMS_PHONE, profile: { ...HAKIMS_PHONE.profile, language: "ar" } };
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, arabic), ...MACHINE });
+  const els = await load(fetch);
+  assert.deepEqual(lastPage.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(els.get("hello").textContent, "أهلًا، Hakim");
+  assert.equal(els.get("machine").textContent, "الآلة جاهزة.");
+  assert.equal(els.get("signout").textContent, "سجّل خروج هذا الهاتف");
+  assert.equal(markedText("app.this_phone"), "هذا الهاتف");
+  assert.match(els.get("phone-note").textContent, /^هذا هاتف Hakim، سُجّل دخوله في 27 /);
+  assert.equal(els.get("language").textContent, "English");
+});
+
+test("the switch changes the app at once and saves it to the phone's profile", async () => {
+  const saved = [];
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE),
+    "PUT /api/v1/profiles/hakim/language": (options) => {
+      saved.push(JSON.parse(options.body).language);
+      return answer(200, { id: "hakim", name: "Hakim", language: saved.at(-1) });
+    },
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  assert.deepEqual(lastPage.documentElement, { lang: "en", dir: "ltr" });
+  els.get("language").fire("click");
+  assert.deepEqual(lastPage.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(els.get("hello").textContent, "أهلًا، Hakim");
+  await settle();
+  assert.deepEqual(saved, ["ar"]);
+  const put = calls.find((call) => call.method === "PUT");
+  assert.equal(put.headers["Finjan-Surface"], "iphone");
+  assert.equal(els.get("language-note").hidden, true);
+});
+
+test("before it signs in, a phone set to Arabic shows the sign-in in Arabic", async () => {
+  withNavigatorLanguages(["ar-AE"]);
+  try {
+    const { calls, fetch } = hub({ "GET /api/v1/phone": () => answer(401, NOT_SIGNED_IN) });
+    const els = await load(fetch);
+    assert.deepEqual(shown(els), ["signin"]);
+    assert.deepEqual(lastPage.documentElement, { lang: "ar", dir: "rtl" });
+    assert.equal(markedText("app.signin_title"), "سجّل دخول هذا الهاتف");
+    assert.equal(els.get("signin-button").textContent, "تسجيل الدخول");
+    els.get("code").value = "12";
+    els.get("signin-form").fire("submit");
+    assert.equal(els.get("signin-message").textContent, "اكتب الأرقام الستة كلها من الرمز الظاهر على جهاز Pi.");
+    // Switching before sign-in changes only this page: there is no profile to save to.
+    els.get("language").fire("click");
+    assert.deepEqual(lastPage.documentElement, { lang: "en", dir: "ltr" });
+    assert.equal(els.get("signin-message").textContent, "Type all 6 digits of the code from the Pi.");
+    await settle();
+    assert.ok(calls.every((call) => call.method === "GET"));
+  } finally {
+    withNavigatorLanguages(["en-US"]);
+  }
+});
+
+// --- Brew my usual (#34) ------------------------------------------------------
+
+const USUAL = {
+  id: "r-1",
+  name: "House omni",
+  dripper: "omni",
+  brewable: true,
+  not_brewable_reason: null,
+};
+const WITH_USUAL = { ...HAKIMS_PHONE, usual: USUAL };
+const FINISHED = {
+  request_id: 4,
+  profile: "hakim",
+  recipe_id: "r-1",
+  status: "done",
+  position: null,
+  message: null,
+  ready_check_answer_by: null,
+  brew: { id: 9, profile: "hakim", status: "finished", ok: true, grams: 241.5, seconds: 185 },
+};
+const ITEMS = ["beans", "filter", "water", "cup"];
+
+function tick(els, ...items) {
+  for (const item of items) {
+    els.get(`ready-${item}`).checked = true;
+    els.get(`ready-${item}`).fire("change");
+  }
+}
+
+test("the home shows the profile's usual with a Brew button", async () => {
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, WITH_USUAL), ...MACHINE });
+  const els = await load(fetch);
+  assert.deepEqual(shown(els), ["home"]);
+  assert.equal(els.get("usual-name").textContent, "House omni");
+  assert.equal(els.get("brew").hidden, false);
+});
+
+test("with no usual yet there is no Brew button", async () => {
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE), ...MACHINE });
+  const els = await load(fetch);
+  assert.equal(els.get("usual-name").textContent, "No usual yet");
+  assert.match(els.get("usual-note").textContent, /on the Pi/);
+  assert.equal(els.get("brew").hidden, true);
+});
+
+test("the ready check comes first, and Brew works once all four are ticked", async () => {
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () => answer(202, FINISHED),
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  els.get("brew").fire("click");
+  assert.deepEqual(shown(els), ["check"]);
+  assert.equal(els.get("check-recipe").textContent, "House omni");
+  assert.equal(els.get("check-brew").disabled, true);
+  tick(els, "beans", "filter", "water");
+  assert.equal(els.get("check-brew").disabled, true);
+  assert.equal(calls.filter((call) => call.method === "POST").length, 0);
+  tick(els, "cup");
+  assert.equal(els.get("check-brew").disabled, false);
+
+  els.get("check-brew").fire("click");
+  await settle();
+  await settle();
+  assert.deepEqual(shown(els), ["progress"]);
+  assert.equal(els.get("result-title").textContent, "Finished");
+  assert.equal(els.get("result-detail").textContent, "Weight: 241.5 g · Time: 3:05");
+  const post = calls.find((call) => call.method === "POST");
+  assert.equal(post.url, "/api/v1/phone/usual/brews");
+  // No profile and no recipe: the hub takes both from this phone's cookie.
+  assert.deepEqual(JSON.parse(post.body), {
+    ready: { said_by: "person", in_place: ITEMS },
+  });
+  assert.equal(post.headers["Finjan-Surface"], "iphone");
+  assert.equal(post.headers["Finjan-AI"], undefined);
+  assert.ok(post.headers["Idempotency-Key"].length >= 16);
+  assert.equal(post.credentials, "same-origin");
+
+  els.get("done").fire("click");
+  await settle();
+  await settle();
+  assert.deepEqual(shown(els), ["home"]);
+});
+
+test("skipping the check this once sends a person's override", async () => {
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () => answer(202, FINISHED),
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  els.get("brew").fire("click");
+  els.get("check-skip").fire("click");
+  await settle();
+  await settle();
+  const post = calls.find((call) => call.method === "POST");
+  assert.deepEqual(JSON.parse(post.body), {
+    ready: { said_by: "person", in_place: [], override: true },
+  });
+});
+
+test("the hub's not-ready answer is shown, with a way back", async () => {
+  const { fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () =>
+      answer(409, { error: { code: "not_ready", message: "The cup isn't in place." } }),
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  els.get("brew").fire("click");
+  tick(els, ...ITEMS);
+  els.get("check-brew").fire("click");
+  await settle();
+  await settle();
+  assert.equal(els.get("result-title").textContent, "Not ready to brew");
+  assert.equal(els.get("result-message").textContent, "The cup isn't in place.");
+  assert.equal(els.get("done").hidden, false);
+  assert.equal(els.get("brew-retry").hidden, true);
+});
+
+test("a retry after the hub couldn't be reached sends the same key", async () => {
+  let reachable = false;
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () => {
+      if (!reachable) throw new TypeError("Load failed");
+      return answer(202, FINISHED);
+    },
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  els.get("brew").fire("click");
+  tick(els, ...ITEMS);
+  els.get("check-brew").fire("click");
+  await settle();
+  await settle();
+  assert.equal(els.get("result-title").textContent, "Can't reach Finjan");
+  assert.equal(els.get("brew-retry").hidden, false);
+  reachable = true;
+  els.get("brew-retry").fire("click");
+  await settle();
+  await settle();
+  assert.equal(els.get("result-title").textContent, "Finished");
+  const [first, again] = calls.filter((call) => call.method === "POST");
+  assert.equal(again.headers["Idempotency-Key"], first.headers["Idempotency-Key"]);
+});
+
+test("a second tap of Brew is a second brew, with a new key", async () => {
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () => answer(202, FINISHED),
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  for (let i = 0; i < 2; i += 1) {
+    els.get("brew").fire("click");
+    els.get("check-skip").fire("click");
+    await settle();
+    await settle();
+    els.get("done").fire("click");
+    await settle();
+    await settle();
+  }
+  const [first, second] = calls.filter((call) => call.method === "POST");
+  assert.notEqual(first.headers["Idempotency-Key"], second.headers["Idempotency-Key"]);
+});
+
+test("a queued brew waits, then asks the ready check again at its turn", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const waiting = { ...FINISHED, status: "waiting", position: 1, brew: null };
+  const asking = {
+    ...FINISHED,
+    status: "running",
+    position: 0,
+    brew: null,
+    ready_check_answer_by: "2026-12-27T08:05:00Z",
+  };
+  let reads = 0;
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () => answer(202, waiting),
+    "GET /api/v1/queue/4": () => {
+      reads += 1;
+      return answer(200, asking);
+    },
+    "POST /api/v1/queue/4/ready": () => answer(200, FINISHED),
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  els.get("brew").fire("click");
+  tick(els, ...ITEMS);
+  els.get("check-brew").fire("click");
+  await settle();
+  await settle();
+  assert.deepEqual(shown(els), ["progress"]);
+  assert.equal(els.get("result-title").textContent, "Waiting its turn");
+  assert.match(els.get("result-message").textContent, /next/);
+
+  t.mock.timers.tick(1000);
+  await settle();
+  await settle();
+  assert.equal(reads, 1);
+  assert.deepEqual(shown(els), ["check"]);
+  assert.equal(els.get("check-title").textContent, "Your turn: ready check");
+  // The ticks from the first ask don't count: the cup and filter may have changed.
+  assert.ok(ITEMS.every((item) => !els.get(`ready-${item}`).checked));
+  assert.equal(els.get("check-brew").disabled, true);
+  assert.equal(els.get("check-back").hidden, true);
+
+  tick(els, ...ITEMS);
+  els.get("check-brew").fire("click");
+  await settle();
+  await settle();
+  assert.deepEqual(shown(els), ["progress"]);
+  assert.equal(els.get("result-title").textContent, "Finished");
+  const answered = calls.find((call) => call.url === "/api/v1/queue/4/ready");
+  assert.deepEqual(JSON.parse(answered.body), { said_by: "person", in_place: ITEMS });
+  assert.equal(answered.headers["Finjan-Surface"], "iphone");
+  // Only one brew was asked for: the turn's answer goes to the same request.
+  assert.equal(calls.filter((call) => call.url === "/api/v1/phone/usual/brews").length, 1);
+});
+
+test("the usual and its ready check read in Arabic on an Arabic profile", async () => {
+  const arabic = { ...WITH_USUAL, profile: { ...WITH_USUAL.profile, language: "ar" } };
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, arabic), ...MACHINE });
+  const els = await load(fetch);
+  // The recipe keeps its own name; the words around it are Arabic.
+  assert.equal(els.get("usual-name").textContent, "House omni");
+  assert.match(els.get("usual-note").textContent, /[\u0600-\u06ff]/);
+  els.get("brew").fire("click");
+  assert.equal(els.get("check-title").textContent, "جاهز للتحضير؟");
+});
+
+// --- The phone's own recipe list, sorted (#46) --------------------------------
+
+const BROTHERS_PHONE = {
+  phone: { id: 5, profile: "brother", signed_in_at: "2026-12-27T07:00:00Z", last_seen_at: "x" },
+  profile: { id: "brother", name: "Brother", language: "en" },
+};
+const listed = (sort, sortNote = null) => ({
+  recipes: [
+    { id: "b-2", name: "Odd one", dripper: "x", brewable: false, not_brewable_reason: "Bad.",
+      favourite: false, brews: 0, last_brewed_at: null, rating: null },
+    { id: "b-1", name: "Brother's tea", dripper: "tea", brewable: true,
+      not_brewable_reason: null, favourite: true, brews: 3, last_brewed_at: "x", rating: null },
+  ],
+  last_sync: null,
+  sort,
+  sort_note: sortNote,
+});
+const RECIPE_ROUTES = {
+  "GET /api/v1/profiles/brother/recipes?sort=name": () => answer(200, listed("name")),
+  "GET /api/v1/profiles/brother/recipes?sort=most_used": () => answer(200, listed("most_used")),
+  "GET /api/v1/profiles/brother/recipes?sort=rating": () =>
+    answer(200, listed("rating", "No cup ratings yet, so this list is in name order.")),
+};
+
+test("the phone lists its own profile's recipes, in the sort it keeps", async () => {
+  const kept = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  };
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, BROTHERS_PHONE),
+    ...RECIPE_ROUTES,
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  const sorts = els.get("sort").children;
+  assert.deepEqual(sorts.map((b) => b.textContent),
+    ["Name", "Favourites", "Rating", "Recent", "Most used"]);
+  assert.equal(sorts[0].getAttribute("aria-pressed"), "true");
+  assert.ok(sorts.every((b) => b.className.startsWith("button ")));
+
+  sorts.find((b) => b.textContent === "Most used").fire("click");
+  await settle();
+  const items = els.get("recipes").children;
+  // The brewable one first; each line says what its place comes from.
+  assert.deepEqual(items.map((item) => item.children[0].textContent), ["Brother's tea", "Odd one"]);
+  assert.equal(items[0].children[1].textContent, "Tea · Favourite · Brewed 3 times");
+  assert.equal(kept.get("finjan.recipeSort.brother"), "most_used");
+  assert.equal(els.get("sort-note").hidden, true);
+
+  els.get("sort").children.find((b) => b.textContent === "Rating").fire("click");
+  await settle();
+  assert.equal(els.get("sort-note").hidden, false);
+  assert.match(els.get("sort-note").textContent, /No cup ratings yet/);
+
+  // Only this phone's own profile is ever asked for, and nothing is changed.
+  const recipeCalls = calls.filter((call) => call.url.includes("/recipes"));
+  assert.ok(recipeCalls.every((call) => call.url.startsWith("/api/v1/profiles/brother/")));
+  assert.ok(calls.every((call) => call.method === "GET"));
+
+  // Opened again, the phone starts on the sort it kept.
+  const again = await load(fetch);
+  const chosen = again.get("sort").children.find((b) => b.getAttribute("aria-pressed") === "true");
+  assert.equal(chosen.textContent, "Rating");
+  delete globalThis.localStorage;
+});
+
+test("the recipe list follows the switch into Arabic", async () => {
+  const { fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, BROTHERS_PHONE),
+    "PUT /api/v1/profiles/brother/language": () => answer(200, {}),
+    ...RECIPE_ROUTES,
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  els.get("sort").children.find((b) => b.textContent === "Rating").fire("click");
+  await settle();
+  els.get("language").fire("click");
+  await settle();
+  const sorts = els.get("sort").children.map((b) => b.textContent);
+  assert.deepEqual(sorts, ["الاسم", "المفضّلة", "التقييم", "الأحدث", "الأكثر استخدامًا"]);
+  // The hub's English note is shown in Arabic, by its sort.
+  assert.equal(els.get("sort-note").textContent,
+    "لا توجد تقييمات للأكواب بعد، لذلك القائمة مرتّبة حسب الاسم.");
+  assert.equal(els.get("recipes").children[0].children[1].textContent, "شاي · مفضّلة");
+});
+
+test("when the recipes can't be read, the rest of the home screen still shows", async () => {
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE), ...MACHINE });
+  const els = await load(fetch);
+  assert.deepEqual(shown(els), ["home"]);
+  assert.equal(els.get("machine").textContent, "The machine is ready.");
+  assert.equal(els.get("recipes-message").hidden, false);
+  assert.equal(els.get("recipes-message").textContent,
+    "Finjan couldn't read your recipes just now.");
 });

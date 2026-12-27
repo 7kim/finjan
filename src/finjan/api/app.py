@@ -33,6 +33,7 @@ from finjan.api.models import (
     BrewStart,
     Health,
     LanguageChoice,
+    ListedRecipe,
     LiveBrewStatus,
     MachineState,
     Phone,
@@ -50,15 +51,18 @@ from finjan.api.models import (
     SyncOutcome,
     SyncRunSummary,
     ThisPhone,
+    UsualBrewStart,
     UsualChoice,
 )
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import Hub
+from finjan.core.hub import RecipeList as CoreRecipeList
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import require_phone_network, require_the_pi
 from finjan.core.profiles import Profile as CoreProfile
+from finjan.core.recipes.sort import NO_STATS, RecipeSort
 
 API_PREFIX = "/api/v1"
 OPENAPI_PATH = f"{API_PREFIX}/openapi.json"
@@ -95,6 +99,10 @@ IPHONE_APP_PATH = "/app"
 """Where the hub serves the iPhone web app (#30), to add to the Home Screen from Safari."""
 IPHONE_APP_DIR = FilePath(__file__).with_name("iphone_app")
 """The web app's files: one page, its style, its scripts, its manifest and icons."""
+STRINGS_PATH = "/i18n"
+"""Where the hub serves the words of the touchscreen and the iPhone app (#31)."""
+STRINGS_DIR = FilePath(__file__).with_name("i18n")
+"""``strings.js``: every word both surfaces show, in English and Arabic."""
 
 # Python before 3.13 may not know the web app manifest's type, and Safari reads the
 # manifest only with it.
@@ -166,21 +174,41 @@ async def get_machine_status(hub: HubDep) -> MachineState:
     return MachineState.from_core(await hub.machine_status())
 
 
+SortDep = Annotated[
+    RecipeSort,
+    Query(
+        description="How to order the list (#46): `name` (the default), `favourite` "
+        "(favourites first), `rating` (highest rated first), `recent` (last brewed first) "
+        "or `most_used` (brewed most often first). Each uses only this list's profile's own "
+        "favourites, brews and ratings; ties and recipes with none go by name."
+    ),
+]
+
+
+def _recipe_list(found: CoreRecipeList) -> RecipeList:
+    return RecipeList(
+        recipes=[
+            ListedRecipe.from_listed(local, found.stats.get(local.account_recipe_id, NO_STATS))
+            for local in found.recipes
+        ],
+        last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
+        sort=found.sort,
+        sort_note=found.sort_note,
+    )
+
+
 @router.get(
     "/recipes",
     operation_id="listRecipes",
     tags=["recipes"],
     summary="List the local recipes",
-    description="Every local copy of a synced recipe by name, brewable or not, "
-    "and the newest sync run.",
-    responses=documented(),
+    description="Every local copy of a synced recipe, brewable or not, in the order asked "
+    "for (by name unless `sort` says otherwise), and the newest sync run. This is the hub's "
+    "own list, Hakim's: each sort uses his favourites and brews.",
+    responses=documented(ErrorCode.INVALID_REQUEST),
 )
-def list_recipes(hub: HubDep) -> RecipeList:
-    found = hub.recipes()
-    return RecipeList(
-        recipes=[RecipeSummary.from_core(local) for local in found.recipes],
-        last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
-    )
+def list_recipes(hub: HubDep, sort: SortDep = RecipeSort.NAME) -> RecipeList:
+    return _recipe_list(hub.recipes(sort))
 
 
 @router.get(
@@ -526,16 +554,16 @@ def list_profile_brews(
     operation_id="listProfileRecipes",
     tags=["profiles"],
     summary="One profile's own synced recipes",
-    description="The local copies synced from this profile's own xBloom account, by name, "
-    "brewable or not, and its newest sync run. The guest keeps none.",
+    description="The local copies synced from this profile's own xBloom account, brewable or "
+    "not, in the order asked for (by name unless `sort` says otherwise), and its newest sync "
+    "run. Each sort uses only this profile's own favourites, brews and ratings. The guest "
+    "keeps none.",
     responses=documented(*_PROFILE_READ_ERRORS),
 )
-def list_profile_recipes(hub: HubDep, profile_id: ProfileId) -> RecipeList:
-    found = hub.profile_recipes(profile_id)
-    return RecipeList(
-        recipes=[RecipeSummary.from_core(local) for local in found.recipes],
-        last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
-    )
+def list_profile_recipes(
+    hub: HubDep, profile_id: ProfileId, sort: SortDep = RecipeSort.NAME
+) -> RecipeList:
+    return _recipe_list(hub.profile_recipes(profile_id, sort))
 
 
 @router.post(
@@ -697,8 +725,13 @@ def _keep_phone_cookie(request: Request, response: Response, secret: str) -> Non
     )
 
 
-def _this_phone(phone: CorePhone, profile: CoreProfile) -> ThisPhone:
-    return ThisPhone(phone=Phone.from_core(phone), profile=Profile.from_core(profile))
+def _this_phone(hub: Hub, phone: CorePhone, profile: CoreProfile) -> ThisPhone:
+    usual = hub.usual_recipe(profile.id)
+    return ThisPhone(
+        phone=Phone.from_core(phone),
+        profile=Profile.from_core(profile),
+        usual=None if usual is None else RecipeSummary.from_core(usual),
+    )
 
 
 @router.post(
@@ -780,7 +813,7 @@ def sign_in_phone(
 ) -> ThisPhone:
     signed = hub.sign_in_phone(body.code, source=source)
     _keep_phone_cookie(request, response, signed.secret)
-    return _this_phone(signed.phone, hub.profile(signed.phone.profile))
+    return _this_phone(hub, signed.phone, hub.profile(signed.phone.profile))
 
 
 @router.get(
@@ -804,7 +837,59 @@ def get_this_phone(
     phone, profile = hub.this_phone(secret)
     if secret is not None:
         _keep_phone_cookie(request, response, secret)
-    return _this_phone(phone, profile)
+    return _this_phone(hub, phone, profile)
+
+
+def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:
+    codes = {
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NO_USUAL,
+        *_START_ERRORS,
+    } - {ErrorCode.RECIPE_NOT_FOUND}  # A usual always has its local copy: copies are kept.
+    responses = documented(*sorted(codes))
+    responses[202] = _start_responses()[202]
+    return responses
+
+
+@router.post(
+    "/phone/usual/brews",
+    operation_id="brewUsualFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Brew this phone's usual",
+    description="Over the tailnet only. Asks for a brew of the usual of the profile the "
+    "`finjan_phone` cookie belongs to, so the brew counts for that person; the request "
+    "names no recipe or profile. Otherwise it is `POST /brews`: the ready check runs at "
+    "the brew's turn, the body's `ready` answer counts when the turn comes at once, a "
+    "queued brew asks again at its turn, and a retry with the same `Idempotency-Key` gets "
+    "the same request back and never brews twice.",
+    status_code=202,
+    responses=_usual_brew_responses(),
+    dependencies=OVER_TAILNET,
+)
+async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    body: UsualBrewStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this brew. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> BrewRequest:
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.brew_usual(secret, idempotency_key, source=source, ready=ready)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
 
 
 @router.delete(
@@ -886,6 +971,7 @@ def _build(*, run_background: bool) -> FastAPI:
     app.include_router(router)
     _serve_screen(app)
     _serve_iphone_app(app)
+    _serve_strings(app)
     install_log_view(app)
     install_phone_view(app)
     return app
@@ -916,6 +1002,15 @@ def _serve_iphone_app(app: FastAPI) -> None:
         StaticFiles(directory=IPHONE_APP_DIR, html=True),
         name="iphone_app",
     )
+
+
+def _serve_strings(app: FastAPI) -> None:
+    """Serve the English and Arabic words at :data:`STRINGS_PATH` (#31).
+
+    The touchscreen and the iPhone app both load ``strings.js`` from here, so
+    each word is written once. It stays out of the OpenAPI document.
+    """
+    app.mount(STRINGS_PATH, StaticFiles(directory=STRINGS_DIR), name="strings")
 
 
 def create_app(hub: Hub, *, run_background: bool = True) -> FastAPI:

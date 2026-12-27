@@ -7,6 +7,18 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipe sorting per profile (FR-15, #46): `GET /api/v1/recipes` and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` (`name`, `favourite`, `rating`, `recent`, `most_used`), worked out in core from that profile's own favourites and brews only. Each listed recipe now has `favourite`, `brews`, `last_brewed_at` and `rating`, and each list has `sort` and `sort_note`.
+- Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
+- Sort buttons on the Pi touchscreen's recipe list, and a "Your recipes" panel with the same buttons in the iPhone app, listing only the phone's own profile's recipes. Each surface keeps its last sort, and every new word is in English and Arabic (#46).
+- Decision 0031 (#46).
+- Brew my usual from the iPhone (FR-49, #34): the app's home shows the profile's usual with a Brew button. A tap opens the ready check first (FR-03): beans, filter, water and cup, or "Skip the check this once". A queued brew asks again at its turn.
+- `POST /api/v1/phone/usual/brews`: brews the usual of the profile the phone is signed in to, so the brew, its history and its log entry are that person's. It takes only the ready check answer and an `Idempotency-Key`, over the tailnet only (#34).
+- `usual` on `GET /api/v1/phone`, the new error code `no_usual`, and decision 0030 (#34).
+
+- Arabic and English on every screen (NFR-16, #31): the Pi touchscreen, the Phones page and the iPhone app show each profile's language, and Arabic runs right to left. One tap on the Pi or the iPhone switches it and saves it to the profile.
+- `/i18n/strings.js`: one catalog of every word both surfaces show, in English and Arabic. A CI test fails when a word is missing in one language, and when a page shows a word that isn't marked for translation (#31).
+- In Arabic the screens show the hub's messages in Arabic by their code; weights, times and numbers keep Western digits in both languages. Decision 0029 (#31).
+
 - Daily backup (FR-50, NFR-11): once a day the hub exports its database as SQL text and a manifest, data only, and pushes one new commit to the private repo `7kim/finjan-backup`. It only ever adds commits: every git command goes through one gate that refuses force, delete, mirror and prune, and a rewritten history is never built on (#48).
 - A secret scan before every backup: the secrets file's values and anything shaped like a key or token stop the backup before anything is committed (#48).
 - `[backup] deploy_key` in the secrets file. The installer makes it once with `finjan-backup-key` and prints its public half, to add to the backup repo as a deploy key with write access, so it reaches only that repo (#48).

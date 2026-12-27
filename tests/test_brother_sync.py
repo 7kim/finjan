@@ -446,7 +446,7 @@ def test_the_api_lists_and_syncs_the_brothers_recipes(db: Engine) -> None:
     assert synced.json()["added"] == 2
     assert [r["name"] for r in listed.json()["recipes"]] == ["Brother's tea", "Shared pick"]
     assert listed.json()["last_sync"]["ok"] is True
-    assert hakims.json() == {"recipes": [], "last_sync": None}
+    assert hakims.json() == {"recipes": [], "last_sync": None, "sort": "name", "sort_note": None}
     assert account.logins == [BROTHER_EMAIL]
     assert BROTHER_PASSWORD not in listed.text + synced.text
 

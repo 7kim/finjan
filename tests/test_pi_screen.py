@@ -114,12 +114,14 @@ def test_the_screen_only_calls_api_v1() -> None:
     called = set(re.findall(r'call\(\s*[`"](/[a-z/?=0-9]+)', script))
     assert called == {
         "/recipes",
+        "/recipes?sort=",  # followed by a sort the hub knows (#46)
         "/recipes/sync",
         "/machine",
         "/queue",
         "/queue/",  # followed by the request id
         "/brews",
         "/brews?limit=1",
+        "/profiles/",  # the Pi's profile, and its language (#31)
     }
 
 

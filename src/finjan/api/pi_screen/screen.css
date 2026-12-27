@@ -34,7 +34,8 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, "Noto Sans", "DejaVu Sans", sans-serif;
+  /* Noto Sans Arabic or DejaVu Sans draw the Arabic screens (#31). */
+  font-family: system-ui, "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif;
   font-size: 22px;
   line-height: 1.35;
   overscroll-behavior: none;
@@ -102,6 +103,19 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: var(--gap);
+}
+
+/* The recipe list's sort (#46): one row of buttons, the chosen one filled in. */
+.sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sorts .button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
 }
 
 .recipes {

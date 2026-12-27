@@ -9,61 +9,61 @@
   </head>
   <body>
     <header class="bar">
-      <h1 class="brand">Finjan</h1>
-      <p id="busy" class="busy" role="status" aria-live="polite">Checking the machine…</p>
-      <a class="button secondary link" href="/phones">Phones</a>
+      <h1 class="brand" data-i18n="brand">Finjan</h1>
+      <p id="busy" class="busy" role="status" aria-live="polite" data-i18n="machine.checking">Checking the machine…</p>
+      <button id="language" class="button secondary" type="button" lang="ar" data-i18n="language.switch" data-i18n-label="language.switch_label" aria-label="Show Finjan in Arabic">العربية</button>
+      <a class="button secondary link" href="/phones" data-i18n="pi.phones">Phones</a>
     </header>
 
     <p id="firmware" class="warning" role="alert" hidden></p>
+    <p id="language-note" class="warning" role="status" aria-live="polite" hidden></p>
 
     <main>
       <section id="home" class="view">
         <div class="row">
-          <h2>Pick a recipe</h2>
-          <button id="sync" class="button secondary" type="button">Sync recipes</button>
+          <h2 data-i18n="pi.pick">Pick a recipe</h2>
+          <button id="sync" class="button secondary" type="button" data-i18n="pi.sync">Sync recipes</button>
         </div>
         <p id="sync-note" class="note" role="status" aria-live="polite" hidden></p>
-        <ul id="recipes" class="recipes" aria-label="Synced recipes"></ul>
-        <p id="no-recipes" class="note" hidden>
-          No recipes yet. Tap Sync recipes to copy them from your xBloom account.
-        </p>
+        <div id="sort" class="sorts" role="group" data-i18n-label="sort.label" aria-label="Sort recipes"></div>
+        <p id="sort-note" class="note" role="status" aria-live="polite" hidden></p>
+        <ul id="recipes" class="recipes" data-i18n-label="pi.recipes_label" aria-label="Synced recipes"></ul>
+        <p id="no-recipes" class="note" data-i18n="pi.no_recipes" hidden>No recipes yet. Tap Sync recipes to copy them from your xBloom account.</p>
       </section>
 
       <section id="confirm" class="view" hidden>
         <h2 id="confirm-name"></h2>
         <p id="confirm-detail" class="note"></p>
-        <p id="confirm-busy" class="note" hidden>
-          The machine is busy. Your brew will wait its turn, and ask this again then.
-        </p>
+        <p id="confirm-busy" class="note" data-i18n="pi.confirm_busy" hidden>The machine is busy. Your brew will wait its turn, and ask this again then.</p>
         <fieldset id="confirm-check" class="ready-check">
-          <legend>Ready to brew?</legend>
-          <label class="check"><input id="confirm-ready-beans" type="checkbox" name="confirm-ready" value="beans"> Beans in the grinder</label>
-          <label class="check"><input id="confirm-ready-filter" type="checkbox" name="confirm-ready" value="filter"> A filter in the dripper</label>
-          <label class="check"><input id="confirm-ready-water" type="checkbox" name="confirm-ready" value="water"> Water in the tank</label>
-          <label class="check"><input id="confirm-ready-cup" type="checkbox" name="confirm-ready" value="cup"> A cup under the dripper</label>
+          <legend data-i18n="ready.legend">Ready to brew?</legend>
+          <label class="check"><input id="confirm-ready-beans" type="checkbox" name="confirm-ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
+          <label class="check"><input id="confirm-ready-filter" type="checkbox" name="confirm-ready" value="filter"> <span data-i18n="ready.filter">A filter in the dripper</span></label>
+          <label class="check"><input id="confirm-ready-water" type="checkbox" name="confirm-ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
+          <label class="check"><input id="confirm-ready-cup" type="checkbox" name="confirm-ready" value="cup"> <span data-i18n="ready.cup">A cup under the dripper</span></label>
         </fieldset>
         <div class="actions">
-          <button id="back" class="button secondary" type="button">Back</button>
-          <button id="skip-check" class="button secondary" type="button">Skip the check this once</button>
-          <button id="brew" class="button primary" type="button" disabled>Brew</button>
+          <button id="back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+          <button id="skip-check" class="button secondary" type="button" data-i18n="pi.skip">Skip the check this once</button>
+          <button id="brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
         </div>
       </section>
 
       <section id="turn" class="view" hidden>
-        <h2>Your turn: ready check</h2>
+        <h2 data-i18n="pi.turn_title">Your turn: ready check</h2>
         <p id="turn-recipe" class="recipe-name"></p>
-        <p class="note">The brew before yours has finished. Put in fresh beans, a filter, water and a cup.</p>
+        <p class="note" data-i18n="pi.turn_note">The brew before yours has finished. Put in fresh beans, a filter, water and a cup.</p>
         <fieldset class="ready-check">
-          <legend>Ready to brew?</legend>
-          <label class="check"><input id="turn-ready-beans" type="checkbox" name="turn-ready" value="beans"> Beans in the grinder</label>
-          <label class="check"><input id="turn-ready-filter" type="checkbox" name="turn-ready" value="filter"> A filter in the dripper</label>
-          <label class="check"><input id="turn-ready-water" type="checkbox" name="turn-ready" value="water"> Water in the tank</label>
-          <label class="check"><input id="turn-ready-cup" type="checkbox" name="turn-ready" value="cup"> A cup under the dripper</label>
+          <legend data-i18n="ready.legend">Ready to brew?</legend>
+          <label class="check"><input id="turn-ready-beans" type="checkbox" name="turn-ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
+          <label class="check"><input id="turn-ready-filter" type="checkbox" name="turn-ready" value="filter"> <span data-i18n="ready.filter">A filter in the dripper</span></label>
+          <label class="check"><input id="turn-ready-water" type="checkbox" name="turn-ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
+          <label class="check"><input id="turn-ready-cup" type="checkbox" name="turn-ready" value="cup"> <span data-i18n="ready.cup">A cup under the dripper</span></label>
         </fieldset>
         <p id="turn-note" class="note" role="status" aria-live="polite" hidden></p>
         <div class="actions">
-          <button id="turn-skip" class="button secondary" type="button">Skip the check this once</button>
-          <button id="turn-brew" class="button primary" type="button" disabled>Brew</button>
+          <button id="turn-skip" class="button secondary" type="button" data-i18n="pi.skip">Skip the check this once</button>
+          <button id="turn-brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
         </div>
       </section>
 
@@ -76,9 +76,9 @@
           <p id="result-warning" class="warning" hidden></p>
         </div>
         <div class="actions">
-          <button id="cancel" class="button secondary" type="button" hidden>Cancel this brew</button>
-          <button id="retry" class="button secondary" type="button" hidden>Try again</button>
-          <button id="done" class="button primary" type="button" hidden>Done</button>
+          <button id="cancel" class="button secondary" type="button" data-i18n="pi.cancel" hidden>Cancel this brew</button>
+          <button id="retry" class="button secondary" type="button" data-i18n="action.try_again" hidden>Try again</button>
+          <button id="done" class="button primary" type="button" data-i18n="pi.done" hidden>Done</button>
         </div>
       </section>
     </main>

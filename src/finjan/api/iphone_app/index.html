@@ -18,49 +18,89 @@
   </head>
   <body>
     <header class="bar">
-      <h1 class="brand">Finjan</h1>
-      <p id="who" class="who" hidden></p>
+      <h1 class="brand" data-i18n="brand">Finjan</h1>
+      <p id="who" class="who" dir="auto" hidden></p>
+      <button id="language" class="button secondary" type="button" lang="ar" data-i18n="language.switch" data-i18n-label="language.switch_label" aria-label="Show Finjan in Arabic">العربية</button>
     </header>
 
     <main>
+      <p id="language-note" class="note" role="status" aria-live="polite" hidden></p>
+
       <section id="loading" class="view">
-        <p class="note">Opening Finjan…</p>
+        <p class="note" data-i18n="app.opening">Opening Finjan…</p>
       </section>
 
       <section id="signin" class="view" hidden>
-        <h2>Sign in this phone</h2>
-        <p class="note">
-          You do this once. On the Pi, open Phones and tap your name. Type the code it shows.
-        </p>
+        <h2 data-i18n="app.signin_title">Sign in this phone</h2>
+        <p class="note" data-i18n="app.signin_note">You do this once. On the Pi, open Phones and tap your name. Type the code it shows.</p>
         <form id="signin-form" class="stack" novalidate>
-          <label for="code" class="label">Code from the Pi</label>
+          <label for="code" class="label" data-i18n="app.code_label">Code from the Pi</label>
           <input id="code" class="code" name="code" type="text" inputmode="numeric"
                  autocomplete="one-time-code" pattern="[0-9]*" maxlength="6"
                  enterkeyhint="go" aria-describedby="signin-message">
           <p id="signin-message" class="message" role="alert" hidden></p>
-          <button id="signin-button" class="button primary" type="submit">Sign in</button>
+          <button id="signin-button" class="button primary" type="submit" data-i18n="app.signin_button">Sign in</button>
         </form>
       </section>
 
       <section id="home" class="view" hidden>
-        <h2 id="hello"></h2>
-        <p id="machine" class="note" role="status" aria-live="polite">Checking the machine…</p>
+        <h2 id="hello" dir="auto"></h2>
+        <p id="machine" class="note" role="status" aria-live="polite" data-i18n="machine.checking">Checking the machine…</p>
+        <div class="panel usual">
+          <h3 data-i18n="app.usual">Your usual</h3>
+          <p id="usual-name" class="usual-name" dir="auto"></p>
+          <p id="usual-note" class="note"></p>
+          <button id="brew" class="button primary" type="button" data-i18n="pi.brew">Brew</button>
+        </div>
+        <div id="recipes-panel" class="panel">
+          <h3 data-i18n="app.recipes_title">Your recipes</h3>
+          <div id="sort" class="sorts" role="group" data-i18n-label="sort.label" aria-label="Sort recipes"></div>
+          <p id="sort-note" class="note" role="status" aria-live="polite" hidden></p>
+          <p id="recipes-message" class="message" role="alert" hidden></p>
+          <ul id="recipes" class="recipes" data-i18n-label="app.recipes_title" aria-label="Your recipes"></ul>
+          <p id="no-recipes" class="note" data-i18n="app.no_recipes" hidden>No recipes yet. They show here once your xBloom recipes are synced.</p>
+        </div>
         <div class="panel">
-          <h3>This phone</h3>
+          <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
-          <button id="signout" class="button secondary" type="button">Sign out of this phone</button>
+          <button id="signout" class="button secondary" type="button" data-i18n="app.signout">Sign out of this phone</button>
           <div id="signout-confirm" class="stack" hidden>
-            <p class="note">Sign out? You'll need a new code from the Pi to sign in again.</p>
-            <button id="signout-yes" class="button danger" type="button">Sign out</button>
-            <button id="signout-no" class="button secondary" type="button">Keep me signed in</button>
+            <p class="note" data-i18n="app.signout_confirm">Sign out? You'll need a new code from the Pi to sign in again.</p>
+            <button id="signout-yes" class="button danger" type="button" data-i18n="app.signout_yes">Sign out</button>
+            <button id="signout-no" class="button secondary" type="button" data-i18n="app.signout_no">Keep me signed in</button>
           </div>
         </div>
+      </section>
+
+      <section id="check" class="view" hidden>
+        <h2 id="check-title"></h2>
+        <p id="check-recipe" class="usual-name" dir="auto"></p>
+        <p class="note" data-i18n="view.asking_message">Put in fresh beans, a filter, water and a cup, then tick each one.</p>
+        <fieldset class="ticks">
+          <label class="tick" for="ready-beans"><input id="ready-beans" type="checkbox" name="ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
+          <label class="tick" for="ready-filter"><input id="ready-filter" type="checkbox" name="ready" value="filter"> <span data-i18n="ready.filter">A filter in the dripper</span></label>
+          <label class="tick" for="ready-water"><input id="ready-water" type="checkbox" name="ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
+          <label class="tick" for="ready-cup"><input id="ready-cup" type="checkbox" name="ready" value="cup"> <span data-i18n="ready.cup">A cup under the dripper</span></label>
+        </fieldset>
+        <p id="check-note" class="note" role="status" aria-live="polite" hidden></p>
+        <button id="check-brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
+        <button id="check-skip" class="button secondary" type="button" data-i18n="pi.skip">Skip the check this once</button>
+        <button id="check-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+      </section>
+
+      <section id="progress" class="view" hidden>
+        <h2 id="result-title"></h2>
+        <p id="result-recipe" class="usual-name" dir="auto"></p>
+        <p id="result-message" role="status" aria-live="polite"></p>
+        <p id="result-detail" class="note" dir="auto" hidden></p>
+        <button id="brew-retry" class="button primary" type="button" data-i18n="action.try_again" hidden>Try again</button>
+        <button id="done" class="button secondary" type="button" hidden></button>
       </section>
 
       <section id="problem" class="view" hidden>
         <h2 id="problem-title"></h2>
         <p id="problem-message" class="message"></p>
-        <button id="retry" class="button primary" type="button">Try again</button>
+        <button id="retry" class="button primary" type="button" data-i18n="action.try_again">Try again</button>
       </section>
     </main>
   </body>

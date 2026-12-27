@@ -5,6 +5,9 @@
 // answered at once (NFR-19). A brew is never retried by itself (NFR-04):
 // "Try again" appears only after the hub couldn't be reached, and it sends the
 // same idempotency key, so the hub never brews twice.
+//
+// Every word on it is in English or Arabic, from ../i18n/strings.js (#31). The
+// Pi follows the language of the profile it brews for; Arabic runs right to left.
 
 import {
   POLL_MS,
@@ -18,17 +21,50 @@ import {
   errorView,
   firmwareWarning,
   isOver,
+  knownSort,
   newIdempotencyKey,
+  RECIPE_SORTS,
+  recipeDetail,
   requestView,
+  sortLabel,
+  sortNote,
   sortRecipes,
   unreachableView,
 } from "./logic.js";
+import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
 
+// The profile the Pi brews for, and whose language it shows. Until tapping your
+// name on the Pi (#32), every Pi brew is Hakim's (decisions 0016 and 0017).
+const PI_PROFILE = "hakim";
+
+// The list's sort is kept on this screen between visits (#46, decision 0031).
+const SORT_KEY = "finjan.recipeSort";
+
+function keptSort() {
+  try {
+    return knownSort(globalThis.localStorage?.getItem(SORT_KEY));
+  } catch {
+    return "name";
+  }
+}
+
+function keepSort(sort) {
+  try {
+    globalThis.localStorage?.setItem(SORT_KEY, sort);
+  } catch {
+    // A screen that can't keep it starts on the name sort next time.
+  }
+}
+
 const state = {
+  lang: "en",
+  redraw: null, // shows the progress view again, in a new language
   recipes: [],
+  sort: keptSort(),
+  list: null, // the hub's last answer for the list, for its sort note
   busy: false,
   selected: null,
   brew: null, // { recipe, key, requestId, ready }
@@ -80,10 +116,11 @@ function recipeButton(recipe) {
   button.className = recipe.brewable ? "recipe" : "recipe not-brewable";
   const name = document.createElement("span");
   name.className = "name";
+  name.dir = "auto"; // a recipe's own name, in whatever language it was written
   name.textContent = recipe.name;
   const detail = document.createElement("span");
   detail.className = "detail";
-  detail.textContent = recipe.brewable ? dripperLabel(recipe.dripper) : "Can't brew: tap to see why";
+  detail.textContent = recipeDetail(recipe, state.sort, state.lang);
   button.append(name, detail);
   button.addEventListener("click", () => openRecipe(recipe));
   const item = document.createElement("li");
@@ -91,17 +128,44 @@ function recipeButton(recipe) {
   return item;
 }
 
+function renderSorts() {
+  const buttons = RECIPE_SORTS.map((sort) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button secondary";
+    button.textContent = sortLabel(sort, state.lang);
+    button.setAttribute("aria-pressed", String(sort === state.sort));
+    button.addEventListener("click", () => pickSort(sort));
+    return button;
+  });
+  $("sort").replaceChildren(...buttons);
+}
+
 function renderRecipes() {
   const list = $("recipes");
-  list.replaceChildren(...sortRecipes(state.recipes).map(recipeButton));
+  list.replaceChildren(...sortRecipes(state.recipes, state.sort).map(recipeButton));
   $("no-recipes").hidden = state.recipes.length > 0;
+  const note = sortNote(state.list, state.lang);
+  $("sort-note").textContent = note ?? "";
+  $("sort-note").hidden = note === null;
+}
+
+// The chosen button shows at once (NFR-19), and the hub's order when it answers.
+function pickSort(sort) {
+  state.sort = knownSort(sort);
+  keepSort(state.sort);
+  renderSorts();
+  loadRecipes();
 }
 
 async function loadRecipes() {
+  const sort = state.sort;
   try {
-    const answer = await call("/recipes");
-    if (answer.ok && answer.data) {
+    const answer = await (sort === "name" ? call("/recipes") : call(`/recipes?sort=${sort}`));
+    // A slower answer for an order that was changed since is dropped.
+    if (answer.ok && answer.data && sort === state.sort) {
       state.recipes = answer.data.recipes;
+      state.list = answer.data;
       renderRecipes();
     }
   } catch {
@@ -116,17 +180,17 @@ async function refreshStatus() {
       call("/queue"),
       call("/brews?limit=1"),
     ]);
-    const busy = busyView(machine.data, queue.data);
+    const busy = busyView(machine.data, queue.data, state.lang);
     state.busy = busy.busy;
     $("busy").textContent = busy.text;
     $("busy").classList.toggle("is-busy", busy.busy);
     $("confirm-busy").hidden = !busy.busy;
     const newest = history.data && history.data.brews ? history.data.brews[0] : null;
-    const warning = firmwareWarning(machine.data, newest);
+    const warning = firmwareWarning(machine.data, newest, state.lang);
     $("firmware").textContent = warning ?? "";
     $("firmware").hidden = warning === null;
   } catch {
-    $("busy").textContent = "Can't reach the Finjan hub.";
+    $("busy").textContent = t(state.lang, "pi.hub_unreachable_line");
     $("busy").classList.add("is-busy");
   }
 }
@@ -135,23 +199,24 @@ async function syncNow() {
   const button = $("sync");
   const note = $("sync-note");
   button.disabled = true;
-  button.textContent = "Syncing…";
+  button.textContent = t(state.lang, "pi.syncing");
   note.hidden = false;
-  note.textContent = "Copying your recipes from your xBloom account.";
+  note.textContent = t(state.lang, "pi.sync_copying");
   try {
     const answer = await call("/recipes/sync", { method: "POST", timeoutMs: 60000 });
     if (answer.ok) {
       const added = answer.data ? answer.data.added : 0;
-      note.textContent = added > 0 ? `Synced. ${added} new.` : "Synced. Your recipes are up to date.";
+      note.textContent =
+        added > 0 ? t(state.lang, "pi.synced_new", { count: added }) : t(state.lang, "pi.synced_same");
       await loadRecipes();
     } else {
-      note.textContent = errorView(answer.status, answer.data).message;
+      note.textContent = errorView(answer.status, answer.data, state.lang).message;
     }
   } catch {
-    note.textContent = unreachableView().message;
+    note.textContent = unreachableView(state.lang).message;
   } finally {
     button.disabled = false;
-    button.textContent = "Sync recipes";
+    button.textContent = t(state.lang, "pi.sync");
   }
 }
 
@@ -181,15 +246,21 @@ function watchChecklist(name, button) {
   }
 }
 
+// The hub's reason a recipe can't brew is in English; it follows the Arabic line.
+function describeRecipe(recipe) {
+  $("confirm-detail").textContent = recipe.brewable
+    ? dripperLabel(recipe.dripper, state.lang)
+    : `${t(state.lang, "pi.cant_brew")} ${recipe.not_brewable_reason ?? ""}`.trim();
+}
+
 function openRecipe(recipe) {
   state.selected = recipe;
   resetChecklist("confirm-ready", "brew");
   $("confirm-check").hidden = !recipe.brewable;
   $("skip-check").hidden = !recipe.brewable;
   $("confirm-name").textContent = recipe.name;
-  $("confirm-detail").textContent = recipe.brewable
-    ? dripperLabel(recipe.dripper)
-    : `This recipe can't brew. ${recipe.not_brewable_reason ?? ""}`.trim();
+  $("confirm-name").dir = "auto";
+  describeRecipe(recipe);
   $("brew").hidden = !recipe.brewable;
   $("confirm-busy").hidden = !state.busy || !recipe.brewable;
   show("confirm");
@@ -205,6 +276,7 @@ function renderProgress(shown) {
   $("result-lines").replaceChildren(
     ...shown.lines.map((line) => {
       const item = document.createElement("li");
+      item.dir = "auto"; // a detail the hub wrote may be in English on an Arabic screen
       item.textContent = line;
       return item;
     }),
@@ -214,8 +286,13 @@ function renderProgress(shown) {
   $("cancel").hidden = !shown.cancellable;
   $("retry").hidden = !shown.retry;
   $("done").hidden = !shown.over;
-  $("done").textContent = shown.kind === "finished" ? "Done" : "Back to recipes";
+  $("done").textContent = t(state.lang, shown.kind === "finished" ? "pi.done" : "pi.back_to_recipes");
   show("progress");
+}
+
+function showError(status, body) {
+  state.redraw = () => renderProgress(errorView(status, body, state.lang));
+  state.redraw();
 }
 
 function stopPolling() {
@@ -236,7 +313,8 @@ function showTurn() {
 
 function followRequest(request) {
   state.brew.requestId = request.request_id;
-  const shown = requestView(request);
+  state.redraw = () => renderProgress(requestView(request, state.lang));
+  const shown = requestView(request, state.lang);
   stopPolling();
   if (shown.asking) {
     showTurn();
@@ -260,7 +338,7 @@ async function pollRequest() {
       followRequest(answer.data);
       return;
     }
-    renderProgress(errorView(answer.status, answer.data));
+    showError(answer.status, answer.data);
   } catch {
     // Reading again is safe: it never starts a brew. Keep the last view.
     state.pollTimer = setTimeout(pollRequest, POLL_MS);
@@ -270,14 +348,16 @@ async function pollRequest() {
 async function startBrew() {
   const { recipe, key } = state.brew;
   stopPolling();
-  renderProgress({
+  const starting = () => ({
     kind: "starting",
-    title: "Starting",
-    message: state.busy ? "Asking for a place in the queue." : "Sending the recipe to the machine.",
+    title: t(state.lang, "view.starting"),
+    message: t(state.lang, state.busy ? "pi.queue_asking" : "pi.sending"),
     lines: [],
     warning: null,
     over: false,
   });
+  state.redraw = () => renderProgress(starting());
+  state.redraw();
   try {
     const answer = await call("/brews", {
       method: "POST",
@@ -288,11 +368,12 @@ async function startBrew() {
     if (answer.status === 202 && answer.data) {
       followRequest(answer.data);
     } else {
-      renderProgress(errorView(answer.status, answer.data));
+      showError(answer.status, answer.data);
       refreshStatus();
     }
   } catch {
-    renderProgress(unreachableView());
+    state.redraw = () => renderProgress(unreachableView(state.lang));
+    state.redraw();
   }
 }
 
@@ -302,7 +383,7 @@ async function answerTurn(override) {
   $("turn-brew").disabled = true;
   $("turn-skip").disabled = true;
   $("turn-note").hidden = false;
-  $("turn-note").textContent = "Sending the recipe to the machine.";
+  $("turn-note").textContent = t(state.lang, "pi.sending");
   try {
     const answer = await call(`/queue/${state.brew.requestId}/ready`, {
       method: "POST",
@@ -312,7 +393,7 @@ async function answerTurn(override) {
     if (answer.ok && answer.data) {
       followRequest(answer.data);
     } else {
-      renderProgress(errorView(answer.status, answer.data));
+      showError(answer.status, answer.data);
       refreshStatus();
     }
   } catch {
@@ -338,7 +419,7 @@ async function cancelBrew() {
   if (!state.brew || state.brew.requestId === undefined) return;
   stopPolling();
   $("cancel").hidden = true;
-  $("result-message").textContent = "Cancelling…";
+  $("result-message").textContent = t(state.lang, "pi.cancelling");
   try {
     const answer = await call(`/queue/${state.brew.requestId}`, { method: "DELETE" });
     if (answer.ok && answer.data) {
@@ -354,6 +435,7 @@ async function cancelBrew() {
 
 function backHome() {
   stopPolling();
+  state.redraw = null;
   state.brew = null;
   state.selected = null;
   show("home");
@@ -361,7 +443,55 @@ function backHome() {
   loadRecipes();
 }
 
+// --- Language (#31): the profile's own, switched with one tap -------------
+
+function showLanguage(lang) {
+  state.lang = applyLanguage(document, lang);
+  // The switch names the other language, in that language.
+  $("language").lang = otherLanguage(state.lang);
+  $("busy").textContent = t(state.lang, "machine.checking");
+  renderSorts();
+  renderRecipes();
+  if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
+  if (!$("turn").hidden) $("turn-note").hidden = true;
+  if (!$("progress").hidden && state.redraw) state.redraw();
+  refreshStatus();
+}
+
+async function loadLanguage() {
+  try {
+    const answer = await call(`/profiles/${PI_PROFILE}`);
+    if (answer.ok && answer.data && answer.data.language !== state.lang) {
+      showLanguage(answer.data.language);
+    }
+  } catch {
+    // The screen stays in the language it has; the busy line says the hub is away.
+  }
+}
+
+async function switchLanguage() {
+  const language = otherLanguage(state.lang);
+  // The screen changes at once (NFR-19); the profile keeps it for next time.
+  showLanguage(language);
+  $("language-note").hidden = true;
+  let saved = false;
+  try {
+    const answer = await call(`/profiles/${PI_PROFILE}/language`, {
+      method: "PUT",
+      body: { language },
+    });
+    saved = answer.ok;
+  } catch {
+    saved = false;
+  }
+  if (!saved) {
+    $("language-note").textContent = t(state.lang, "language.not_saved");
+    $("language-note").hidden = false;
+  }
+}
+
 function start() {
+  $("language").addEventListener("click", switchLanguage);
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
   $("done").addEventListener("click", backHome);
@@ -377,8 +507,9 @@ function start() {
   // Nothing on this screen needs a right click or a long press.
   document.addEventListener("contextmenu", (event) => event.preventDefault());
 
+  showLanguage(state.lang);
+  loadLanguage();
   loadRecipes();
-  refreshStatus();
   setInterval(refreshStatus, STATUS_MS);
   setInterval(() => {
     if (!$("home").hidden) loadRecipes();

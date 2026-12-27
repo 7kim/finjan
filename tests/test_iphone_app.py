@@ -25,7 +25,14 @@ from finjan.api.app import IPHONE_APP_DIR, IPHONE_APP_PATH, create_app, openapi_
 from tests.fake_hub import seeded_hub
 from tests.test_pi_screen import _contrast, _rule, _variables
 
-APP_FILES = ("index.html", "app.css", "app.js", "logic.js", "manifest.webmanifest")
+APP_FILES = (
+    "index.html",
+    "app.css",
+    "app.js",
+    "logic.js",
+    "recipes.js",
+    "manifest.webmanifest",
+)
 ICONS = {"icon-180.png": 180, "icon-192.png": 192, "icon-512.png": 512}
 
 
@@ -91,6 +98,7 @@ def test_every_file_the_app_needs_is_served(client: TestClient) -> None:
         head.links["icon"]: "image/png",
         "app.js": "text/javascript",
         "logic.js": "text/javascript",
+        "recipes.js": "text/javascript",
     }
     for name, kind in expected.items():
         response = client.get(f"{IPHONE_APP_PATH}/{name}")
@@ -173,8 +181,19 @@ def test_it_fits_every_width_from_the_se_to_the_pro_max() -> None:
 def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
     script = app_file("app.js")
     assert 'const API = "/api/v1";' in script
-    called = set(re.findall(r'call\(\s*"(/[a-z/-]+)"', script))
-    assert called == {"/phone", "/phone/sign-in", "/machine"}
+    called = set(re.findall(r'call\(\s*[`"](/[a-z/-]+)', script))
+    # "/profiles/" is followed by the phone's own profile, to save its language (#31).
+    # "/queue/" is followed by the id of the phone's own brew request (#34).
+    assert called == {
+        "/phone",
+        "/phone/sign-in",
+        "/machine",
+        "/profiles/",
+        "/phone/usual/brews",
+        "/queue/",
+    }
+    queue = set(re.findall(r"call\(\s*`(/queue/[^`]*)`", script))
+    assert queue == {"/queue/${state.brew.requestId}", "/queue/${state.brew.requestId}/ready"}
     assert 'credentials: "same-origin"' in script
 
 
@@ -189,7 +208,7 @@ def test_every_change_says_it_comes_from_the_iphone() -> None:
 
 
 def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
-    [field] = parsed().fields
+    [field] = [field for field in parsed().fields if field.get("type") == "text"]
     assert field["inputmode"] == "numeric"
     assert field["autocomplete"] == "one-time-code"
     assert field["maxlength"] == "6"
@@ -198,7 +217,20 @@ def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
 def test_there_is_no_profile_picker() -> None:
     page = app_file("index.html").lower()
     assert "<select" not in page
-    assert "/profiles" not in app_file("app.js")
+    script = app_file("app.js")
+    # The app never lists profiles. It names only its own, to save its language (#31).
+    uses = re.findall(r"/profiles[^`\"]*", script)
+    assert uses == ["/profiles/${state.phone.profile.id}/language"]
+
+
+def test_the_recipe_list_is_only_ever_the_phones_own_profiles() -> None:
+    # The profile id is the one the hub named for this phone (#46): never a picker.
+    assert "showRecipes({ call, $, profileId: thisPhone.profile.id," in app_file("app.js")
+    script = app_file("recipes.js")
+    paths = re.findall(r"`(/[^`]*)`", script)
+    assert paths == ["/profiles/${encodeURIComponent(profileId)}/recipes?sort=${knownSort(sort)}"]
+    assert "call(recipesPath(profileId, asked))" in script
+    assert "method" not in script, "the recipe list only reads"
 
 
 def test_every_control_is_big_enough_to_tap() -> None:
@@ -208,6 +240,8 @@ def test_every_control_is_big_enough_to_tap() -> None:
     button = _rule(css, ".button")
     assert "min-height: var(--touch-target);" in button
     assert "min-height: 56px;" in _rule(css, ".code")
+    # The ready check's ticks (#34): the whole row is the target, not the small box.
+    assert "min-height: var(--touch-target);" in _rule(css, ".tick")
     assert all(classes.startswith("button ") for classes in parsed().button_classes)
     assert ":hover" not in css
 
@@ -228,3 +262,31 @@ def test_every_control_is_big_enough_to_tap() -> None:
 def test_text_meets_4_5_to_1_contrast(text: str, background: str) -> None:
     colours = _variables(app_file("app.css"))
     assert _contrast(colours[text], colours[background]) >= 4.5
+
+
+# --- Brew my usual (#34) ----------------------------------------------------
+
+
+def test_the_home_shows_the_usual_with_a_brew_button() -> None:
+    page = app_file("index.html")
+    home = page[page.index('<section id="home"') : page.index('<section id="check"')]
+    assert 'id="usual-name"' in home
+    assert '<button id="brew" class="button primary"' in home
+
+
+def test_the_ready_check_asks_for_the_four_things_with_a_tick_each() -> None:
+    boxes = [field for field in parsed().fields if field.get("type") == "checkbox"]
+    ids = [box["id"] for box in boxes]
+    assert ids == ["ready-beans", "ready-filter", "ready-water", "ready-cup"]
+    page = app_file("index.html")
+    for box in boxes:
+        # Each tick sits in its own label, so a tap anywhere on the row ticks it.
+        assert f'<label class="tick" for="{box["id"]}">' in page
+    assert '<button id="check-skip" class="button secondary"' in page
+
+
+def test_the_brew_names_no_profile_or_recipe() -> None:
+    # The hub takes both from the phone's cookie, so a brew counts for this phone's person.
+    script = app_file("app.js")
+    assert "body: { ready: state.brew.ready }" in script
+    assert "recipe_id" not in script
