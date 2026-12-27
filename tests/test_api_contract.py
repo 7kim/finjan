@@ -531,6 +531,11 @@ def _live_idle(body: dict[str, Any]) -> None:
     assert (body["pour"], body["grams"], body["seconds_left"]) == (None, None, None)
 
 
+def _no_restore_test_yet(body: dict[str, Any]) -> None:
+    # The contract hub has no restore tester, so no run is recorded (#49).
+    assert body == {"failing": False, "last_ok_at": None, "runs": []}
+
+
 def _no_backup_yet(body: dict[str, Any]) -> None:
     # The contract hub has no backup runner, so no run is recorded (#48).
     assert body == {"failing": False, "last_ok_at": None, "runs": []}
@@ -586,6 +591,13 @@ CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
     Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
+    Case(
+        "restore test status",
+        "get",
+        f"{API_PREFIX}/backup/restore-test",
+        200,
+        check=_no_restore_test_yet,
+    ),
     Case("list recipes", "get", f"{API_PREFIX}/recipes", 200, check=_recipe_list),
     Case(
         "list recipes most used first",

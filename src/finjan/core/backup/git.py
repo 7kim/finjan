@@ -41,9 +41,11 @@ GIT_COMMANDS = frozenset(
         "push",
         "update-ref",
         "rev-parse",
+        # Read-only, for the restore test (#49): read a file of a fetched commit.
+        "cat-file",
     }
 )
-"""The only git commands the backup runs."""
+"""The only git commands the backup and the restore test run."""
 
 FORBIDDEN_OPTIONS = frozenset(
     {
@@ -168,6 +170,12 @@ class LocalCopy:
         self, *args: str, stdin: bytes | None = None, env: Mapping[str, str] | None = None
     ) -> str:
         """Run one checked git command in the local copy and return what it printed."""
+        return self.git_bytes(*args, stdin=stdin, env=env).decode("utf-8", errors="replace").strip()
+
+    def git_bytes(
+        self, *args: str, stdin: bytes | None = None, env: Mapping[str, str] | None = None
+    ) -> bytes:
+        """Run one checked git command in the local copy and return its output as it is."""
         check_git_args(args)
         run_env = {**(self._env or _base_env()), **(env or {})}
         where = [] if args[0] == "init" else ["--git-dir", str(self._path)]
@@ -188,7 +196,7 @@ class LocalCopy:
             raise GitError(msg) from None
         if done.returncode != 0:
             raise GitError(_failure(args[0], done.stderr))
-        return done.stdout.decode("utf-8", errors="replace").strip()
+        return done.stdout
 
     def remote_tip(self) -> str | None:
         """The backup repo's newest commit on its branch, or None when it has none yet."""
@@ -228,6 +236,19 @@ class LocalCopy:
             return self.git("rev-parse", "--verify", "--quiet", f"{TRACKING_REF}^{{commit}}")
         except GitError:
             return None
+
+    def read_file(self, commit: str, name: str) -> bytes | None:
+        """The file ``name`` in ``commit``, byte for byte, or None when the commit has none.
+
+        Only reads: the restore test (#49) uses it on a fresh copy of the backup repo.
+        """
+        try:
+            kind = self.git("cat-file", "-t", f"{commit}:{name}")
+        except GitError:
+            return None
+        if kind != "blob":
+            return None
+        return self.git_bytes("cat-file", "blob", f"{commit}:{name}")
 
     def commit(self, files: Mapping[str, bytes], parent: str | None, message: str) -> str:
         """Make a commit of ``files`` on top of ``parent`` and return its id.
