@@ -20,3 +20,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0014](0014-one-brew-queue.md) | One brew at a time, from a first-come queue in core | Accepted; queue defaults to confirm |
 | [0016](0016-brew-queue-history-api.md) | Brew, queue and history endpoints, with idempotency keys kept in the database | Accepted; key lifetime and 202 answer are working defaults |
 | [0017](0017-profiles.md) | Three profiles in core, each keeping its own data, with shared beans, machine and schedule | Accepted; guest rules (Q-03) and default language are working defaults |
+| [0020](0020-basic-pi-touchscreen.md) | The basic Pi touchscreen is one plain page the hub serves, calling API v1 like any surface | Accepted; layout and URL are working defaults until Q-04 |

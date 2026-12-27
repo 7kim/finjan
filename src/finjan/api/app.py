@@ -10,9 +10,12 @@ check the running API against it.
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator
+from pathlib import Path as FilePath
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 import finjan
 from finjan.api.errors import documented, install_error_handlers
@@ -51,6 +54,11 @@ with a stable `code` and a plain `message`.
 A brew request carries an `Idempotency-Key` header. A retry with the same key
 gets the same request back and never brews twice.
 """
+
+SCREEN_PATH = "/screen"
+"""Where the hub serves the Pi touchscreen (#20). ``/`` sends the browser there."""
+SCREEN_DIR = FilePath(__file__).with_name("pi_screen")
+"""The touchscreen's files: one page, its style and its scripts. No build step."""
 
 IDEMPOTENCY_KEY = "Idempotency-Key"
 REPLAYED = "Idempotent-Replayed"
@@ -425,7 +433,22 @@ def _build(*, run_background: bool) -> FastAPI:
     )
     install_error_handlers(app)
     app.include_router(router)
+    _serve_screen(app)
     return app
+
+
+def _serve_screen(app: FastAPI) -> None:
+    """Serve the Pi touchscreen at :data:`SCREEN_PATH`, and send ``/`` there (#20).
+
+    The screen is a plain page that calls this API like any other surface. It
+    is no part of the API, so it stays out of the OpenAPI document.
+    """
+
+    @app.get("/", include_in_schema=False)
+    def open_screen() -> RedirectResponse:
+        return RedirectResponse(f"{SCREEN_PATH}/", status_code=307)
+
+    app.mount(SCREEN_PATH, StaticFiles(directory=SCREEN_DIR, html=True), name="screen")
 
 
 def create_app(hub: Hub, *, run_background: bool = True) -> FastAPI:

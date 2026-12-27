@@ -10,7 +10,23 @@ not connected and not busy. See ``docs/decisions/0013-hub-api-v1.md``.
 from dataclasses import dataclass
 from typing import Protocol
 
+from finjan.driver.firmware import TESTED_FIRMWARE, is_tested_firmware
 from finjan.driver.interface import LinkState, MachineDriver, MachineState
+
+
+def firmware_warning(version: str | None) -> str | None:
+    """A plain warning when ``version`` isn't the firmware Finjan was tested on (NFR-07).
+
+    None for the tested firmware, and when the machine reported no version.
+    Every surface shows this same sentence, so the rule lives here once.
+    """
+    if version is None or is_tested_firmware(version):
+        return None
+    return (
+        f"The machine runs firmware {version.strip()}, but Finjan was tested on "
+        f"{TESTED_FIRMWARE}. Brews may be refused or behave differently until the "
+        f"machine is updated to {TESTED_FIRMWARE}."
+    )
 
 
 @dataclass(frozen=True)
@@ -23,6 +39,11 @@ class MachineStatus:
     """The firmware version read on the last connect, or ``None`` before the first."""
     busy: bool
     """True while the machine is brewing or busy with something started at the machine."""
+
+    @property
+    def firmware_warning(self) -> str | None:
+        """The warning to show when the firmware isn't the tested one; None otherwise."""
+        return firmware_warning(self.firmware)
 
 
 class MachineStatusSource(Protocol):
