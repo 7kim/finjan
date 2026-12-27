@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Finjan hub API",
-    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n",
+    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n\nA brew request carries an `Idempotency-Key` header. A retry with the same key\ngets the same request back and never brews twice.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -207,10 +207,789 @@
           }
         }
       }
+    },
+    "/api/v1/brews": {
+      "post": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Ask for a brew of a synced recipe",
+        "description": "Runs at once when the machine is free, and otherwise waits in the queue, first come first. When its turn comes at once, the answer comes once the machine has started the brew. A retry with the same `Idempotency-Key` gets the same request as it stands now, or the same error, and never brews twice. A key is kept for 24 hours.",
+        "operationId": "startBrew",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the client makes up for this brew, such as a UUID. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the client makes up for this brew, such as a UUID. Send the same key when retrying the same request."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrewStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `machine_busy`, `machine_refused`, `not_ready`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `recipe_outside_limits`, `recipe_not_supported`, `idempotency_key_reused`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Brew history, newest first",
+        "description": "Every brew Finjan was asked for, with its result or the reason it failed.",
+        "operationId": "listBrews",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "How many brews to return.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "How many brews to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewHistory"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/queue": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "The busy state and the brew queue",
+        "operationId": "getBrewQueue",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewQueueState"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/queue/{request_id}": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Read one brew request",
+        "description": "Waiting, running, or gone from the queue, with its brew once its turn came.",
+        "operationId": "getBrewRequest",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The queue's id for the brew request.",
+              "title": "Request Id"
+            },
+            "description": "The queue's id for the brew request."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_request_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Cancel a waiting brew request",
+        "description": "Only a request that is still waiting can be cancelled, by the profile that made it. A brew that has started is stopped at the machine, not here.",
+        "operationId": "cancelBrewRequest",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The queue's id for the brew request.",
+              "title": "Request Id"
+            },
+            "description": "The queue's id for the brew request."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_request_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `brew_request_not_waiting`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brews/{brew_id}": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Read one brew from history",
+        "operationId": "getBrew",
+        "parameters": [
+          {
+            "name": "brew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The brew's id in history.",
+              "title": "Brew Id"
+            },
+            "description": "The brew's id in history."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brew"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Brew": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The brew's id in history."
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "description": "Who asked for it."
+          },
+          "recipe_id": {
+            "type": "string",
+            "title": "Recipe Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "recipe_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Name",
+            "description": "`null` when there was no local copy to read the name from."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BrewStatus",
+            "description": "`requested`, `started` (running), `finished`, `stopped` or `failed`."
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "True for a brew that started or finished."
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrewFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed; `null` unless `failed`."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "What the person was shown for a failure or a stop; `null` for a good brew."
+          },
+          "machine_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Machine Reasons",
+            "description": "The machine's own reasons: its refusal reasons, or the fault that ended the brew. Often empty."
+          },
+          "water_needed_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Needed Ml",
+            "description": "The water the machine said it needed, when it refused for low water."
+          },
+          "grams": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams",
+            "description": "The weight at the end, as the machine reported it."
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds",
+            "description": "How long it ran, as the machine reported it."
+          },
+          "firmware": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware",
+            "description": "The firmware the machine reported on connect."
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At",
+            "description": "UTC."
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "When the machine acknowledged the start (UTC); `null` if it never started."
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "When it finished, stopped or failed (UTC); `null` while it runs."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "profile",
+          "recipe_id",
+          "recipe_name",
+          "status",
+          "ok",
+          "failure",
+          "message",
+          "machine_reasons",
+          "water_needed_ml",
+          "grams",
+          "seconds",
+          "firmware",
+          "requested_at",
+          "started_at",
+          "ended_at"
+        ],
+        "title": "Brew",
+        "description": "One brew in history: what was asked for, how far it got, and its result or reason."
+      },
+      "BrewFailure": {
+        "type": "string",
+        "enum": [
+          "no_local_copy",
+          "not_brewable",
+          "limits",
+          "not_ready",
+          "machine_unavailable",
+          "machine_held",
+          "not_on_standby",
+          "low_water",
+          "machine_busy",
+          "machine_refused",
+          "no_reply",
+          "recipe_not_supported",
+          "machine_error",
+          "link_lost",
+          "driver_error"
+        ],
+        "title": "BrewFailure",
+        "description": "Why a brew failed. The person always sees a plain message with it."
+      },
+      "BrewHistory": {
+        "properties": {
+          "brews": {
+            "items": {
+              "$ref": "#/components/schemas/Brew"
+            },
+            "type": "array",
+            "title": "Brews"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "brews"
+        ],
+        "title": "BrewHistory",
+        "description": "Brew history, newest first."
+      },
+      "BrewQueueState": {
+        "properties": {
+          "busy": {
+            "type": "boolean",
+            "title": "Busy",
+            "description": "True while a brew has the machine, its checks included."
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrewRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The request whose turn it is."
+          },
+          "waiting": {
+            "items": {
+              "$ref": "#/components/schemas/BrewRequest"
+            },
+            "type": "array",
+            "title": "Waiting",
+            "description": "The requests behind it, first come first."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "busy",
+          "running",
+          "waiting"
+        ],
+        "title": "BrewQueueState",
+        "description": "The machine's busy state and the brew queue."
+      },
+      "BrewRequest": {
+        "properties": {
+          "request_id": {
+            "type": "integer",
+            "title": "Request Id",
+            "description": "The queue's id for the request."
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "description": "Who asked: the profile that may cancel it."
+          },
+          "recipe_id": {
+            "type": "string",
+            "title": "Recipe Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At",
+            "description": "UTC."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus",
+            "description": "`waiting` in the queue, `running` (its turn: checks, start and brew), `done` (its brew in history says how it ended), `cancelled`, or `not_started` (held back after a machine problem, or lost in a hub restart)."
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "0 for the running brew, 1 for the next to run, and so on; `null` once the request has left the queue."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "Why the request left the queue without running; `null` otherwise."
+          },
+          "brew": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Brew"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its brew in history, once its turn came; `null` before, and for a request that never ran."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "profile",
+          "recipe_id",
+          "requested_at",
+          "status",
+          "position",
+          "message",
+          "brew"
+        ],
+        "title": "BrewRequest",
+        "description": "One brew request in the queue, and its brew once its turn came."
+      },
+      "BrewStart": {
+        "properties": {
+          "recipe_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Recipe Id",
+            "description": "The recipe's id in the xBloom account."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recipe_id"
+        ],
+        "title": "BrewStart",
+        "description": "A brew to ask for: which synced recipe."
+      },
+      "BrewStatus": {
+        "type": "string",
+        "enum": [
+          "requested",
+          "started",
+          "finished",
+          "stopped",
+          "failed"
+        ],
+        "title": "BrewStatus",
+        "description": "How far a brew got."
+      },
       "DripperType": {
         "type": "string",
         "enum": [
@@ -265,6 +1044,15 @@
           "brew_request_not_found",
           "not_your_brew_request",
           "brew_request_not_waiting",
+          "machine_unavailable",
+          "machine_busy",
+          "machine_refused",
+          "machine_no_reply",
+          "recipe_not_supported",
+          "not_ready",
+          "driver_error",
+          "idempotency_key_reused",
+          "brew_not_found",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -777,6 +1565,18 @@
         ],
         "title": "RecipeSummary",
         "description": "One local recipe, without its settings."
+      },
+      "RequestStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "running",
+          "done",
+          "cancelled",
+          "not_started"
+        ],
+        "title": "RequestStatus",
+        "description": "Where a brew request stands in the queue."
       },
       "SpecialTemperature": {
         "type": "string",

@@ -6,6 +6,10 @@ must hit a response the document lists for that operation, and every body
 must match that response's schema. A response the document doesn't describe,
 or a field it doesn't list, fails the test.
 
+The cases run in order against one hub, and the brew cases (#19) build on each
+other: a brew is started, retried with its key, queued behind, cancelled and
+read back from history, on a simulated xBloom Studio.
+
 All values are fake, and nothing reaches xBloom or a machine.
 """
 
@@ -27,6 +31,7 @@ from sqlalchemy import Engine
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.storage import create_db_engine
+from finjan.driver.interface import DriverError, RecipeData
 from tests.fake_hub import SeededHub, seeded_hub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -76,6 +81,9 @@ def running_hub(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningHub
 
 # --- The cases --------------------------------------------------------------
 
+SEEN: dict[str, Any] = {}
+"""What earlier cases got back, by the name they were remembered under."""
+
 
 @dataclass(frozen=True)
 class Case:
@@ -87,8 +95,14 @@ class Case:
     """The path as the document has it, such as ``/api/v1/recipes/{recipe_id}``."""
     status: int
     params: dict[str, str] = field(default_factory=dict)
-    before: Callable[[SeededHub], None] | None = None
+    before: Callable[[RunningHub], dict[str, str] | None] | None = None
+    """Runs first. It may return path parameters, such as an id an earlier case got."""
     check: Callable[[dict[str, Any]], None] | None = None
+    headers: dict[str, str] = field(default_factory=dict)
+    json: dict[str, Any] | None = None
+    query: dict[str, str] = field(default_factory=dict)
+    remember: str | None = None
+    """Keep the body in :data:`SEEN` under this name, for later cases."""
 
 
 def _health(body: dict[str, Any]) -> None:
@@ -130,16 +144,140 @@ def _error(code: str) -> Callable[[dict[str, Any]], None]:
     return check
 
 
-def _offline(seeded: SeededHub) -> None:
-    seeded.account.go_offline()
+def _offline(running: RunningHub) -> None:
+    running.seeded.account.go_offline()
 
 
-def _online(seeded: SeededHub) -> None:
-    seeded.account.error = None
+def _online(running: RunningHub) -> None:
+    running.seeded.account.error = None
+
+
+# --- Brew cases (#19) -------------------------------------------------------
+
+SLOW_BREW = 0.02
+"""Real seconds per machine second while a case needs a brew to keep running."""
+
+
+def _wait_until_idle(running: RunningHub) -> None:
+    deadline = time.monotonic() + 15
+    while httpx.get(f"{running.url}{API_PREFIX}/queue", timeout=10).json()["busy"]:
+        assert time.monotonic() < deadline, "the brew queue didn't empty"
+        time.sleep(0.02)
+
+
+def _fresh(running: RunningHub) -> None:
+    """Wait for the queue to empty, then put the machine back on standby, fast."""
+    _wait_until_idle(running)
+    studio = running.seeded.studio
+    studio.timing.wall_s_per_s = 0.0
+    studio.switch_on()
+    studio.release_link()
+    studio.water_low = False
+
+
+def _slow(running: RunningHub) -> None:
+    _fresh(running)
+    running.seeded.studio.timing.wall_s_per_s = SLOW_BREW
+
+
+def _then(*steps: Callable[[RunningHub], None]) -> Callable[[RunningHub], None]:
+    def before(running: RunningHub) -> None:
+        _fresh(running)
+        for step in steps:
+            step(running)
+
+    return before
+
+
+def _ids(**names: str) -> Callable[[RunningHub], dict[str, str]]:
+    """Path parameters from earlier cases: ``request_id="first"`` takes its request id."""
+
+    def before(_running: RunningHub) -> dict[str, str]:
+        params = {}
+        for param, seen in names.items():
+            body = SEEN[seen]
+            value = body["request_id"] if param == "request_id" else body["brew"]["id"]
+            params[param] = str(value)
+        return params
+
+    return before
+
+
+def _break_the_driver_once(running: RunningHub) -> None:
+    driver = running.seeded.driver
+    real = driver.load_recipe
+
+    async def broken(_recipe: RecipeData) -> None:
+        driver.load_recipe = real  # type: ignore[method-assign]
+        raise DriverError("A made-up driver problem.")
+
+    driver.load_recipe = broken  # type: ignore[method-assign,assignment]
+
+
+def _key(key: str) -> dict[str, str]:
+    return {"Idempotency-Key": key}
+
+
+def _started(body: dict[str, Any]) -> None:
+    assert (body["status"], body["position"], body["recipe_id"]) == ("running", 0, "r-1")
+    assert body["brew"]["status"] == "started"
+    assert body["brew"]["started_at"] is not None
+
+
+def _same_as_first(body: dict[str, Any]) -> None:
+    assert body["request_id"] == SEEN["first"]["request_id"]
+    assert body["brew"]["id"] == SEEN["first"]["brew"]["id"]
+
+
+def _busy_with_first(body: dict[str, Any]) -> None:
+    assert body["busy"] is True
+    assert body["running"]["request_id"] == SEEN["first"]["request_id"]
+
+
+def _waiting(body: dict[str, Any]) -> None:
+    assert (body["status"], body["position"], body["brew"]) == ("waiting", 1, None)
+
+
+def _cancelled(body: dict[str, Any]) -> None:
+    assert (body["status"], body["position"], body["brew"]) == ("cancelled", None, None)
+    assert body["message"]
+
+
+def _idle_queue(body: dict[str, Any]) -> None:
+    assert body == {"busy": False, "running": None, "waiting": []}
+
+
+def _first_finished(body: dict[str, Any]) -> None:
+    _same_as_first(body)
+    assert body["status"] == "done"
+    assert body["brew"]["status"] == "finished"
+    assert body["brew"]["grams"] is not None
+
+
+def _history(body: dict[str, Any]) -> None:
+    brews = body["brews"]
+    ids = [brew["id"] for brew in brews]
+    assert ids == sorted(ids, reverse=True)
+    statuses = {brew["status"] for brew in brews}
+    assert {"finished", "failed"} <= statuses
+    for brew in brews:
+        if brew["status"] == "failed":
+            assert brew["failure"]
+            assert brew["message"]
+
+
+def _the_first_brew(body: dict[str, Any]) -> None:
+    assert body["id"] == SEEN["first"]["brew"]["id"]
+    assert (body["status"], body["ok"], body["failure"]) == ("finished", True, None)
 
 
 RECIPE = f"{API_PREFIX}/recipes/{{recipe_id}}"
 SYNC = f"{API_PREFIX}/recipes/sync"
+BREWS = f"{API_PREFIX}/brews"
+BREW = f"{API_PREFIX}/brews/{{brew_id}}"
+QUEUE = f"{API_PREFIX}/queue"
+REQUEST = f"{API_PREFIX}/queue/{{request_id}}"
+R1 = {"recipe_id": "r-1"}
 
 CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
@@ -174,11 +312,248 @@ CASES = [
         before=_offline,
         check=_error("sync_failed"),
     ),
+    # A brew, retried with its key, a second one queued behind it, and cancels.
+    Case(
+        "start a brew",
+        "post",
+        BREWS,
+        202,
+        before=_slow,
+        headers=_key("contract-first"),
+        json=R1,
+        check=_started,
+        remember="first",
+    ),
+    Case(
+        "retry the brew with the same key",
+        "post",
+        BREWS,
+        202,
+        headers=_key("contract-first"),
+        json=R1,
+        check=_same_as_first,
+    ),
+    Case("read the queue while a brew runs", "get", QUEUE, 200, check=_busy_with_first),
+    Case(
+        "ask for a second brew while the first runs",
+        "post",
+        BREWS,
+        202,
+        headers=_key("contract-second"),
+        json=R1,
+        check=_waiting,
+        remember="second",
+    ),
+    Case(
+        "read a waiting request",
+        "get",
+        REQUEST,
+        200,
+        before=_ids(request_id="second"),
+        check=_waiting,
+    ),
+    Case(
+        "cancel the waiting request",
+        "delete",
+        REQUEST,
+        200,
+        before=_ids(request_id="second"),
+        check=_cancelled,
+    ),
+    Case(
+        "cancel the running request",
+        "delete",
+        REQUEST,
+        409,
+        before=_ids(request_id="first"),
+        check=_error("brew_request_not_waiting"),
+    ),
+    Case(
+        "cancel an unknown request",
+        "delete",
+        REQUEST,
+        404,
+        {"request_id": "999999"},
+        check=_error("brew_request_not_found"),
+    ),
+    Case(
+        "cancel with an id that isn't one",
+        "delete",
+        REQUEST,
+        422,
+        {"request_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "read an unknown request",
+        "get",
+        REQUEST,
+        404,
+        {"request_id": "999999"},
+        check=_error("brew_request_not_found"),
+    ),
+    Case(
+        "read a request with an id that isn't a number",
+        "get",
+        REQUEST,
+        422,
+        {"request_id": "first"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "reuse a key for another recipe",
+        "post",
+        BREWS,
+        422,
+        headers=_key("contract-first"),
+        json={"recipe_id": "r-2"},
+        check=_error("idempotency_key_reused"),
+    ),
+    Case(
+        "ask for a brew with no key",
+        "post",
+        BREWS,
+        422,
+        json=R1,
+        check=_error("invalid_request"),
+    ),
+    Case("read the queue once it empties", "get", QUEUE, 200, before=_fresh, check=_idle_queue),
+    Case(
+        "read the first request once its brew finished",
+        "get",
+        REQUEST,
+        200,
+        before=_ids(request_id="first"),
+        check=_first_finished,
+    ),
+    Case(
+        "retry the first key once its brew finished",
+        "post",
+        BREWS,
+        202,
+        headers=_key("contract-first"),
+        json=R1,
+        check=_first_finished,
+    ),
+    # Brews that fail before the machine starts them, each with its code.
+    Case(
+        "start a brew off the standby screen",
+        "post",
+        BREWS,
+        409,
+        before=_then(lambda r: r.seeded.studio.leave_standby()),
+        headers=_key("contract-standby"),
+        json=R1,
+        check=_error("not_on_standby"),
+    ),
+    Case(
+        "start a brew while the xBloom app holds the machine",
+        "post",
+        BREWS,
+        409,
+        before=_then(lambda r: r.seeded.studio.hold_link()),
+        headers=_key("contract-held"),
+        json=R1,
+        check=_error("machine_held"),
+    ),
+    Case(
+        "start a brew with the tank low",
+        "post",
+        BREWS,
+        409,
+        before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
+        headers=_key("contract-low-water"),
+        json=R1,
+        check=_error("low_water"),
+    ),
+    Case(
+        "retry the low-water brew with its key after filling the tank",
+        "post",
+        BREWS,
+        409,
+        before=_fresh,
+        headers=_key("contract-low-water"),
+        json=R1,
+        check=_error("low_water"),
+    ),
+    Case(
+        "start a not-brewable recipe",
+        "post",
+        BREWS,
+        409,
+        before=_fresh,
+        headers=_key("contract-odd"),
+        json={"recipe_id": "r-2"},
+        check=_error("recipe_not_brewable"),
+    ),
+    Case(
+        "start a recipe with no local copy",
+        "post",
+        BREWS,
+        404,
+        before=_fresh,
+        headers=_key("contract-nope"),
+        json={"recipe_id": "nope"},
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "start a brew with the machine switched off",
+        "post",
+        BREWS,
+        503,
+        before=_then(lambda r: r.seeded.studio.switch_off()),
+        headers=_key("contract-off"),
+        json=R1,
+        check=_error("machine_unavailable"),
+    ),
+    Case(
+        "start a brew the machine doesn't answer",
+        "post",
+        BREWS,
+        504,
+        before=_then(lambda r: r.seeded.studio.stay_silent_next("load_recipe")),
+        headers=_key("contract-silent"),
+        json=R1,
+        check=_error("machine_no_reply"),
+    ),
+    Case(
+        "start a brew the driver fails",
+        "post",
+        BREWS,
+        502,
+        before=_then(_break_the_driver_once),
+        headers=_key("contract-driver"),
+        json=R1,
+        check=_error("driver_error"),
+    ),
+    # History.
+    Case("read brew history", "get", BREWS, 200, before=_fresh, check=_history),
+    Case(
+        "read brew history with a bad limit",
+        "get",
+        BREWS,
+        422,
+        query={"limit": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case("read one brew", "get", BREW, 200, before=_ids(brew_id="first"), check=_the_first_brew),
+    Case(
+        "read an unknown brew",
+        "get",
+        BREW,
+        404,
+        {"brew_id": "999999"},
+        check=_error("brew_not_found"),
+    ),
+    Case(
+        "read a brew with an id that isn't one",
+        "get",
+        BREW,
+        422,
+        {"brew_id": "0"},
+        check=_error("invalid_request"),
+    ),
 ]
-
-
-def _url(case: Case) -> str:
-    return case.path.format(**case.params)
 
 
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:
@@ -196,9 +571,17 @@ def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_the_running_api_matches_the_document(running_hub: RunningHub, case: Case) -> None:
     document = load_document()
+    params = dict(case.params)
     if case.before is not None:
-        case.before(running_hub.seeded)
-    response = httpx.request(case.method.upper(), running_hub.url + _url(case), timeout=10)
+        params |= case.before(running_hub) or {}
+    response = httpx.request(
+        case.method.upper(),
+        running_hub.url + case.path.format(**params),
+        headers=case.headers,
+        json=case.json,
+        params=case.query,
+        timeout=10,
+    )
     assert response.status_code == case.status, response.text
     assert response.headers["content-type"] == "application/json"
     body = response.json()
@@ -208,6 +591,8 @@ def test_the_running_api_matches_the_document(running_hub: RunningHub, case: Cas
     assert not errors, "\n".join(f"{list(e.path)}: {e.message}" for e in errors)
     if case.check is not None:
         case.check(body)
+    if case.remember is not None:
+        SEEN[case.remember] = body
 
 
 def test_every_documented_operation_has_a_case() -> None:

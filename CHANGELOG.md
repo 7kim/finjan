@@ -58,3 +58,7 @@ All notable changes to Finjan are recorded here. The format follows
 - Any surface can read the busy state and the queue, and the person who made a waiting request can cancel it (#17).
 - The machine status counts a brew the queue is running as busy, and the queue's errors have stable codes: `brew_request_not_found`, `not_your_brew_request` and `brew_request_not_waiting` (#17).
 - After a brew ends with a machine problem, the requests waiting behind it are not started, and each says to check the machine and ask again (NFR-04) (#17).
+- Brew endpoints (FR-48): ask for a brew by recipe id, read the queue and the busy state, read or cancel one request, and read brew history with each result and reason (#19).
+- Every brew request takes an `Idempotency-Key`; a retry with the same key gets the same request back and never brews twice, also after a hub restart. Keys are kept for 24 hours (#19).
+- A brew that fails before the machine starts it answers with a stable code, such as `not_on_standby`, `machine_held` or `low_water`, and nine new codes cover the rest (#19).
+- `FINJAN_MACHINE=simulator` now brews on the simulated xBloom Studio (#19).

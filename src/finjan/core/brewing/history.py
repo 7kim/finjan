@@ -36,7 +36,10 @@ class BrewFailure(StrEnum):
     NOT_READY = "not_ready"
     """The ready check stopped it (stage 2, #28)."""
     MACHINE_UNAVAILABLE = "machine_unavailable"
-    """The link didn't open: the machine is off, out of range or held elsewhere."""
+    """The link didn't open: the machine is off or out of range, or a held link
+    looked like that (decision 0008)."""
+    MACHINE_HELD = "machine_held"
+    """Another device, such as the xBloom app, holds the machine's one link (NFR-05)."""
     NOT_ON_STANDBY = "not_on_standby"
     """The machine isn't on its home (standby) screen (NFR-22)."""
     LOW_WATER = "low_water"

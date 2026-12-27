@@ -248,12 +248,21 @@ class BrewQueue:
     Args:
         brewer: The brew action. The queue is the only caller of its ``brew``.
         clock: The time now, in UTC. Tests pass a fixed one.
+        first_request_id: The id of the first request. The hub starts it above
+            every id an idempotency key still holds (#19), so an id from an
+            earlier hub run never names a new request.
     """
 
-    def __init__(self, brewer: Brewer, *, clock: Callable[[], datetime] = _now) -> None:
+    def __init__(
+        self,
+        brewer: Brewer,
+        *,
+        clock: Callable[[], datetime] = _now,
+        first_request_id: int = 1,
+    ) -> None:
         self._brewer = brewer
         self._clock = clock
-        self._ids = itertools.count(1)
+        self._ids = itertools.count(first_request_id)
         self._tickets: dict[int, BrewTicket] = {}
         self._waiting: deque[BrewTicket] = deque()
         self._running: BrewTicket | None = None
@@ -298,6 +307,13 @@ class BrewQueue:
         if ticket.status is RequestStatus.WAITING:
             return ticket.view(position=self._waiting.index(ticket) + 1)
         return ticket.view()
+
+    async def wait_started(self, request_id: int) -> None:
+        """Wait until a request's brew has started or failed, or it left the queue.
+
+        Raises what broke the brew action, if anything did.
+        """
+        await self._ticket(request_id).started()
 
     def cancel(self, request_id: int, profile: str) -> QueuedBrew:
         """Take a waiting request out of the queue. Only the profile that made it may.

@@ -12,7 +12,10 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field
 
 from finjan.core.about import HubInfo
+from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus
+from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
+from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.machine import MachineStatus
 from finjan.core.recipes import (
     Bypass,
@@ -277,6 +280,141 @@ class SyncOutcome(ApiModel):
             unchanged=result.unchanged,
             not_brewable=result.not_brewable,
             gone_from_account=result.gone_from_account,
+        )
+
+
+# --- Brews, the queue and history (#19) --------------------------------------
+
+RECIPE_ID_FIELD = Field(
+    min_length=1, max_length=64, description="The recipe's id in the xBloom account."
+)
+
+
+class BrewStart(ApiModel):
+    """A brew to ask for: which synced recipe."""
+
+    recipe_id: str = RECIPE_ID_FIELD
+
+
+class Brew(ApiModel):
+    """One brew in history: what was asked for, how far it got, and its result or reason."""
+
+    id: int = Field(description="The brew's id in history.")
+    profile: str = Field(description="Who asked for it.")
+    recipe_id: str = Field(description="The recipe's id in the xBloom account.")
+    recipe_name: str | None = Field(
+        description="`null` when there was no local copy to read the name from."
+    )
+    status: BrewStatus = Field(
+        description="`requested`, `started` (running), `finished`, `stopped` or `failed`."
+    )
+    ok: bool = Field(description="True for a brew that started or finished.")
+    failure: BrewFailure | None = Field(description="Why it failed; `null` unless `failed`.")
+    message: str | None = Field(
+        description="What the person was shown for a failure or a stop; `null` for a good brew."
+    )
+    machine_reasons: list[str] = Field(
+        description="The machine's own reasons: its refusal reasons, or the fault that "
+        "ended the brew. Often empty."
+    )
+    water_needed_ml: float | None = Field(
+        description="The water the machine said it needed, when it refused for low water."
+    )
+    grams: float | None = Field(description="The weight at the end, as the machine reported it.")
+    seconds: float | None = Field(description="How long it ran, as the machine reported it.")
+    firmware: str | None = Field(description="The firmware the machine reported on connect.")
+    requested_at: datetime = Field(description="UTC.")
+    started_at: datetime | None = Field(
+        description="When the machine acknowledged the start (UTC); `null` if it never started."
+    )
+    ended_at: datetime | None = Field(
+        description="When it finished, stopped or failed (UTC); `null` while it runs."
+    )
+
+    @classmethod
+    def from_core(cls, record: BrewRecord) -> Self:
+        return cls(
+            id=record.id,
+            profile=record.profile,
+            recipe_id=record.account_recipe_id,
+            recipe_name=record.recipe_name,
+            status=record.status,
+            ok=record.ok,
+            failure=record.failure,
+            message=record.message,
+            machine_reasons=list(record.machine_reasons),
+            water_needed_ml=_optional_number(record.water_needed_ml),
+            grams=_optional_number(record.grams),
+            seconds=_optional_number(record.seconds),
+            firmware=record.firmware_version,
+            requested_at=_utc(record.requested_at),
+            started_at=None if record.started_at is None else _utc(record.started_at),
+            ended_at=None if record.ended_at is None else _utc(record.ended_at),
+        )
+
+
+def _optional_number(value: float | None) -> float | None:
+    return None if value is None else _number(value)
+
+
+class BrewHistory(ApiModel):
+    """Brew history, newest first."""
+
+    brews: list[Brew]
+
+
+class BrewRequest(ApiModel):
+    """One brew request in the queue, and its brew once its turn came."""
+
+    request_id: int = Field(description="The queue's id for the request.")
+    profile: str = Field(description="Who asked: the profile that may cancel it.")
+    recipe_id: str = Field(description="The recipe's id in the xBloom account.")
+    requested_at: datetime = Field(description="UTC.")
+    status: RequestStatus = Field(
+        description="`waiting` in the queue, `running` (its turn: checks, start and brew), "
+        "`done` (its brew in history says how it ended), `cancelled`, or `not_started` "
+        "(held back after a machine problem, or lost in a hub restart)."
+    )
+    position: int | None = Field(
+        description="0 for the running brew, 1 for the next to run, and so on; `null` "
+        "once the request has left the queue."
+    )
+    message: str | None = Field(
+        description="Why the request left the queue without running; `null` otherwise."
+    )
+    brew: Brew | None = Field(
+        description="Its brew in history, once its turn came; `null` before, and for a "
+        "request that never ran."
+    )
+
+    @classmethod
+    def from_core(cls, view: BrewRequestView) -> Self:
+        request = view.request
+        return cls(
+            request_id=request.request_id,
+            profile=request.profile,
+            recipe_id=request.account_recipe_id,
+            requested_at=_utc(request.requested_at),
+            status=request.status,
+            position=request.position,
+            message=request.message,
+            brew=None if view.brew is None else Brew.from_core(view.brew),
+        )
+
+
+class BrewQueueState(ApiModel):
+    """The machine's busy state and the brew queue."""
+
+    busy: bool = Field(description="True while a brew has the machine, its checks included.")
+    running: BrewRequest | None = Field(description="The request whose turn it is.")
+    waiting: list[BrewRequest] = Field(description="The requests behind it, first come first.")
+
+    @classmethod
+    def from_core(cls, view: QueueView) -> Self:
+        return cls(
+            busy=view.busy,
+            running=None if view.running is None else BrewRequest.from_core(view.running),
+            waiting=[BrewRequest.from_core(request) for request in view.waiting],
         )
 
 
