@@ -1,5 +1,11 @@
 """Machine driver: all xBloom code lives here.
 
-This is the only package that may import ``xbloom`` (xbloom-py), and only
-``finjan.core`` may import this package.
+This is the only package that may import ``xbloom`` (xbloom-py) or Bluetooth
+code, and only ``finjan.core`` may import this package.
+
+- ``interface``: the driver interface the real machine and the simulator share
+- ``xbloom_driver``: the xBloom Studio driver, the one owner of the Bluetooth link
+- ``link``: the Bluetooth link on xbloom-py, the only module that touches Bluetooth
+- ``firmware``: the firmware check (NFR-07)
+- ``events``: event fan-out to listeners
 """

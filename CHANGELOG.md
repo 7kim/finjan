@@ -25,3 +25,9 @@ All notable changes to Finjan are recorded here. The format follows
 - Each synced recipe goes through the limits check; one that fails is kept, marked as not brewable with the reason (#14).
 - A failed sync is logged and leaves the local copies as they were. Brewing reads only the local copy and checks it again before sending (NFR-14, #14).
 - xbloom-py now installs with its `cloud` extra, still pinned at 0.8.0 (#14).
+- Machine driver interface shared by the real machine and the simulator: connect, disconnect, status, load recipe, start, stop and events (#9).
+- xBloom Studio driver that owns the one Bluetooth link, opens it only while something needs the machine and lets it go afterwards (#9).
+- Firmware check on every connect: the version is logged, with a warning when it isn't V12.0D.500 (#9).
+- A clear "held by another device" error when the xBloom app or another client holds the link (#9).
+- Layer check: bleak stays in the driver, and inside the driver only the link module imports xbloom-py's Bluetooth code (#9).
+- xbloom-py now also installs with its `ble` extra (bleak, bleak-retry-connector), still pinned at 0.8.0, so the driver can reach the machine over Bluetooth (#9).
