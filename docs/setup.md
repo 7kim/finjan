@@ -184,6 +184,26 @@ To add the key later, run the installer again: it asks while the Pi isn't on the
 3. Allow the VPN configuration when iOS asks, and leave Tailscale connected.
 4. Open the tailnet address in Safari.
 
+### The iPhone web app
+
+Finjan on the iPhone is a web app (#30, decision 0026). It works over Tailscale only, so set up Tailscale on the phone first (above).
+
+**Once on each iPhone:**
+
+1. With Tailscale on, open `http://finjan.<your-tailnet>.ts.net:8000/app/` in Safari.
+2. Tap **Share**, then **Add to Home Screen**, then **Add**. Leave **Open as Web App** on if iOS shows it.
+3. Open **Finjan** from the Home Screen. It opens full screen and asks for a code.
+4. On the Pi's touchscreen, tap **Phones**, then **Sign in Hakim's phone** (or the brother's). Type the 6-digit code on the phone. It works once, for 10 minutes.
+5. The app says "Hello, Hakim". From now on it opens on your own profile, with no picker.
+
+Sign in from the app on the Home Screen, not from Safari: iOS keeps the Home Screen app's sign-in apart from Safari's.
+
+**Signing out or replacing a phone:** on the phone, **Sign out of this phone**. For a lost, sold or replaced phone, tap **Phones** on the Pi and **Sign out** next to it, then sign the new phone in with a new code. A signed-out phone asks for a new code next time.
+
+**Checking it** (the test in #30): on both iPhones, add to Home Screen, open, and see the right name. With Tailscale off, the app says to turn it on.
+
+On a computer, `uv run finjan-hub` with `FINJAN_MACHINE=simulator` serves the app at `http://127.0.0.1:8000/app/`; open the Phones page at `http://127.0.0.1:8000/phones` to make a code.
+
 **Checking it** (the test in #29): on mobile data, with Tailscale on, the address opens the web app; with Tailscale off, it doesn't. On the Pi:
 
 ```sh

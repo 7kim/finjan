@@ -1,0 +1,230 @@
+"""The iPhone web app (#30): served by the hub, installable, full screen, fits every iPhone.
+
+The app is a plain page in ``src/finjan/api/iphone_app``. These tests check the
+hub serves it and every file it asks for with the right types; that Safari
+can add it to the Home Screen and open it full screen (the Apple meta tags and
+the manifest); that it fits current iPhone sizes (safe areas, fluid widths);
+that it calls only ``/api/v1`` at the address it was opened from, and nothing
+on the internet; and that its controls and colours meet the touch and contrast
+rules. Its logic has its tests in ``tests/iphone_app/*.test.mjs``.
+
+Adding it to a real iPhone's Home Screen is left for Hakim (see decision 0026).
+"""
+
+import json
+import re
+import struct
+from collections.abc import Iterator
+from html.parser import HTMLParser
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+
+from finjan.api.app import IPHONE_APP_DIR, IPHONE_APP_PATH, create_app, openapi_document
+from tests.fake_hub import seeded_hub
+from tests.test_pi_screen import _contrast, _rule, _variables
+
+APP_FILES = ("index.html", "app.css", "app.js", "logic.js", "manifest.webmanifest")
+ICONS = {"icon-180.png": 180, "icon-192.png": 192, "icon-512.png": 512}
+
+
+@pytest.fixture
+def client(engine: Engine) -> Iterator[TestClient]:
+    app = create_app(seeded_hub(engine).hub, run_background=False)
+    with TestClient(app, client=("100.101.102.103", 50000)) as test_client:
+        yield test_client
+
+
+def app_file(name: str) -> str:
+    return (IPHONE_APP_DIR / name).read_text(encoding="utf-8")
+
+
+class _Head(HTMLParser):
+    """The page's meta tags, links, scripts and form fields."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meta: dict[str, str] = {}
+        self.links: dict[str, str] = {}
+        self.scripts: list[str] = []
+        self.fields: list[dict[str, str]] = []
+        self.button_classes: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {name: value or "" for name, value in attrs}
+        if tag == "meta" and "name" in values:
+            self.meta[values["name"]] = values.get("content", "")
+        if tag == "link":
+            self.links[values["rel"]] = values["href"]
+        if tag == "script" and "src" in values:
+            self.scripts.append(values["src"])
+        if tag == "input":
+            self.fields.append(values)
+        if tag == "button":
+            self.button_classes.append(values.get("class", ""))
+
+
+def parsed() -> _Head:
+    head = _Head()
+    head.feed(app_file("index.html"))
+    return head
+
+
+# --- Serving ----------------------------------------------------------------
+
+
+def test_the_app_is_served(client: TestClient) -> None:
+    response = client.get(f"{IPHONE_APP_PATH}/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "<title>Finjan</title>" in response.text
+
+
+def test_every_file_the_app_needs_is_served(client: TestClient) -> None:
+    head = parsed()
+    assert head.scripts == ["app.js"]
+    expected = {
+        head.links["stylesheet"]: "text/css",
+        head.links["manifest"]: "application/manifest+json",
+        head.links["apple-touch-icon"]: "image/png",
+        head.links["icon"]: "image/png",
+        "app.js": "text/javascript",
+        "logic.js": "text/javascript",
+    }
+    for name, kind in expected.items():
+        response = client.get(f"{IPHONE_APP_PATH}/{name}")
+        assert response.status_code == 200, name
+        served = response.headers["content-type"].split(";")[0]
+        assert served == kind or (kind == "text/javascript" and served == "application/javascript")
+
+
+def test_the_app_stays_out_of_the_api_document() -> None:
+    assert not any(path.startswith(IPHONE_APP_PATH) for path in openapi_document()["paths"])
+
+
+# --- Add to Home Screen, full screen (#30) ----------------------------------
+
+
+def test_safari_opens_it_full_screen_from_the_home_screen() -> None:
+    meta = parsed().meta
+    assert meta["apple-mobile-web-app-capable"] == "yes"
+    assert meta["mobile-web-app-capable"] == "yes"
+    assert meta["apple-mobile-web-app-title"] == "Finjan"
+    # Content runs under the status bar, kept clear by the safe areas below.
+    assert meta["apple-mobile-web-app-status-bar-style"] == "black-translucent"
+
+
+def test_the_manifest_opens_standalone_at_the_app() -> None:
+    manifest = json.loads(app_file("manifest.webmanifest"))
+    assert manifest["display"] == "standalone"
+    assert manifest["start_url"] == manifest["scope"] == f"{IPHONE_APP_PATH}/"
+    assert manifest["name"] == manifest["short_name"] == "Finjan"
+    sizes = {icon["sizes"] for icon in manifest["icons"]}
+    assert {"192x192", "512x512"} <= sizes
+    for icon in manifest["icons"]:
+        assert icon["src"] in ICONS
+
+
+@pytest.mark.parametrize(("name", "size"), ICONS.items())
+def test_each_icon_is_a_square_png_of_its_size(name: str, size: int) -> None:
+    data = (IPHONE_APP_DIR / name).read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    width, height = struct.unpack(">II", data[16:24])
+    assert (width, height) == (size, size)
+
+
+def test_the_home_screen_icon_is_the_one_ios_asks_for() -> None:
+    assert parsed().links["apple-touch-icon"] == "icon-180.png"
+
+
+# --- Fits current iPhones ---------------------------------------------------
+
+
+def test_the_page_fills_the_screen_and_scales_to_the_phone() -> None:
+    viewport = parsed().meta["viewport"]
+    assert "width=device-width" in viewport
+    assert "viewport-fit=cover" in viewport
+    # People may zoom: no user-scalable=no on a phone.
+    assert "user-scalable=no" not in viewport
+
+
+def test_it_keeps_clear_of_the_notch_and_the_home_indicator() -> None:
+    # The body rule of its own, not the one shared with html.
+    body = _rule(app_file("app.css"), "}\n\nbody")
+    for side in ("top", "right", "bottom", "left"):
+        assert f"env(safe-area-inset-{side})" in body
+    assert "100dvh" in body
+
+
+def test_it_fits_every_width_from_the_se_to_the_pro_max() -> None:
+    css = app_file("app.css")
+    main = _rule(css, "main")
+    assert "width: 100%;" in main
+    assert "max-width: 480px;" in main
+    # No fixed widths that would overflow a 320 px screen.
+    for width in re.findall(r"(?<![-a-z])width:\s*(\d+)px", css):
+        assert int(width) <= 320
+
+
+# --- Calls, offline and touch ------------------------------------------------
+
+
+def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
+    script = app_file("app.js")
+    assert 'const API = "/api/v1";' in script
+    called = set(re.findall(r'call\(\s*"(/[a-z/-]+)"', script))
+    assert called == {"/phone", "/phone/sign-in", "/machine"}
+    assert 'credentials: "same-origin"' in script
+
+
+@pytest.mark.parametrize("name", APP_FILES)
+def test_the_app_loads_nothing_from_the_internet(name: str) -> None:
+    assert not re.search(r"https?://|//[a-z0-9.-]+\.[a-z]{2,}/", app_file(name))
+    assert "@import" not in app_file(name)
+
+
+def test_every_change_says_it_comes_from_the_iphone() -> None:
+    assert 'const FROM_IPHONE = { "Finjan-Surface": "iphone" };' in app_file("app.js")
+
+
+def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
+    [field] = parsed().fields
+    assert field["inputmode"] == "numeric"
+    assert field["autocomplete"] == "one-time-code"
+    assert field["maxlength"] == "6"
+
+
+def test_there_is_no_profile_picker() -> None:
+    page = app_file("index.html").lower()
+    assert "<select" not in page
+    assert "/profiles" not in app_file("app.js")
+
+
+def test_every_control_is_big_enough_to_tap() -> None:
+    css = app_file("app.css")
+    target = _variables(css)["touch-target"]
+    assert int(target.removesuffix("px")) >= 44  # Apple's smallest
+    button = _rule(css, ".button")
+    assert "min-height: var(--touch-target);" in button
+    assert "min-height: 56px;" in _rule(css, ".code")
+    assert all(classes.startswith("button ") for classes in parsed().button_classes)
+    assert ":hover" not in css
+
+
+@pytest.mark.parametrize(
+    ("text", "background"),
+    [
+        ("text", "bg"),
+        ("text", "panel"),
+        ("muted", "bg"),
+        ("muted", "panel"),
+        ("primary-text", "primary"),
+        ("primary-text", "pressed"),
+        ("bad", "bg"),
+        ("bad", "panel"),
+    ],
+)
+def test_text_meets_4_5_to_1_contrast(text: str, background: str) -> None:
+    colours = _variables(app_file("app.css"))
+    assert _contrast(colours[text], colours[background]) >= 4.5

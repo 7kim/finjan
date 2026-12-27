@@ -31,9 +31,10 @@ from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
+from finjan.core.activity import ActivitySource, Surface
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
-from tests.fake_hub import FROM_PI, READY_BODY, SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, PI, READY_BODY, SeededHub, seeded_hub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCUMENT_FILE = REPO_ROOT / DOCUMENT_PATH
@@ -106,6 +107,10 @@ class Case:
     """Keep the body in :data:`SEEN` under this name, for later cases."""
     source: dict[str, str] | None = None
     """The surface and AI headers. ``None`` sends the Pi's on every change (#27)."""
+    body: Callable[[], dict[str, Any]] | None = None
+    """Builds the JSON body when the case runs, from what earlier cases got."""
+    phone_cookie: bool = False
+    """Send the signed-in phone's cookie (#30), kept in :data:`SEEN` as ``phone_secret``."""
     stream_events: int = 0
     """For a server-sent events stream: how many events to read. Each event's data
     must match the document, and ``check`` gets ``{"events": [...]}``."""
@@ -365,6 +370,67 @@ def _only_the_refused_override(body: dict[str, Any]) -> None:
     assert [(e["action"], e["ai"], e["ok"]) for e in body["entries"]] == [
         ("ready_check_overridden", "claude", False)
     ]
+
+
+# --- Phone cases (#30) --------------------------------------------------------
+
+PI_SOURCE = PI
+IPHONE_SOURCE = ActivitySource(Surface.IPHONE)
+SIGN_IN_CODES = f"{API_PREFIX}/phones/sign-in-codes"
+PHONES = f"{API_PREFIX}/phones"
+A_PHONE = f"{API_PREFIX}/phones/{{phone_id}}"
+PHONE_SIGN_IN = f"{API_PREFIX}/phone/sign-in"
+THIS_PHONE = f"{API_PREFIX}/phone"
+OVER_TAILNET = {"X-Forwarded-For": "100.101.102.103"}
+HOME_NETWORK = {"X-Forwarded-For": "192.168.1.20"}
+FROM_IPHONE = {"Finjan-Surface": "iphone"}
+
+
+def _a_code_for(profile: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["profile"] == profile
+        assert len(body["code"]) == 6
+        assert body["code"].isdigit()
+
+    return check
+
+
+def _hakims_phone(body: dict[str, Any]) -> None:
+    assert body["phone"]["profile"] == "hakim"
+    assert body["profile"]["id"] == "hakim"
+    assert body["profile"]["name"] == "Hakim"
+
+
+def _phone_for(profile: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["profile"] == profile
+
+    return check
+
+
+def _hakims_two_phones(body: dict[str, Any]) -> None:
+    # The one the sign-in case signed in, and the one signed in for its secret.
+    assert [phone["profile"] for phone in body["phones"]] == ["hakim", "hakim"]
+
+
+def _keep_phone_secret(running: RunningHub) -> None:
+    """Sign a second phone in to Hakim's profile through core, for its secret: the
+    cookie the sign-in case's answer set isn't kept by the case runner."""
+    hub = running.seeded.hub
+    made = hub.make_phone_code("hakim", source=PI_SOURCE)
+    SEEN["phone_secret"] = hub.sign_in_phone(made.code, source=IPHONE_SOURCE).secret
+    SEEN["second_phone"] = hub.this_phone(SEEN["phone_secret"])[0].id
+
+
+def _the_signed_in_phone(_running: RunningHub) -> dict[str, str]:
+    return {"phone_id": str(SEEN["signed_in"]["phone"]["id"])}
+
+
+def _a_brothers_phone(running: RunningHub) -> dict[str, str]:
+    hub = running.seeded.hub
+    made = hub.make_phone_code("brother", source=PI_SOURCE)
+    signed = hub.sign_in_phone(made.code, source=IPHONE_SOURCE)
+    return {"phone_id": str(signed.phone.id)}
 
 
 # --- Profile cases (#26) ----------------------------------------------------
@@ -1208,6 +1274,210 @@ CASES = [
         query={"limit": "0"},
         check=_error("invalid_request"),
     ),
+    # Phones (#30), last, so the activity log above holds only the Pi's actions. The
+    # running hub is on 127.0.0.1, so each call is from the Pi itself unless it sends
+    # X-Forwarded-For, which uvicorn trusts from 127.0.0.1 only: a tailnet address
+    # for a phone, a home network address for a phone without Tailscale.
+    Case(
+        "sign in a phone before any code was made",
+        "post",
+        PHONE_SIGN_IN,
+        403,
+        json={"code": "123456"},
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_error("sign_in_code_wrong"),
+    ),
+    Case(
+        "make a sign-in code for Hakim's phone",
+        "post",
+        SIGN_IN_CODES,
+        200,
+        json={"profile": "hakim"},
+        check=_a_code_for("hakim"),
+        remember="code",
+    ),
+    Case(
+        "make a sign-in code for the guest",
+        "post",
+        SIGN_IN_CODES,
+        409,
+        json={"profile": "guest"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "make a sign-in code for an unknown profile",
+        "post",
+        SIGN_IN_CODES,
+        404,
+        json={"profile": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "make a sign-in code with no profile",
+        "post",
+        SIGN_IN_CODES,
+        422,
+        json={},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "make a sign-in code from a phone",
+        "post",
+        SIGN_IN_CODES,
+        403,
+        json={"profile": "hakim"},
+        headers=OVER_TAILNET,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "sign in a phone from the home network without Tailscale",
+        "post",
+        PHONE_SIGN_IN,
+        403,
+        body=lambda: {"code": SEEN["code"]["code"]},
+        headers=HOME_NETWORK,
+        source=FROM_IPHONE,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "sign in a phone with a code that isn't six digits",
+        "post",
+        PHONE_SIGN_IN,
+        422,
+        json={"code": "12ab"},
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "sign in Hakim's phone over the tailnet",
+        "post",
+        PHONE_SIGN_IN,
+        200,
+        body=lambda: {"code": SEEN["code"]["code"]},
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_hakims_phone,
+        remember="signed_in",
+    ),
+    Case(
+        "ask whose phone this is",
+        "get",
+        THIS_PHONE,
+        200,
+        headers=OVER_TAILNET,
+        before=_keep_phone_secret,
+        phone_cookie=True,
+        check=_hakims_phone,
+    ),
+    Case(
+        "ask whose phone this is with no sign-in",
+        "get",
+        THIS_PHONE,
+        401,
+        headers=OVER_TAILNET,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "ask whose phone this is with a too-long cookie",
+        "get",
+        THIS_PHONE,
+        422,
+        headers={**OVER_TAILNET, "Cookie": "finjan_phone=" + "x" * 200},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "ask whose phone this is without Tailscale",
+        "get",
+        THIS_PHONE,
+        403,
+        headers=HOME_NETWORK,
+        phone_cookie=True,
+        check=_error("not_over_tailscale"),
+    ),
+    Case("list the phones on the Pi", "get", PHONES, 200, check=_hakims_two_phones),
+    Case(
+        "list the phones from a phone",
+        "get",
+        PHONES,
+        403,
+        headers=OVER_TAILNET,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "sign out a phone from a phone",
+        "delete",
+        A_PHONE,
+        403,
+        headers=OVER_TAILNET,
+        before=_the_signed_in_phone,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "sign out an unknown phone",
+        "delete",
+        A_PHONE,
+        404,
+        {"phone_id": "999"},
+        check=_error("phone_not_found"),
+    ),
+    Case(
+        "sign out phone 0",
+        "delete",
+        A_PHONE,
+        422,
+        {"phone_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "sign this phone out without Tailscale",
+        "delete",
+        THIS_PHONE,
+        403,
+        headers=HOME_NETWORK,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "sign this phone out from MCP with no AI",
+        "delete",
+        THIS_PHONE,
+        422,
+        headers=OVER_TAILNET,
+        source={"Finjan-Surface": "mcp"},
+        phone_cookie=True,
+        check=_error("invalid_activity_source"),
+    ),
+    Case(
+        "sign this phone out",
+        "delete",
+        THIS_PHONE,
+        200,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_phone_for("hakim"),
+    ),
+    Case(
+        "sign this phone out again",
+        "delete",
+        THIS_PHONE,
+        401,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "sign the brother's phone out from the Pi",
+        "delete",
+        A_PHONE,
+        200,
+        before=_a_brothers_phone,
+        check=_phone_for("brother"),
+    ),
 ]
 
 
@@ -1248,12 +1518,14 @@ def _call(running_hub: RunningHub, case: Case, url: str) -> tuple[httpx.Response
     if source is None:
         source = {} if case.method == "get" else FROM_PI
     headers = {**source, **case.headers}
+    if case.phone_cookie:
+        headers["Cookie"] = f"finjan_phone={SEEN['phone_secret']}"
     if not case.stream_events:
         response = httpx.request(
             case.method.upper(),
             url,
             headers=headers,
-            json=case.json,
+            json=case.json if case.body is None else case.body(),
             params=case.query,
             timeout=10,
         )

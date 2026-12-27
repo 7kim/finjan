@@ -22,11 +22,14 @@ layers:
 test:
 	uv run pytest
 
-# The Pi touchscreen's scripts (#20): a syntax check and their tests, with Node 22 or later.
+# The Pi touchscreen's scripts (#20) and the iPhone web app's (#30): a syntax check and
+# their tests, with Node 22 or later.
 screen:
 	node --check src/finjan/api/pi_screen/screen.js
 	node --check src/finjan/api/pi_screen/logic.js
-	node --test 'tests/screen/*.test.mjs'
+	node --check src/finjan/api/iphone_app/app.js
+	node --check src/finjan/api/iphone_app/logic.js
+	node --test 'tests/screen/*.test.mjs' 'tests/iphone_app/*.test.mjs'
 
 # The Pi installer (#21, #29): shellcheck, then a dry run in a Debian container. Needs Docker.
 installer:
