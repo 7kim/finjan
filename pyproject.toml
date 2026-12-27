@@ -14,6 +14,10 @@ dependencies = [
     "alembic>=1.13,<2",
 ]
 
+[project.scripts]
+# Check the secrets file on the Pi: says what is set, by name only (#13).
+finjan-secrets-check = "finjan.core.secrets.startup:main"
+
 [dependency-groups]
 dev = [
     "ruff>=0.17,<0.18",
@@ -50,7 +54,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S603", "PLC0415"]
+# Tests use fake secrets only (S105, S106).
+"tests/**" = ["S101", "S105", "S106", "S603", "PLC0415"]
 "src/finjan/core/storage/migrations/**" = ["N999"]
 
 [tool.ruff.lint.flake8-tidy-imports]
@@ -109,3 +114,11 @@ name = "xBloom code lives only in the driver"
 type = "forbidden"
 source_modules = ["finjan.core", "finjan.api", "finjan.mcp"]
 forbidden_modules = ["xbloom"]
+
+# Secrets (NFR-10): the API and the MCP server can't read secrets, so they
+# can't return them. Core actions use them and return only safe results.
+[[tool.importlinter.contracts]]
+name = "Only core reads secrets"
+type = "forbidden"
+source_modules = ["finjan.api", "finjan.mcp"]
+forbidden_modules = ["finjan.core.secrets"]

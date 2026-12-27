@@ -16,3 +16,8 @@ All notable changes to Finjan are recorded here. The format follows
 - xbloom-py pinned at 0.8.0 (#8).
 - docs/setup.md and the first decision records (#8).
 - Typed recipe model and the machine limits check, run on save, on sync import and before sending, whatever the source (#12). The limits are in `src/finjan/core/recipes/limits.toml` and are still to be verified on the machine (#7, Q-01).
+- Secrets file (NFR-10): xBloom logins and AI keys load from `~/.config/finjan/secrets.toml`, outside the code folder. The hub refuses a file that is missing, a link, in the code folder, owned by another user or readable by others (#13).
+- A bad secrets file stops the hub with one message and exit code 78 (`EX_CONFIG`) instead of a crash loop (#13).
+- Secrets print as `[redacted]` everywhere: `Secret` values, and every log line, traceback and stack once the hub has loaded them (#13).
+- Layer check: only core may read secrets, so the API and the MCP server can't return them (#13).
+- `finjan-secrets-check` command and `docs/secrets.example.toml` (#13).

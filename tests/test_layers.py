@@ -52,6 +52,9 @@ def test_layer_check_passes_on_the_code(package_copy: Path) -> None:
         ("driver", "import finjan.core"),
         ("core", "import xbloom"),
         ("api", "import xbloom.spec"),
+        ("api", "import finjan.core.secrets"),
+        ("mcp", "from finjan.core.secrets import load_secrets"),
+        ("api", "from finjan.core.secrets.secret import Secret"),
     ],
 )
 def test_layer_check_fails_on_bad_import(package_copy: Path, layer: str, bad_import: str) -> None:
