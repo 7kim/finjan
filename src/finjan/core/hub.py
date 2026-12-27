@@ -11,6 +11,9 @@ database, recipe sync and machine status; tests build one with fakes.
 Brewing (#19) goes through the one brew queue (decision 0014): a brew request
 carries an idempotency key, and a retry with the same key gets the same
 request back and never asks for a second brew (decision 0016).
+
+Profiles (#26) are Hakim, his brother and a guest (decision 0017). Each keeps
+its own favourites, usual, language and history; the guest keeps nothing.
 """
 
 import asyncio
@@ -44,6 +47,19 @@ from finjan.core.errors import (
     SyncFailedError,
 )
 from finjan.core.machine import MachineStatus, MachineStatusSource
+from finjan.core.profiles import (
+    Language,
+    Profile,
+    add_favourite,
+    clear_usual,
+    get_profile,
+    list_profiles,
+    remove_favourite,
+    require_profile,
+    require_profile_with_data,
+    set_language,
+    set_usual,
+)
 from finjan.core.sync import (
     DEFAULT_PROFILE,
     LocalRecipe,
@@ -215,12 +231,14 @@ class Hub:
         the machine has started the brew.
 
         Raises:
+            ProfileNotFoundError: Finjan has no such profile.
             IdempotencyKeyReusedError: The key already asked for another recipe.
             BrewNotStartedError: The brew failed before the machine started it,
                 with the code for why. A retry with the key gets the same error.
             NoMachineError: The hub has no machine to brew on.
         """
         queue = self._brewing()
+        require_profile(self._engine, profile)
         now = self._clock()
         kept = find_key(self._engine, profile, key, now)
         if kept is not None:
@@ -276,6 +294,45 @@ class Hub:
             return get_brew(self._engine, brew_id)
         except NoResultFound as err:
             raise BrewNotFoundError(brew_id) from err
+
+    # --- Profiles (#26) -----------------------------------------------------
+
+    def profiles(self) -> list[Profile]:
+        """Every profile, as the Pi lists them: Hakim, his brother, the guest."""
+        return list_profiles(self._engine)
+
+    def profile(self, profile_id: str) -> Profile:
+        """One profile. Raises :class:`~finjan.core.errors.ProfileNotFoundError`."""
+        return get_profile(self._engine, profile_id)
+
+    def set_usual(self, profile_id: str, recipe_id: str) -> Profile:
+        """Make one of the profile's own brewable synced recipes its usual.
+
+        Raises the profile's errors (not found, the guest) and the recipe's
+        (no local copy for this profile, not brewable), each with its code.
+        """
+        return set_usual(self._engine, profile_id, recipe_id)
+
+    def clear_usual(self, profile_id: str) -> Profile:
+        """Leave the profile with no usual."""
+        return clear_usual(self._engine, profile_id)
+
+    def add_favourite(self, profile_id: str, recipe_id: str) -> Profile:
+        """Mark one of the profile's own synced recipes as a favourite. Twice is harmless."""
+        return add_favourite(self._engine, profile_id, recipe_id, clock=self._clock)
+
+    def remove_favourite(self, profile_id: str, recipe_id: str) -> Profile:
+        """Take a recipe off the profile's favourites. Harmless when it isn't one."""
+        return remove_favourite(self._engine, profile_id, recipe_id)
+
+    def set_language(self, profile_id: str, language: Language) -> Profile:
+        """Set the language of the profile's screens and messages (NFR-16)."""
+        return set_language(self._engine, profile_id, language)
+
+    def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
+        """One profile's brew history, newest first. The guest keeps none (Q-03)."""
+        require_profile_with_data(self._engine, profile_id)
+        return list_brews(self._engine, profile=profile_id, limit=limit)
 
     # --- Brewing helpers --------------------------------------------------
 

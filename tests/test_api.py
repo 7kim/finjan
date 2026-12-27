@@ -33,6 +33,8 @@ from finjan.core.errors import (
     MachineHeldError,
     NoMachineError,
     NotOnStandbyError,
+    ProfileKeepsNothingError,
+    ProfileNotFoundError,
     SyncFailedError,
 )
 from finjan.core.hub import Hub
@@ -99,6 +101,8 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NoMachineError(), ErrorCode.MACHINE_UNAVAILABLE, 503),
     (IdempotencyKeyReusedError("r-2"), ErrorCode.IDEMPOTENCY_KEY_REUSED, 422),
     (BrewNotFoundError(9), ErrorCode.BREW_NOT_FOUND, 404),
+    (ProfileNotFoundError("cousin"), ErrorCode.PROFILE_NOT_FOUND, 404),
+    (ProfileKeepsNothingError("Guest"), ErrorCode.PROFILE_KEEPS_NOTHING, 409),
 ]
 
 
@@ -262,6 +266,7 @@ def test_machine_status_before_the_driver_is_wired(engine: Engine) -> None:
         assert test_client.get(f"{API_PREFIX}/machine").json() == {
             "connected": False,
             "firmware": None,
+            "firmware_warning": None,
             "busy": False,
         }
 
@@ -273,6 +278,11 @@ def test_machine_status_comes_from_core(engine: Engine) -> None:
         assert test_client.get(f"{API_PREFIX}/machine").json() == {
             "connected": True,
             "firmware": "V12.0D.600",
+            "firmware_warning": (
+                "The machine runs firmware V12.0D.600, but Finjan was tested on V12.0D.500. "
+                "Brews may be refused or behave differently until the machine is updated "
+                "to V12.0D.500."
+            ),
             "busy": True,
         }
 
@@ -311,6 +321,7 @@ def test_machine_status_from_the_simulator(engine: Engine) -> None:
         assert test_client.get(f"{API_PREFIX}/machine").json() == {
             "connected": True,
             "firmware": TESTED_FIRMWARE,
+            "firmware_warning": None,
             "busy": False,
         }
         test_client.portal.call(driver.disconnect)

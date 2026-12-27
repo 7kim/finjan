@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Basic Pi touchscreen at `/screen/` (`/` opens it): lists the synced recipes, brews one on a tap of Brew, and shows starting, waiting, brewing, finished, stopped or failed with the machine's reason (#20).
+- The touchscreen says when the machine is busy, shows a waiting brew's place and lets it be cancelled, and shows the hub's plain messages for the home screen, a held link and low water (#20).
+- `firmware_warning` on the machine status and on each brew in the API: a plain warning when the firmware isn't V12.0D.500, written once in core (NFR-07, #20).
+- `make screen` and a CI job: a syntax check and `node --test` for the touchscreen's scripts (#20).
 - Hub repo layout with four layers: driver, core, api and mcp (#8).
 - Layer check that fails the build if anything but core imports the driver, if api or mcp import anything but core, or if xBloom code leaves the driver (#8).
 - Local SQLite database with Alembic migrations and an empty baseline migration (#8).
@@ -62,7 +66,11 @@ All notable changes to Finjan are recorded here. The format follows
 - Every brew request takes an `Idempotency-Key`; a retry with the same key gets the same request back and never brews twice, also after a hub restart. Keys are kept for 24 hours (#19).
 - A brew that fails before the machine starts it answers with a stable code, such as `not_on_standby`, `machine_held` or `low_water`, and nine new codes cover the rest (#19).
 - `FINJAN_MACHINE=simulator` now brews on the simulated xBloom Studio (#19).
+- Profiles (FR-49): Hakim (owner and admin), his brother and a guest, with beans, the machine and the schedule shared (#26).
+- Each profile keeps its own usual, favourites, language (`en` or `ar`, NFR-16), xBloom account link and brew history; the guest keeps nothing (#26).
+- Every brew in history now belongs to a profile that exists, and a brew for an unknown profile is refused before it queues (#26).
+- Profile endpoints: list and read profiles, set or clear the usual, mark and unmark favourites, set the language, and read one profile's brews, with the codes `profile_not_found` and `profile_keeps_nothing` (#26).
 - Whole-bean check (NFR-21): for a recipe that grinds, water before the grinder has run stops the brew at the first pour, with one stop that is never sent again. The stop and its reason are saved in history with a plain message; grind 0 brews are never checked (#16).
-- Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0005), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
+- Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0006), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
 - After a whole-bean stop, or a stop the machine didn't take, the requests waiting in the queue are not started (NFR-04) (#16).
 - The brew history API shows why Finjan stopped a brew, as `stop_reason` (#16).

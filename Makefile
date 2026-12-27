@@ -1,11 +1,11 @@
 # One command runs every check that CI runs: `make check`.
-.PHONY: install check lint format-check types layers test format openapi
+.PHONY: install check lint format-check types layers test screen format openapi
 
 install:
 	uv sync --locked
 	uv run pre-commit install
 
-check: lint format-check types layers test
+check: lint format-check types layers test screen
 
 lint:
 	uv run ruff check .
@@ -21,6 +21,12 @@ layers:
 
 test:
 	uv run pytest
+
+# The Pi touchscreen's scripts (#20): a syntax check and their tests, with Node 22 or later.
+screen:
+	node --check src/finjan/api/pi_screen/screen.js
+	node --check src/finjan/api/pi_screen/logic.js
+	node --test 'tests/screen/*.test.mjs'
 
 format:
 	uv run ruff format .

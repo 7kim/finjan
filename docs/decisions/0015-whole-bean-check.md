@@ -14,7 +14,7 @@
 - When the machine refuses the stop or doesn't answer, the brew ends as `failed` with `stop_failed`, the same reason, and a message that says Finjan couldn't stop it and to stop it at the machine now. Finjan stops following that brew.
 - The brew history API (decision 0016) shows it as `stop_reason` on each brew, beside the message. `stop_failed` only happens after a brew has started, so it is no start error and has no error code of its own.
 - In the one-brew queue (decision 0014), a whole-bean stop and a stop the machine didn't take both hold back the requests waiting, as a machine fault does: the dripper holds wet whole beans, or the machine may still be brewing, so nothing starts until the person has checked it and asks again (NFR-04).
-- The reason is a new `brews.stop_reason` column (migration 0005) and `BrewRecord.stop_reason`, a `StopReason`. `failure` stays for failures only, so a stopped brew keeps `failure` empty.
+- The reason is a new `brews.stop_reason` column (migration 0006) and `BrewRecord.stop_reason`, a `StopReason`. `failure` stays for failures only, so a stopped brew keeps `failure` empty.
 
 ## Why
 
