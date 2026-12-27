@@ -2598,92 +2598,6 @@
         }
       }
     },
-    "/api/v1/live-brew": {
-      "get": {
-        "tags": [
-          "brews"
-        ],
-        "summary": "The running brew now: pour, weight, time left",
-        "description": "The same status the stream sends, once. While the machine has stopped reporting, `stale` is true and the readings are `null`.",
-        "operationId": "getLiveBrew",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LiveBrewStatus"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error. Codes: `internal_error`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/live-brew/stream": {
-      "get": {
-        "tags": [
-          "brews"
-        ],
-        "summary": "Stream the running brew: pour, weight, time left, stale readings",
-        "description": "Server-sent events (`text/event-stream`), for an `EventSource`. The first event is the status now; each later one is a newer status, sent when it changes: a new pour, weight or time left, the brew's start and end, and when the machine stops or starts reporting again (`stale`). A client that falls behind gets the newest status, not a backlog. The stream stays open across brews; a comment line keeps it alive when nothing changes. After a reconnect the first event is the status now.",
-        "operationId": "streamLiveBrew",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "text/event-stream": {
-                "itemSchema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "string",
-                      "contentMediaType": "application/json",
-                      "contentSchema": {
-                        "$ref": "#/components/schemas/LiveBrewStatus"
-                      }
-                    },
-                    "event": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "type": "string"
-                    },
-                    "retry": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error. Codes: `internal_error`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions": {
       "get": {
         "tags": [
@@ -2986,6 +2900,92 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/live-brew": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "The running brew now: pour, weight, time left",
+        "description": "The same status the stream sends, once. While the machine has stopped reporting, `stale` is true and the readings are `null`.",
+        "operationId": "getLiveBrew",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveBrewStatus"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/live-brew/stream": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Stream the running brew: pour, weight, time left, stale readings",
+        "description": "Server-sent events (`text/event-stream`), for an `EventSource`. The first event is the status now; each later one is a newer status, sent when it changes: a new pour, weight or time left, the brew's start and end, and when the machine stops or starts reporting again (`stale`). A client that falls behind gets the newest status, not a backlog. The stream stays open across brews; a comment line keeps it alive when nothing changes. After a reconnect the first event is the status now.",
+        "operationId": "streamLiveBrew",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/LiveBrewStatus"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
                 }
               }
             }
