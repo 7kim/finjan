@@ -6,6 +6,10 @@ large, on the page that made it, and never goes in an address. It is one
 server-made page with no scripts and no form fields, so it works by touch alone
 in the Pi's browser, offline. It answers only the Pi itself, and calls the same
 core actions as the ``/api/v1/phones`` routes. It stays out of the OpenAPI document.
+
+The page is in English or Arabic, right to left (#31): it follows the language
+of Hakim's profile, the owner who looks after the phones, as the touchscreen does
+until tapping your name on the Pi (#32). See decision 0029.
 """
 
 from datetime import datetime
@@ -18,7 +22,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from finjan.core.activity import ActivitySource, Surface
 from finjan.core.hub import Hub
 from finjan.core.phones import Phone, SignInCode, require_the_pi
-from finjan.core.profiles import Profile
+from finjan.core.profiles import HAKIM, Language, Profile
 
 PHONES_PATH = "/phones"
 FROM_THE_PI = ActivitySource(Surface.PI)
@@ -33,7 +37,7 @@ h2 { font-size: 22px; margin: 24px 0 8px; }
 p { margin: 8px 0; }
 form { display: inline; margin: 0; }
 .button { display: inline-block; min-height: var(--touch-target);
-  min-width: var(--touch-target); padding: 0 20px; margin: 4px 8px 4px 0;
+  min-width: var(--touch-target); padding: 0 20px; margin-block: 4px; margin-inline: 0 8px;
   border: 2px solid #111; border-radius: 10px; background: #fff; color: #111;
   font: inherit; line-height: 60px; text-decoration: none; }
 .button:active { background: #111; color: #fff; }
@@ -43,8 +47,62 @@ li { padding: 8px 0; border-bottom: 1px solid #ccc; }
 """
 
 
-def _when(moment: datetime) -> str:
-    return moment.strftime("%d %b %Y, %H:%M UTC")
+TEXT: dict[Language, dict[str, str]] = {
+    Language.ENGLISH: {
+        "title": "Finjan phones",
+        "heading": "Phones",
+        "back": "Back to brewing",
+        "code_for": "Code for {name}",
+        "code_note": (
+            "On the phone, open Finjan from the Home Screen and type this code. "
+            "It works once, until {until}."
+        ),
+        "sign_in_heading": "Sign in a phone",
+        "sign_in_note": "Tap a name to show a one-time code for that person's iPhone.",
+        "sign_in_button": "Sign in {name}'s phone",
+        "signed_in_heading": "Signed-in phones",
+        "signed_in_note": (
+            "Sign out a phone that is lost, sold or replaced. It needs a new code to come back."
+        ),
+        "phone_row": "{name}'s phone, signed in {signed_in}, last opened {last_seen}",
+        "sign_out": "Sign out",
+        "no_phones": "No phone is signed in yet.",
+        "when": "%d %b %Y, %H:%M UTC",
+    },
+    Language.ARABIC: {
+        "title": "هواتف فنجان",
+        "heading": "الهواتف",
+        "back": "العودة إلى التحضير",
+        "code_for": "رمز {name}",
+        "code_note": (
+            "على الهاتف، افتح فنجان من الشاشة الرئيسية واكتب هذا الرمز. "
+            "يعمل مرة واحدة، حتى {until}."
+        ),
+        "sign_in_heading": "سجّل دخول هاتف",
+        "sign_in_note": "اضغط على اسم لعرض رمز يُستخدم مرة واحدة لهاتف ذلك الشخص.",
+        "sign_in_button": "سجّل دخول هاتف {name}",
+        "signed_in_heading": "الهواتف المسجّلة الدخول",
+        "signed_in_note": ("سجّل خروج هاتف ضاع أو بِيع أو استُبدل. سيحتاج إلى رمز جديد ليعود."),
+        "phone_row": "هاتف {name}، سُجّل دخوله {signed_in}، وآخر فتح له {last_seen}",
+        "sign_out": "تسجيل الخروج",
+        "no_phones": "لا يوجد هاتف مسجّل الدخول بعد.",
+        # Western digits, as on the touchscreen.
+        "when": "%Y-%m-%d، %H:%M UTC",
+    },
+}
+"""Every word on the page, in English and Arabic. A test checks both have every key."""
+
+
+def page_language(profiles: list[Profile]) -> Language:
+    """The page's language: Hakim's, as the touchscreen shows until #32."""
+    for profile in profiles:
+        if profile.id == HAKIM:
+            return profile.language
+    return Language.ENGLISH
+
+
+def _when(moment: datetime, text: dict[str, str]) -> str:
+    return moment.strftime(text["when"])
 
 
 def _button(action: str, label: str) -> str:
@@ -55,46 +113,64 @@ def _button(action: str, label: str) -> str:
 
 
 def render_phones(
-    profiles: list[Profile], phones: list[Phone], made: SignInCode | None = None
+    profiles: list[Profile],
+    phones: list[Phone],
+    made: SignInCode | None = None,
+    language: Language = Language.ENGLISH,
 ) -> str:
     """The Phones page, with the code just made at the top when there is one."""
+    text = TEXT[language]
     names = {profile.id: profile.name for profile in profiles}
+
+    def name(profile_id: str) -> str:
+        shown = escape(names.get(profile_id, profile_id))
+        # A profile's name keeps its own direction inside an Arabic sentence.
+        return f"<bdi>{shown}</bdi>" if language is Language.ARABIC else shown
+
     top = ""
     if made is not None:
         top = (
             '<section aria-live="polite">'
-            f"<h2>Code for {escape(names.get(made.profile, made.profile))}</h2>"
+            f"<h2>{text['code_for'].format(name=name(made.profile))}</h2>"
             f'<p class="code">{escape(made.code)}</p>'
-            "<p>On the phone, open Finjan from the Home Screen and type this code. "
-            f"It works once, until {escape(_when(made.expires_at))}.</p></section>"
+            f"<p>{text['code_note'].format(until=escape(_when(made.expires_at, text)))}</p>"
+            "</section>"
         )
     makers = "".join(
-        _button(f"{PHONES_PATH}/code/{profile.id}", f"Sign in {profile.name}'s phone")
+        _button(
+            f"{PHONES_PATH}/code/{profile.id}",
+            text["sign_in_button"].format(name=profile.name),
+        )
         for profile in profiles
         if profile.keeps_data
     )
     rows = (
         "".join(
-            f"<li>{escape(names.get(phone.profile, phone.profile))}'s phone, signed in "
-            f"{escape(_when(phone.signed_in_at))}, last opened {escape(_when(phone.last_seen_at))} "
-            f"{_button(f'{PHONES_PATH}/{phone.id}/sign-out', 'Sign out')}</li>"
+            "<li>"
+            + text["phone_row"].format(
+                name=name(phone.profile),
+                signed_in=escape(_when(phone.signed_in_at, text)),
+                last_seen=escape(_when(phone.last_seen_at, text)),
+            )
+            + f" {_button(f'{PHONES_PATH}/{phone.id}/sign-out', text['sign_out'])}</li>"
             for phone in phones
         )
-        or "<li>No phone is signed in yet.</li>"
+        or f"<li>{text['no_phones']}</li>"
     )
+    direction = "rtl" if language is Language.ARABIC else "ltr"
     return (
         "<!doctype html>"
-        '<html lang="en"><head><meta charset="utf-8">'
+        f'<html lang="{language.value}" dir="{direction}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>Finjan phones</title><style>{_STYLE}</style></head><body>"
-        "<h1>Phones</h1>"
-        '<p><a class="button" href="/screen/">Back to brewing</a></p>'
+        f"<title>{text['title']}</title><style>{_STYLE}</style></head><body>"
+        f"<h1>{text['heading']}</h1>"
+        f'<p><a class="button" href="/screen/">{text["back"]}</a></p>'
         f"{top}"
-        "<h2>Sign in a phone</h2>"
-        "<p>Tap a name to show a one-time code for that person's iPhone.</p>"
+        f"<h2>{text['sign_in_heading']}</h2>"
+        f"<p>{text['sign_in_note']}</p>"
         f"<p>{makers}</p>"
-        "<h2>Signed-in phones</h2>"
-        "<p>Sign out a phone that is lost, sold or replaced. It needs a new code to come back.</p>"
+        f"<h2>{text['signed_in_heading']}</h2>"
+        f"<p>{text['signed_in_note']}</p>"
         f"<ul>{rows}</ul></body></html>"
     )
 
@@ -116,7 +192,8 @@ def install_phone_view(app: FastAPI) -> None:
     )
     def phones_page(request: Request) -> HTMLResponse:
         hub = hub_of(request)
-        return HTMLResponse(render_phones(hub.profiles(), hub.phones()))
+        profiles = hub.profiles()
+        return HTMLResponse(render_phones(profiles, hub.phones(), language=page_language(profiles)))
 
     @app.post(
         f"{PHONES_PATH}/code/{{profile_id}}",
@@ -130,9 +207,10 @@ def install_phone_view(app: FastAPI) -> None:
     ) -> HTMLResponse:
         hub = hub_of(request)
         made = hub.make_phone_code(profile_id, source=FROM_THE_PI)
+        profiles = hub.profiles()
         # The code is on this page only: never in an address, never cached.
         return HTMLResponse(
-            render_phones(hub.profiles(), hub.phones(), made),
+            render_phones(profiles, hub.phones(), made, page_language(profiles)),
             headers={"Cache-Control": "no-store"},
         )
 

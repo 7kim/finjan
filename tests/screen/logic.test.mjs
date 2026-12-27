@@ -21,6 +21,8 @@ import {
   newIdempotencyKey,
   readyAnswer,
   recipeDetail,
+  sortLabel,
+  sortNote,
   requestView,
   sortRecipes,
   unreachableView,
@@ -209,10 +211,13 @@ test("any other sort keeps the hub's order, brewable first (#46)", () => {
 });
 
 test("the sorts are the hub's, and an unknown kept one falls back to name", () => {
-  assert.deepEqual(
-    RECIPE_SORTS.map((choice) => choice.sort),
-    ["name", "favourite", "rating", "recent", "most_used"],
-  );
+  assert.deepEqual(RECIPE_SORTS, ["name", "favourite", "rating", "recent", "most_used"]);
+  assert.equal(sortLabel("most_used"), "Most used");
+  assert.equal(sortLabel("most_used", "ar"), "الأكثر استخدامًا");
+  assert.equal(sortNote({ sort: "favourite", sort_note: "No favourites yet." }), "No favourites yet.");
+  assert.equal(sortNote({ sort: "favourite", sort_note: "No favourites yet." }, "ar"),
+    "لا توجد وصفات مفضّلة بعد، لذلك القائمة مرتّبة حسب الاسم.");
+  assert.equal(sortNote({ sort: "favourite", sort_note: null }), null);
   assert.equal(knownSort("recent"), "recent");
   assert.equal(knownSort("colour"), "name");
   assert.equal(knownSort(null), "name");

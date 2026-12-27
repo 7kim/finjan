@@ -1,0 +1,540 @@
+// Every word the Pi touchscreen and the iPhone app show, in English and Arabic (#31, NFR-16).
+//
+// One catalog for both surfaces, served by the hub at /i18n/strings.js. Each
+// key has an English and an Arabic text; a test fails when a key is missing or
+// empty in either language (tests/i18n/strings.test.mjs). Arabic pages run
+// right to left; numbers keep Western digits (0 to 9) in both languages, so a
+// weight or a time reads the same on every screen. See decision 0029.
+//
+// The hub's core writes its plain messages in English (decision 0013). In
+// English the screens show them as the hub wrote them. In Arabic they show the
+// Arabic text for the message's code ("hub.<code>"), and any detail line the
+// hub wrote (a limit a recipe failed, the machine's own reason) as written.
+
+/** The languages a profile can pick (`Language` in core). */
+export const LANGUAGES = ["en", "ar"];
+
+/** Used when a profile has no language, such as before a phone signs in. */
+export const DEFAULT_LANGUAGE = "en";
+
+const RTL = new Set(["ar"]);
+
+export const STRINGS = {
+  en: {
+    // --- Both surfaces -----------------------------------------------------
+    brand: "Finjan",
+    "language.switch": "العربية",
+    "language.switch_label": "Show Finjan in Arabic",
+    "language.not_saved": "Finjan couldn't save the language, so it may change back next time.",
+    "unit.grams": "{value} g",
+    "unit.ml": "{value} ml",
+    "machine.checking": "Checking the machine…",
+    "action.try_again": "Try again",
+
+    // --- Pi touchscreen ----------------------------------------------------
+    "pi.phones": "Phones",
+    "pi.pick": "Pick a recipe",
+    "pi.sync": "Sync recipes",
+    "pi.syncing": "Syncing…",
+    "pi.sync_copying": "Copying your recipes from your xBloom account.",
+    "pi.synced_new": "Synced. {count} new.",
+    "pi.synced_same": "Synced. Your recipes are up to date.",
+    "pi.recipes_label": "Synced recipes",
+    "pi.no_recipes": "No recipes yet. Tap Sync recipes to copy them from your xBloom account.",
+    "pi.cant_brew_tap": "Can't brew: tap to see why",
+    "pi.cant_brew": "This recipe can't brew.",
+    "pi.confirm_busy":
+      "The machine is busy. Your brew will wait its turn, and ask this again then.",
+    "pi.back": "Back",
+    "pi.skip": "Skip the check this once",
+    "pi.brew": "Brew",
+    "pi.turn_title": "Your turn: ready check",
+    "pi.turn_note":
+      "The brew before yours has finished. Put in fresh beans, a filter, water and a cup.",
+    "pi.cancel": "Cancel this brew",
+    "pi.done": "Done",
+    "pi.back_to_recipes": "Back to recipes",
+    "pi.queue_asking": "Asking for a place in the queue.",
+    "pi.sending": "Sending the recipe to the machine.",
+    "pi.cancelling": "Cancelling…",
+    "pi.hub_unreachable_line": "Can't reach the Finjan hub.",
+    "ready.legend": "Ready to brew?",
+    "ready.beans": "Beans in the grinder",
+    "ready.filter": "A filter in the dripper",
+    "ready.water": "Water in the tank",
+    "ready.cup": "A cup under the dripper",
+    "dripper.omni": "Omni dripper",
+    "dripper.other": "Other dripper",
+    "dripper.xpod": "xPod",
+    "dripper.tea": "Tea",
+    "dripper.unknown": "Unknown cup type",
+    "busy.free": "The machine is free.",
+    "busy.brewing": "The machine is busy with a brew.",
+    "busy.waiting": {
+      one: "The machine is busy. {count} more brew is waiting.",
+      other: "The machine is busy. {count} more brews are waiting.",
+    },
+
+    // What the screen shows for each brew and request.
+    "view.starting": "Starting",
+    "view.brewing": "Brewing",
+    "view.brewing_message": "The machine has started. Your coffee is on its way.",
+    "view.finished": "Finished",
+    "view.finished_message": "Your coffee is ready.",
+    "view.weight": "Weight: {value}",
+    "view.time": "Time: {value}",
+    "view.stopped": "Stopped",
+    "view.stopped_message": "The brew was stopped before it finished.",
+    "view.interrupted": "Interrupted",
+    "view.interrupted_message": "Finjan restarted before this brew ended. Check the machine.",
+    "view.failed": "The brew failed",
+    "view.failed_message": "The brew failed.",
+    "view.machine_reason": "The machine's reason: {reason}",
+    "view.waiting": "Waiting its turn",
+    "view.waiting_next": "The machine is busy. It's next, after the brew that is running now.",
+    "view.waiting_place": "The machine is busy. It's number {position} in the queue.",
+    "view.asking_message": "Put in fresh beans, a filter, water and a cup, then tick each one.",
+    "view.cancelled": "Cancelled",
+    "view.cancelled_message": "This brew was cancelled.",
+    "view.not_started": "Didn't start",
+    "view.not_started_message": "This brew didn't start.",
+    "view.error": "Something went wrong",
+    "view.error_status": "The hub answered with an error ({status}).",
+    "view.unreachable": "Can't reach Finjan",
+    "view.unreachable_pi":
+      "The screen couldn't reach the hub. Make sure it is running, then try again.",
+
+    // Short titles for an error code or a brew's failure.
+    "title.not_on_standby": "Go back to the home screen",
+    "title.machine_held": "Another device is connected",
+    "title.low_water": "Water needed",
+    "title.machine_busy": "The machine is busy",
+    "title.machine_unavailable": "Can't reach the machine",
+    "title.no_reply": "The machine didn't answer",
+    "title.machine_refused": "The machine refused the brew",
+    "title.machine_error": "The machine stopped the brew",
+    "title.link_lost": "Lost the link to the machine",
+    "title.recipe_not_found": "Recipe not found",
+    "title.recipe_not_brewable": "This recipe can't brew",
+    "title.recipe_not_supported": "This recipe can't brew yet",
+    "title.not_ready": "Not ready to brew",
+    "title.ready_check_not_asked": "Not asking any more",
+    "title.sync_failed": "The sync didn't work",
+
+    // --- iPhone web app ----------------------------------------------------
+    "app.opening": "Opening Finjan…",
+    "app.signin_title": "Sign in this phone",
+    "app.signin_note":
+      "You do this once. On the Pi, open Phones and tap your name. Type the code it shows.",
+    "app.code_label": "Code from the Pi",
+    "app.signin_button": "Sign in",
+    "app.code_short": "Type all 6 digits of the code from the Pi.",
+    "app.this_phone": "This phone",
+    "app.signout": "Sign out of this phone",
+    "app.signout_confirm": "Sign out? You'll need a new code from the Pi to sign in again.",
+    "app.signout_yes": "Sign out",
+    "app.signout_no": "Keep me signed in",
+    "app.hello": "Hello, {name}",
+    "app.phone_note": "This is {name}'s phone, signed in on {day}.",
+    "app.unreachable":
+      "Check that Tailscale is on on this phone and that the Pi is plugged in, then try again.",
+    "app.tailscale": "Turn on Tailscale",
+    "app.answered": "Finjan answered {status}. Try again.",
+    "app.machine_unread": "Finjan couldn't read the machine just now.",
+    "app.machine_disconnected": "The machine isn't connected right now.",
+    "app.machine_busy": "The machine is busy brewing.",
+    "app.machine_ready": "The machine is ready.",
+
+    // --- Sorting recipe lists (#46), on both surfaces ------------------------
+    "sort.label": "Sort recipes",
+    "sort.name": "Name",
+    "sort.favourite": "Favourites",
+    "sort.rating": "Rating",
+    "sort.recent": "Recent",
+    "sort.most_used": "Most used",
+    "sort.note.favourite": "No favourites yet, so this list is in name order.",
+    "sort.note.rating": "No cup ratings yet, so this list is in name order.",
+    "sort.note.recent": "No brews yet, so this list is in name order.",
+    "sort.note.most_used": "No brews yet, so this list is in name order.",
+    "recipe.favourite": "Favourite",
+    "recipe.not_brewed": "Not brewed yet",
+    "recipe.brewed": { one: "Brewed once", other: "Brewed {count} times" },
+    "recipe.rated": "Rated {rating}",
+    "recipe.cant_brew": "Can't brew",
+    "app.recipes_title": "Your recipes",
+    "app.no_recipes": "No recipes yet. They show here once your xBloom recipes are synced.",
+    "app.recipes_unread": "Finjan couldn't read your recipes just now.",
+
+    // --- The hub's messages, by code ----------------------------------------
+    // English shows the hub's own message; these are only for an answer with none.
+    "hub.recipe_outside_limits": "This recipe is outside the machine's limits, so it can't brew.",
+    "hub.recipe_not_brewable": "This recipe failed the machine limits check when it was synced.",
+    "hub.recipe_not_found": "Finjan has no copy of this recipe. Sync your recipes, then try again.",
+    "hub.not_on_standby":
+      "The machine isn't on its home screen. Go back to the home screen on the machine, then try again.",
+    "hub.machine_held":
+      "Another device, probably the xBloom app, is connected to the machine. Close it, then try again.",
+    "hub.low_water": "The water tank is low. Fill the tank, then try again.",
+    "hub.low_water_ml": "The water tank is low, and this brew needs {ml}. Fill the tank, then try again.",
+    "hub.sync_failed":
+      "The recipe sync didn't work. Your recipes on the hub are unchanged and still brew.",
+    "hub.brew_request_not_found": "No brew request in the queue has that number.",
+    "hub.not_your_brew_request": "Only the person who asked for this brew can cancel it.",
+    "hub.brew_request_not_waiting": "This brew has started or left the queue, so it can't be cancelled.",
+    "hub.machine_unavailable": "Finjan couldn't reach the machine. Check it is on and near the Pi.",
+    "hub.machine_busy": "The machine is busy with something started at the machine.",
+    "hub.machine_refused": "The machine refused the brew.",
+    "hub.machine_no_reply":
+      "The machine didn't answer, so Finjan can't tell whether it took the command. Check the machine.",
+    "hub.recipe_not_supported": "Finjan can't send this recipe to the machine yet.",
+    "hub.not_ready": "The ready check stopped the brew.",
+    "hub.driver_error": "The machine reported another problem.",
+    "hub.idempotency_key_reused": "This brew request was already used for another recipe.",
+    "hub.brew_not_found": "Brew history has no brew with that number.",
+    "hub.profile_not_found": "Finjan has no profile with that name.",
+    "hub.profile_keeps_nothing": "The guest keeps no favourites, usual, language or history.",
+    "hub.invalid_activity_source": "This request didn't say where it came from.",
+    "hub.no_xbloom_account": "This profile has no xBloom account linked yet.",
+    "hub.ready_check_needs_a_person": "Only a person can answer the ready check.",
+    "hub.ready_check_not_asked": "This brew isn't waiting for its ready check.",
+    "hub.phone_not_signed_in": "This phone isn't signed in.",
+    "hub.sign_in_code_wrong":
+      "That code isn't right, has run out or was already used. Ask the Pi for a new one.",
+    "hub.phone_not_found": "No signed-in phone has that number.",
+    "hub.pi_only": "Only the Pi itself can do this.",
+    "hub.not_over_tailscale":
+      "Finjan works on this phone over Tailscale only. Turn on Tailscale, then try again.",
+    "hub.invalid_request": "The request doesn't match what the hub expects.",
+    "hub.not_found": "There is nothing at that address.",
+    "hub.method_not_allowed": "That address doesn't take this kind of request.",
+    "hub.internal_error": "Something went wrong in the hub. The details are in the hub's log.",
+    // A brew's failure, from history.
+    "hub.failure.no_local_copy": "Finjan has no copy of this recipe on the Pi.",
+    "hub.failure.not_brewable": "This recipe failed the machine limits check when it was synced.",
+    "hub.failure.limits": "This recipe is outside the machine's limits now.",
+    "hub.failure.not_ready": "The ready check stopped the brew.",
+    "hub.failure.machine_unavailable": "Finjan couldn't reach the machine.",
+    "hub.failure.machine_held": "Another device is connected to the machine.",
+    "hub.failure.not_on_standby": "The machine wasn't on its home screen.",
+    "hub.failure.low_water": "The water tank was low.",
+    "hub.failure.machine_busy": "The machine was busy.",
+    "hub.failure.machine_refused": "The machine refused the brew.",
+    "hub.failure.no_reply": "The machine didn't answer. Check the machine before you try again.",
+    "hub.failure.recipe_not_supported": "Finjan can't send this recipe to the machine yet.",
+    "hub.failure.machine_error": "The machine ended the brew with a fault. Finjan won't try again by itself.",
+    "hub.failure.link_lost":
+      "The link to the machine dropped during the brew, so Finjan can't tell how it ended.",
+    "hub.failure.driver_error": "The machine reported another problem.",
+    "hub.failure.stop_failed":
+      "Water started before the grinder had run, and Finjan couldn't stop the brew. Stop it at the machine now.",
+    "hub.stopped_whole_beans":
+      "Water started before the grinder had run, so it was pouring onto whole beans. Finjan stopped the brew.",
+    "hub.firmware_warning":
+      "The machine runs firmware {firmware}, but Finjan was tested on V12.0D.500. Brews may be refused or behave differently until it is updated.",
+  },
+
+  ar: {
+    // --- Both surfaces -----------------------------------------------------
+    brand: "فنجان",
+    "language.switch": "English",
+    "language.switch_label": "اعرض فنجان بالإنجليزية",
+    "language.not_saved": "لم يتمكّن فنجان من حفظ اللغة، لذلك قد تعود كما كانت في المرة القادمة.",
+    "unit.grams": "{value} غ",
+    "unit.ml": "{value} مل",
+    "machine.checking": "جارٍ فحص الآلة…",
+    "action.try_again": "حاول مرة أخرى",
+
+    // --- Pi touchscreen ----------------------------------------------------
+    "pi.phones": "الهواتف",
+    "pi.pick": "اختر وصفة",
+    "pi.sync": "مزامنة الوصفات",
+    "pi.syncing": "جارٍ المزامنة…",
+    "pi.sync_copying": "جارٍ نسخ وصفاتك من حسابك في xBloom.",
+    "pi.synced_new": "تمت المزامنة. وصفات جديدة: {count}.",
+    "pi.synced_same": "تمت المزامنة. وصفاتك محدّثة.",
+    "pi.recipes_label": "الوصفات المتزامنة",
+    "pi.no_recipes": "لا توجد وصفات بعد. اضغط «مزامنة الوصفات» لنسخها من حسابك في xBloom.",
+    "pi.cant_brew_tap": "لا يمكن تحضيرها: اضغط لمعرفة السبب",
+    "pi.cant_brew": "لا يمكن تحضير هذه الوصفة.",
+    "pi.confirm_busy": "الآلة مشغولة. سينتظر تحضيرك دوره، وسيُطرح هذا السؤال مرة أخرى حينها.",
+    "pi.back": "رجوع",
+    "pi.skip": "تخطَّ الفحص هذه المرة",
+    "pi.brew": "حضّر",
+    "pi.turn_title": "حان دورك: فحص الجاهزية",
+    "pi.turn_note": "انتهى التحضير الذي قبلك. ضع حبوبًا جديدة وفلترًا وماءً وكوبًا.",
+    "pi.cancel": "ألغِ هذا التحضير",
+    "pi.done": "تم",
+    "pi.back_to_recipes": "العودة إلى الوصفات",
+    "pi.queue_asking": "جارٍ طلب مكان في قائمة الانتظار.",
+    "pi.sending": "جارٍ إرسال الوصفة إلى الآلة.",
+    "pi.cancelling": "جارٍ الإلغاء…",
+    "pi.hub_unreachable_line": "تعذّر الوصول إلى مركز فنجان.",
+    "ready.legend": "جاهز للتحضير؟",
+    "ready.beans": "حبوب في المطحنة",
+    "ready.filter": "فلتر في المقطّر",
+    "ready.water": "ماء في الخزان",
+    "ready.cup": "كوب تحت المقطّر",
+    "dripper.omni": "مقطّر Omni",
+    "dripper.other": "مقطّر آخر",
+    "dripper.xpod": "كبسولة xPod",
+    "dripper.tea": "شاي",
+    "dripper.unknown": "نوع كوب غير معروف",
+    "busy.free": "الآلة متاحة.",
+    "busy.brewing": "الآلة مشغولة بتحضير.",
+    "busy.waiting": "الآلة مشغولة. في الانتظار: {count}.",
+
+    // What the screen shows for each brew and request.
+    "view.starting": "جارٍ البدء",
+    "view.brewing": "جارٍ التحضير",
+    "view.brewing_message": "بدأت الآلة. قهوتك في الطريق.",
+    "view.finished": "انتهى",
+    "view.finished_message": "قهوتك جاهزة.",
+    "view.weight": "الوزن: {value}",
+    "view.time": "الوقت: {value}",
+    "view.stopped": "توقّف",
+    "view.stopped_message": "توقّف التحضير قبل أن ينتهي.",
+    "view.interrupted": "انقطع",
+    "view.interrupted_message": "أُعيد تشغيل فنجان قبل أن ينتهي هذا التحضير. تحقّق من الآلة.",
+    "view.failed": "فشل التحضير",
+    "view.failed_message": "فشل التحضير.",
+    "view.machine_reason": "سبب الآلة: {reason}",
+    "view.waiting": "ينتظر دوره",
+    "view.waiting_next": "الآلة مشغولة. تحضيرك التالي، بعد التحضير الجاري الآن.",
+    "view.waiting_place": "الآلة مشغولة. ترتيب تحضيرك {position} في قائمة الانتظار.",
+    "view.asking_message": "ضع حبوبًا جديدة وفلترًا وماءً وكوبًا، ثم أشّر على كل واحد.",
+    "view.cancelled": "أُلغي",
+    "view.cancelled_message": "أُلغي هذا التحضير.",
+    "view.not_started": "لم يبدأ",
+    "view.not_started_message": "لم يبدأ هذا التحضير.",
+    "view.error": "حدث خطأ",
+    "view.error_status": "ردّ المركز بخطأ ({status}).",
+    "view.unreachable": "تعذّر الوصول إلى فنجان",
+    "view.unreachable_pi": "تعذّر على الشاشة الوصول إلى المركز. تأكّد من أنه يعمل، ثم حاول مرة أخرى.",
+
+    // Short titles for an error code or a brew's failure.
+    "title.not_on_standby": "ارجع إلى الشاشة الرئيسية",
+    "title.machine_held": "جهاز آخر متصل",
+    "title.low_water": "الماء مطلوب",
+    "title.machine_busy": "الآلة مشغولة",
+    "title.machine_unavailable": "تعذّر الوصول إلى الآلة",
+    "title.no_reply": "لم تردّ الآلة",
+    "title.machine_refused": "رفضت الآلة التحضير",
+    "title.machine_error": "أوقفت الآلة التحضير",
+    "title.link_lost": "انقطع الاتصال بالآلة",
+    "title.recipe_not_found": "لم يُعثر على الوصفة",
+    "title.recipe_not_brewable": "لا يمكن تحضير هذه الوصفة",
+    "title.recipe_not_supported": "لا يمكن تحضير هذه الوصفة بعد",
+    "title.not_ready": "غير جاهز للتحضير",
+    "title.ready_check_not_asked": "لم يعد السؤال قائمًا",
+    "title.sync_failed": "لم تنجح المزامنة",
+
+    // --- iPhone web app ----------------------------------------------------
+    "app.opening": "جارٍ فتح فنجان…",
+    "app.signin_title": "سجّل دخول هذا الهاتف",
+    "app.signin_note":
+      "تفعل هذا مرة واحدة فقط. على جهاز Pi، افتح «الهواتف» واضغط على اسمك، ثم اكتب الرمز الذي يظهر.",
+    "app.code_label": "الرمز من جهاز Pi",
+    "app.signin_button": "تسجيل الدخول",
+    "app.code_short": "اكتب الأرقام الستة كلها من الرمز الظاهر على جهاز Pi.",
+    "app.this_phone": "هذا الهاتف",
+    "app.signout": "سجّل خروج هذا الهاتف",
+    "app.signout_confirm": "تسجيل الخروج؟ ستحتاج إلى رمز جديد من جهاز Pi لتسجّل الدخول مرة أخرى.",
+    "app.signout_yes": "تسجيل الخروج",
+    "app.signout_no": "أبقني مسجّل الدخول",
+    "app.hello": "أهلًا، {name}",
+    "app.phone_note": "هذا هاتف {name}، سُجّل دخوله في {day}.",
+    "app.unreachable": "تأكّد من تشغيل Tailscale على هذا الهاتف ومن توصيل جهاز Pi بالكهرباء، ثم حاول مرة أخرى.",
+    "app.tailscale": "شغّل Tailscale",
+    "app.answered": "ردّ فنجان بالرمز {status}. حاول مرة أخرى.",
+    "app.machine_unread": "لم يتمكّن فنجان من قراءة حالة الآلة الآن.",
+    "app.machine_disconnected": "الآلة غير متصلة الآن.",
+    "app.machine_busy": "الآلة مشغولة بالتحضير.",
+    "app.machine_ready": "الآلة جاهزة.",
+
+    // --- ترتيب قوائم الوصفات (#46) ------------------------------------------
+    "sort.label": "ترتيب الوصفات",
+    "sort.name": "الاسم",
+    "sort.favourite": "المفضّلة",
+    "sort.rating": "التقييم",
+    "sort.recent": "الأحدث",
+    "sort.most_used": "الأكثر استخدامًا",
+    "sort.note.favourite": "لا توجد وصفات مفضّلة بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.rating": "لا توجد تقييمات للأكواب بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.recent": "لا توجد تحضيرات بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.most_used": "لا توجد تحضيرات بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "recipe.favourite": "مفضّلة",
+    "recipe.not_brewed": "لم تُحضَّر بعد",
+    "recipe.brewed": {
+      one: "حُضّرت مرة واحدة",
+      two: "حُضّرت مرتين",
+      few: "حُضّرت {count} مرات",
+      many: "حُضّرت {count} مرة",
+      other: "حُضّرت {count} مرة",
+    },
+    "recipe.rated": "التقييم {rating}",
+    "recipe.cant_brew": "لا يمكن تحضيرها",
+    "app.recipes_title": "وصفاتك",
+    "app.no_recipes": "لا توجد وصفات بعد. ستظهر هنا بعد مزامنة وصفاتك من xBloom.",
+    "app.recipes_unread": "تعذّر على فنجان قراءة وصفاتك الآن.",
+
+    // --- The hub's messages, by code ----------------------------------------
+    "hub.recipe_outside_limits": "هذه الوصفة خارج حدود الآلة، لذلك لا يمكن تحضيرها.",
+    "hub.recipe_not_brewable": "لم تجتز هذه الوصفة فحص حدود الآلة عند مزامنتها، لذلك لا يمكن تحضيرها.",
+    "hub.recipe_not_found": "لا توجد لدى فنجان نسخة من هذه الوصفة. زامن وصفاتك، ثم حاول مرة أخرى.",
+    "hub.not_on_standby": "الآلة ليست على شاشتها الرئيسية. ارجع إلى الشاشة الرئيسية على الآلة، ثم حاول مرة أخرى.",
+    "hub.machine_held":
+      "جهاز آخر، على الأرجح تطبيق xBloom، متصل بالآلة. أغلق تطبيق xBloom أو أوقف البلوتوث في ذلك الهاتف، ثم حاول مرة أخرى.",
+    "hub.low_water": "خزان الماء منخفض. املأ الخزان، ثم حاول مرة أخرى.",
+    "hub.low_water_ml": "خزان الماء منخفض، وهذا التحضير يحتاج {ml}. املأ الخزان، ثم حاول مرة أخرى.",
+    "hub.sync_failed": "لم تنجح مزامنة الوصفات. وصفاتك على المركز لم تتغيّر وما زال بالإمكان تحضيرها.",
+    "hub.brew_request_not_found": "لا يوجد طلب تحضير بهذا الرقم في قائمة الانتظار.",
+    "hub.not_your_brew_request": "لا يلغي هذا التحضير إلا من طلبه.",
+    "hub.brew_request_not_waiting": "بدأ هذا التحضير أو خرج من قائمة الانتظار، لذلك لا يمكن إلغاؤه.",
+    "hub.machine_unavailable": "تعذّر على فنجان الوصول إلى الآلة. تأكّد من أنها تعمل وقريبة من جهاز Pi.",
+    "hub.machine_busy": "الآلة مشغولة بشيء بدأ عليها مباشرة.",
+    "hub.machine_refused": "رفضت الآلة التحضير.",
+    "hub.machine_no_reply": "لم تردّ الآلة، لذلك لا يعرف فنجان إن كانت قد استلمت الأمر. تحقّق من الآلة.",
+    "hub.recipe_not_supported": "لا يستطيع فنجان إرسال هذه الوصفة إلى الآلة بعد.",
+    "hub.not_ready": "أوقف فحص الجاهزية التحضير.",
+    "hub.driver_error": "أبلغت الآلة عن مشكلة أخرى.",
+    "hub.idempotency_key_reused": "سبق استخدام طلب التحضير هذا لوصفة أخرى.",
+    "hub.brew_not_found": "لا يوجد في سجل التحضير تحضير بهذا الرقم.",
+    "hub.profile_not_found": "لا يوجد لدى فنجان ملف شخصي بهذا الاسم.",
+    "hub.profile_keeps_nothing": "لا يحتفظ الضيف بمفضلات أو تحضير معتاد أو لغة أو سجل.",
+    "hub.invalid_activity_source": "لم يذكر هذا الطلب من أين جاء.",
+    "hub.no_xbloom_account": "لم يُربط بهذا الملف الشخصي حساب xBloom بعد.",
+    "hub.ready_check_needs_a_person": "لا يجيب على فحص الجاهزية إلا شخص.",
+    "hub.ready_check_not_asked": "لا ينتظر هذا التحضير فحص الجاهزية.",
+    "hub.phone_not_signed_in": "هذا الهاتف غير مسجّل الدخول.",
+    "hub.sign_in_code_wrong": "هذا الرمز غير صحيح أو انتهت مدته أو استُخدم من قبل. اطلب رمزًا جديدًا من جهاز Pi.",
+    "hub.phone_not_found": "لا يوجد هاتف مسجّل الدخول بهذا الرقم.",
+    "hub.pi_only": "لا يفعل هذا إلا جهاز Pi نفسه.",
+    "hub.not_over_tailscale": "يعمل فنجان على هذا الهاتف عبر Tailscale فقط. شغّل Tailscale، ثم حاول مرة أخرى.",
+    "hub.invalid_request": "لا يطابق الطلب ما يتوقعه المركز.",
+    "hub.not_found": "لا يوجد شيء على هذا العنوان.",
+    "hub.method_not_allowed": "لا يقبل هذا العنوان هذا النوع من الطلبات.",
+    "hub.internal_error": "حدث خطأ في المركز. التفاصيل في سجلّه.",
+    // A brew's failure, from history.
+    "hub.failure.no_local_copy": "لا توجد لدى فنجان نسخة من هذه الوصفة على جهاز Pi.",
+    "hub.failure.not_brewable": "لم تجتز هذه الوصفة فحص حدود الآلة عند مزامنتها.",
+    "hub.failure.limits": "هذه الوصفة خارج حدود الآلة الآن.",
+    "hub.failure.not_ready": "أوقف فحص الجاهزية التحضير.",
+    "hub.failure.machine_unavailable": "تعذّر على فنجان الوصول إلى الآلة.",
+    "hub.failure.machine_held": "جهاز آخر متصل بالآلة.",
+    "hub.failure.not_on_standby": "لم تكن الآلة على شاشتها الرئيسية.",
+    "hub.failure.low_water": "كان خزان الماء منخفضًا.",
+    "hub.failure.machine_busy": "كانت الآلة مشغولة.",
+    "hub.failure.machine_refused": "رفضت الآلة التحضير.",
+    "hub.failure.no_reply": "لم تردّ الآلة. تحقّق من الآلة قبل أن تحاول مرة أخرى.",
+    "hub.failure.recipe_not_supported": "لا يستطيع فنجان إرسال هذه الوصفة إلى الآلة بعد.",
+    "hub.failure.machine_error": "أنهت الآلة التحضير بعطل. لن يحاول فنجان مرة أخرى من تلقاء نفسه.",
+    "hub.failure.link_lost": "انقطع الاتصال بالآلة أثناء التحضير، لذلك لا يعرف فنجان كيف انتهى.",
+    "hub.failure.driver_error": "أبلغت الآلة عن مشكلة أخرى.",
+    "hub.failure.stop_failed": "بدأ الماء قبل أن تعمل المطحنة، ولم يتمكّن فنجان من إيقاف التحضير. أوقفه من الآلة الآن.",
+    "hub.stopped_whole_beans": "بدأ الماء قبل أن تعمل المطحنة، فكان يُصبّ على حبوب كاملة. أوقف فنجان التحضير.",
+    "hub.firmware_warning":
+      "تعمل الآلة بالبرنامج الثابت {firmware}، لكن فنجان اختُبر على V12.0D.500. قد تُرفض التحضيرات أو تعمل بشكل مختلف حتى تُحدَّث الآلة.",
+  },
+};
+
+/** The language to use for `language`: itself when Finjan has it, or else English. */
+export function pickLanguage(language) {
+  return LANGUAGES.includes(language) ? language : DEFAULT_LANGUAGE;
+}
+
+/** `rtl` for Arabic, `ltr` for English. */
+export function direction(language) {
+  return RTL.has(pickLanguage(language)) ? "rtl" : "ltr";
+}
+
+/** The other language, for the switch button. */
+export function otherLanguage(language) {
+  return pickLanguage(language) === "ar" ? "en" : "ar";
+}
+
+/** True when Finjan has a text for `key`, in English and Arabic. */
+export function has(key) {
+  return LANGUAGES.every((language) => key in STRINGS[language]);
+}
+
+function plural(language, forms, count) {
+  const rule = new Intl.PluralRules(language).select(count);
+  return forms[rule] ?? forms.other;
+}
+
+/**
+ * The text for `key` in `language`, with `{name}` filled from `params`.
+ * A text with plural forms picks one by `params.count`. An unknown key throws,
+ * so a missing text shows up in the tests, not on a screen.
+ */
+export function t(language, key, params = {}) {
+  const lang = pickLanguage(language);
+  let text = STRINGS[lang][key];
+  if (text === undefined) throw new Error(`No ${lang} text for ${key}`);
+  if (typeof text === "object") text = plural(lang, text, Number(params.count ?? 0));
+  return text.replace(/\{(\w+)\}/g, (whole, name) =>
+    name in params ? String(params[name]) : whole,
+  );
+}
+
+/**
+ * A message the hub wrote. English shows the hub's own words when it gave any;
+ * Arabic shows Finjan's Arabic text for its code (`key`).
+ */
+export function hubText(language, key, english, params = {}) {
+  if (pickLanguage(language) === "en" && typeof english === "string" && english) return english;
+  return t(language, has(key) ? key : "view.error", params);
+}
+
+/** A number with at most one decimal, in Western digits in both languages. */
+export function formatNumber(value) {
+  return String(Math.round(value * 10) / 10);
+}
+
+/** Grams with at most one decimal, such as 241.5 g or 241.5 غ. */
+export function formatGrams(grams, language = DEFAULT_LANGUAGE) {
+  return t(language, "unit.grams", { value: formatNumber(grams) });
+}
+
+/** Millilitres, such as 250 ml or 250 مل. */
+export function formatMl(ml, language = DEFAULT_LANGUAGE) {
+  return t(language, "unit.ml", { value: formatNumber(ml) });
+}
+
+/** Seconds as m:ss, such as 3:05, the same in both languages. */
+export function formatSeconds(seconds) {
+  const whole = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(whole / 60);
+  const rest = String(whole % 60).padStart(2, "0");
+  return `${minutes}:${rest}`;
+}
+
+/** A day such as 27 Dec 2026, or 27 ديسمبر 2026: Western digits in both languages. */
+export function formatDay(when, language = DEFAULT_LANGUAGE) {
+  const locale = pickLanguage(language) === "ar" ? "ar-AE-u-nu-latn" : "en-GB";
+  return new Date(when).toLocaleDateString(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/**
+ * Put a page in `language`: `lang` and `dir` on <html>, the title, and every
+ * element marked `data-i18n` (its text) or `data-i18n-label` (its aria-label).
+ */
+export function applyLanguage(doc, language) {
+  const lang = pickLanguage(language);
+  const root = doc.documentElement;
+  if (root) {
+    root.lang = lang;
+    root.dir = direction(lang);
+  }
+  if ("title" in doc) doc.title = t(lang, "brand");
+  const marked = typeof doc.querySelectorAll === "function" ? doc.querySelectorAll("[data-i18n]") : [];
+  for (const element of marked) element.textContent = t(lang, element.dataset.i18n);
+  const labelled =
+    typeof doc.querySelectorAll === "function" ? doc.querySelectorAll("[data-i18n-label]") : [];
+  for (const element of labelled) element.setAttribute("aria-label", t(lang, element.dataset.i18nLabel));
+  return lang;
+}

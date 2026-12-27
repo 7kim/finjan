@@ -21,6 +21,7 @@
 - **API.** `GET /api/v1/recipes` (Hakim's stage 1 list) and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` and answer with `sort` and `sort_note`. Each recipe in a list now also has `favourite`, `brews`, `last_brewed_at` and `rating`, from the list's profile. An unknown sort is `invalid_request` (422). These are reads, so they write no activity log entry and need no `Finjan-Surface` header (decision 0018).
 - **The Pi touchscreen** has a row of sort buttons over the recipe list (Name, Favourites, Rating, Recent, Most used), at least 64 px, the chosen one filled in. It shows the hub's order with recipes that can't brew still last, and each recipe's line adds "Favourite" and, for the recent and most-used sorts, how many times it was brewed. It lists Hakim's recipes, as before; picking a person on the Pi is #32.
 - **The iPhone app** has a "Your recipes" panel on its home screen with the same buttons. It lists only the phone's own profile's recipes, by the profile id the hub gave when the phone opened (decision 0026), so there is still no profile picker. It only reads; brewing from the phone is #34.
+- **Arabic and English (decision 0029).** The button labels, each recipe's line and the notes are in the catalog (`sort.*`, `recipe.*`, `app.recipes_*`). In English the screens show the hub's `sort_note` as written; in Arabic they show `sort.note.<sort>`, the same way the screens show the hub's other messages by code.
 - **The chosen sort is kept on each surface**, in the browser's local storage: one for the Pi screen, one per profile on a phone. Nothing is stored in the hub, so there is no migration.
 
 ## Working defaults (spec gaps)
@@ -52,4 +53,3 @@ FR-15 says only "Recipes sort by favourite, rating, most recent or most used, pe
 - #55 (cup ratings) passes each profile's ratings to `profile_recipe_stats`; the rating sort then works with no other change.
 - #32 (Pi brew flow) shows the person's own list on the Pi with `GET /profiles/{profile_id}/recipes?sort=`.
 - #34 (brew my usual from the iPhone) can brew from the phone's list.
-- #31 (Arabic) translates the button labels and the notes.

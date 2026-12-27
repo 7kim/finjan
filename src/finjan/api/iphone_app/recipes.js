@@ -6,18 +6,14 @@
 // 0031); this module only asks for it and shows it. The chosen sort is kept on
 // the phone, one per profile.
 
+import { hubText, t } from "../i18n/strings.js";
+
 /** The ways the list can be sorted, as the hub names them. */
-export const RECIPE_SORTS = [
-  { sort: "name", label: "Name" },
-  { sort: "favourite", label: "Favourites" },
-  { sort: "rating", label: "Rating" },
-  { sort: "recent", label: "Recent" },
-  { sort: "most_used", label: "Most used" },
-];
+export const RECIPE_SORTS = ["name", "favourite", "rating", "recent", "most_used"];
 
 /** A sort kept from last time, or the name sort if it isn't one the hub knows. */
 export function knownSort(kept) {
-  return RECIPE_SORTS.some((choice) => choice.sort === kept) ? kept : "name";
+  return RECIPE_SORTS.includes(kept) ? kept : "name";
 }
 
 /** Where the chosen sort is kept for one profile on this phone. */
@@ -30,22 +26,33 @@ export function recipesPath(profileId, sort) {
   return `/profiles/${encodeURIComponent(profileId)}/recipes?sort=${knownSort(sort)}`;
 }
 
-const DRIPPERS = { omni: "Omni dripper", other: "Other dripper", xpod: "xPod", tea: "Tea" };
+const DRIPPERS = new Set(["omni", "other", "xpod", "tea"]);
 
 /** How many times this profile brewed a recipe, in words. */
-export function brewCount(brews) {
-  if (!brews) return "Not brewed yet";
-  return brews === 1 ? "Brewed once" : `Brewed ${brews} times`;
+export function brewCount(brews, lang = "en") {
+  if (!brews) return t(lang, "recipe.not_brewed");
+  return t(lang, "recipe.brewed", { count: brews });
 }
 
 /** The line under a recipe's name, with what its place in the list comes from. */
-export function recipeLine(recipe, sort) {
-  if (!recipe.brewable) return "Can't brew";
-  const parts = [DRIPPERS[recipe.dripper] ?? "Unknown cup type"];
-  if (recipe.favourite) parts.push("Favourite");
-  if (sort === "recent" || sort === "most_used") parts.push(brewCount(recipe.brews));
-  if (sort === "rating" && typeof recipe.rating === "number") parts.push(`Rated ${recipe.rating}`);
+export function recipeLine(recipe, sort, lang = "en") {
+  if (!recipe.brewable) return t(lang, "recipe.cant_brew");
+  const parts = [t(lang, DRIPPERS.has(recipe.dripper) ? `dripper.${recipe.dripper}` : "dripper.unknown")];
+  if (recipe.favourite) parts.push(t(lang, "recipe.favourite"));
+  if (sort === "recent" || sort === "most_used") parts.push(brewCount(recipe.brews, lang));
+  if (sort === "rating" && typeof recipe.rating === "number") {
+    parts.push(t(lang, "recipe.rated", { rating: recipe.rating }));
+  }
   return parts.join(" · ");
+}
+
+/**
+ * The line over the list when the hub fell back to name order: the hub's own
+ * words in English, Finjan's Arabic for the sort in Arabic. ``null`` if none.
+ */
+export function sortNote(list, lang = "en") {
+  if (!list || !list.sort_note) return null;
+  return hubText(lang, `sort.note.${knownSort(list.sort)}`, list.sort_note);
 }
 
 /** Brewable recipes first, each group in the hub's order. */
@@ -72,41 +79,50 @@ function keepSort(profileId, sort) {
 /**
  * Show ``profileId``'s recipes in the panel, with the sort buttons.
  *
- * ``call`` is the app's own call to the hub API, and ``$`` finds an element by id.
+ * ``call`` is the app's own call to the hub API, ``$`` finds an element by id,
+ * and ``lang`` gives the app's language now. The answer's ``redraw`` shows the
+ * panel again in a new language, without asking the hub.
  */
-export function showRecipes({ call, $, profileId }) {
+export function showRecipes({ call, $, profileId, lang }) {
   let sort = keptSort(profileId);
+  let list = null; // the hub's last answer
+  let unread = false;
 
   function renderSorts() {
     const buttons = RECIPE_SORTS.map((choice) => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "button secondary sort";
-      button.textContent = choice.label;
-      button.setAttribute("aria-pressed", String(choice.sort === sort));
-      button.addEventListener("click", () => pick(choice.sort));
+      button.textContent = t(lang(), `sort.${choice}`);
+      button.setAttribute("aria-pressed", String(choice === sort));
+      button.addEventListener("click", () => pick(choice));
       return button;
     });
     $("sort").replaceChildren(...buttons);
   }
 
-  function renderList(answer) {
-    const items = brewableFirst(answer.recipes).map((recipe) => {
+  function renderList() {
+    $("recipes-message").textContent = unread ? t(lang(), "app.recipes_unread") : "";
+    $("recipes-message").hidden = !unread;
+    if (!list) return;
+    const items = brewableFirst(list.recipes).map((recipe) => {
       const item = document.createElement("li");
       item.className = recipe.brewable ? "recipe" : "recipe not-brewable";
       const name = document.createElement("span");
       name.className = "name";
+      name.dir = "auto"; // a recipe's own name, in whatever language it was written
       name.textContent = recipe.name;
       const line = document.createElement("span");
       line.className = "detail";
-      line.textContent = recipeLine(recipe, sort);
+      line.textContent = recipeLine(recipe, sort, lang());
       item.append(name, line);
       return item;
     });
     $("recipes").replaceChildren(...items);
     $("no-recipes").hidden = items.length > 0;
-    $("sort-note").textContent = answer.sort_note ?? "";
-    $("sort-note").hidden = !answer.sort_note;
+    const note = sortNote(list, lang());
+    $("sort-note").textContent = note ?? "";
+    $("sort-note").hidden = note === null;
   }
 
   async function load() {
@@ -120,14 +136,15 @@ export function showRecipes({ call, $, profileId }) {
     if (asked !== sort) return; // a newer choice is already on its way
     if (answer?.ok && answer.data) {
       $("recipes-panel").hidden = false;
-      $("recipes-message").hidden = true;
-      renderList(answer.data);
+      list = answer.data;
+      unread = false;
     } else if (answer?.data?.error?.code === "profile_keeps_nothing") {
       $("recipes-panel").hidden = true; // the guest keeps no recipes of its own
+      return;
     } else {
-      $("recipes-message").textContent = "Finjan couldn't read your recipes just now.";
-      $("recipes-message").hidden = false;
+      unread = true;
     }
+    renderList();
   }
 
   function pick(chosen) {
@@ -137,6 +154,11 @@ export function showRecipes({ call, $, profileId }) {
     return load();
   }
 
+  function redraw() {
+    renderSorts();
+    renderList();
+  }
+
   renderSorts();
-  return load();
+  return { loaded: load(), redraw };
 }

@@ -12,13 +12,11 @@ import {
   recipeLine,
   recipesPath,
   sortKey,
+  sortNote,
 } from "../../src/finjan/api/iphone_app/recipes.js";
 
 test("the sorts are the hub's, and an unknown kept one falls back to name", () => {
-  assert.deepEqual(
-    RECIPE_SORTS.map((choice) => choice.sort),
-    ["name", "favourite", "rating", "recent", "most_used"],
-  );
+  assert.deepEqual(RECIPE_SORTS, ["name", "favourite", "rating", "recent", "most_used"]);
   assert.equal(knownSort("most_used"), "most_used");
   assert.equal(knownSort("colour"), "name");
   assert.equal(knownSort(undefined), "name");
@@ -48,4 +46,14 @@ test("brewable recipes come first, each group in the hub's order", () => {
     { name: "Alpha", brewable: true },
   ];
   assert.deepEqual(brewableFirst(hubOrder).map((r) => r.name), ["Zed", "Alpha", "Odd"]);
+});
+
+test("in Arabic, each line and the hub's note read in Arabic", () => {
+  const recipe = { dripper: "omni", brewable: true, favourite: true, brews: 2, rating: null };
+  assert.match(recipeLine(recipe, "most_used", "ar"), /مفضّلة · حُضّرت مرتين$/);
+  assert.equal(brewCount(0, "ar"), "لم تُحضَّر بعد");
+  const list = { sort: "recent", sort_note: "No brews yet, so this list is in name order." };
+  assert.equal(sortNote(list, "en"), "No brews yet, so this list is in name order.");
+  assert.equal(sortNote(list, "ar"), "لا توجد تحضيرات بعد، لذلك القائمة مرتّبة حسب الاسم.");
+  assert.equal(sortNote({ sort: "name", sort_note: null }, "ar"), null);
 });
