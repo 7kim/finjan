@@ -15,3 +15,8 @@ All notable changes to Finjan are recorded here. The format follows
 - gitleaks secret scan before every commit via pre-commit (#8).
 - xbloom-py pinned at 0.8.0 (#8).
 - docs/setup.md and the first decision records (#8).
+- Machine driver interface shared by the real machine and the simulator: connect, disconnect, status, load recipe, start, stop and events (#9).
+- xBloom Studio driver that owns the one Bluetooth link, opens it only while something needs the machine and lets it go afterwards (#9).
+- Firmware check on every connect: the version is logged, with a warning when it isn't V12.0D.500 (#9).
+- A clear "held by another device" error when the xBloom app or another client holds the link (#9).
+- Layer check: bleak stays in the driver, and inside the driver only the link module imports xbloom-py's Bluetooth code (#9).

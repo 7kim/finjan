@@ -73,6 +73,7 @@ addopts = [
     "-ra",
     "--strict-markers",
     "--cov=finjan.core",
+    "--cov=finjan.driver",
     "--cov-report=term-missing",
     "--cov-fail-under=80",
 ]
@@ -105,7 +106,21 @@ source_modules = ["finjan.api", "finjan.mcp"]
 forbidden_modules = ["finjan.driver"]
 
 [[tool.importlinter.contracts]]
-name = "xBloom code lives only in the driver"
+name = "xBloom and Bluetooth code live only in the driver"
 type = "forbidden"
 source_modules = ["finjan.core", "finjan.api", "finjan.mcp"]
-forbidden_modules = ["xbloom"]
+forbidden_modules = ["xbloom", "bleak", "bleak_retry_connector"]
+
+# Inside the driver, only the link module imports xbloom-py and Bluetooth code (NFR-05,
+# NFR-07), so a firmware change touches one place.
+[[tool.importlinter.contracts]]
+name = "Only the driver's link module touches Bluetooth"
+type = "forbidden"
+source_modules = [
+    "finjan.driver.interface",
+    "finjan.driver.events",
+    "finjan.driver.firmware",
+    "finjan.driver.xbloom_driver",
+]
+forbidden_modules = ["xbloom", "bleak", "bleak_retry_connector"]
+allow_indirect_imports = true
