@@ -62,3 +62,7 @@ All notable changes to Finjan are recorded here. The format follows
 - Every brew request takes an `Idempotency-Key`; a retry with the same key gets the same request back and never brews twice, also after a hub restart. Keys are kept for 24 hours (#19).
 - A brew that fails before the machine starts it answers with a stable code, such as `not_on_standby`, `machine_held` or `low_water`, and nine new codes cover the rest (#19).
 - `FINJAN_MACHINE=simulator` now brews on the simulated xBloom Studio (#19).
+- Live brew status (FR-04): `GET /api/v1/live-brew/stream` streams the running brew's pour, weight and time left as server-sent events, and `GET /api/v1/live-brew` gives it once (#35).
+- When the machine stops reporting mid-brew, the live status says it is stale and leaves the old numbers out, until the machine reports again (#35).
+- The live status carries each pour's temperature as the recipe's target, named as a target, because the machine never reports a measured one (#35).
+- The simulated xBloom Studio can fall silent mid-brew and start reporting again, for tests (#35).

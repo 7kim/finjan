@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import uvicorn
 
 from finjan.api.app import create_app
+from finjan.core.brewing.live import LiveBrew
 from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
 from finjan.core.secrets import EXIT_CONFIG, install_log_redaction, load_secrets_or_exit
@@ -107,6 +108,8 @@ def main() -> None:
         machine=status_source(driver),
         # The brew action and the status read the same driver (decision 0016).
         queue=None if driver is None else brew_queue(engine, driver),
+        # The live brew status hears the same driver (#35, decision 0019).
+        live=LiveBrew(driver),
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
     uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)

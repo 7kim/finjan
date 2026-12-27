@@ -9,10 +9,11 @@ check the running API against it.
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response
+from fastapi.sse import EventSourceResponse
 
 import finjan
 from finjan.api.errors import documented, install_error_handlers
@@ -23,6 +24,7 @@ from finjan.api.models import (
     BrewRequest,
     BrewStart,
     Health,
+    LiveBrewStatus,
     MachineState,
     RecipeDetail,
     RecipeList,
@@ -46,6 +48,9 @@ with a stable `code` and a plain `message`.
 
 A brew request carries an `Idempotency-Key` header. A retry with the same key
 gets the same request back and never brews twice.
+
+The running brew's pour, weight and time left stream live from
+`/live-brew/stream` as server-sent events.
 """
 
 IDEMPOTENCY_KEY = "Idempotency-Key"
@@ -272,6 +277,57 @@ def get_brew(
     brew_id: Annotated[int, Path(ge=1, description="The brew's id in history.")],
 ) -> Brew:
     return Brew.from_core(hub.brew(brew_id))
+
+
+# --- The live brew (#35) ----------------------------------------------------
+
+
+def _json_errors(responses: dict[int | str, dict[str, Any]]) -> dict[int | str, dict[str, Any]]:
+    """Error responses for a route that streams: its errors are still JSON."""
+    return {
+        status: {
+            "description": response["description"],
+            "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+            },
+        }
+        for status, response in responses.items()
+    }
+
+
+LIVE_BREW = "/live-brew"
+
+
+@router.get(
+    LIVE_BREW,
+    operation_id="getLiveBrew",
+    tags=["brews"],
+    summary="The running brew now: pour, weight, time left",
+    description="The same status the stream sends, once. While the machine has stopped "
+    "reporting, `stale` is true and the readings are `null`.",
+    responses=documented(),
+)
+def get_live_brew(hub: HubDep) -> LiveBrewStatus:
+    return LiveBrewStatus.from_core(hub.live_status())
+
+
+@router.get(
+    f"{LIVE_BREW}/stream",
+    operation_id="streamLiveBrew",
+    tags=["brews"],
+    summary="Stream the running brew: pour, weight, time left, stale readings",
+    description="Server-sent events (`text/event-stream`), for an `EventSource`. The first "
+    "event is the status now; each later one is a newer status, sent when it changes: a "
+    "new pour, weight or time left, the brew's start and end, and when the machine stops "
+    "or starts reporting again (`stale`). A client that falls behind gets the newest "
+    "status, not a backlog. The stream stays open across brews; a comment line keeps it "
+    "alive when nothing changes. After a reconnect the first event is the status now.",
+    response_class=EventSourceResponse,
+    responses=_json_errors(documented()),
+)
+async def stream_live_brew(hub: HubDep) -> AsyncIterable[LiveBrewStatus]:
+    async for status in hub.watch_live_status():
+        yield LiveBrewStatus.from_core(status)
 
 
 def _build(*, run_background: bool) -> FastAPI:
