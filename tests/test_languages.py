@@ -205,3 +205,14 @@ def test_the_phones_page_follows_hakims_language(client: TestClient) -> None:
 
 def test_the_phones_page_is_english_without_hakim() -> None:
     assert page_language([]) is Language.ENGLISH
+
+
+def test_the_hub_serves_the_live_brew_panel(client: TestClient) -> None:
+    # Both surfaces import the live panel (#36) from beside the catalog.
+    answer = client.get(f"{STRINGS_PATH}/live.js")
+    assert answer.status_code == 200
+    assert "javascript" in answer.headers["content-type"]
+    assert 'from "./strings.js"' in answer.text
+    for name in ("pi_screen/screen.js", "iphone_app/app.js"):
+        script = (STRINGS_DIR.parent / name).read_text(encoding="utf-8")
+        assert 'from "../i18n/live.js"' in script

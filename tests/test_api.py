@@ -18,7 +18,9 @@ from finjan.api.app import API_PREFIX, create_app
 from finjan.api.errors import HTTP_STATUS, documented, install_error_handlers
 from finjan.api.models import RecipeSummary, SyncRunSummary
 from finjan.core.beans import BeanBagInvalidError, BeanBagNotFoundError
+from finjan.core.brewing.brew import BrewNotRunningError, BrewNotStoppedError
 from finjan.core.brewing.queue import (
+    NotYourBrewToStopError,
     NotYourRequestError,
     RequestNotFoundError,
     RequestNotWaitingError,
@@ -145,6 +147,9 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NameTapOnlyOnThePiError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
+    (BrewNotRunningError(7), ErrorCode.BREW_NOT_RUNNING, 409),
+    (NotYourBrewToStopError(7), ErrorCode.NOT_YOUR_BREW_TO_STOP, 403),
+    (BrewNotStoppedError(7, "The machine didn't answer."), ErrorCode.BREW_NOT_STOPPED, 502),
     (BeanBagNotFoundError(7), ErrorCode.BEAN_BAG_NOT_FOUND, 404),
     (
         BeanBagInvalidError((FieldProblem("weight_g", "must be more than 0 g"),)),

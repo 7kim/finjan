@@ -4529,6 +4529,150 @@
         }
       }
     },
+    "/api/v1/phone/brews/{brew_id}/stop": {
+      "post": {
+        "tags": [
+          "phones",
+          "brews"
+        ],
+        "summary": "Stop this phone's person's running brew",
+        "description": "Over the tailnet only. The person is the one the `finjan_phone` cookie belongs to; nobody else's brew can be stopped. Sends the machine one stop for the brew that is running now, when it is this person's own (FR-04). Answers once the stop was sent, with the brew still `started`; the machine's report of the stop ends it as `stopped`, with `stop_reason` `person`, on the live stream and in history. A stop the machine didn't take is never retried (`brew_not_stopped`): stop it at the machine.",
+        "operationId": "stopBrewFromThisPhone",
+        "parameters": [
+          {
+            "name": "brew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The running brew's id in history.",
+              "title": "Brew Id"
+            },
+            "description": "The running brew's id in history."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brew"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `not_your_brew_to_stop`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `brew_not_running`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `brew_not_stopped`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone/brews/{brew_id}/rating": {
       "put": {
         "tags": [
@@ -4799,6 +4943,143 @@
           },
           "500": {
             "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/brews/{brew_id}/stop": {
+      "post": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Stop the running brew from the Pi, whoever's brew it is",
+        "description": "Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi itself). The Pi stops any running brew, since it is the one control everyone at the machine can reach; `profile_id` is the person who tapped their name, or the brew's own person when nobody did, and the log names it. Sends the machine one stop for the brew that is running now, when it is this person's own (FR-04). Answers once the stop was sent, with the brew still `started`; the machine's report of the stop ends it as `stopped`, with `stop_reason` `person`, on the live stream and in history. A stop the machine didn't take is never retried (`brew_not_stopped`): stop it at the machine.",
+        "operationId": "stopBrewForProfile",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "brew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The running brew's id in history.",
+              "title": "Brew Id"
+            },
+            "description": "The running brew's id in history."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brew"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `brew_not_running`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `brew_not_stopped`",
             "content": {
               "application/json": {
                 "schema": {
@@ -5170,6 +5451,7 @@
           "phone_signed_in",
           "phone_signed_out",
           "phone_removed",
+          "brew_stopped",
           "recipe_made",
           "recipe_changed",
           "bean_bag_added",
@@ -5837,7 +6119,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why Finjan itself stopped the brew, or tried to: `whole_beans` when water started before the grinder had run. `null` when Finjan didn't stop it."
+            "description": "Why Finjan itself stopped the brew, or tried to: `whole_beans` when water started before the grinder had run, `person` when the person whose brew it is tapped Stop. `null` when Finjan didn't stop it."
           },
           "machine_reasons": {
             "items": {
@@ -6368,6 +6650,9 @@
           "pi_only",
           "not_over_tailscale",
           "no_usual",
+          "brew_not_running",
+          "not_your_brew_to_stop",
+          "brew_not_stopped",
           "bean_bag_not_found",
           "bean_bag_invalid",
           "brew_not_rateable",
@@ -8484,7 +8769,8 @@
       "StopReason": {
         "type": "string",
         "enum": [
-          "whole_beans"
+          "whole_beans",
+          "person"
         ],
         "title": "StopReason",
         "description": "Why Finjan itself stopped a brew, or tried to."

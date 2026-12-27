@@ -34,6 +34,10 @@ brews its profile's usual in one tap (#34, decision 0030): the profile comes
 from the phone, never from the request, so the brew counts for that phone's
 person.
 
+While a brew runs (#36, decision 0036), anyone at the Pi's touchscreen can stop
+it, whoever's brew it is, and a phone stops only its own person's brew; the hub
+sends the machine one stop and never retries it (NFR-04).
+
 Beans (#51, decision 0043) are shared: every profile sees the same bags, and
 each brew the machine starts takes its dose from the bag in use.
 
@@ -102,6 +106,7 @@ from finjan.core.brewing import (
     get_brew,
     list_brews,
 )
+from finjan.core.brewing.brew import BrewNotRunningError
 from finjan.core.brewing.keys import BrewKey, find_key, next_request_id, save_brew_id, save_key
 from finjan.core.brewing.live import LiveBrew, LiveStatus
 from finjan.core.brewing.queue import (
@@ -636,6 +641,69 @@ class Hub:
         """
         _require_the_pi_screen(source)
         return self.cancel_brew_request(request_id, profile, source=source)
+
+    # --- Stop the running brew (#36, FR-04) ---------------------------------
+
+    async def stop_brew_at_the_pi(
+        self, brew_id: int, profile: str, *, source: ActivitySource
+    ) -> BrewRecord:
+        """Stop the running brew from the Pi's touchscreen, whoever's brew it is (#36).
+
+        The Pi is the one control everyone at the machine can reach, so it stops
+        any running brew (a spilled or wrong cup, a missing filter). ``profile``
+        is the person who tapped their name, or the brew's own person when
+        nobody did; the log names it. Only from the Pi's touchscreen, as for
+        :meth:`start_brew_at_the_pi`. See :meth:`_stop_brew`.
+        """
+        _require_the_pi_screen(source)
+        require_profile(self._engine, profile)
+        return await self._stop_brew(brew_id, profile, source, anyones=True)
+
+    async def stop_brew_from_this_phone(
+        self, secret: str | None, brew_id: int, *, source: ActivitySource
+    ) -> BrewRecord:
+        """Stop the running brew for the person whose phone holds ``secret`` (#36).
+
+        The profile comes from the phone alone, as for :meth:`brew_usual`.
+
+        Raises:
+            PhoneNotSignedInError: No signed-in phone holds ``secret``.
+            And everything :meth:`_stop_brew` raises.
+        """
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        return await self._stop_brew(brew_id, phone.profile, source)
+
+    async def _stop_brew(
+        self, brew_id: int, profile: str, source: ActivitySource, *, anyones: bool = False
+    ) -> BrewRecord:
+        """Send the machine one stop for the running brew, and log it once for ``profile``.
+
+        Returns the brew as history has it once the stop was sent: still
+        ``started`` until the machine reports the stop, which ends it as
+        ``stopped`` with ``stop_reason`` ``person``. The live status (#35) shows
+        the end as for any brew.
+
+        Raises:
+            BrewNotRunningError: That brew isn't the one running now, or the hub
+                has no machine.
+            NotYourBrewToStopError: Another profile asked for it, and not from
+                the Pi (``anyones``).
+            BrewNotStoppedError: The machine didn't take the stop. Never retried.
+        """
+        noted = _Logged()
+        with contextlib.suppress(NoResultFound):
+            # The log names the brew only when history has it.
+            noted.brew_id = get_brew(self._engine, brew_id).id
+        with self._logged(ActivityAction.BREW_STOPPED, source, profile, noted) as logged:
+            if self._queue is None:
+                # No machine, so no brew can be running.
+                raise BrewNotRunningError(brew_id)
+            request = await self._queue.stop(brew_id, profile, anyones=anyones)
+            logged.recipe_id = request.account_recipe_id
+            logged.request_id = request.request_id
+            if request.profile != profile:
+                logged.detail = f"{request.profile}'s brew, stopped from the Pi"
+            return get_brew(self._engine, brew_id)
 
     async def answer_ready_check(
         self, request_id: int, answer: ReadyAnswer, *, source: ActivitySource

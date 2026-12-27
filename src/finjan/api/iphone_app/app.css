@@ -20,6 +20,7 @@
   --line: #5a4a3f;
   --bad: #ff9a8a;
   --good: #8fd694;
+  --warn: #ffd27a;
   color-scheme: dark;
 }
 
@@ -263,6 +264,47 @@ h3 {
 .recipe .detail,
 .recipe.not-brewable .name {
   color: var(--muted);
+}
+
+/* The live brew panel (#36, FR-04): the pour, then weight, time left and the
+   target temperature, above whatever view is open while a brew runs. */
+.live {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-end: var(--gap);
+  padding: var(--gap);
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 2px solid var(--primary);
+}
+
+.live-pour {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.readings {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px var(--gap);
+  margin: 0;
+}
+
+.readings dt {
+  color: var(--muted);
+}
+
+.readings dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.warning {
+  padding: 8px 12px;
+  border: 2px solid var(--warn);
+  border-radius: var(--radius);
+  color: var(--warn);
 }
 
 /* Where a recipe made in Finjan stands in the person's xBloom app (#44). */

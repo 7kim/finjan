@@ -76,6 +76,8 @@ class StopReason(StrEnum):
 
     WHOLE_BEANS = "whole_beans"
     """Water started before the grinder had run (NFR-21, #16)."""
+    PERSON = "person"
+    """The person whose brew it is tapped Stop on the Pi or their iPhone (#36, FR-04)."""
 
 
 @dataclass(frozen=True)
