@@ -15,6 +15,11 @@ request back and never asks for a second brew (decision 0016).
 Profiles (#26) are Hakim, his brother and a guest (decision 0017). Each keeps
 its own favourites, usual, language and history; the guest keeps nothing.
 
+The ready check (#28, decision 0024) runs inside the brew action at each
+request's turn, so no surface or AI can skip it. A person answers it when
+asking for a brew, and again when a queued brew's turn comes; an override for
+one brew is taken only from a person on the Pi or their iPhone.
+
 Every action that changes something writes exactly one entry to the activity
 log (#27, decision 0018): what, when, for which profile, from which surface and
 which AI, and whether it worked or the code it failed with. Each such action
@@ -46,7 +51,14 @@ from finjan.core.activity import (
     record_activity,
 )
 from finjan.core.backup import BackupRunner, BackupStatus, backup_status
-from finjan.core.brewing import Brewer, BrewFailure, BrewRecord, BrewStatus, get_brew, list_brews
+from finjan.core.brewing import (
+    Brewer,
+    BrewFailure,
+    BrewRecord,
+    BrewStatus,
+    get_brew,
+    list_brews,
+)
 from finjan.core.brewing.keys import BrewKey, find_key, next_request_id, save_brew_id, save_key
 from finjan.core.brewing.live import LiveBrew, LiveStatus
 from finjan.core.brewing.queue import (
@@ -66,6 +78,7 @@ from finjan.core.errors import (
     IdempotencyKeyReusedError,
     NoMachineError,
     ProfileNotFoundError,
+    ReadyCheckNotAskedError,
     SyncFailedError,
 )
 from finjan.core.machine import MachineStatus, MachineStatusSource
@@ -82,6 +95,7 @@ from finjan.core.profiles import (
     set_language,
     set_usual,
 )
+from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
 from finjan.core.sync import (
     DEFAULT_PROFILE,
     LocalRecipe,
@@ -130,9 +144,16 @@ started, and is no error to the request.
 """
 
 
-def brew_queue(engine: Engine, driver: MachineDriver) -> BrewQueue:
-    """The brew action and its queue on ``driver``, with request ids above every kept key."""
-    return BrewQueue(Brewer(engine, driver), first_request_id=next_request_id(engine))
+def brew_queue(
+    engine: Engine, driver: MachineDriver, *, ready: ReadyGate | None = None
+) -> BrewQueue:
+    """The brew action and its queue on ``driver``, with request ids above every kept key.
+
+    The brew action runs the hub's ready check (#28) at each request's turn:
+    ``ready``, or a new :class:`~finjan.core.ready.ReadyGate` with its defaults.
+    """
+    brewer = Brewer(engine, driver, ready_check=ready or ReadyGate())
+    return BrewQueue(brewer, first_request_id=next_request_id(engine))
 
 
 def _now() -> datetime:
@@ -146,6 +167,9 @@ class BrewRequestView:
     request: QueuedBrew
     brew: BrewRecord | None
     """The brew in history, once the request's turn came."""
+    ready_check_answer_by: datetime | None = None
+    """Set while the request's turn has come and it asks for its ready check (#28):
+    when it stops waiting for a person's answer and doesn't start."""
 
 
 @dataclass(frozen=True)
@@ -243,6 +267,8 @@ class Hub:
         self._noting: set[asyncio.Task[None]] = set()
         self._waiting_entries: dict[int, int] = {}
         """Log entry ids of brew requests still waiting for their brew, by request id."""
+        self._ready = _ready_gate(queue)
+        """The ready check the queue's brew action runs (#28). None with no machine."""
 
     def info(self) -> HubInfo:
         """The hub's version and the xbloom-py version it runs on."""
@@ -305,8 +331,16 @@ class Hub:
         profile: str = DEFAULT_PROFILE,
         *,
         source: ActivitySource,
+        ready: ReadyAnswer | None = None,
     ) -> StartedBrewRequest:
         """Ask for a brew of a synced recipe, once for each idempotency key.
+
+        ``ready`` is a person's ready check answer (#28): beans, filter, water
+        and cup in place, or an override for this one brew. It counts when the
+        request's turn comes at once; with none, that brew doesn't start. A
+        request that waits in the queue is asked again when its turn comes,
+        through :meth:`answer_ready_check`. An answer that wasn't a person's
+        to give is refused before anything is queued.
 
         A new key asks the queue for a brew. A key already used by ``profile``
         within a day gives that same request back, as it stands now, and asks
@@ -322,12 +356,15 @@ class Hub:
             BrewNotStartedError: The brew failed before the machine started it,
                 with the code for why. A retry with the key gets the same error.
             NoMachineError: The hub has no machine to brew on.
+            ReadyCheckNeedsAPersonError: ``ready`` wasn't a person's to give.
         """
         require_profile(self._engine, profile)
         with self._logged(
             ActivityAction.BREW_REQUESTED, source, profile, _Logged(recipe_id=recipe_id)
         ) as logged:
             queue = self._brewing()
+            if ready is not None:
+                accept_answer(ready, source)
             now = self._clock()
             kept = find_key(self._engine, profile, key, now)
             if kept is not None:
@@ -341,6 +378,9 @@ class Hub:
             # Nothing awaits between the look-up and the save, so two requests with
             # one key can't both get here.
             ticket = queue.request(recipe_id, profile)
+            if self._expect_ready(ticket, ready, source):
+                # The answer is part of this request, so its one entry says what it was.
+                logged.detail = None if ready is None else ready.detail
             logged.request_id = ticket.request_id
             save_key(self._engine, profile, key, recipe_id, ticket.request_id, now)
             self._note_brew_when_started(ticket)
@@ -385,6 +425,41 @@ class Hub:
                 raise RequestNotFoundError(request_id)
             view = self._view(self._queue.cancel(request_id, profile))
             logged.recipe_id = view.request.account_recipe_id
+            return view
+
+    async def answer_ready_check(
+        self, request_id: int, answer: ReadyAnswer, *, source: ActivitySource
+    ) -> BrewRequestView:
+        """Answer the ready check of a brew request whose turn has come (#28, FR-02).
+
+        A person says beans, filter, water and cup are in place, or skips the
+        check for this one brew. Returns once the machine has started the brew,
+        like :meth:`start_brew`. The log gets one entry, for the brew's owner.
+
+        Raises:
+            RequestNotFoundError: No brew request has that id.
+            ReadyCheckNeedsAPersonError: The answer wasn't a person's to give.
+            ReadyCheckNotAskedError: The request isn't asking for its ready check.
+            BrewNotStartedError: The brew didn't start: something isn't in place,
+                or a later check stopped it, with the code for why.
+        """
+        if self._queue is None or self._ready is None:
+            raise RequestNotFoundError(request_id)
+        request = self._queue.get(request_id)
+        action = (
+            ActivityAction.READY_CHECK_OVERRIDDEN
+            if answer.override
+            else ActivityAction.READY_CHECK_ANSWERED
+        )
+        noted = _Logged(
+            recipe_id=request.account_recipe_id, request_id=request_id, detail=answer.detail
+        )
+        with self._logged(action, source, request.profile, noted) as logged:
+            accept_answer(answer, source)
+            if not self._ready.answer(request_id, GivenAnswer(answer, source)):
+                raise ReadyCheckNotAskedError(request_id)
+            view = await self._settled(self._queue.get(request_id))
+            logged.brew_id = None if view.brew is None else view.brew.id
             return view
 
     def brews(self, limit: int = 50) -> list[BrewRecord]:
@@ -552,7 +627,26 @@ class Hub:
 
     def _view(self, request: QueuedBrew) -> BrewRequestView:
         brew = None if request.brew_id is None else get_brew(self._engine, request.brew_id)
-        return BrewRequestView(request=request, brew=brew)
+        answer_by = None if self._ready is None else self._ready.answer_by(request.request_id)
+        return BrewRequestView(request=request, brew=brew, ready_check_answer_by=answer_by)
+
+    # --- The ready check (#28) --------------------------------------------
+
+    def _expect_ready(
+        self, ticket: BrewTicket, ready: ReadyAnswer | None, source: ActivitySource
+    ) -> bool:
+        """Tell the ready check about a new request, before its turn can run.
+
+        True when its turn came at once, so the answer it was made with counts.
+        """
+        assert self._ready is not None  # noqa: S101 - a hub with a queue has one
+        at_once = ticket.status is RequestStatus.RUNNING
+        self._ready.expect(
+            ticket.request_id,
+            at_once=at_once,
+            given=None if ready is None else GivenAnswer(ready, source),
+        )
+        return at_once
 
     def _kept_request(self, queue: BrewQueue, kept: BrewKey) -> QueuedBrew:
         """The request a kept key made: from the queue, or rebuilt after a restart."""
@@ -646,6 +740,17 @@ class Hub:
         await asyncio.gather(*timed)
         msg = "The hub's timed work stopped."  # pragma: no cover - both run until cancelled
         raise RuntimeError(msg)  # pragma: no cover
+
+
+def _ready_gate(queue: BrewQueue | None) -> ReadyGate | None:
+    """The queue's ready check. A queue whose brew action skips it can't brew for the hub."""
+    if queue is None:
+        return None
+    check = queue.ready_check
+    if not isinstance(check, ReadyGate):
+        msg = "The hub's brew queue must run the hub's ready check (#28): use brew_queue()."
+        raise TypeError(msg)
+    return check
 
 
 def _not_started(brew: BrewRecord) -> BrewNotStartedError:

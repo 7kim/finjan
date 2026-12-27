@@ -8,6 +8,9 @@
 
 import {
   POLL_MS,
+  READY_ITEMS,
+  allInPlace,
+  readyAnswer,
   START_TIMEOUT_MS,
   STATUS_MS,
   busyView,
@@ -28,7 +31,7 @@ const state = {
   recipes: [],
   busy: false,
   selected: null,
-  brew: null, // { recipe, key, requestId }
+  brew: null, // { recipe, key, requestId, ready }
   pollTimer: null,
 };
 
@@ -64,7 +67,7 @@ async function call(path, { method = "GET", body, headers = {}, timeoutMs = 1000
 }
 
 function show(id) {
-  for (const section of ["home", "confirm", "progress"]) {
+  for (const section of ["home", "confirm", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
 }
@@ -154,8 +157,35 @@ async function syncNow() {
 
 // --- Confirm: one recipe and its Brew button -----------------------------
 
+// --- The ready check (FR-03, #28): beans, filter, water and cup ------------
+
+// Each tick has the id `${name}-${item}`, such as confirm-ready-cup.
+function boxes(name) {
+  return READY_ITEMS.map((item) => $(`${name}-${item}`));
+}
+
+function ticked(name) {
+  return READY_ITEMS.filter((item) => $(`${name}-${item}`).checked);
+}
+
+function resetChecklist(name, button) {
+  for (const box of boxes(name)) box.checked = false;
+  $(button).disabled = true;
+}
+
+function watchChecklist(name, button) {
+  for (const box of boxes(name)) {
+    box.addEventListener("change", () => {
+      $(button).disabled = !allInPlace(ticked(name));
+    });
+  }
+}
+
 function openRecipe(recipe) {
   state.selected = recipe;
+  resetChecklist("confirm-ready", "brew");
+  $("confirm-check").hidden = !recipe.brewable;
+  $("skip-check").hidden = !recipe.brewable;
   $("confirm-name").textContent = recipe.name;
   $("confirm-detail").textContent = recipe.brewable
     ? dripperLabel(recipe.dripper)
@@ -195,11 +225,25 @@ function stopPolling() {
   }
 }
 
+function showTurn() {
+  if ($("turn").hidden) {
+    resetChecklist("turn-ready", "turn-brew");
+    $("turn-note").hidden = true;
+    $("turn-recipe").textContent = state.brew ? state.brew.recipe.name : "";
+    show("turn");
+  }
+}
+
 function followRequest(request) {
   state.brew.requestId = request.request_id;
   const shown = requestView(request);
-  renderProgress(shown);
   stopPolling();
+  if (shown.asking) {
+    showTurn();
+    state.pollTimer = setTimeout(pollRequest, POLL_MS);
+    return;
+  }
+  renderProgress(shown);
   if (isOver(request)) {
     refreshStatus();
     return;
@@ -237,7 +281,7 @@ async function startBrew() {
   try {
     const answer = await call("/brews", {
       method: "POST",
-      body: { recipe_id: recipe.id },
+      body: { recipe_id: recipe.id, ready: state.brew.ready },
       headers: { "Idempotency-Key": key },
       timeoutMs: START_TIMEOUT_MS,
     });
@@ -250,6 +294,44 @@ async function startBrew() {
   } catch {
     renderProgress(unreachableView());
   }
+}
+
+async function answerTurn(override) {
+  if (!state.brew || state.brew.requestId === undefined) return;
+  stopPolling();
+  $("turn-brew").disabled = true;
+  $("turn-skip").disabled = true;
+  $("turn-note").hidden = false;
+  $("turn-note").textContent = "Sending the recipe to the machine.";
+  try {
+    const answer = await call(`/queue/${state.brew.requestId}/ready`, {
+      method: "POST",
+      body: readyAnswer(ticked("turn-ready"), override),
+      timeoutMs: START_TIMEOUT_MS,
+    });
+    if (answer.ok && answer.data) {
+      followRequest(answer.data);
+    } else {
+      renderProgress(errorView(answer.status, answer.data));
+      refreshStatus();
+    }
+  } catch {
+    // Reading is safe; the next read shows whether the answer got there.
+    state.pollTimer = setTimeout(pollRequest, POLL_MS);
+  } finally {
+    $("turn-skip").disabled = false;
+  }
+}
+
+function tapBrew(override) {
+  if (!state.selected || !state.selected.brewable) return;
+  // One key per tap of Brew: a second tap is a second brew.
+  state.brew = {
+    recipe: state.selected,
+    key: newIdempotencyKey(),
+    ready: readyAnswer(ticked("confirm-ready"), override),
+  };
+  startBrew();
 }
 
 async function cancelBrew() {
@@ -283,12 +365,12 @@ function start() {
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
   $("done").addEventListener("click", backHome);
-  $("brew").addEventListener("click", () => {
-    if (!state.selected || !state.selected.brewable) return;
-    // One key per tap of Brew: a second tap is a second brew.
-    state.brew = { recipe: state.selected, key: newIdempotencyKey() };
-    startBrew();
-  });
+  $("brew").addEventListener("click", () => tapBrew(false));
+  $("skip-check").addEventListener("click", () => tapBrew(true));
+  $("turn-brew").addEventListener("click", () => answerTurn(false));
+  $("turn-skip").addEventListener("click", () => answerTurn(true));
+  watchChecklist("confirm-ready", "brew");
+  watchChecklist("turn-ready", "turn-brew");
   // The same key again: the hub gives back the first request, never a second brew.
   $("retry").addEventListener("click", startBrew);
   $("cancel").addEventListener("click", cancelBrew);

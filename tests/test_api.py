@@ -37,6 +37,8 @@ from finjan.core.errors import (
     NoXBloomAccountError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
+    ReadyCheckNeedsAPersonError,
+    ReadyCheckNotAskedError,
     SyncFailedError,
 )
 from finjan.core.hub import Hub
@@ -107,6 +109,12 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (ProfileKeepsNothingError("Guest"), ErrorCode.PROFILE_KEEPS_NOTHING, 409),
     (InvalidActivitySourceError("mcp names no AI."), ErrorCode.INVALID_ACTIVITY_SOURCE, 422),
     (NoXBloomAccountError("Brother"), ErrorCode.NO_XBLOOM_ACCOUNT, 409),
+    (
+        ReadyCheckNeedsAPersonError("An AI decided it alone."),
+        ErrorCode.READY_CHECK_NEEDS_A_PERSON,
+        403,
+    ),
+    (ReadyCheckNotAskedError(4), ErrorCode.READY_CHECK_NOT_ASKED, 409),
 ]
 
 

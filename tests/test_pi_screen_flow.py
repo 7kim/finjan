@@ -22,7 +22,7 @@ from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, create_app
 from finjan.driver.interface import BrewErrorReason
-from tests.fake_hub import FROM_PI, SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, READY_BODY, SeededHub, seeded_hub
 
 BREWABLE_ID = "r-1"
 TAP_S = 1.0
@@ -43,20 +43,32 @@ def client(seeded: SeededHub) -> Iterator[TestClient]:
 
 
 def tap_brew(client: TestClient, recipe_id: str = BREWABLE_ID) -> httpx.Response:
-    """What the screen sends on a tap of Brew: a new key for each tap."""
+    """What the screen sends on a tap of Brew: a new key for each tap, and the ready
+    check the person ticked (#28)."""
     response: httpx.Response = client.post(
         f"{API_PREFIX}/brews",
-        json={"recipe_id": recipe_id},
+        json={"recipe_id": recipe_id, "ready": READY_BODY},
         headers={"Idempotency-Key": str(uuid.uuid4())},
     )
     return response
 
 
 def follow(client: TestClient, request: dict[str, Any]) -> dict[str, Any]:
-    """Read the request, as the screen does each second, until it leaves the queue."""
+    """Read the request, as the screen does each second, until it leaves the queue.
+
+    When a queued brew's turn comes and it asks the ready check again, the
+    person ticks all four and taps Brew, as on the screen's turn view (#28).
+    """
     deadline = time.monotonic() + 10
     while request["status"] in ("waiting", "running"):
         assert time.monotonic() < deadline, request
+        if request.get("ready_check_answer_by"):
+            answer = client.post(
+                f"{API_PREFIX}/queue/{request['request_id']}/ready", json=READY_BODY
+            )
+            assert answer.status_code == 200, answer.text
+            request = answer.json()
+            continue
         time.sleep(0.01)
         answer = client.get(f"{API_PREFIX}/queue/{request['request_id']}")
         assert answer.status_code == 200
@@ -200,7 +212,7 @@ def test_try_again_with_the_same_key_never_brews_twice(
 ) -> None:
     # "Try again" appears only when the hub didn't answer; it resends the same key.
     key = str(uuid.uuid4())
-    body = {"recipe_id": BREWABLE_ID}
+    body = {"recipe_id": BREWABLE_ID, "ready": READY_BODY}
     first = client.post(f"{API_PREFIX}/brews", json=body, headers={"Idempotency-Key": key})
     again = client.post(f"{API_PREFIX}/brews", json=body, headers={"Idempotency-Key": key})
     assert first.json()["request_id"] == again.json()["request_id"]

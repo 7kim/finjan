@@ -23,6 +23,8 @@ from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.profiles import Language, ProfileRole
 from finjan.core.profiles import Profile as CoreProfile
+from finjan.core.ready import ReadyAnswer as CoreReadyAnswer
+from finjan.core.ready import ReadyItem, SaidBy
 from finjan.core.recipes import (
     Bypass,
     DripperType,
@@ -305,10 +307,43 @@ RECIPE_ID_FIELD = Field(
 )
 
 
+class ReadyAnswer(ApiModel):
+    """A person's answer to the ready check for one brew (FR-03, #28)."""
+
+    said_by: SaidBy = Field(
+        description="Who decided this answer: `person`, also when an AI passes on a "
+        "person's words, or `ai` when an AI decided it alone. An answer an AI decided "
+        "alone is always refused."
+    )
+    in_place: list[ReadyItem] = Field(
+        default_factory=list,
+        max_length=4,
+        description="What the person says is in place: `beans`, `filter`, `water` and "
+        "`cup`. The brew goes on only when all four are listed, or with `override`.",
+    )
+    override: bool = Field(
+        default=False,
+        description="True to skip the ready check for this one brew. Taken only from a "
+        "person on the Pi (`Finjan-Surface: pi`) or their iPhone (`iphone`) with no "
+        "`Finjan-AI`; from anywhere else it is refused with `ready_check_needs_a_person`.",
+    )
+
+    def to_core(self) -> CoreReadyAnswer:
+        return CoreReadyAnswer(
+            said_by=self.said_by, in_place=frozenset(self.in_place), override=self.override
+        )
+
+
 class BrewStart(ApiModel):
-    """A brew to ask for: which synced recipe."""
+    """A brew to ask for: which synced recipe, and the person's ready check answer."""
 
     recipe_id: str = RECIPE_ID_FIELD
+    ready: ReadyAnswer | None = Field(
+        default=None,
+        description="The ready check answer. It counts when the brew's turn comes at once; "
+        "with none, that brew doesn't start (`not_ready`). A brew that waits in the queue "
+        "is asked again when its turn comes, at `POST /queue/{request_id}/ready`.",
+    )
 
 
 class Brew(ApiModel):
@@ -415,6 +450,11 @@ class BrewRequest(ApiModel):
         description="Its brew in history, once its turn came; `null` before, and for a "
         "request that never ran."
     )
+    ready_check_answer_by: datetime | None = Field(
+        description="Set while the request's turn has come and it asks for its ready "
+        "check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the "
+        "brew doesn't start. `null` otherwise."
+    )
 
     @classmethod
     def from_core(cls, view: BrewRequestView) -> Self:
@@ -428,6 +468,9 @@ class BrewRequest(ApiModel):
             position=request.position,
             message=request.message,
             brew=None if view.brew is None else Brew.from_core(view.brew),
+            ready_check_answer_by=(
+                None if view.ready_check_answer_by is None else _utc(view.ready_check_answer_by)
+            ),
         )
 
 

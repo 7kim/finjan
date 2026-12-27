@@ -4,8 +4,10 @@ The steps, in order, each run once:
 
 1. Read the recipe's local copy and run the limits check on it again (NFR-01,
    NFR-14). A recipe that fails is never sent.
-2. The ready check (FR-03). Stage 1 has none; stage 2 plugs its check in here
-   (#28) through ``Brewer(ready_check=...)``.
+2. The ready check (FR-03): a person says beans, filter, water and cup are in
+   place, or skips the check for this one brew. The hub's
+   :class:`~finjan.core.ready.ReadyGate` plugs in here through
+   ``Brewer(ready_check=...)`` (#28, decision 0024).
 3. Open the link and check the machine is on its home (standby) screen
    (NFR-22). Where the driver can't see the screen, the machine's own refusal
    of the recipe says so, and gets the same message.
@@ -105,6 +107,8 @@ class BrewRequest:
     profile: str
     account_recipe_id: str
     recipe: CheckedRecipe
+    request_id: int | None = None
+    """The queue's id for the brew request, when the queue asked for this brew."""
 
 
 class NotReadyError(Exception):
@@ -182,8 +186,22 @@ class Brewer:
         self._clock = clock
         self._following: set[asyncio.Task[BrewRecord]] = set()
 
-    async def brew(self, account_recipe_id: str, profile: str = DEFAULT_PROFILE) -> BrewRun:
+    @property
+    def ready_check(self) -> ReadyCheck:
+        """The ready check this brew action runs before the machine is touched."""
+        return self._ready_check
+
+    async def brew(
+        self,
+        account_recipe_id: str,
+        profile: str = DEFAULT_PROFILE,
+        *,
+        request_id: int | None = None,
+    ) -> BrewRun:
         """Brew the local copy of a synced recipe.
+
+        ``request_id`` is the queue's id for the request, passed on to the
+        ready check so it can find that request's answer (#28).
 
         Returns once the machine has started the brew, or as soon as a step
         fails. It never raises for a problem with the recipe or the machine:
@@ -193,7 +211,7 @@ class Brewer:
         record = add_brew(self._engine, profile, account_recipe_id, self._clock())
         try:
             checked = self._checked_recipe(record)
-            await self._run_ready_check(record, checked)
+            await self._run_ready_check(record, checked, request_id)
             stream, check = await self._start(record, checked)
         except _BrewEndedError as ended:
             return BrewRun(ended.record, None)
@@ -232,8 +250,12 @@ class Brewer:
                 f"{local.name} is outside the machine's limits, so it wasn't sent: {reasons}.",
             )
 
-    async def _run_ready_check(self, record: BrewRecord, checked: CheckedRecipe) -> None:
-        request = BrewRequest(record.id, record.profile, record.account_recipe_id, checked)
+    async def _run_ready_check(
+        self, record: BrewRecord, checked: CheckedRecipe, request_id: int | None
+    ) -> None:
+        request = BrewRequest(
+            record.id, record.profile, record.account_recipe_id, checked, request_id
+        )
         try:
             await self._ready_check(request)
         except NotReadyError as err:

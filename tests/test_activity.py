@@ -48,7 +48,7 @@ from finjan.core.errors import (
 from finjan.core.profiles import BROTHER, GUEST, HAKIM, Language
 from finjan.core.storage import ActivityRow, current_revision, migrate
 from finjan.core.storage.database import alembic_config
-from tests.fake_hub import FROM_PI, PI, SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, PI, READY, READY_BODY, SeededHub, answer_when_asked, seeded_hub
 from tests.test_profiles import keep_copy
 
 NOW = datetime(2026, 12, 27, 7, 0, tzinfo=UTC)
@@ -94,7 +94,7 @@ ACTIONS: list[tuple[str, Callable[[TestClient], Any], dict[str, object]]] = [
         "ask for a brew",
         lambda c: c.post(
             f"{API_PREFIX}/brews",
-            json={"recipe_id": "r-1"},
+            json={"recipe_id": "r-1", "ready": READY_BODY},
             headers={**FROM_PI, "Idempotency-Key": "one-brew"},
         ),
         {"action": ActivityAction.BREW_REQUESTED, "outcome": DONE, "recipe_id": "r-1"},
@@ -136,7 +136,9 @@ ACTIONS: list[tuple[str, Callable[[TestClient], Any], dict[str, object]]] = [
     (
         "set the guest's usual",
         lambda c: c.put(
-            f"{API_PREFIX}/profiles/guest/usual", json={"recipe_id": "r-1"}, headers=FROM_PI
+            f"{API_PREFIX}/profiles/guest/usual",
+            json={"recipe_id": "r-1"},
+            headers=FROM_PI,
         ),
         {"action": ActivityAction.USUAL_SET, "outcome": ErrorCode.PROFILE_KEEPS_NOTHING},
     ),
@@ -168,7 +170,7 @@ def test_each_hub_action_writes_exactly_one_entry_with_the_right_fields(
 def test_the_brew_entry_names_its_request_and_brew(seeded: SeededHub, client: TestClient) -> None:
     answer = client.post(
         f"{API_PREFIX}/brews",
-        json={"recipe_id": "r-1"},
+        json={"recipe_id": "r-1", "ready": READY_BODY},
         headers={SURFACE_HEADER: "iphone", "Idempotency-Key": "k-1"},
     ).json()
     entry = entries(seeded.hub._engine)[-1]
@@ -182,15 +184,21 @@ def test_the_brew_entry_names_its_request_and_brew(seeded: SeededHub, client: Te
 def test_a_retry_with_a_kept_key_writes_no_second_entry(client: TestClient) -> None:
     headers = {**FROM_PI, "Idempotency-Key": "retry-me"}
     for _ in range(3):
-        client.post(f"{API_PREFIX}/brews", json={"recipe_id": "r-1"}, headers=headers)
+        client.post(
+            f"{API_PREFIX}/brews", json={"recipe_id": "r-1", "ready": READY_BODY}, headers=headers
+        )
     logged = client.get(f"{API_PREFIX}/activity").json()["entries"]
     assert [e["action"] for e in logged] == ["brew_requested"]
 
 
 def test_a_key_reused_for_another_recipe_is_logged_as_refused(client: TestClient) -> None:
     headers = {**FROM_PI, "Idempotency-Key": "one-key"}
-    client.post(f"{API_PREFIX}/brews", json={"recipe_id": "r-1"}, headers=headers)
-    client.post(f"{API_PREFIX}/brews", json={"recipe_id": "r-2"}, headers=headers)
+    client.post(
+        f"{API_PREFIX}/brews", json={"recipe_id": "r-1", "ready": READY_BODY}, headers=headers
+    )
+    client.post(
+        f"{API_PREFIX}/brews", json={"recipe_id": "r-2", "ready": READY_BODY}, headers=headers
+    )
     logged = client.get(f"{API_PREFIX}/activity").json()["entries"]
     assert [(e["recipe_id"], e["outcome"]) for e in logged] == [
         ("r-2", "idempotency_key_reused"),
@@ -203,7 +211,7 @@ def test_a_brew_that_fails_before_it_starts_is_logged_with_its_code_and_brew(
 ) -> None:
     seeded.studio.water_low = True
     with pytest.raises(BrewNotStartedError) as caught:
-        asyncio.run(seeded.hub.start_brew("r-1", "dry", source=PI))
+        asyncio.run(seeded.hub.start_brew("r-1", "dry", source=PI, ready=READY))
     entry = entries(seeded.hub._engine)[-1]
     assert (entry.outcome, entry.ok) == (ErrorCode.LOW_WATER, False)
     assert entry.brew_id == caught.value.brew_id
@@ -215,20 +223,22 @@ def test_a_waiting_request_gets_its_brew_once_its_turn_comes(seeded: SeededHub) 
 
     async def run() -> tuple[int, int]:
         seeded.studio.timing.wall_s_per_s = 0.01
-        await hub.start_brew("r-1", "first", source=PI)
-        second = await hub.start_brew("r-1", "second", source=GAHWAJI)
+        await hub.start_brew("r-1", "first", source=PI, ready=READY)
+        second = await hub.start_brew("r-1", "second", source=GAHWAJI, ready=READY)
         assert second.view.request.status is RequestStatus.WAITING
         assert entries(hub._engine)[-1].brew_id is None
+        request_id = second.view.request.request_id
+        # Its turn asks the ready check again (#28); a person answers through Gahwaji.
+        view = await answer_when_asked(hub, request_id, source=GAHWAJI)
         async with asyncio.timeout(10):
-            while (view := hub.brew_request(second.view.request.request_id)).brew is None:
-                await asyncio.sleep(0.01)
             await seeded.studio.wait_until_idle()
             await asyncio.sleep(0.01)  # let the hub note the brew
         assert view.brew is not None
-        return second.view.request.request_id, view.brew.id
+        return request_id, view.brew.id
 
     request_id, brew_id = asyncio.run(run())
-    entry = entries(hub._engine)[-1]
+    requested = [e for e in entries(hub._engine) if e.action is ActivityAction.BREW_REQUESTED]
+    entry = requested[-1]
     assert (entry.request_id, entry.brew_id, entry.source) == (request_id, brew_id, GAHWAJI)
 
 
@@ -237,8 +247,8 @@ def test_a_cancel_names_the_recipe_it_cancelled(seeded: SeededHub) -> None:
 
     async def run() -> None:
         seeded.studio.timing.wall_s_per_s = 0.01
-        await hub.start_brew("r-1", "first", source=PI)
-        second = await hub.start_brew("r-1", "second", source=PI)
+        await hub.start_brew("r-1", "first", source=PI, ready=READY)
+        second = await hub.start_brew("r-1", "second", source=PI, ready=READY)
         hub.cancel_brew_request(second.view.request.request_id, source=PI)
         await seeded.studio.wait_until_idle()
 
@@ -252,7 +262,7 @@ def test_a_cancel_names_the_recipe_it_cancelled(seeded: SeededHub) -> None:
 
 
 def test_the_guests_brews_go_to_the_log(seeded: SeededHub) -> None:
-    asyncio.run(seeded.hub.start_brew("r-1", "visitor", GUEST, source=PI))
+    asyncio.run(seeded.hub.start_brew("r-1", "visitor", GUEST, source=PI, ready=READY))
     assert [(e.profile, e.action) for e in seeded.hub.activity(profile=GUEST)] == [
         (GUEST, ActivityAction.BREW_REQUESTED)
     ]
@@ -260,7 +270,7 @@ def test_the_guests_brews_go_to_the_log(seeded: SeededHub) -> None:
 
 def test_a_brew_for_an_unknown_profile_writes_nothing(seeded: SeededHub) -> None:
     with pytest.raises(ProfileNotFoundError):
-        asyncio.run(seeded.hub.start_brew("r-1", "a-key", "cousin", source=PI))
+        asyncio.run(seeded.hub.start_brew("r-1", "a-key", "cousin", source=PI, ready=READY))
     assert rows(seeded.hub._engine) == 0
 
 

@@ -27,6 +27,7 @@ const START_ERROR_TITLES = {
   recipe_outside_limits: "This recipe can't brew",
   recipe_not_supported: "This recipe can't brew yet",
   not_ready: "Not ready to brew",
+  ready_check_not_asked: "Not asking any more",
   sync_failed: "The sync didn't work",
 };
 
@@ -46,6 +47,25 @@ const FAILURE_TITLES = {
   recipe_not_supported: "This recipe can't brew yet",
   not_ready: "Not ready to brew",
 };
+
+/** The ready check's four things, in the order the screen asks (FR-03, #28). */
+export const READY_ITEMS = ["beans", "filter", "water", "cup"];
+
+/** True once every one of the four is ticked. */
+export function allInPlace(ticked) {
+  return READY_ITEMS.every((item) => ticked.includes(item));
+}
+
+/**
+ * The ready check answer the screen sends. A person tapped it on the Pi, so it
+ * is always said by a person; ``override`` skips the check for this one brew.
+ */
+export function readyAnswer(ticked, override = false) {
+  const inPlace = READY_ITEMS.filter((item) => ticked.includes(item));
+  return override
+    ? { said_by: "person", in_place: inPlace, override: true }
+    : { said_by: "person", in_place: inPlace };
+}
 
 const OVER = new Set(["done", "cancelled", "not_started"]);
 
@@ -158,6 +178,15 @@ export function requestView(request) {
       });
     }
     case "running":
+      if (request.ready_check_answer_by) {
+        // A queued brew's turn came: it asks the ready check again (FR-02, #28).
+        return view(
+          "asking",
+          "Your turn: ready check",
+          "Put in fresh beans, a filter, water and a cup, then tick each one.",
+          { over: false, asking: true },
+        );
+      }
       if (request.brew) return { ...brewView(request.brew), over: false };
       return view("starting", "Starting", "Sending the recipe to the machine.", { over: false });
     case "cancelled":

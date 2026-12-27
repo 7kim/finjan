@@ -37,7 +37,7 @@ from finjan.core.hub import RESTARTED_MESSAGE, START_FAILURES, Hub, brew_queue
 from finjan.core.machine import DriverMachineStatus, NoMachineDriver
 from finjan.core.storage import BrewRequestKeyRow
 from finjan.driver.simulator import SimulatedDriver
-from tests.fake_hub import FROM_PI, PI, SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, PI, READY, READY_BODY, SeededHub, seeded_hub
 from tests.test_brew import NOW
 
 BREWS = f"{API_PREFIX}/brews"
@@ -81,10 +81,16 @@ def brews_in_history(engine: Engine) -> int:
 def test_the_same_request_twice_with_one_key_brews_once_on_the_simulator(
     seeded: SeededHub, client: TestClient, engine: Engine
 ) -> None:
-    first = client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": KEY})
-    second = client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": KEY})
+    first = client.post(
+        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": KEY}
+    )
+    second = client.post(
+        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": KEY}
+    )
     wait_until_idle(client)
-    third = client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": KEY})
+    third = client.post(
+        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": KEY}
+    )
 
     assert (first.status_code, second.status_code, third.status_code) == (202, 202, 202)
     assert REPLAYED not in first.headers
@@ -102,7 +108,9 @@ def test_the_same_request_twice_with_one_key_brews_once_on_the_simulator(
 
 def test_a_new_key_is_a_new_brew(seeded: SeededHub, client: TestClient, engine: Engine) -> None:
     for key in ("key-one", "key-two"):
-        response = client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": key})
+        response = client.post(
+            BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": key}
+        )
         assert response.status_code == 202
         wait_until_idle(client)
     assert seeded.studio.accepted.count("start") == 2
@@ -111,7 +119,9 @@ def test_a_new_key_is_a_new_brew(seeded: SeededHub, client: TestClient, engine: 
 
 @pytest.mark.parametrize("key", ["", "has space", "x" * 129, "tab\tin"])
 def test_a_bad_key_is_an_invalid_request(client: TestClient, key: str) -> None:
-    response = client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": key})
+    response = client.post(
+        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": key}
+    )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_request"
 
@@ -127,7 +137,9 @@ def test_the_machine_is_busy_while_the_queue_runs_a_brew(
     seeded: SeededHub, client: TestClient
 ) -> None:
     seeded.studio.timing.wall_s_per_s = 0.01
-    client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": KEY})
+    client.post(
+        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": KEY}
+    )
     assert client.get(f"{API_PREFIX}/machine").json()["busy"] is True
     wait_until_idle(client)
     assert client.get(f"{API_PREFIX}/machine").json()["busy"] is False
@@ -135,7 +147,9 @@ def test_the_machine_is_busy_while_the_queue_runs_a_brew(
 
 def test_history_keeps_each_failure_with_its_reason(seeded: SeededHub, client: TestClient) -> None:
     seeded.studio.water_low = True
-    refused = client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": KEY})
+    refused = client.post(
+        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": KEY}
+    )
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "low_water"
 
@@ -151,10 +165,16 @@ def test_history_shows_a_whole_bean_stop_with_its_reason(
     seeded: SeededHub, client: TestClient
 ) -> None:
     seeded.studio.play_whole_bean_path()
-    client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": KEY})
+    client.post(
+        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": KEY}
+    )
     wait_until_idle(client)
     seeded.studio.play_whole_bean_path(False)
-    client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": "a-normal-one"})
+    client.post(
+        BREWS,
+        json={"recipe_id": "r-1", "ready": READY_BODY},
+        headers={"Idempotency-Key": "a-normal-one"},
+    )
     wait_until_idle(client)
 
     normal, stopped = client.get(BREWS).json()["brews"]
@@ -167,7 +187,9 @@ def test_history_shows_a_whole_bean_stop_with_its_reason(
 
 def test_history_limit(seeded: SeededHub, client: TestClient) -> None:
     for key in ("a", "b", "c"):
-        client.post(BREWS, json={"recipe_id": "nope"}, headers={"Idempotency-Key": key})
+        client.post(
+            BREWS, json={"recipe_id": "nope", "ready": READY_BODY}, headers={"Idempotency-Key": key}
+        )
     brews = client.get(BREWS, params={"limit": 2}).json()["brews"]
     assert [brew["recipe_id"] for brew in brews] == ["nope", "nope"]
     assert brews[0]["id"] > brews[1]["id"]
@@ -180,8 +202,8 @@ def test_history_limit(seeded: SeededHub, client: TestClient) -> None:
 def test_two_retries_at_once_ask_for_one_brew(seeded: SeededHub, engine: Engine) -> None:
     async def run() -> None:
         first, second = await asyncio.gather(
-            seeded.hub.start_brew("r-1", KEY, source=PI),
-            seeded.hub.start_brew("r-1", KEY, source=PI),
+            seeded.hub.start_brew("r-1", KEY, source=PI, ready=READY),
+            seeded.hub.start_brew("r-1", KEY, source=PI, ready=READY),
         )
         assert {first.replayed, second.replayed} == {False, True}
         assert first.view.request.request_id == second.view.request.request_id
@@ -194,9 +216,9 @@ def test_two_retries_at_once_ask_for_one_brew(seeded: SeededHub, engine: Engine)
 
 def test_a_key_reused_for_another_recipe_is_refused(seeded: SeededHub) -> None:
     async def run() -> None:
-        await seeded.hub.start_brew("r-1", KEY, source=PI)
+        await seeded.hub.start_brew("r-1", KEY, source=PI, ready=READY)
         with pytest.raises(IdempotencyKeyReusedError) as caught:
-            await seeded.hub.start_brew("r-2", KEY, source=PI)
+            await seeded.hub.start_brew("r-2", KEY, source=PI, ready=READY)
         assert caught.value.code is ErrorCode.IDEMPOTENCY_KEY_REUSED
         assert caught.value.details == ("The key first asked for recipe r-1.",)
         await seeded.studio.wait_until_idle()
@@ -206,11 +228,11 @@ def test_a_key_reused_for_another_recipe_is_refused(seeded: SeededHub) -> None:
 
 def test_keys_are_kept_per_profile(seeded: SeededHub, engine: Engine) -> None:
     async def run() -> None:
-        await seeded.hub.start_brew("r-1", KEY, source=PI)
+        await seeded.hub.start_brew("r-1", KEY, source=PI, ready=READY)
         await until_idle(seeded.hub)
         # The brother has no local copies yet, so his brew fails: but it is his own.
         with pytest.raises(BrewNotStartedError) as caught:
-            await seeded.hub.start_brew("r-1", KEY, BROTHER, source=PI)
+            await seeded.hub.start_brew("r-1", KEY, BROTHER, source=PI, ready=READY)
         assert caught.value.code is ErrorCode.RECIPE_NOT_FOUND
 
     asyncio.run(run())
@@ -220,7 +242,7 @@ def test_keys_are_kept_per_profile(seeded: SeededHub, engine: Engine) -> None:
 
 def test_a_retry_after_a_restart_finds_the_same_brew(seeded: SeededHub, engine: Engine) -> None:
     async def first_run() -> int:
-        started = await seeded.hub.start_brew("r-1", KEY, source=PI)
+        started = await seeded.hub.start_brew("r-1", KEY, source=PI, ready=READY)
         await seeded.studio.wait_until_idle()
         await asyncio.sleep(0)  # let the hub note the brew id
         assert started.view.brew is not None
@@ -232,13 +254,13 @@ def test_a_retry_after_a_restart_finds_the_same_brew(seeded: SeededHub, engine: 
     restarted = Hub(engine, seeded.hub._sync, NoMachineDriver(), queue=brew_queue(engine, driver))
 
     async def retry() -> None:
-        again = await restarted.start_brew("r-1", KEY, source=PI)
+        again = await restarted.start_brew("r-1", KEY, source=PI, ready=READY)
         assert again.replayed
         assert again.view.request.status is RequestStatus.DONE
         assert again.view.brew is not None
         assert again.view.brew.id == brew_id
         assert again.view.brew.status is BrewStatus.FINISHED
-        new = await restarted.start_brew("r-1", "a-new-key", source=PI)
+        new = await restarted.start_brew("r-1", "a-new-key", source=PI, ready=READY)
         assert new.view.request.request_id > again.view.request.request_id
         await driver.studio.wait_until_idle()
 
@@ -255,7 +277,7 @@ def test_a_request_lost_in_a_restart_says_so_and_never_brews(engine: Engine) -> 
     )
 
     async def retry() -> None:
-        again = await restarted.start_brew("r-1", KEY, source=PI)
+        again = await restarted.start_brew("r-1", KEY, source=PI, ready=READY)
         assert again.replayed
         assert again.view.request.request_id == 4
         assert again.view.request.status is RequestStatus.NOT_STARTED
@@ -280,7 +302,7 @@ def test_a_key_older_than_a_day_asks_for_a_new_brew(engine: Engine) -> None:
     hub._clock = lambda: later
 
     async def run() -> None:
-        started = await hub.start_brew("r-1", KEY, source=PI)
+        started = await hub.start_brew("r-1", KEY, source=PI, ready=READY)
         assert not started.replayed
         await migrate_and_seed.studio.wait_until_idle()
 
@@ -312,8 +334,8 @@ def test_cancel_through_the_hub(seeded: SeededHub) -> None:
 
     async def run() -> None:
         seeded.studio.timing.wall_s_per_s = 0.01
-        first = await hub.start_brew("r-1", "first", source=PI)
-        second = await hub.start_brew("r-1", "second", source=PI)
+        first = await hub.start_brew("r-1", "first", source=PI, ready=READY)
+        second = await hub.start_brew("r-1", "second", source=PI, ready=READY)
         assert second.view.request.status is RequestStatus.WAITING
         assert hub.brew_queue().busy
         assert [w.request.request_id for w in hub.brew_queue().waiting] == [
@@ -345,7 +367,7 @@ def test_a_hub_with_no_machine_can_read_but_not_brew(engine: Engine) -> None:
     with pytest.raises(BrewNotFoundError):
         hub.brew(1)
     with pytest.raises(NoMachineError) as caught:
-        asyncio.run(hub.start_brew("r-1", KEY, source=PI))
+        asyncio.run(hub.start_brew("r-1", KEY, source=PI, ready=READY))
     assert caught.value.code is ErrorCode.MACHINE_UNAVAILABLE
 
 
