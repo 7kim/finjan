@@ -143,6 +143,8 @@ def _machine(body: dict[str, Any]) -> None:
         "firmware": "V12.0D.500",
         "firmware_warning": None,
         "busy": False,
+        "water_low": None,
+        "water_left_when_low_ml": 270,
     }
 
 
@@ -153,6 +155,8 @@ def _idle(body: dict[str, Any]) -> None:
 
 def _recipe_list(body: dict[str, Any]) -> None:
     assert [r["name"] for r in body["recipes"]] == ["House omni", "Odd one"]
+    # The hub adds up each recipe's water (#39); the odd one's values still add up.
+    assert body["recipes"][0]["water_ml"] == 520
     assert [r["brewable"] for r in body["recipes"]] == [True, False]
     assert body["last_sync"]["ok"] is True
 
@@ -396,6 +400,7 @@ def _activity(body: dict[str, Any]) -> None:
     asked = next(e for e in entries if e["request_id"] == first_id and e["ok"])
     assert asked["brew_id"] == SEEN["first"]["brew"]["id"]
     assert any(e["outcome"] == "low_water" and not e["ok"] for e in entries)
+    assert any(e["outcome"] == "low_water_warning" and not e["ok"] for e in entries)
 
 
 def _only_the_guest(body: dict[str, Any]) -> None:
@@ -911,7 +916,7 @@ CASES = [
         before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
         headers=_key("contract-low-water"),
         json=R1,
-        check=_error("low_water"),
+        check=_error("low_water_warning"),
     ),
     Case(
         "retry the low-water brew with its key after filling the tank",
@@ -921,6 +926,16 @@ CASES = [
         before=_fresh,
         headers=_key("contract-low-water"),
         json=R1,
+        check=_error("low_water_warning"),
+    ),
+    Case(
+        "brew anyway with the tank low, and the machine refuses",
+        "post",
+        BREWS,
+        409,
+        before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
+        headers=_key("contract-low-water-anyway"),
+        json={"recipe_id": "r-1", "ready": {**READY_BODY, "brew_on_low_water": True}},
         check=_error("low_water"),
     ),
     Case(

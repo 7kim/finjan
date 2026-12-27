@@ -181,7 +181,7 @@ const brew = (fields) => ({
 
 const FAILURES = [
   "no_local_copy", "not_brewable", "limits", "not_ready", "machine_unavailable", "machine_held",
-  "not_on_standby", "low_water", "machine_busy", "machine_refused", "no_reply",
+  "not_on_standby", "low_water", "low_water_warning", "machine_busy", "machine_refused", "no_reply",
   "recipe_not_supported", "machine_error", "link_lost", "driver_error", "stop_failed",
 ];
 
@@ -198,6 +198,9 @@ test("every brew the Pi can show reads in Arabic", () => {
   }
   const low = pi.brewView(brew({ status: "failed", failure: "low_water", water_needed_ml: 300 }), "ar");
   assert.match(low.message, /300 مل/);
+  const warned = pi.brewView(brew({ status: "failed", failure: "low_water_warning", water_needed_ml: 520 }), "ar");
+  assert.match(warned.message, /520 مل/);
+  assert.equal(warned.brewAnyway, true);
   const finished = pi.brewView(brew({ grams: 241.46, seconds: 185 }), "ar");
   assert.deepEqual(finished.lines, ["الوزن: 241.5 غ", "الوقت: 3:05"]);
 });
@@ -218,7 +221,7 @@ test("every request, error and status line on the Pi reads in Arabic", () => {
     checkView(shown, shown.kind);
   }
   for (const code of [
-    "not_on_standby", "machine_held", "low_water", "machine_busy", "machine_unavailable",
+    "not_on_standby", "machine_held", "low_water", "low_water_warning", "machine_busy", "machine_unavailable",
     "machine_no_reply", "machine_refused", "recipe_not_found", "recipe_not_brewable",
     "recipe_outside_limits", "recipe_not_supported", "not_ready", "ready_check_not_asked",
     "sync_failed", "internal_error", "brand_new_code",
@@ -284,7 +287,7 @@ test("every iPhone view reads in Arabic", () => {
   for (const failure of FAILURES) {
     checkView(phone.brewView(brew({ status: "failed", failure, water_needed_ml: 300 }), "ar"), `phone ${failure}`);
   }
-  for (const code of ["no_usual", "not_ready", "low_water", "machine_unavailable", "ready_check_not_asked", "brand_new_code"]) {
+  for (const code of ["no_usual", "not_ready", "low_water", "low_water_warning", "machine_unavailable", "ready_check_not_asked", "brand_new_code"]) {
     checkView(phone.brewErrorView(409, { error: { code, message: "English.", details: [] } }, "ar"), `phone ${code}`);
   }
 });

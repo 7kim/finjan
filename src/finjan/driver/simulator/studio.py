@@ -21,6 +21,7 @@ from typing import NoReturn
 
 from finjan.driver.firmware import TESTED_FIRMWARE
 from finjan.driver.interface import (
+    LOW_WATER_LEFT_ML,
     BrewErrorReason,
     CommandRefusal,
     EventKind,
@@ -36,6 +37,9 @@ from finjan.driver.interface import (
 from finjan.driver.refusals import refusal_code, refusals_for
 
 log = logging.getLogger("finjan.driver.simulator")
+
+_EMPTY_ML = 1e-9
+"""Less water than this in a modelled tank counts as none."""
 
 EventListener = Callable[[MachineEvent], None]
 """Hears every event the machine sends over the link."""
@@ -164,7 +168,10 @@ class SimulatedStudio:
     - busy: a brew is running, or :attr:`busy_elsewhere` is true.
     - not on the standby screen: :attr:`on_standby` false.
     - held by another device: :meth:`hold_link`.
-    - low water: :attr:`water_low` true.
+    - low water: :attr:`water_low` true. By default the machine then refuses
+      every brew command and ends a brew at its next pouring reading. With
+      :meth:`tank_reads_low` the tank holds a set amount, and
+      :attr:`refuses_when_low` says whether the machine still refuses (#39).
 
     Args:
         firmware_version: What the machine reports on connect. None makes it
@@ -189,6 +196,13 @@ class SimulatedStudio:
         self.reporting = True
         """False while the machine sends nothing over the link: see :meth:`stop_reporting`."""
         self._water_low = False
+        self.refuses_when_low = True
+        """While the switch reads low: True refuses every brew command, as stage 1
+        models the machine; False takes the brew and pours until the tank is empty.
+        Which one the real xBloom Studio does is still to check (#39)."""
+        self.water_left_ml: float | None = None
+        """The water in the tank, when a scenario sets it with :meth:`tank_reads_low`.
+        None leaves it unmodelled: a tank that reads low ends a brew at once."""
         self._owner: object | None = None
         self._listener: EventListener | None = None
         self._on_lost: LinkLostListener | None = None
@@ -284,6 +298,25 @@ class SimulatedStudio:
         if command is not None and command not in COMMANDS:
             raise ValueError(f"Unknown command {command!r}; use one of {COMMANDS}")
         self._silent.append((command, took_it))
+
+    def tank_reads_low(self, left_ml: float = LOW_WATER_LEFT_ML, *, refuses: bool = False) -> None:
+        """The low-water switch trips with ``left_ml`` still in the tank (#39, NFR-23).
+
+        With ``refuses`` false the machine takes a brew anyway and pours until
+        the tank is empty, then ends the brew as ``no_water``. With it true it
+        refuses every brew command, as :attr:`water_low` alone does.
+        """
+        if left_ml < 0:
+            raise ValueError("A tank can't hold less than nothing")
+        self.water_left_ml = float(left_ml)
+        self.refuses_when_low = refuses
+        self.water_low = True
+
+    def fill_tank(self) -> None:
+        """Someone fills the tank: the switch reads full again."""
+        self.water_left_ml = None
+        self.refuses_when_low = True
+        self.water_low = False
 
     def at_pour(self, pour: int, action: StudioAction) -> None:
         """Run ``action`` when pour ``pour`` (1-based) of the next brew starts.
@@ -473,7 +506,7 @@ class SimulatedStudio:
         reasons = self._take_forced(command)
         if command not in _BREW_COMMANDS:
             return reasons
-        if self._water_low:
+        if self._water_low and self.refuses_when_low:
             reasons.append(CommandRefusal.NO_WATER)
         if self._brewing or self.busy_elsewhere:
             reasons.append(CommandRefusal.MACHINE_BUSY)
@@ -557,6 +590,8 @@ class SimulatedStudio:
             self._elapsed += step
             if flow_ml_s is not None:
                 self._weight += flow_ml_s * step
+                if self.water_left_ml is not None:
+                    self.water_left_ml = max(self.water_left_ml - flow_ml_s * step, 0.0)
                 self._emit(EventKind.WEIGHT, {"grams": round(self._weight, 1)})
             self._emit(
                 EventKind.TIME_LEFT, {"seconds": round(max(self._total - self._elapsed, 0.0), 1)}
@@ -567,11 +602,18 @@ class SimulatedStudio:
             self._end(EventKind.BREW_STOPPED, {"pour": self._pour, "by": "finjan"})
             raise _BrewOverError
         reason = self._fault
-        if reason is None and pouring and self._water_low:
+        if reason is None and self._tank_ran_out(pouring=pouring):
             reason = BrewErrorReason.NO_WATER
         if reason is not None:
             self._end(EventKind.BREW_ERROR, {"reason": reason.value, "pour": self._pour})
             raise _BrewOverError
+
+    def _tank_ran_out(self, *, pouring: bool) -> bool:
+        if not pouring:
+            return False
+        if self.water_left_ml is not None:
+            return self.water_left_ml <= _EMPTY_ML
+        return self._water_low
 
     def _end(self, kind: EventKind, detail: Mapping[str, object]) -> None:
         # Back on standby before the last event, so a listener that reads the

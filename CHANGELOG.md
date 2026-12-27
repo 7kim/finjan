@@ -7,6 +7,11 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Low-water warning (NFR-23, #39): while the tank's low-water switch reads low, a brew of a recipe that needs more than the about 270 ml left stops before anything reaches the machine, with `low_water_warning` (409) and the water it needs. The person can still go ahead with `brew_on_low_water: true` in the ready check answer; it skips nothing else.
+- The Pi touchscreen and the iPhone app show **Not enough water?** with **Brew anyway**, in English and Arabic (#39).
+- Each recipe now has `water_ml`, all the water it takes from the tank, and `GET /api/v1/machine` has `water_low` and `water_left_when_low_ml` (#39).
+- The simulated xBloom Studio's `tank_reads_low()` and `fill_tank()`: a low tank with water left, on a machine that brews anyway or refuses. Decision 0039 (#39).
+
 - Add a friend's recipe from an xBloom share link or its QR code (FR-14, #45). On the iPhone, **Add from a QR code or link** takes a photo of the code or a pasted link, shows the recipe and whether it is inside the machine's limits, and adds it to **Recipes you made** only when you tap **Add to my recipes**. One outside the limits can be opened in the editor first. A link or code that can't be read says why and adds nothing.
 - `POST /api/v1/profiles/{profile_id}/shared-recipes/preview`, `POST /api/v1/profiles/{profile_id}/shared-recipes` and `POST /api/v1/shared-recipes/read-qr` (grey levels in, the code's text out). Five error codes: `share_link_invalid`, `shared_recipe_not_found`, `xbloom_unavailable`, `qr_code_unreadable` and `shared_recipe_unreadable`, and the activity log action `recipe_added_from_link` (#45).
 - The hub now depends on zxing-cpp, to read QR codes. Decision 0042 (#45).
