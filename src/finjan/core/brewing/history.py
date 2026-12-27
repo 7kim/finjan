@@ -57,6 +57,15 @@ class BrewFailure(StrEnum):
     """The link dropped during the brew, so how it ended is unknown."""
     DRIVER_ERROR = "driver_error"
     """Any other problem the driver reported."""
+    STOP_FAILED = "stop_failed"
+    """Finjan tried to stop the brew and the machine didn't take the stop."""
+
+
+class StopReason(StrEnum):
+    """Why Finjan itself stopped a brew, or tried to."""
+
+    WHOLE_BEANS = "whole_beans"
+    """Water started before the grinder had run (NFR-21, #16)."""
 
 
 @dataclass(frozen=True)
@@ -81,6 +90,8 @@ class BrewRecord:
     requested_at: datetime
     started_at: datetime | None
     ended_at: datetime | None
+    stop_reason: StopReason | None = None
+    """Why Finjan stopped the brew, or tried to. None when Finjan didn't stop it."""
 
     @property
     def ok(self) -> bool:
@@ -108,6 +119,7 @@ def _record(row: BrewRow) -> BrewRecord:
         message=row.message,
         machine_reasons=tuple(row.machine_reasons or ()),
         water_needed_ml=row.water_needed_ml,
+        stop_reason=None if row.stop_reason is None else StopReason(row.stop_reason),
         grams=row.grams,
         seconds=row.seconds,
         firmware_version=row.firmware_version,
