@@ -65,4 +65,5 @@ jobs:
             echo "gitleaks missed a fake key"; exit 1
           fi
       - name: Scan the whole history
-        run: "$(go env GOPATH)/bin/gitleaks" git . --redact --verbose --no-banner
+        run: |
+          "$(go env GOPATH)/bin/gitleaks" git . --redact --verbose --no-banner
