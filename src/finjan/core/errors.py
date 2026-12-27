@@ -106,6 +106,12 @@ class ErrorCode(StrEnum):
     SHARED_RECIPE_UNREADABLE = "shared_recipe_unreadable"
     """xBloom's copy of a shared recipe has settings Finjan can't read, so it isn't added
     (#45)."""
+    NOT_ON_GUEST_MENU = "not_on_guest_menu"
+    """The guest asked for a recipe that isn't on the guest menu Hakim picked (#38, FR-06)."""
+    GUEST_MENU_FULL = "guest_menu_full"
+    """The guest menu already has as many recipes as a short menu holds (#38, FR-06)."""
+    OWNER_ONLY = "owner_only"
+    """Only the owner, Hakim, may do this, such as picking the guest menu (#38)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -496,3 +502,37 @@ class RatingOutOfRangeError(CoreError):
     def __init__(self, score: object, lowest: int, highest: int) -> None:
         self.score = score
         super().__init__(f"A cup's score is a whole number from {lowest} to {highest}.")
+
+
+class NotOnGuestMenuError(CoreError, LookupError):
+    """The guest asked for a recipe that isn't on the guest menu (#38, FR-06)."""
+
+    code = ErrorCode.NOT_ON_GUEST_MENU
+
+    def __init__(self, recipe_id: str) -> None:
+        self.recipe_id = recipe_id
+        super().__init__(
+            "That recipe isn't on the guest menu. Pick one of the coffees on the guest screen."
+        )
+
+
+class GuestMenuFullError(CoreError):
+    """The guest menu is full (#38, FR-06)."""
+
+    code = ErrorCode.GUEST_MENU_FULL
+
+    def __init__(self, most: int) -> None:
+        self.most = most
+        super().__init__(
+            f"The guest menu already has {most} recipes, the most it holds. Take one off "
+            "before adding another."
+        )
+
+
+class OwnerOnlyError(CoreError):
+    """Only the owner may do this (#38)."""
+
+    code = ErrorCode.OWNER_ONLY
+
+    def __init__(self) -> None:
+        super().__init__("Only Hakim, Finjan's owner, can pick the recipes on the guest menu.")

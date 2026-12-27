@@ -1817,7 +1817,7 @@
           "brews"
         ],
         "summary": "Ask for a brew for the person who tapped their name on the Pi",
-        "description": "Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi itself). The same as `POST /brews`, with the queue, the ready check and the same `Idempotency-Key` rules, but the brew, its history and its activity log entry belong to this profile, and the recipe is one of this profile's own synced recipes.",
+        "description": "Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi itself). The same as `POST /brews`, with the queue, the ready check and the same `Idempotency-Key` rules, but the brew, its history and its activity log entry belong to this profile, and the recipe is one of this profile's own synced recipes. For the guest (`/profiles/guest/brews`), the recipe is one on the guest menu instead: the brew goes to the activity log and counts in nobody's history.",
         "operationId": "startBrewForProfile",
         "parameters": [
           {
@@ -1919,7 +1919,7 @@
             }
           },
           "404": {
-            "description": "Not Found. Codes: `recipe_not_found`, `profile_not_found`",
+            "description": "Not Found. Codes: `recipe_not_found`, `profile_not_found`, `not_on_guest_menu`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4438,6 +4438,282 @@
         }
       }
     },
+    "/api/v1/guest/menu": {
+      "get": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "The guest menu: the short list of recipes a guest brews from",
+        "description": "The recipes Hakim put on the guest menu, from his own synced recipes, in the order he added them. A guest brews one on the Pi with `POST /profiles/guest/brews`; the brew goes to the activity log and counts in nobody's history. The menu shows no profile, history or setting.",
+        "operationId": "getGuestMenu",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestMenu"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/guest-menu/{recipe_id}": {
+      "put": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Put one of the owner's recipes on the guest menu",
+        "description": "Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi itself), and only for the owner, Hakim, after he tapped his name. The recipe must be one of his own synced recipes, and brewable. The menu holds at most 6. Adding one that is already on it is harmless. Answers with the menu as it now stands.",
+        "operationId": "addToGuestMenu",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The recipe's id in the xBloom account.",
+              "title": "Recipe Id"
+            },
+            "description": "The recipe's id in the xBloom account."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestMenu"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `owner_only`, `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `recipe_not_brewable`, `guest_menu_full`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "guest"
+        ],
+        "summary": "Take a recipe off the guest menu",
+        "description": "Only from the Pi's own touchscreen, and only for the owner, as for adding one. Harmless when the recipe isn't on the menu.",
+        "operationId": "removeFromGuestMenu",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The recipe's id in the xBloom account.",
+              "title": "Recipe Id"
+            },
+            "description": "The recipe's id in the xBloom account."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestMenu"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `owner_only`, `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/backup": {
       "get": {
         "tags": [
@@ -4526,7 +4802,9 @@
           "recipe_changed",
           "cup_rated",
           "recipe_version_restored",
-          "recipe_added_from_link"
+          "recipe_added_from_link",
+          "guest_menu_added",
+          "guest_menu_removed"
         ],
         "title": "ActivityAction",
         "description": "Every core action that writes an entry."
@@ -5438,6 +5716,9 @@
           "xbloom_unavailable",
           "qr_code_unreadable",
           "shared_recipe_unreadable",
+          "not_on_guest_menu",
+          "guest_menu_full",
+          "owner_only",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -5484,6 +5765,31 @@
         ],
         "title": "ErrorResponse",
         "description": "Every error response from API v1."
+      },
+      "GuestMenu": {
+        "properties": {
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeSummary"
+            },
+            "type": "array",
+            "title": "Recipes",
+            "description": "In the order Hakim added them, brewable or not. Each is Hakim's own synced recipe; the guest screen shows only the brewable ones."
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most",
+            "description": "The most recipes the guest menu holds."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recipes",
+          "most"
+        ],
+        "title": "GuestMenu",
+        "description": "The guest menu: the short list of Hakim's recipes a guest brews from (FR-06)."
       },
       "Health": {
         "properties": {
