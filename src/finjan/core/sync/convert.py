@@ -1,0 +1,72 @@
+"""Turn a recipe from the xBloom account into Finjan's typed recipe."""
+
+from enum import StrEnum
+from typing import cast
+
+from finjan.core.recipes import (
+    Bypass,
+    DripperType,
+    Pour,
+    PourPattern,
+    Recipe,
+    SpecialTemperature,
+    Temperature,
+)
+from finjan.driver.account import AccountPour, AccountRecipe
+
+
+def known[E: StrEnum](kind: type[E], value: str) -> E:
+    """The enum member for ``value``, or ``value`` itself if Finjan doesn't know it.
+
+    An unknown value is kept, not dropped, so the limits check names it as the
+    reason the recipe can't be brewed.
+    """
+    try:
+        return kind(value)
+    except ValueError:
+        return cast("E", value)
+
+
+def _whole(value: float) -> int:
+    """A whole number as an int. Anything else is kept as it is, so the check refuses it."""
+    if value.is_integer():
+        return int(value)
+    return cast("int", value)
+
+
+def _temperature(value: float | str) -> Temperature:
+    if isinstance(value, str):
+        return known(SpecialTemperature, value)
+    return _whole(value)
+
+
+def _pour(pour: AccountPour) -> Pour:
+    return Pour(
+        water_ml=pour.water_ml,
+        temperature=_temperature(pour.temperature),
+        pattern=known(PourPattern, pour.pattern),
+        flow_ml_s=pour.flow_ml_s,
+        pause_s=_whole(pour.pause_s),
+        agitate_before=pour.agitate_before,
+        agitate_after=pour.agitate_after,
+    )
+
+
+def recipe_from_account(recipe: AccountRecipe) -> Recipe:
+    """Finjan's recipe for one recipe from the account, before the limits check."""
+    bypass = None
+    if recipe.bypass_water_ml is not None and recipe.bypass_temperature is not None:
+        bypass = Bypass(
+            water_ml=recipe.bypass_water_ml,
+            temperature=_temperature(recipe.bypass_temperature),
+        )
+    return Recipe(
+        name=recipe.name,
+        dripper=known(DripperType, recipe.dripper),
+        dose_g=recipe.dose_g,
+        ratio=recipe.ratio,
+        grind=_whole(recipe.grind),
+        grinder_speed_rpm=_whole(recipe.grinder_speed_rpm),
+        pours=tuple(_pour(pour) for pour in recipe.pours),
+        bypass=bypass,
+    )

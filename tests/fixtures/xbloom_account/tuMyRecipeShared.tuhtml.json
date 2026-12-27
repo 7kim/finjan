@@ -1,0 +1,22 @@
+{
+  "result": "success",
+  "list": [
+    {
+      "tableId": 201,
+      "theName": "Saved tea",
+      "dose": 3.0,
+      "grandWater": 20.0,
+      "grinderSize": 0.0,
+      "isSetGrinderSize": 2,
+      "rpm": 60,
+      "pourCount": 1,
+      "pourList": [
+        {"tableId": 7, "recipeId": 201, "theName": "Steep", "volume": 60.0, "temperature": 85.0, "pattern": 1, "flowRate": 3.0, "pausing": 59, "isEnableVibrationBefore": 2, "isEnableVibrationAfter": 2}
+      ],
+      "cupType": 4,
+      "cupTypeName": "Tea",
+      "isEnableBypassWater": 2,
+      "createTimeStamp": 1766800000004
+    }
+  ]
+}

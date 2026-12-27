@@ -1,4 +1,4 @@
-# 0007: A simulated xBloom Studio stands in for the machine behind the driver interface
+# 0009: A simulated xBloom Studio stands in for the machine behind the driver interface
 
 - Status: Accepted, to check against the machine's behaviour as #7 and #11 record it
 - Date: 27 Dec 2026
