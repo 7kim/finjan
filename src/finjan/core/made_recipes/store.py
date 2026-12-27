@@ -13,6 +13,7 @@ own (Q-03), so it can't make or change one.
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
@@ -39,6 +40,52 @@ class MadeRecipeNotFoundError(CoreError, LookupError):
         super().__init__(f"{profile_id} has no recipe {recipe_id} made in Finjan.")
 
 
+class XBloomState(StrEnum):
+    """How a recipe made in Finjan stands in its maker's xBloom account (#44)."""
+
+    WRITTEN = "written"
+    """The newest save is in the account, so it shows in the maker's xBloom app."""
+    WAITING = "waiting"
+    """The newest save goes to the account at the profile's next sync."""
+    FAILED = "failed"
+    """Writing the newest save failed. It stays in Finjan and is tried again at the next sync."""
+    NO_ACCOUNT = "no_account"
+    """The profile has no xBloom account linked, so there is nowhere to write it yet."""
+
+
+@dataclass(frozen=True)
+class XBloomCopy:
+    """Where a recipe made in Finjan is in its maker's xBloom account (#44)."""
+
+    state: XBloomState
+    account_recipe_id: str | None = None
+    """The recipe's id in the account, once it has been written there."""
+    written_at: datetime | None = None
+    """When the last write worked."""
+    error: str | None = None
+    """Why the newest save couldn't be written, when ``state`` is ``FAILED``."""
+    failed_at: datetime | None = None
+
+
+def _xbloom_copy(row: MadeRecipeRow, *, linked: bool) -> XBloomCopy:
+    if row.xbloom_written_save == row.saves:
+        state = XBloomState.WRITTEN
+    elif not linked:
+        state = XBloomState.NO_ACCOUNT
+    elif row.xbloom_write_error is not None:
+        state = XBloomState.FAILED
+    else:
+        state = XBloomState.WAITING
+    failed = state is XBloomState.FAILED
+    return XBloomCopy(
+        state=state,
+        account_recipe_id=row.xbloom_recipe_id,
+        written_at=row.xbloom_written_at,
+        error=row.xbloom_write_error if failed else None,
+        failed_at=row.xbloom_write_failed_at if failed else None,
+    )
+
+
 class MadeRecipeVersionNotFoundError(CoreError, LookupError):
     """The recipe has no version with that number (#43)."""
 
@@ -62,6 +109,8 @@ class MadeRecipe:
     changed_at: datetime
     version: int = 1
     """The number of the newest version, which is what ``recipe`` holds (#43)."""
+    xbloom: XBloomCopy = XBloomCopy(XBloomState.WAITING)
+    """How it stands in the maker's xBloom account (#44)."""
 
     @property
     def name(self) -> str:
@@ -92,7 +141,7 @@ class MadeRecipeVersion:
         return self.recipe.name
 
 
-def _made(row: MadeRecipeRow) -> MadeRecipe:
+def _made(row: MadeRecipeRow, *, linked: bool) -> MadeRecipe:
     return MadeRecipe(
         id=row.id,
         profile=row.profile,
@@ -100,6 +149,7 @@ def _made(row: MadeRecipeRow) -> MadeRecipe:
         made_at=row.made_at,
         changed_at=row.changed_at,
         version=row.version,
+        xbloom=_xbloom_copy(row, linked=linked),
     )
 
 
@@ -164,21 +214,21 @@ def list_made_recipes(engine: Engine, profile_id: str) -> list[MadeRecipe]:
 
     Raises the profile's errors: not found, or the guest, which keeps none.
     """
-    require_profile_with_data(engine, profile_id)
+    linked = require_profile_with_data(engine, profile_id).has_xbloom_account
     with Session(engine) as session:
         rows = session.scalars(
             select(MadeRecipeRow)
             .where(MadeRecipeRow.profile == profile_id)
             .order_by(MadeRecipeRow.name, MadeRecipeRow.id)
         )
-        return [_made(row) for row in rows]
+        return [_made(row, linked=linked) for row in rows]
 
 
 def get_made_recipe(engine: Engine, profile_id: str, recipe_id: int) -> MadeRecipe:
     """One recipe the profile made. Raises :class:`MadeRecipeNotFoundError` for any other."""
-    require_profile_with_data(engine, profile_id)
+    linked = require_profile_with_data(engine, profile_id).has_xbloom_account
     with Session(engine) as session:
-        return _made(_own_row(session, profile_id, recipe_id))
+        return _made(_own_row(session, profile_id, recipe_id), linked=linked)
 
 
 def make_recipe(
@@ -189,8 +239,11 @@ def make_recipe(
     source: ActivitySource,
     clock: Callable[[], datetime],
 ) -> MadeRecipe:
-    """Save a new recipe for the profile that made it, as its version 1."""
-    require_profile_with_data(engine, profile_id)
+    """Save a new recipe for the profile that made it, as its version 1.
+
+    It waits to be written to xBloom.
+    """
+    linked = require_profile_with_data(engine, profile_id).has_xbloom_account
     recipe = _saved(checked)
     now = clock()
     with Session(engine) as session, session.begin():
@@ -200,12 +253,13 @@ def make_recipe(
             recipe=recipe_to_json(recipe),
             made_at=now,
             changed_at=now,
+            saves=1,
         )
         session.add(row)
         session.flush()
         _add_version(session, row, source=source)
         session.flush()
-        return _made(row)
+        return _made(row, linked=linked)
 
 
 def change_recipe(  # noqa: PLR0913 - which recipe, the change, then who and when
@@ -220,18 +274,24 @@ def change_recipe(  # noqa: PLR0913 - which recipe, the change, then who and whe
     """Save a change to one of the profile's own recipes, as its next version.
 
     The change replaces the recipe whole; the earlier versions stay (#43).
+    The new save waits to be written to xBloom, and the last write's failure,
+    which was about the save before, is cleared.
+
     Raises :class:`MadeRecipeNotFoundError` for a recipe the profile didn't make.
     """
-    require_profile_with_data(engine, profile_id)
+    linked = require_profile_with_data(engine, profile_id).has_xbloom_account
     recipe = _saved(checked)
     with Session(engine) as session, session.begin():
         row = _own_row(session, profile_id, recipe_id)
         row.name = recipe.name
         row.recipe = recipe_to_json(recipe)
         row.changed_at = clock()
+        row.saves += 1
+        row.xbloom_write_error = None
+        row.xbloom_write_failed_at = None
         _add_version(session, row, source=source)
         session.flush()
-        return _made(row)
+        return _made(row, linked=linked)
 
 
 def list_versions(engine: Engine, profile_id: str, recipe_id: int) -> list[MadeRecipeVersion]:
@@ -290,9 +350,10 @@ def restore_version(  # noqa: PLR0913 - which version, the checked recipe, who a
 
     ``checked`` is that version's recipe after ``check_before_save``, so a
     version from before a change to the limits can't come back outside them.
-    Every version stays, the restored one and those after it too.
+    Every version stays, the restored one and those after it too. Like any
+    save, it waits to be written to xBloom (#44).
     """
-    require_profile_with_data(engine, profile_id)
+    linked = require_profile_with_data(engine, profile_id).has_xbloom_account
     recipe = _saved(checked)
     with Session(engine) as session, session.begin():
         _own_version(session, profile_id, recipe_id, number)
@@ -300,6 +361,9 @@ def restore_version(  # noqa: PLR0913 - which version, the checked recipe, who a
         row.name = recipe.name
         row.recipe = recipe_to_json(recipe)
         row.changed_at = clock()
+        row.saves += 1
+        row.xbloom_write_error = None
+        row.xbloom_write_failed_at = None
         _add_version(session, row, source=source, restored_from=number)
         session.flush()
-        return _made(row)
+        return _made(row, linked=linked)

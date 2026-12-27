@@ -31,6 +31,9 @@ class ErrorCode(StrEnum):
     """Another device, such as the xBloom app, holds the Bluetooth link (NFR-05)."""
     LOW_WATER = "low_water"
     """The machine refused because the tank's low-water switch tripped (NFR-23)."""
+    LOW_WATER_WARNING = "low_water_warning"
+    """The tank reads low and the brew needs more water than is left; ask again with
+    ``brew_on_low_water`` to brew it anyway (NFR-23, #39)."""
     SYNC_FAILED = "sync_failed"
     """The recipe sync didn't work; the local copies are unchanged (FR-12)."""
     BREW_REQUEST_NOT_FOUND = "brew_request_not_found"
@@ -92,6 +95,17 @@ class ErrorCode(StrEnum):
     """A phone can rate only its own profile's brews (#55, FR-49)."""
     RATING_OUT_OF_RANGE = "rating_out_of_range"
     """A cup's score is a whole number from 1 to 5 (#55, FR-29)."""
+    SHARE_LINK_INVALID = "share_link_invalid"
+    """The text isn't an xBloom share link, or the link names no recipe (#45, FR-14)."""
+    SHARED_RECIPE_NOT_FOUND = "shared_recipe_not_found"
+    """xBloom has no recipe at this share link: removed, or the link is cut short (#45)."""
+    XBLOOM_UNAVAILABLE = "xbloom_unavailable"
+    """xBloom couldn't be reached to read a share link, so nothing was added (#45)."""
+    QR_CODE_UNREADABLE = "qr_code_unreadable"
+    """No QR code could be read in the picture (#45)."""
+    SHARED_RECIPE_UNREADABLE = "shared_recipe_unreadable"
+    """xBloom's copy of a shared recipe has settings Finjan can't read, so it isn't added
+    (#45)."""
     NOT_ON_GUEST_MENU = "not_on_guest_menu"
     """The guest asked for a recipe that isn't on the guest menu Hakim picked (#38, FR-06)."""
     GUEST_MENU_FULL = "guest_menu_full"
@@ -402,6 +416,57 @@ class NotOverTailscaleError(CoreError):
         super().__init__(
             "Finjan on the iPhone works over Tailscale only. Turn on Tailscale on this phone, "
             "then open Finjan again from the Home Screen."
+        )
+
+
+class ShareLinkInvalidError(CoreError, ValueError):
+    """The text isn't an xBloom share link, or the link names no recipe (#45)."""
+
+    code = ErrorCode.SHARE_LINK_INVALID
+
+
+class SharedRecipeNotFoundError(CoreError, LookupError):
+    """xBloom has no recipe at the share link (#45). Nothing was added."""
+
+    code = ErrorCode.SHARED_RECIPE_NOT_FOUND
+
+
+class XBloomUnavailableError(CoreError):
+    """xBloom couldn't be reached to read a share link (#45). Nothing was added."""
+
+    code = ErrorCode.XBLOOM_UNAVAILABLE
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(
+            "Finjan couldn't read the recipe from xBloom just now. Nothing was added. "
+            "Try again in a moment.",
+            details=(reason,),
+        )
+
+
+class QrCodeUnreadableError(CoreError, ValueError):
+    """No QR code could be read in the picture (#45)."""
+
+    code = ErrorCode.QR_CODE_UNREADABLE
+
+    def __init__(self, reason: str | None = None) -> None:
+        super().__init__(
+            "Finjan couldn't find a QR code in the picture. Hold the phone steady, fill the "
+            "picture with the code, then try again.",
+            details=() if reason is None else (reason,),
+        )
+
+
+class SharedRecipeUnreadableError(CoreError, ValueError):
+    """The shared recipe has settings Finjan can't read, so it wasn't added (#45)."""
+
+    code = ErrorCode.SHARED_RECIPE_UNREADABLE
+
+    def __init__(self, problems: tuple[str, ...]) -> None:
+        super().__init__(
+            "Finjan can't read every setting of this shared recipe, so it wasn't added.",
+            details=problems,
         )
 
 

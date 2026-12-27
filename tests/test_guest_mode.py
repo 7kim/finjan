@@ -329,7 +329,7 @@ def test_the_guest_menu_shows_no_profile_history_or_setting(client: TestClient) 
 
 
 def test_migration_0024_adds_the_guest_menu_and_takes_it_away(engine: Engine) -> None:
-    migrate(engine, "0026")
+    migrate(engine, "0027")
     assert "guest_menu" not in inspect(engine).get_table_names()
     migrate(engine, "0024")
     assert current_revision(engine) == "0024"
@@ -337,5 +337,5 @@ def test_migration_0024_adds_the_guest_menu_and_takes_it_away(engine: Engine) ->
     assert columns == {"id", "recipe_profile", "account_recipe_id", "added_at"}
     (foreign,) = inspect(engine).get_foreign_keys("guest_menu")
     assert (foreign["referred_table"], foreign["referred_columns"]) == ("profiles", ["id"])
-    command.downgrade(alembic_config(engine), "0026")
+    command.downgrade(alembic_config(engine), "0027")
     assert "guest_menu" not in inspect(engine).get_table_names()

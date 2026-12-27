@@ -80,3 +80,9 @@ class Recipe:
     grinder_speed_rpm: int
     pours: tuple[Pour, ...]
     bypass: Bypass | None = None
+
+    @property
+    def water_ml(self) -> float:
+        """All the water the brew takes from the tank: every pour and the bypass (NFR-23)."""
+        bypass = 0.0 if self.bypass is None else self.bypass.water_ml
+        return sum(pour.water_ml for pour in self.pours) + bypass

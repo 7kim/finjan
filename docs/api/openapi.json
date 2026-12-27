@@ -408,7 +408,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `machine_busy`, `machine_refused`, `not_ready`",
+            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `low_water_warning`, `machine_busy`, `machine_refused`, `not_ready`",
             "content": {
               "application/json": {
                 "schema": {
@@ -817,7 +817,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `low_water`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `ready_check_not_asked`, `recipe_not_brewable`",
+            "description": "Conflict. Codes: `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `ready_check_not_asked`, `recipe_not_brewable`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1929,7 +1929,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `machine_busy`, `machine_refused`, `not_ready`",
+            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `low_water_warning`, `machine_busy`, `machine_refused`, `not_ready`",
             "content": {
               "application/json": {
                 "schema": {
@@ -2275,7 +2275,7 @@
           "recipes"
         ],
         "summary": "Make a recipe in Finjan",
-        "description": "Checks the recipe against the machine's limits, then saves it for this profile (NFR-01). One outside the limits is refused with `recipe_outside_limits`, and `fields` names each field that failed, so the screen can show it there. Nothing is saved then. The guest keeps no recipes.",
+        "description": "Checks the recipe against the machine's limits, then saves it for this profile (NFR-01). One outside the limits is refused with `recipe_outside_limits`, and `fields` names each field that failed, so the screen can show it there. Nothing is saved then. The guest keeps no recipes. Once saved, the recipe is written to this profile's own xBloom account by a sync that starts after the answer (#44); `xbloom` says how that stands.",
         "operationId": "makeRecipe",
         "parameters": [
           {
@@ -2477,7 +2477,7 @@
           "recipes"
         ],
         "summary": "Change a recipe made in Finjan",
-        "description": "Replaces the whole recipe, after the same limits check as making one. One outside the limits is refused, naming each field in `fields`, and the saved recipe is unchanged. Only the profile that made it can change it: another profile's is `recipe_not_found`.",
+        "description": "Replaces the whole recipe, after the same limits check as making one. One outside the limits is refused, naming each field in `fields`, and the saved recipe is unchanged. Only the profile that made it can change it: another profile's is `recipe_not_found`. Once saved, the change is written over the same recipe in this profile's own xBloom account by a sync that starts after the answer (#44).",
         "operationId": "changeMadeRecipe",
         "parameters": [
           {
@@ -2794,7 +2794,7 @@
           "recipes"
         ],
         "summary": "Restore an earlier version of a recipe made in Finjan",
-        "description": "Makes that version the newest again: it is saved as a new version with the same settings, which names the one it restored. Every version stays. The restore is checked against the machine's limits like any save, so a version saved before the limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged then. Restoring the newest version saves it again as a new one.",
+        "description": "Makes that version the newest again: it is saved as a new version with the same settings, which names the one it restored. Every version stays. The restore is checked against the machine's limits like any save, so a version saved before the limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged then. Restoring the newest version saves it again as a new one. Like any save, the restored recipe is written to this profile's own xBloom account by a sync that starts after the answer (#44).",
         "operationId": "restoreMadeRecipeVersion",
         "parameters": [
           {
@@ -2911,6 +2911,309 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/shared-recipes/preview": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Show the recipe an xBloom share link names, before adding it",
+        "description": "Reads the recipe from xBloom's share page and checks it against the machine's limits. Nothing is saved, and nothing is logged. `can_save` says whether saving would add it as it is; `problems` names each setting outside the limits. A text that isn't a share link is `share_link_invalid`, a link xBloom has no recipe for is `shared_recipe_not_found`, and xBloom out of reach is `xbloom_unavailable`. The guest keeps no recipes.",
+        "operationId": "previewSharedRecipe",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRecipePreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `shared_recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `share_link_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `xbloom_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/shared-recipes": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Add the recipe an xBloom share link names to this profile's recipes",
+        "description": "Reads the link again, checks the recipe against the machine's limits, then saves it as one of this profile's recipes made in Finjan (NFR-01). One outside the limits is `recipe_outside_limits`, naming each field in `fields`; one with settings Finjan can't read is `shared_recipe_unreadable`. Nothing is saved then. The guest keeps no recipes. Once saved, the recipe is written to this profile's own xBloom account by a sync that starts after the answer, like any recipe made in Finjan (#44).",
+        "operationId": "addSharedRecipe",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeRecipe"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `shared_recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`, `recipe_outside_limits`, `share_link_invalid`, `shared_recipe_unreadable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `xbloom_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shared-recipes/read-qr": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Read the share link in a picture of a QR code",
+        "description": "The body is the picture as one grey level per pixel (0 to 255), row by row, `width` times `height` bytes, sent as `application/octet-stream`. The iPhone makes it from a photo, so the hub needs no image library. Nothing is saved. A picture with no code Finjan can read, or whose size doesn't match its bytes, is `qr_code_unreadable`.",
+        "operationId": "readQrCode",
+        "parameters": [
+          {
+            "name": "width",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "description": "The picture's size in pixels.",
+              "title": "Width"
+            },
+            "description": "The picture's size in pixels."
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "description": "The picture's size in pixels.",
+              "title": "Height"
+            },
+            "description": "The picture's size in pixels."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCodeText"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `qr_code_unreadable`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
               }
             }
           }
@@ -3792,7 +4095,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `low_water`, `machine_busy`, `machine_held`, `machine_refused`, `no_usual`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
+            "description": "Conflict. Codes: `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `no_usual`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4499,6 +4802,7 @@
           "recipe_changed",
           "cup_rated",
           "recipe_version_restored",
+          "recipe_added_from_link",
           "guest_menu_added",
           "guest_menu_removed"
         ],
@@ -5029,6 +5333,7 @@
           "machine_held",
           "not_on_standby",
           "low_water",
+          "low_water_warning",
           "machine_busy",
           "machine_refused",
           "no_reply",
@@ -5377,6 +5682,7 @@
           "not_on_standby",
           "machine_held",
           "low_water",
+          "low_water_warning",
           "sync_failed",
           "brew_request_not_found",
           "not_your_brew_request",
@@ -5405,6 +5711,11 @@
           "brew_not_rateable",
           "not_your_brew",
           "rating_out_of_range",
+          "share_link_invalid",
+          "shared_recipe_not_found",
+          "xbloom_unavailable",
+          "qr_code_unreadable",
+          "shared_recipe_unreadable",
           "not_on_guest_menu",
           "guest_menu_full",
           "owner_only",
@@ -5618,6 +5929,18 @@
             "title": "In Account",
             "description": "False once the recipe has left the xBloom account. The copy still brews."
           },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -5675,6 +5998,7 @@
           "brewable",
           "not_brewable_reason",
           "in_account",
+          "water_ml",
           "last_seen_at",
           "changed_at",
           "favourite",
@@ -5919,6 +6243,26 @@
             "type": "boolean",
             "title": "Busy",
             "description": "True while a brew runs."
+          },
+          "water_low": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Low",
+            "description": "True when the tank's low-water switch read low on the machine's last report; `null` before the machine has said. A brew reads the switch again when it starts (NFR-23)."
+          },
+          "water_left_when_low_ml": {
+            "type": "number",
+            "title": "Water Left When Low Ml",
+            "description": "About how much water is left in the tank once it reads low. A brew that needs more gets the `low_water_warning` first (NFR-23, #39).",
+            "examples": [
+              270
+            ]
           }
         },
         "additionalProperties": false,
@@ -5927,7 +6271,9 @@
           "connected",
           "firmware",
           "firmware_warning",
-          "busy"
+          "busy",
+          "water_low",
+          "water_left_when_low_ml"
         ],
         "title": "MachineState",
         "description": "The machine as the hub sees it now. Asking never connects to the machine."
@@ -5968,6 +6314,10 @@
             "minimum": 1.0,
             "title": "Version",
             "description": "The number of the newest version, which is what this holds (#43). 1 when the recipe is made, then one more for each change or restore."
+          },
+          "xbloom": {
+            "$ref": "#/components/schemas/MadeRecipeInXBloom",
+            "description": "How the recipe stands in the maker's own xBloom account (FR-13)."
           }
         },
         "additionalProperties": false,
@@ -5979,10 +6329,80 @@
           "settings",
           "made_at",
           "changed_at",
-          "version"
+          "version",
+          "xbloom"
         ],
         "title": "MadeRecipe",
         "description": "A recipe a person made in Finjan. It belongs to the profile that made it."
+      },
+      "MadeRecipeInXBloom": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/XBloomState",
+            "description": "`written`: the newest save is in the account and shows in the maker's xBloom app. `waiting`: it goes there at this profile's next sync, which a save starts at once. `failed`: the last try failed; the recipe stays in Finjan and is tried again at the next sync. `no_account`: the profile has no xBloom account linked yet."
+          },
+          "account_recipe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Recipe Id",
+            "description": "The recipe's id in the account once written, as the brew list knows it."
+          },
+          "written_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Written At",
+            "description": "UTC. When the last write worked."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last try failed, for a person, when `failed`."
+          },
+          "failed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed At",
+            "description": "UTC. When that try failed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "account_recipe_id",
+          "written_at",
+          "error",
+          "failed_at"
+        ],
+        "title": "MadeRecipeInXBloom",
+        "description": "How a recipe made in Finjan stands in its maker's own xBloom account (#44)."
       },
       "MadeRecipeList": {
         "properties": {
@@ -6382,6 +6802,22 @@
         "title": "ProfileRole",
         "description": "What a profile may do on the Pi."
       },
+      "QrCodeText": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "title": "Link",
+            "description": "The code's text. Preview it as a share link: the hub doesn't check it here."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "title": "QrCodeText",
+        "description": "What a picture's QR code holds."
+      },
       "ReadyAnswer": {
         "properties": {
           "said_by": {
@@ -6401,6 +6837,12 @@
             "type": "boolean",
             "title": "Override",
             "description": "True to skip the ready check for this one brew. Taken only from a person on the Pi (`Finjan-Surface: pi`) or their iPhone (`iphone`) with no `Finjan-AI`; from anywhere else it is refused with `ready_check_needs_a_person`.",
+            "default": false
+          },
+          "brew_on_low_water": {
+            "type": "boolean",
+            "title": "Brew On Low Water",
+            "description": "True when the person saw the `low_water_warning` and wants this one brew anyway: the tank reads low and the recipe needs more water than is left, so the machine may run out part way (NFR-23, #39). It doesn't skip the ready check.",
             "default": false
           }
         },
@@ -6510,6 +6952,18 @@
             "title": "In Account",
             "description": "False once the recipe has left the xBloom account. The copy still brews."
           },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -6535,6 +6989,7 @@
           "brewable",
           "not_brewable_reason",
           "in_account",
+          "water_ml",
           "last_seen_at",
           "changed_at",
           "settings"
@@ -6901,6 +7356,18 @@
             "title": "In Account",
             "description": "False once the recipe has left the xBloom account. The copy still brews."
           },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -6923,6 +7390,7 @@
           "brewable",
           "not_brewable_reason",
           "in_account",
+          "water_ml",
           "last_seen_at",
           "changed_at"
         ],
@@ -7168,6 +7636,76 @@
         "title": "SaidBy",
         "description": "Who decided the answer: a person, or an AI on its own."
       },
+      "SharedLink": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Link",
+            "description": "An xBloom share link, a share message with one in it, or a bare share id.",
+            "examples": [
+              "https://share-h5.xbloom.com/?id=7G6KCNhtht2+zWbf9U7Vnw=="
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "title": "SharedLink",
+        "description": "What a person pasted, or what a QR code held: an xBloom share link or a share message."
+      },
+      "SharedRecipePreview": {
+        "properties": {
+          "share_id": {
+            "type": "string",
+            "title": "Share Id",
+            "description": "The recipe's id in its share link."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecipeSettings"
+          },
+          "can_save": {
+            "type": "boolean",
+            "title": "Can Save",
+            "description": "True when saving would add it as it is. False while a setting is outside the machine's limits or can't be read: saving refuses it then."
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorField"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Each setting outside the machine's limits, named by field as an error's `fields` are. Empty when it is inside them."
+          },
+          "unreadable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable",
+            "description": "What Finjan couldn't read in xBloom's copy, in plain words. Usually empty."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "share_id",
+          "name",
+          "settings",
+          "can_save",
+          "problems",
+          "unreadable"
+        ],
+        "title": "SharedRecipePreview",
+        "description": "A shared recipe as saving would add it. Nothing is saved yet."
+      },
       "SignInCode": {
         "properties": {
           "code": {
@@ -7278,6 +7816,18 @@
             "type": "integer",
             "title": "Gone From Account",
             "description": "Local copies whose recipe is no longer in the account. They are kept."
+          },
+          "written": {
+            "type": "integer",
+            "title": "Written",
+            "description": "Recipes made in Finjan this run wrote to the account (#44).",
+            "default": 0
+          },
+          "write_failed": {
+            "type": "integer",
+            "title": "Write Failed",
+            "description": "Recipes made in Finjan this run couldn't write. They stay in Finjan and are tried again at the next sync.",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -7446,6 +7996,17 @@
         ],
         "title": "UsualChoice",
         "description": "The recipe to make a profile's usual."
+      },
+      "XBloomState": {
+        "type": "string",
+        "enum": [
+          "written",
+          "waiting",
+          "failed",
+          "no_account"
+        ],
+        "title": "XBloomState",
+        "description": "How a recipe made in Finjan stands in its maker's xBloom account (#44)."
       }
     }
   }

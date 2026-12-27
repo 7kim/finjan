@@ -265,6 +265,15 @@ h3 {
   color: var(--muted);
 }
 
+/* Where a recipe made in Finjan stands in the person's xBloom app (#44). */
+.recipe .detail.xbloom.written {
+  color: var(--good);
+}
+
+.recipe .detail.xbloom.failed {
+  color: var(--bad);
+}
+
 /* A recipe's history (#43): one card for each version, newest first. */
 .version {
   display: flex;
@@ -339,6 +348,21 @@ h3 {
 
 .pour legend {
   font-weight: 600;
+}
+
+/* Adding a friend's recipe (#45): the preview's lines, and lines that follow Finjan's own. */
+#shared-message,
+#shared-note {
+  white-space: pre-line;
+}
+
+.lines {
+  margin: 0 0 8px;
+  padding-inline-start: 20px;
+}
+
+.lines li {
+  margin: 4px 0;
 }
 
 /* Rate the cup after it brews (#55): five scores in a row, the tapped one filled in. */

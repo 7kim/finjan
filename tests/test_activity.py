@@ -213,7 +213,8 @@ def test_a_brew_that_fails_before_it_starts_is_logged_with_its_code_and_brew(
     with pytest.raises(BrewNotStartedError) as caught:
         asyncio.run(seeded.hub.start_brew("r-1", "dry", source=PI, ready=READY))
     entry = entries(seeded.hub._engine)[-1]
-    assert (entry.outcome, entry.ok) == (ErrorCode.LOW_WATER, False)
+    # r-1 needs more water than a low tank has left, so the hub warned first (#39).
+    assert (entry.outcome, entry.ok) == (ErrorCode.LOW_WATER_WARNING, False)
     assert entry.brew_id == caught.value.brew_id
     assert entry.request_id is not None
 

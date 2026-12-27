@@ -48,11 +48,16 @@ from finjan.core.errors import (
     PiOnlyError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
+    QrCodeUnreadableError,
     RatingOutOfRangeError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
+    SharedRecipeNotFoundError,
+    SharedRecipeUnreadableError,
+    ShareLinkInvalidError,
     SignInCodeWrongError,
     SyncFailedError,
+    XBloomUnavailableError,
 )
 from finjan.core.hub import Hub
 from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
@@ -138,6 +143,11 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NameTapOnlyOnThePiError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
+    (ShareLinkInvalidError("Not a share link."), ErrorCode.SHARE_LINK_INVALID, 422),
+    (SharedRecipeNotFoundError("No recipe there."), ErrorCode.SHARED_RECIPE_NOT_FOUND, 404),
+    (XBloomUnavailableError("xBloom is down."), ErrorCode.XBLOOM_UNAVAILABLE, 502),
+    (QrCodeUnreadableError(), ErrorCode.QR_CODE_UNREADABLE, 422),
+    (SharedRecipeUnreadableError(("pour 1",)), ErrorCode.SHARED_RECIPE_UNREADABLE, 422),
     (BrewNotRateableError(7, started=True), ErrorCode.BREW_NOT_RATEABLE, 409),
     (BrewNotRateableError(7, started=False), ErrorCode.BREW_NOT_RATEABLE, 409),
     (NotYourBrewError(7), ErrorCode.NOT_YOUR_BREW, 403),
@@ -310,6 +320,8 @@ def test_machine_status_before_the_driver_is_wired(engine: Engine) -> None:
             "firmware": None,
             "firmware_warning": None,
             "busy": False,
+            "water_low": None,
+            "water_left_when_low_ml": 270,
         }
 
 
@@ -326,6 +338,8 @@ def test_machine_status_comes_from_core(engine: Engine) -> None:
                 "to V12.0D.500."
             ),
             "busy": True,
+            "water_low": None,
+            "water_left_when_low_ml": 270,
         }
 
 
@@ -365,5 +379,9 @@ def test_machine_status_from_the_simulator(engine: Engine) -> None:
             "firmware": TESTED_FIRMWARE,
             "firmware_warning": None,
             "busy": False,
+            "water_low": False,
+            "water_left_when_low_ml": 270,
         }
+        driver.studio.water_low = True
+        assert test_client.get(f"{API_PREFIX}/machine").json()["water_low"] is True
         test_client.portal.call(driver.disconnect)

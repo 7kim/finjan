@@ -408,14 +408,15 @@ def test_a_migration_that_doesn_t_match_the_manifest_fails(
 def test_an_older_backup_is_brought_up_to_this_hub_s_migrations(
     make_tester: Callable[..., RestoreTester], live: Engine, remote: Path, tmp_path: Path
 ) -> None:
-    # A backup made before the restore test's own migration (0014): a copy of the live
-    # database taken back down to 0013, so every later migration has to run again.
-    older = tmp_path / "older.db"
+    # A backup made before the restore test's own migration (0014): a copy of the
+    # live database taken down to 0013 by the migrations themselves, so every
+    # migration after it (0019, 0020, 0026, 0027 and any later) is undone.
+    older = tmp_path / "older.sqlite3"
     source = sqlite3.connect(live.url.database or "")
-    copy = sqlite3.connect(older)
-    source.backup(copy)
-    copy.close()
+    target = sqlite3.connect(older)
+    source.backup(target)
     source.close()
+    target.close()
     older_engine = create_db_engine(older)
     command.downgrade(alembic_config(older_engine), "0013")
     older_engine.dispose()

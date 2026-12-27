@@ -30,6 +30,7 @@ import {
   READY_ITEMS,
   allInPlace,
   beansLine,
+  brewAnywayAnswer,
   readyAnswer,
   START_TIMEOUT_MS,
   STATUS_MS,
@@ -585,6 +586,7 @@ function renderProgress(shown) {
   $("result-warning").textContent = shown.warning ?? "";
   $("result-warning").hidden = !shown.warning;
   $("cancel").hidden = !shown.cancellable;
+  $("brew-anyway").hidden = !shown.brewAnyway;
   $("retry").hidden = !shown.retry;
   $("done").hidden = !shown.over;
   $("done").textContent = t(state.lang, shown.kind === "finished" ? "pi.done" : "pi.back_to_recipes");
@@ -593,7 +595,8 @@ function renderProgress(shown) {
 }
 
 function showError(status, body) {
-  state.redraw = () => renderProgress(errorView(status, body, state.lang));
+  const recipe = state.brew ? state.brew.recipe : null;
+  state.redraw = () => renderProgress(errorView(status, body, state.lang, recipe));
   state.redraw();
 }
 
@@ -728,6 +731,19 @@ function tapBrew(override) {
     recipe: state.selected,
     key: newIdempotencyKey(),
     ready: readyAnswer(ticked("confirm-ready"), override),
+  };
+  startBrew();
+}
+
+// The low-water warning (#39, NFR-23): the person goes ahead for this one brew.
+// It is a new brew request, so it gets a new key; the warned one never started.
+function brewAnyway() {
+  if (!state.brew) return;
+  state.brew = {
+    ...state.brew,
+    key: newIdempotencyKey(),
+    requestId: undefined,
+    ready: brewAnywayAnswer(state.brew.ready),
   };
   startBrew();
 }
@@ -879,6 +895,7 @@ function start() {
   watchChecklist("turn-ready", "turn-brew");
   // The same key again: the hub gives back the first request, never a second brew.
   $("retry").addEventListener("click", startBrew);
+  $("brew-anyway").addEventListener("click", brewAnyway);
   $("cancel").addEventListener("click", cancelBrew);
   // Nothing on this screen needs a right click or a long press.
   document.addEventListener("contextmenu", (event) => event.preventDefault());

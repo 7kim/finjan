@@ -4,12 +4,11 @@ One row for each recipe Hakim put on the guest menu: whose synced recipe it is,
 its id in that xBloom account, and when it was added. The menu starts empty, so
 the Pi shows no Guest button until Hakim picks a recipe.
 
-It follows 0026, the recipe versions (#43), the newest migration on main
-when this was written. If another migration merges first, this one's
-``down_revision`` moves to it, so the history stays one line.
+It follows 0027, the xBloom writes (#44), the newest migration on main when
+this merged, so the history stays one line.
 
 Revision ID: 0024
-Revises: 0026
+Revises: 0027
 Create Date: 2026-12-27
 """
 
@@ -19,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0024"
-down_revision: str | None = "0026"
+down_revision: str | None = "0027"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -25,7 +25,7 @@ from finjan.core.backup import (
     RestoreTrigger,
     TableCount,
 )
-from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus, StopReason
+from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
@@ -36,6 +36,8 @@ from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
 from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
+from finjan.core.made_recipes import XBloomCopy as CoreXBloomCopy
+from finjan.core.made_recipes import XBloomState
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
@@ -55,6 +57,7 @@ from finjan.core.recipes import (
     Temperature,
 )
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
+from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
 
 
@@ -118,6 +121,16 @@ class MachineState(ApiModel):
         "was tested on; `null` for that version and before the first connect (NFR-07)."
     )
     busy: bool = Field(description="True while a brew runs.")
+    water_low: bool | None = Field(
+        description="True when the tank's low-water switch read low on the machine's last "
+        "report; `null` before the machine has said. A brew reads the switch again when it "
+        "starts (NFR-23)."
+    )
+    water_left_when_low_ml: float = Field(
+        description="About how much water is left in the tank once it reads low. A brew "
+        "that needs more gets the `low_water_warning` first (NFR-23, #39).",
+        examples=[LOW_WATER_LEFT_ML],
+    )
 
     @classmethod
     def from_core(cls, status: MachineStatus) -> Self:
@@ -126,6 +139,8 @@ class MachineState(ApiModel):
             firmware=status.firmware,
             firmware_warning=status.firmware_warning,
             busy=status.busy,
+            water_low=status.water_low,
+            water_left_when_low_ml=LOW_WATER_LEFT_ML,
         )
 
 
@@ -223,6 +238,10 @@ class RecipeSummary(ApiModel):
     in_account: bool = Field(
         description="False once the recipe has left the xBloom account. The copy still brews."
     )
+    water_ml: float | None = Field(
+        description="All the water a brew of it takes from the tank, every pour and the "
+        "bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
+    )
     last_seen_at: datetime = Field(description="The last sync that found it in the account (UTC).")
     changed_at: datetime = Field(description="The last sync that changed the local copy (UTC).")
 
@@ -239,9 +258,18 @@ def _summary_fields(local: LocalRecipe) -> dict[str, object]:
         "brewable": local.brewable,
         "not_brewable_reason": local.not_brewable_reason,
         "in_account": local.in_account,
+        "water_ml": _water_ml(local),
         "last_seen_at": _utc(local.last_seen_at),
         "changed_at": _utc(local.changed_at),
     }
+
+
+def _water_ml(local: LocalRecipe) -> float | None:
+    try:
+        total = local.recipe.water_ml
+    except TypeError:  # an account value that isn't a number
+        return None
+    return _number(total)
 
 
 class ListedRecipe(RecipeSummary):
@@ -343,6 +371,14 @@ class SyncOutcome(ApiModel):
     gone_from_account: int = Field(
         description="Local copies whose recipe is no longer in the account. They are kept."
     )
+    written: int = Field(
+        default=0, description="Recipes made in Finjan this run wrote to the account (#44)."
+    )
+    write_failed: int = Field(
+        default=0,
+        description="Recipes made in Finjan this run couldn't write. They stay in Finjan and "
+        "are tried again at the next sync.",
+    )
 
     @classmethod
     def from_core(cls, result: SyncResult) -> Self:
@@ -354,6 +390,8 @@ class SyncOutcome(ApiModel):
             unchanged=result.unchanged,
             not_brewable=result.not_brewable,
             gone_from_account=result.gone_from_account,
+            written=result.written,
+            write_failed=result.write_failed,
         )
 
 
@@ -384,10 +422,19 @@ class ReadyAnswer(ApiModel):
         "person on the Pi (`Finjan-Surface: pi`) or their iPhone (`iphone`) with no "
         "`Finjan-AI`; from anywhere else it is refused with `ready_check_needs_a_person`.",
     )
+    brew_on_low_water: bool = Field(
+        default=False,
+        description="True when the person saw the `low_water_warning` and wants this one "
+        "brew anyway: the tank reads low and the recipe needs more water than is left, so "
+        "the machine may run out part way (NFR-23, #39). It doesn't skip the ready check.",
+    )
 
     def to_core(self) -> CoreReadyAnswer:
         return CoreReadyAnswer(
-            said_by=self.said_by, in_place=frozenset(self.in_place), override=self.override
+            said_by=self.said_by,
+            in_place=frozenset(self.in_place),
+            override=self.override,
+            brew_on_low_water=self.brew_on_low_water,
         )
 
 
@@ -1086,6 +1133,33 @@ def _degrees(value: float | SpecialTemperature) -> Temperature:
     return _whole(value)
 
 
+class MadeRecipeInXBloom(ApiModel):
+    """How a recipe made in Finjan stands in its maker's own xBloom account (#44)."""
+
+    state: XBloomState = Field(
+        description="`written`: the newest save is in the account and shows in the maker's "
+        "xBloom app. `waiting`: it goes there at this profile's next sync, which a save starts "
+        "at once. `failed`: the last try failed; the recipe stays in Finjan and is tried again "
+        "at the next sync. `no_account`: the profile has no xBloom account linked yet."
+    )
+    account_recipe_id: str | None = Field(
+        description="The recipe's id in the account once written, as the brew list knows it."
+    )
+    written_at: datetime | None = Field(description="UTC. When the last write worked.")
+    error: str | None = Field(description="Why the last try failed, for a person, when `failed`.")
+    failed_at: datetime | None = Field(description="UTC. When that try failed.")
+
+    @classmethod
+    def from_core(cls, copy: CoreXBloomCopy) -> Self:
+        return cls(
+            state=copy.state,
+            account_recipe_id=copy.account_recipe_id,
+            written_at=None if copy.written_at is None else _utc(copy.written_at),
+            error=copy.error,
+            failed_at=None if copy.failed_at is None else _utc(copy.failed_at),
+        )
+
+
 class MadeRecipe(ApiModel):
     """A recipe a person made in Finjan. It belongs to the profile that made it."""
 
@@ -1100,6 +1174,9 @@ class MadeRecipe(ApiModel):
         description="The number of the newest version, which is what this holds (#43). "
         "1 when the recipe is made, then one more for each change or restore.",
     )
+    xbloom: MadeRecipeInXBloom = Field(
+        description="How the recipe stands in the maker's own xBloom account (FR-13)."
+    )
 
     @classmethod
     def from_core(cls, made: CoreMadeRecipe) -> Self:
@@ -1111,6 +1188,7 @@ class MadeRecipe(ApiModel):
             made_at=_utc(made.made_at),
             changed_at=_utc(made.changed_at),
             version=made.version,
+            xbloom=MadeRecipeInXBloom.from_core(made.xbloom),
         )
 
 
@@ -1159,6 +1237,58 @@ class MadeRecipeList(ApiModel):
     """Every recipe one profile made in Finjan, by name."""
 
     recipes: list[MadeRecipe]
+
+
+# --- Recipes from a share link or its QR code (#45) --------------------------
+
+
+class SharedLink(ApiModel):
+    """What a person pasted, or what a QR code held: an xBloom share link or a share message."""
+
+    link: str = Field(
+        min_length=1,
+        max_length=2000,
+        description="An xBloom share link, a share message with one in it, or a bare share id.",
+        examples=["https://share-h5.xbloom.com/?id=7G6KCNhtht2+zWbf9U7Vnw=="],
+    )
+
+
+class SharedRecipePreview(ApiModel):
+    """A shared recipe as saving would add it. Nothing is saved yet."""
+
+    share_id: str = Field(description="The recipe's id in its share link.")
+    name: str
+    settings: RecipeSettings
+    can_save: bool = Field(
+        description="True when saving would add it as it is. False while a setting is outside "
+        "the machine's limits or can't be read: saving refuses it then."
+    )
+    problems: list[ErrorField] = Field(
+        description="Each setting outside the machine's limits, named by field as an error's "
+        "`fields` are. Empty when it is inside them."
+    )
+    unreadable: list[str] = Field(
+        description="What Finjan couldn't read in xBloom's copy, in plain words. Usually empty."
+    )
+
+    @classmethod
+    def from_core(cls, preview: CoreSharedPreview) -> Self:
+        return cls(
+            share_id=preview.share_id,
+            name=preview.recipe.name,
+            settings=RecipeSettings.from_core(preview.recipe),
+            can_save=preview.can_save,
+            problems=[ErrorField(field=v.field, message=str(v)) for v in preview.violations],
+            unreadable=list(preview.unreadable),
+        )
+
+
+class QrCodeText(ApiModel):
+    """What a picture's QR code holds."""
+
+    link: str = Field(
+        description="The code's text. Preview it as a share link: the hub doesn't check it here."
+    )
 
 
 class RestoreTableCount(ApiModel):

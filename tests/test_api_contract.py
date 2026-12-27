@@ -27,6 +27,7 @@ from typing import Any
 import httpx
 import pytest
 import uvicorn
+import zxingcpp
 from jsonschema import Draft202012Validator
 from sqlalchemy import Engine
 
@@ -37,7 +38,19 @@ from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
-from tests.fake_hub import FROM_PI, PI, READY_BODY, SeededHub, seeded_hub
+from tests.fake_hub import (
+    FROM_PI,
+    GONE_ID,
+    OFFLINE_ID,
+    OUTSIDE_ID,
+    PI,
+    READY_BODY,
+    SHARED_ID,
+    SHARED_LINK,
+    UNREADABLE_ID,
+    SeededHub,
+    seeded_hub,
+)
 from tests.test_profiles import keep_copy
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -116,6 +129,8 @@ class Case:
     """Builds the JSON body when the case runs, from what earlier cases got."""
     phone_cookie: bool = False
     """Send the signed-in phone's cookie (#30), kept in :data:`SEEN` as ``phone_secret``."""
+    content: bytes | None = None
+    """A raw body, sent as ``application/octet-stream`` in place of JSON (#45)."""
     stream_events: int = 0
     """For a server-sent events stream: how many events to read. Each event's data
     must match the document, and ``check`` gets ``{"events": [...]}``."""
@@ -131,6 +146,8 @@ def _machine(body: dict[str, Any]) -> None:
         "firmware": "V12.0D.500",
         "firmware_warning": None,
         "busy": False,
+        "water_low": None,
+        "water_left_when_low_ml": 270,
     }
 
 
@@ -141,6 +158,8 @@ def _idle(body: dict[str, Any]) -> None:
 
 def _recipe_list(body: dict[str, Any]) -> None:
     assert [r["name"] for r in body["recipes"]] == ["House omni", "Odd one"]
+    # The hub adds up each recipe's water (#39); the odd one's values still add up.
+    assert body["recipes"][0]["water_ml"] == 520
     assert [r["brewable"] for r in body["recipes"]] == [True, False]
     assert body["last_sync"]["ok"] is True
 
@@ -384,6 +403,7 @@ def _activity(body: dict[str, Any]) -> None:
     asked = next(e for e in entries if e["request_id"] == first_id and e["ok"])
     assert asked["brew_id"] == SEEN["first"]["brew"]["id"]
     assert any(e["outcome"] == "low_water" and not e["ok"] for e in entries)
+    assert any(e["outcome"] == "low_water_warning" and not e["ok"] for e in entries)
 
 
 def _only_the_guest(body: dict[str, Any]) -> None:
@@ -899,7 +919,7 @@ CASES = [
         before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
         headers=_key("contract-low-water"),
         json=R1,
-        check=_error("low_water"),
+        check=_error("low_water_warning"),
     ),
     Case(
         "retry the low-water brew with its key after filling the tank",
@@ -909,6 +929,16 @@ CASES = [
         before=_fresh,
         headers=_key("contract-low-water"),
         json=R1,
+        check=_error("low_water_warning"),
+    ),
+    Case(
+        "brew anyway with the tank low, and the machine refuses",
+        "post",
+        BREWS,
+        409,
+        before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
+        headers=_key("contract-low-water-anyway"),
+        json={"recipe_id": "r-1", "ready": {**READY_BODY, "brew_on_low_water": True}},
         check=_error("low_water"),
     ),
     Case(
@@ -2228,6 +2258,180 @@ MADE_CASES = [
 CASES += MADE_CASES
 
 
+# --- Recipes from a share link or its QR code (#45) -------------------------
+
+SHARED_PREVIEW = f"{API_PREFIX}/profiles/{{profile_id}}/shared-recipes/preview"
+SHARED_ADD = f"{API_PREFIX}/profiles/{{profile_id}}/shared-recipes"
+READ_QR = f"{API_PREFIX}/shared-recipes/read-qr"
+
+
+def _share_link(share_id: str) -> dict[str, str]:
+    return {"link": f"https://share-h5.xbloom.com/?id={share_id}"}
+
+
+def _preview(can_save: bool, *fields: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["can_save"] is can_save
+        assert [found["field"] for found in body["problems"]] == list(fields)
+
+    return check
+
+
+def _added(body: dict[str, Any]) -> None:
+    assert body["profile"] == "brother"
+    assert body["name"] == "Friend's ring pour"
+
+
+def _qr_link(body: dict[str, Any]) -> None:
+    assert body == {"link": SHARED_LINK}
+
+
+def _qr_picture() -> tuple[bytes, int, int]:
+    image = memoryview(
+        zxingcpp.create_barcode(SHARED_LINK, zxingcpp.BarcodeFormat.QRCode).to_image(6)
+    )
+    assert image.shape is not None
+    rows, columns = image.shape
+    return bytes(image), columns, rows
+
+
+QR_PIXELS, QR_WIDTH, QR_HEIGHT = _qr_picture()
+
+SHARED_CASES = [
+    Case(
+        "preview a shared recipe",
+        "post",
+        SHARED_PREVIEW,
+        200,
+        BROTHER,
+        json=_share_link(SHARED_ID),
+        source=FROM_IPHONE,
+        check=_preview(True),
+    ),
+    Case(
+        "preview a shared recipe outside the limits",
+        "post",
+        SHARED_PREVIEW,
+        200,
+        BROTHER,
+        json=_share_link(OUTSIDE_ID),
+        check=_preview(False, "dose_g"),
+    ),
+    Case(
+        "preview a text that isn't a share link",
+        "post",
+        SHARED_PREVIEW,
+        422,
+        BROTHER,
+        json={"link": "https://example.com/?id=AbCdEf123456"},
+        check=_error("share_link_invalid"),
+    ),
+    Case(
+        "preview a link xBloom has no recipe for",
+        "post",
+        SHARED_PREVIEW,
+        404,
+        BROTHER,
+        json=_share_link(GONE_ID),
+        check=_error("shared_recipe_not_found"),
+    ),
+    Case(
+        "preview a link while xBloom is out of reach",
+        "post",
+        SHARED_PREVIEW,
+        502,
+        BROTHER,
+        json=_share_link(OFFLINE_ID),
+        check=_error("xbloom_unavailable"),
+    ),
+    Case(
+        "preview a shared recipe for the guest",
+        "post",
+        SHARED_PREVIEW,
+        409,
+        GUEST,
+        json=_share_link(SHARED_ID),
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "add a shared recipe",
+        "post",
+        SHARED_ADD,
+        201,
+        BROTHER,
+        json=_share_link(SHARED_ID),
+        source=FROM_IPHONE,
+        check=_added,
+    ),
+    Case(
+        "add a shared recipe outside the limits",
+        "post",
+        SHARED_ADD,
+        422,
+        BROTHER,
+        json=_share_link(OUTSIDE_ID),
+        source=FROM_IPHONE,
+        check=_outside("dose_g"),
+    ),
+    Case(
+        "add a shared recipe Finjan can't read",
+        "post",
+        SHARED_ADD,
+        422,
+        BROTHER,
+        json=_share_link(UNREADABLE_ID),
+        check=_error("shared_recipe_unreadable"),
+    ),
+    Case(
+        "add a link xBloom has no recipe for",
+        "post",
+        SHARED_ADD,
+        404,
+        BROTHER,
+        json=_share_link(GONE_ID),
+        check=_error("shared_recipe_not_found"),
+    ),
+    Case(
+        "add a link while xBloom is out of reach",
+        "post",
+        SHARED_ADD,
+        502,
+        BROTHER,
+        json=_share_link(OFFLINE_ID),
+        check=_error("xbloom_unavailable"),
+    ),
+    Case(
+        "add a shared recipe for the guest",
+        "post",
+        SHARED_ADD,
+        409,
+        GUEST,
+        json=_share_link(SHARED_ID),
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "read the link in a QR code",
+        "post",
+        READ_QR,
+        200,
+        query={"width": str(QR_WIDTH), "height": str(QR_HEIGHT)},
+        content=QR_PIXELS,
+        source=FROM_IPHONE,
+        check=_qr_link,
+    ),
+    Case(
+        "read a picture with no QR code",
+        "post",
+        READ_QR,
+        422,
+        query={"width": "20", "height": "10"},
+        content=b"\x80" * 200,
+        check=_error("qr_code_unreadable"),
+    ),
+]
+
+CASES += SHARED_CASES
+
 # --- Recipe versions (#43) -----------------------------------------------------
 
 VERSIONS = f"{A_MADE}/versions"
@@ -2606,14 +2810,25 @@ def _call(running_hub: RunningHub, case: Case, url: str) -> tuple[httpx.Response
     if case.phone_cookie:
         headers["Cookie"] = f"finjan_phone={SEEN['phone_secret']}"
     if not case.stream_events:
-        response = httpx.request(
-            case.method.upper(),
-            url,
-            headers=headers,
-            json=case.json if case.body is None else case.body(),
-            params=case.query,
-            timeout=10,
-        )
+        if case.content is not None:
+            headers["Content-Type"] = "application/octet-stream"
+            response = httpx.request(
+                case.method.upper(),
+                url,
+                headers=headers,
+                content=case.content,
+                params=case.query,
+                timeout=10,
+            )
+        else:
+            response = httpx.request(
+                case.method.upper(),
+                url,
+                headers=headers,
+                json=case.json if case.body is None else case.body(),
+                params=case.query,
+                timeout=10,
+            )
         assert response.status_code == case.status, response.text
         assert response.headers["content-type"] == "application/json"
         return response, response.json()

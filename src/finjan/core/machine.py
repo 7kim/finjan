@@ -39,6 +39,9 @@ class MachineStatus:
     """The firmware version read on the last connect, or ``None`` before the first."""
     busy: bool
     """True while the machine is brewing or busy with something started at the machine."""
+    water_low: bool | None = None
+    """True when the tank's low-water switch read low on the machine's last report,
+    with about 270 ml left (NFR-23). None before the machine has said."""
 
     @property
     def firmware_warning(self) -> str | None:
@@ -67,6 +70,7 @@ class DriverMachineStatus:
             connected=status.link == LinkState.CONNECTED,
             firmware=status.firmware_version,
             busy=status.machine_state == MachineState.BUSY,
+            water_low=status.water_low,
         )
 
 

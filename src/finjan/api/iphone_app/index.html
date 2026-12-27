@@ -66,6 +66,7 @@
           <ul id="made-recipes" class="recipes" data-i18n-label="app.made_title" aria-label="Recipes you made"></ul>
           <p id="no-made" class="note" data-i18n="app.no_made" hidden>No recipes made in Finjan yet.</p>
           <button id="new-recipe" class="button secondary" type="button" data-i18n="app.new_recipe">New recipe</button>
+          <button id="add-shared" class="button secondary" type="button" data-i18n="app.add_shared">Add from a QR code or link</button>
         </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
@@ -107,6 +108,7 @@
           <p id="rating-note" class="note" role="status" aria-live="polite" hidden></p>
           <button id="rating-skip" class="button secondary" type="button" data-i18n="rating.skip">Skip</button>
         </div>
+        <button id="brew-anyway" class="button primary" type="button" data-i18n="action.brew_anyway" hidden>Brew anyway</button>
         <button id="brew-retry" class="button primary" type="button" data-i18n="action.try_again" hidden>Try again</button>
         <button id="done" class="button secondary" type="button" hidden></button>
       </section>
@@ -176,6 +178,31 @@
         <p id="history-message" class="message" role="status" aria-live="polite" hidden></p>
         <ol id="history-versions" class="recipes versions" data-i18n-label="history.list" aria-label="Versions"></ol>
         <button id="history-back" class="button secondary" type="button" data-i18n="history.back">Back to the recipe</button>
+      </section>
+
+      <section id="shared" class="view" hidden>
+        <h2 data-i18n="shared.title">Add a friend's recipe</h2>
+        <p class="note" data-i18n="shared.note">Scan the recipe's QR code, or paste its xBloom share link. You'll see the recipe before anything is added.</p>
+        <div class="stack">
+          <button id="shared-scan" class="button primary" type="button" data-i18n="shared.scan">Scan a QR code</button>
+          <p class="note" data-i18n="shared.scan_note">Take a photo with the code filling most of it.</p>
+          <input id="shared-photo" type="file" accept="image/*" capture="environment" hidden data-i18n-label="shared.scan" aria-label="Scan a QR code">
+          <div class="field">
+            <label for="shared-link" class="label" data-i18n="shared.link">xBloom share link</label>
+            <input id="shared-link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" dir="ltr">
+          </div>
+          <button id="shared-show" class="button secondary" type="button" data-i18n="shared.show">Show the recipe</button>
+          <p id="shared-busy" class="note" role="status" aria-live="polite" hidden></p>
+          <p id="shared-message" class="message" role="alert" hidden></p>
+          <div id="shared-preview" class="panel" hidden>
+            <h3 id="shared-name" dir="auto"></h3>
+            <ul id="shared-lines" class="lines"></ul>
+            <p id="shared-note" class="note" role="status" aria-live="polite"></p>
+            <button id="shared-save" class="button primary" type="button" data-i18n="shared.save">Add to my recipes</button>
+            <button id="shared-change" class="button secondary" type="button" data-i18n="shared.change_first">Change it first</button>
+          </div>
+          <button id="shared-cancel" class="button secondary" type="button" data-i18n="shared.cancel">Cancel</button>
+        </div>
       </section>
 
       <section id="problem" class="view" hidden>

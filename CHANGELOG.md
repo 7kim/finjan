@@ -7,6 +7,18 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Low-water warning (NFR-23, #39): while the tank's low-water switch reads low, a brew of a recipe that needs more than the about 270 ml left stops before anything reaches the machine, with `low_water_warning` (409) and the water it needs. The person can still go ahead with `brew_on_low_water: true` in the ready check answer; it skips nothing else.
+- The Pi touchscreen and the iPhone app show **Not enough water?** with **Brew anyway**, in English and Arabic (#39).
+- Each recipe now has `water_ml`, all the water it takes from the tank, and `GET /api/v1/machine` has `water_low` and `water_left_when_low_ml` (#39).
+- The simulated xBloom Studio's `tank_reads_low()` and `fill_tank()`: a low tank with water left, on a machine that brews anyway or refuses. Decision 0039 (#39).
+
+- Add a friend's recipe from an xBloom share link or its QR code (FR-14, #45). On the iPhone, **Add from a QR code or link** takes a photo of the code or a pasted link, shows the recipe and whether it is inside the machine's limits, and adds it to **Recipes you made** only when you tap **Add to my recipes**. One outside the limits can be opened in the editor first. A link or code that can't be read says why and adds nothing.
+- `POST /api/v1/profiles/{profile_id}/shared-recipes/preview`, `POST /api/v1/profiles/{profile_id}/shared-recipes` and `POST /api/v1/shared-recipes/read-qr` (grey levels in, the code's text out). Five error codes: `share_link_invalid`, `shared_recipe_not_found`, `xbloom_unavailable`, `qr_code_unreadable` and `shared_recipe_unreadable`, and the activity log action `recipe_added_from_link` (#45).
+- The hub now depends on zxing-cpp, to read QR codes. Decision 0042 (#45).
+- Recipes made in Finjan go to the maker's own xBloom account (FR-13, US-11, #44): a new recipe is added there and a change is written over the same recipe, so it shows in that person's xBloom app. Each profile's sync writes its waiting recipes first, then reads the account, so the recipe is on that profile's brew list in the same run. A save starts that sync at once.
+- A write that fails leaves the recipe in Finjan, is logged, is shown on the recipe and is tried again at the next sync (#44).
+- `xbloom` on each made recipe (`written`, `waiting`, `failed`, `no_account`, with the recipe's id in the account and the last failure), `written` and `write_failed` on the sync answer and on each sync run, and migration 0027 (#44).
+- A line under each of "Recipes you made" on the iPhone saying whether it is in the person's xBloom app, in English and Arabic. Decision 0041 (#44).
 - Recipe versions (FR-16, #43): every save of a recipe made in Finjan is kept as a version, with who saved it, from where and when. The iPhone editor's History lists them, newest first, and restores any earlier one, which is saved as the newest after the limits check. No version is ever removed.
 - `made_recipe_versions` (migration 0026), `version` on each made recipe, and `GET /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions`, `GET .../versions/{number}` and `POST .../versions/{number}/restore`. A new error code, `recipe_version_not_found`, and a new activity log action, `recipe_version_restored`. Decision 0040 (#43).
 - Cup ratings (FR-29, #55): after a finished brew, the Pi touchscreen and the iPhone app show five scores, 1 to 5, and Skip. One tap saves the score for the brew's own profile; a second tap changes it. Skip sends nothing, and the next brew never waits on a rating.
