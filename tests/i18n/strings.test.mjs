@@ -227,6 +227,16 @@ test("every request, error and status line on the Pi reads in Arabic", () => {
   noEnglish(pi.busyView({ busy: true }, { busy: true, waiting: [1, 2] }, "ar").text, "waiting");
   noEnglish(pi.firmwareWarning({ firmware: "V11.0", firmware_warning: "English." }, null, "ar"), "firmware");
   for (const dripper of ["omni", "other", "xpod", "tea", "new"]) noEnglish(pi.dripperLabel(dripper, "ar"), dripper);
+  // The idle screen (#37): its day, the next brew and the beans left.
+  const now = new Date(2026, 11, 27, 21, 30);
+  noEnglish(pi.formatToday(now, "ar"), "today");
+  noEnglish(pi.nextBrewLine({ next_brew: null }, now, "ar"), "nothing scheduled");
+  for (const days of [0, 1, 3, 10]) {
+    const at = new Date(2026, 11, 27 + days, 22).toISOString();
+    const next = { at, profile_id: "hakim", profile_name: "حكيم", recipe_id: "r-1", recipe_name: "قهوة" };
+    noEnglish(pi.nextBrewLine({ next_brew: next }, now, "ar"), `next brew in ${days} days`);
+  }
+  for (const low of [false, true]) noEnglish(pi.beansLine({ beans: { grams: 40, low } }, "ar").text, "beans");
 });
 
 test("every iPhone view reads in Arabic", () => {

@@ -68,6 +68,38 @@
         }
       }
     },
+    "/api/v1/idle": {
+      "get": {
+        "tags": [
+          "hub"
+        ],
+        "summary": "The Pi's idle screen: the next scheduled brew and the beans left",
+        "description": "What the Pi shows when nobody is brewing, besides its own clock (FR-05, #37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+        "operationId": "getIdleScreen",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdleScreenState"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/recipes": {
       "get": {
         "tags": [
@@ -3492,6 +3524,29 @@
         "title": "BackupTrigger",
         "description": "Why a backup ran."
       },
+      "BeansLeft": {
+        "properties": {
+          "grams": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Grams",
+            "description": "Grams of beans left, never below zero."
+          },
+          "low": {
+            "type": "boolean",
+            "title": "Low",
+            "description": "True when the stock is low."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "grams",
+          "low"
+        ],
+        "title": "BeansLeft",
+        "description": "The beans left in stock."
+      },
       "Brew": {
         "properties": {
           "id": {
@@ -4034,6 +4089,40 @@
         "title": "Health",
         "description": "The hub is up and answering."
       },
+      "IdleScreenState": {
+        "properties": {
+          "next_brew": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextBrew"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next scheduled brew; `null` when nothing is scheduled. Always `null` until the morning schedule (#65) arrives."
+          },
+          "beans": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BeansLeft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The beans left; `null` while Finjan doesn't count beans, and the screen then leaves them out. Always `null` until bean bags (#51) arrive."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "next_brew",
+          "beans"
+        ],
+        "title": "IdleScreenState",
+        "description": "What the Pi's idle screen shows besides its own clock (FR-05)."
+      },
       "Language": {
         "type": "string",
         "enum": [
@@ -4416,6 +4505,47 @@
         ],
         "title": "MachineState",
         "description": "The machine as the hub sees it now. Asking never connects to the machine."
+      },
+      "NextBrew": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When it starts, with its time zone."
+          },
+          "profile_id": {
+            "type": "string",
+            "title": "Profile Id",
+            "description": "Whose brew it is: the cup counts for this profile."
+          },
+          "profile_name": {
+            "type": "string",
+            "title": "Profile Name",
+            "description": "That profile's name, as the screens show it."
+          },
+          "recipe_id": {
+            "type": "string",
+            "title": "Recipe Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "recipe_name": {
+            "type": "string",
+            "title": "Recipe Name",
+            "description": "The recipe's name."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at",
+          "profile_id",
+          "profile_name",
+          "recipe_id",
+          "recipe_name"
+        ],
+        "title": "NextBrew",
+        "description": "The next brew a schedule will start."
       },
       "Phone": {
         "properties": {
