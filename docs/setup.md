@@ -74,7 +74,7 @@ The hub keeps a local copy of every recipe in Hakim's xBloom account, in the `sy
 
 ## The hub API
 
-`uv run finjan-hub` starts the hub: it loads the secrets file, brings the database up to date, starts the recipe sync and serves the API on `http://127.0.0.1:8000/api/v1` (`FINJAN_HOST` and `FINJAN_PORT` change it). Try `curl http://127.0.0.1:8000/api/v1/health`.
+`uv run finjan-hub` starts the hub: it loads the secrets file, brings the database up to date, starts the recipe sync and serves the API on `http://127.0.0.1:8000/api/v1` (`FINJAN_HOST` and `FINJAN_PORT` change it). Try `curl http://127.0.0.1:8000/api/v1/health`. Set `FINJAN_MACHINE=simulator` to run it on the simulated xBloom Studio; unset, it reports no machine.
 
 Every route is under `/api/v1`, takes and returns typed models in `src/finjan/api/models.py`, and calls only `finjan.core.hub.Hub`. Every error has one shape, `{"error": {"code", "message", "details"}}`, with a stable code from `finjan.core.errors`.
 

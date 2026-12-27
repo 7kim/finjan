@@ -1,6 +1,6 @@
 # 0013: Hub API v1 is FastAPI under /api/v1, with one error format and the OpenAPI document in the repo
 
-- Status: Accepted. The port, the machine status before #9, and the entry point's place are working defaults
+- Status: Accepted. The port, the machine setting and the entry point's place are working defaults
 - Date: 27 Dec 2026
 - Ticket: #18. Spec: FR-48, NFR-25, NFR-24
 
@@ -12,7 +12,8 @@
 - A code never changes meaning once released. A new problem gets a new code.
 - **The API calls only `finjan.core.hub.Hub`**, one class with the actions every surface uses. The MCP server will call the same class (stage 4), so no rule is written twice.
 - The first endpoints: `GET /health`, `GET /machine` (connected, firmware, busy), `GET /recipes`, `GET /recipes/{recipe_id}` and `POST /recipes/sync`. A recipe's id is its id in the xBloom account. Numbers the account gave that aren't numbers come back as `null`, and settings Finjan can't read come back as the account's own text, so a not-brewable recipe still shows why.
-- **Machine status before the driver**: until the machine driver (#9) and the queue (#17) are wired in, `GET /machine` reports not connected, no firmware and not busy (`NoMachineDriver`). Core reads the status through `MachineStatusSource`, so #9 and #17 add a source without changing the API.
+- **Machine status** comes from the driver's last known state (`DriverMachineStatus`), so asking never connects to the machine: connected while the link is up, the firmware read on the last connect, and busy while the machine says it is. Core reads it through `MachineStatusSource`, so the queue (#17) can add its own busy state without changing the API.
+- **Which machine** the entry point drives comes from `FINJAN_MACHINE`: `simulator` serves the simulated xBloom Studio (decision 0009), for trying the API with no machine; unset or `none` reports no machine (`NoMachineDriver`: not connected, not busy). The real machine needs its Bluetooth name or address, which nothing configures yet, so it waits for the ticket that wires the brew action into the hub. Any other value stops the hub with exit code 78.
 - **Contract tests** start the API with uvicorn on a free local port, call every documented operation over HTTP, and check each status is listed in the document and each body matches its schema. Every model forbids extra fields, so a field the document doesn't list fails the test. A test also fails if a documented operation or error status has no case.
 - **The entry point** is `finjan.main` (the `finjan-hub` command). It loads the secrets with `load_secrets_or_exit` and turns on log redaction before anything else runs (decision 0007), opens and migrates the database, builds the recipe sync with the real `XBloomAccount`, and serves the API. While the API runs it also runs the 30-minute sync timer (decision 0010).
 - `finjan.main` sits **above the four layers**: it only puts them together and holds no rules. It is the one place outside core that imports the driver, to build the xBloom account, because core can't import xbloom-py, even indirectly. Nothing imports `finjan.main`; the layer check keeps it on top.
@@ -35,8 +36,9 @@
 
 ## What follows
 
-- **Manual call of each endpoint against the simulator** (#18 "How to test"): once the simulator (#10) and the driver (#9) are merged, wire a `MachineStatusSource` on the driver into `finjan.main`, start `finjan-hub` with the simulator, and call each endpoint.
-- #9 and #17 replace `NoMachineDriver` with a status source on the driver and the queue. #9's driver errors (held, not on standby, low water) become the core errors here, so they keep their codes.
+- **Manual call of each endpoint against the simulator** (#18 "How to test"): every endpoint was called over HTTP on a server with the simulator and a fake account while building this. On the Pi, `FINJAN_MACHINE=simulator finjan-hub` does the same with the real secrets file; its sync uses the real login.
+- Wiring the real machine: give the hub the machine's Bluetooth name, build `XBloomDriver(xbloom_link_factory(...))` in `finjan.main`, and hand the same driver to the brew action (#15) and `DriverMachineStatus`.
+- #17's queue adds its busy state to the machine status. #19 maps the brew failures (`BrewFailure`: not on standby, low water, held) to the core error codes here, so a surface sees `not_on_standby`, `low_water` and `machine_held`.
 - #19 adds brew, queue and history endpoints, with idempotency keys, on the same models and error format.
 - #21's systemd unit runs `finjan-hub` with `RestartPreventExitStatus=78`.
 - #29 (stage 2) decides whether the API listens on the tailnet address.

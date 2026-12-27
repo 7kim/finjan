@@ -19,12 +19,14 @@ import uvicorn
 
 from finjan.api.app import create_app
 from finjan.core.hub import Hub
-from finjan.core.machine import NoMachineDriver
+from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
 from finjan.core.secrets import EXIT_CONFIG, install_log_redaction, load_secrets_or_exit
 from finjan.core.storage import create_db_engine, migrate
 from finjan.core.sync import RecipeSyncer
+from finjan.driver.simulator import SimulatedDriver
 from finjan.driver.xbloom_account import XBloomAccount
 
+MACHINE_ENV = "FINJAN_MACHINE"
 HOST_ENV = "FINJAN_HOST"
 PORT_ENV = "FINJAN_PORT"
 DEFAULT_HOST = "127.0.0.1"
@@ -60,6 +62,24 @@ def listen_address(environ: dict[str, str] | None = None) -> Address:
     return Address(host=host, port=port)
 
 
+def machine_source(environ: dict[str, str] | None = None) -> MachineStatusSource:
+    """The machine the hub reports on, from ``FINJAN_MACHINE``.
+
+    ``simulator`` serves a simulated xBloom Studio, for trying the API with no
+    machine. Unset or ``none`` reports no machine until the hub is set up to
+    reach the real one over Bluetooth. Anything else stops the hub with exit
+    code 78.
+    """
+    env = os.environ if environ is None else environ
+    choice = (env.get(MACHINE_ENV) or "none").strip().lower()
+    if choice == "none":
+        return NoMachineDriver()
+    if choice == "simulator":
+        return DriverMachineStatus(SimulatedDriver())
+    print(f"Finjan can't start: {MACHINE_ENV} must be none or simulator.", file=sys.stderr)
+    raise SystemExit(EXIT_CONFIG)
+
+
 def main() -> None:
     """Start the hub: secrets first, then the database, the sync and the API."""
     secrets = load_secrets_or_exit()
@@ -67,13 +87,13 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     address = listen_address()
+    machine = machine_source()
     engine = create_db_engine()
     migrate(engine)
     hub = Hub(
         engine=engine,
         sync=RecipeSyncer(engine, secrets, XBloomAccount()),
-        # The machine driver (#9) and the queue (#17) replace this when they land.
-        machine=NoMachineDriver(),
+        machine=machine,
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
     uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)
