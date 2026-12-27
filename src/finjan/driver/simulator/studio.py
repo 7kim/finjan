@@ -186,6 +186,8 @@ class SimulatedStudio:
         self.held_by: str | None = None
         self.water_before_grinder = False
         """Water starts before the grinder runs: see :meth:`play_whole_bean_path`."""
+        self.reporting = True
+        """False while the machine sends nothing over the link: see :meth:`stop_reporting`."""
         self._water_low = False
         self._owner: object | None = None
         self._listener: EventListener | None = None
@@ -311,6 +313,23 @@ class SimulatedStudio:
         so #16 can test the hub's own check for it.
         """
         self.water_before_grinder = on
+
+    def stop_reporting(self) -> None:
+        """The machine goes on brewing but stops sending anything over the link.
+
+        The link stays up and no event says so, as when the real machine falls
+        silent mid-brew. Its end is not sent either. :meth:`resume_reporting`
+        starts it sending again (#35).
+        """
+        self.reporting = False
+
+    def resume_reporting(self) -> None:
+        """The machine sends its events again, from the next one on."""
+        self.reporting = True
+
+    def stop_reporting_at_pour(self, pour: int) -> None:
+        """Stop reporting as pour ``pour`` of the next brew starts (0: as the grinder starts)."""
+        self.at_pour(pour, lambda studio: studio.stop_reporting())
 
     def drop_link(self) -> None:
         """The link drops without its owner letting it go, as out of range."""
@@ -568,6 +587,8 @@ class SimulatedStudio:
             action(self)
 
     def _emit(self, kind: EventKind, detail: Mapping[str, object] | None = None) -> None:
+        if not self.reporting:
+            return
         event = MachineEvent(kind, dict(detail or {}))
         self.emitted.append(event)
         if self._listener is not None:

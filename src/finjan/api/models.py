@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from finjan.core.about import HubInfo
 from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus, StopReason
+from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
@@ -437,6 +438,84 @@ class BrewQueueState(ApiModel):
             running=None if view.running is None else BrewRequest.from_core(view.running),
             waiting=[BrewRequest.from_core(request) for request in view.waiting],
         )
+
+
+# --- The live brew (#35) ----------------------------------------------------
+
+
+class LiveBrewStatus(ApiModel):
+    """The running brew as the machine reports it, for the live brew screens.
+
+    The pour, weight, time left and target temperature are `null` until the
+    machine has reported them, and while `stale` is true: the hub never repeats
+    old numbers. After the brew ends they hold its last report.
+    """
+
+    sequence: int = Field(
+        description="Goes up by one with every change, so a newer status is easy to tell."
+    )
+    phase: LivePhase = Field(
+        description="`idle` (no brew since the hub started), `brewing`, `finished`, "
+        "`stopped` or `failed`. History holds the details of a brew that ended."
+    )
+    brew_id: int | None = Field(
+        description="The brew in history. `null` while idle, and for a moment at the start "
+        "when the machine reports before the hub has saved the start."
+    )
+    profile: str | None = Field(description="Who asked for the brew.")
+    recipe_id: str | None = Field(description="The recipe's id in the xBloom account.")
+    recipe_name: str | None = Field(description="The recipe's name.")
+    pour: int | None = Field(description="The current pour, from 1. `null` before the first.")
+    pours: int | None = Field(description="How many pours the recipe has.")
+    target_temperature: float | str | None = Field(
+        description="The recipe's **target** for the current pour, in degrees Celsius or "
+        '`"room temperature"` or `"boiling point"`. The machine never reports a measured '
+        "temperature, so this is never one.",
+        examples=[93.0, "boiling point"],
+    )
+    grams: float | None = Field(description="The weight on the scale, as the machine reported it.")
+    seconds_left: float | None = Field(description="The brew time left.")
+    seconds_left_estimated: bool = Field(
+        description="True when the time left was worked out from the water poured and the "
+        "recipe, rather than reported by the machine."
+    )
+    stale: bool = Field(
+        description="True while a brew runs and the machine has sent nothing for a few "
+        "seconds. The readings are `null` then; show that the machine stopped reporting."
+    )
+    last_report_at: datetime | None = Field(
+        description="When the machine last reported during this brew (UTC), as of the "
+        "last change, or as the status went stale."
+    )
+    message: str | None = Field(
+        description="For a brew that stopped or failed, what the person was shown."
+    )
+
+    @classmethod
+    def from_core(cls, status: LiveStatus) -> Self:
+        return cls(
+            sequence=status.sequence,
+            phase=status.phase,
+            brew_id=status.brew_id,
+            profile=status.profile,
+            recipe_id=status.recipe_id,
+            recipe_name=status.recipe_name,
+            pour=status.pour,
+            pours=status.pours,
+            target_temperature=None
+            if status.target_temperature is None
+            else _live_temperature(status.target_temperature),
+            grams=_optional_number(status.grams),
+            seconds_left=_optional_number(status.seconds_left),
+            seconds_left_estimated=status.seconds_left_estimated,
+            stale=status.stale,
+            last_report_at=None if status.last_report_at is None else _utc(status.last_report_at),
+            message=status.message,
+        )
+
+
+def _live_temperature(value: float | str) -> float | str | None:
+    return str(value) if isinstance(value, str) else _number(value)
 
 
 # --- Errors -----------------------------------------------------------------

@@ -84,14 +84,14 @@ class BrewRecord:
     """The machine's own reasons, as the driver read them: its refusal reasons, or
     the fault that ended the brew. Empty when the machine gave none."""
     water_needed_ml: float | None
-    stop_reason: StopReason | None
-    """Why Finjan stopped the brew, or tried to. None when Finjan didn't stop it."""
     grams: float | None
     seconds: float | None
     firmware_version: str | None
     requested_at: datetime
     started_at: datetime | None
     ended_at: datetime | None
+    stop_reason: StopReason | None = None
+    """Why Finjan stopped the brew, or tried to. None when Finjan didn't stop it."""
 
     @property
     def ok(self) -> bool:

@@ -70,6 +70,10 @@ All notable changes to Finjan are recorded here. The format follows
 - Each profile keeps its own usual, favourites, language (`en` or `ar`, NFR-16), xBloom account link and brew history; the guest keeps nothing (#26).
 - Every brew in history now belongs to a profile that exists, and a brew for an unknown profile is refused before it queues (#26).
 - Profile endpoints: list and read profiles, set or clear the usual, mark and unmark favourites, set the language, and read one profile's brews, with the codes `profile_not_found` and `profile_keeps_nothing` (#26).
+- Live brew status (FR-04): `GET /api/v1/live-brew/stream` streams the running brew's pour, weight and time left as server-sent events, and `GET /api/v1/live-brew` gives it once (#35).
+- When the machine stops reporting mid-brew, the live status says it is stale and leaves the old numbers out, until the machine reports again (#35).
+- The live status carries each pour's temperature as the recipe's target, named as a target, because the machine never reports a measured one (#35).
+- The simulated xBloom Studio can fall silent mid-brew and start reporting again, for tests (#35).
 - Whole-bean check (NFR-21): for a recipe that grinds, water before the grinder has run stops the brew at the first pour, with one stop that is never sent again. The stop and its reason are saved in history with a plain message; grind 0 brews are never checked (#16).
 - Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0006), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
 - After a whole-bean stop, or a stop the machine didn't take, the requests waiting in the queue are not started (NFR-04) (#16).
