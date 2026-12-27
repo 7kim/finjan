@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 from alembic import command
-from sqlalchemy import Engine
+from sqlalchemy import Engine, delete, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -322,11 +322,13 @@ def test_the_hub_sets_and_clears_each_profiles_picks(seeded: SeededHub) -> None:
 
 def test_the_migration_keeps_stage_1_brews_as_hakims(engine: Engine) -> None:
     migrate(engine, "0004")
-    with Session(engine) as session:
-        session.add(
-            BrewRow(profile=HAKIM, account_recipe_id=HAKIMS, status="finished", requested_at=NOW)
+    # Core inserts name only the columns given, so later columns (#16) aren't needed yet.
+    with engine.begin() as connection:
+        connection.execute(
+            insert(BrewRow).values(
+                profile=HAKIM, account_recipe_id=HAKIMS, status="finished", requested_at=NOW
+            )
         )
-        session.commit()
     migrate(engine)
     assert [b.profile for b in list_brews(engine)] == [HAKIM]
     with pytest.raises(IntegrityError):
@@ -337,9 +339,12 @@ def test_the_migration_goes_back_down(engine: Engine) -> None:
     migrate(engine)
     command.downgrade(alembic_config(engine), "0004")
     assert current_revision(engine) == "0004"
-    stray = add_brew(engine, "anyone", HAKIMS, NOW)  # no profiles to point at any more
-    with Session(engine) as session:
-        session.delete(session.get_one(BrewRow, stray.id))
-        session.commit()
+    with engine.begin() as connection:  # no profiles to point at any more
+        connection.execute(
+            insert(BrewRow).values(
+                profile="anyone", account_recipe_id=HAKIMS, status="requested", requested_at=NOW
+            )
+        )
+        connection.execute(delete(BrewRow).where(BrewRow.profile == "anyone"))
     migrate(engine)
     assert len(list_profiles(engine)) == 3

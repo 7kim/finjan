@@ -17,7 +17,8 @@ request was made.
 When a brew ends with a machine problem whose cause or aftermath Finjan can't
 see (a fault during the brew, a dropped link, no answer, a driver error), the
 requests waiting behind it are not started: each ends as ``not_started`` with a
-message, and the person asks again once the machine is checked. Finjan never
+message, and the person asks again once the machine is checked. The same goes
+after a whole-bean stop (#16) or a stop the machine didn't take. Finjan never
 goes on to the next brew by itself after such a problem (NFR-04). A request
 that failed before the machine did anything (limits, no local copy, the ready
 check, off the standby screen, a refusal) doesn't stop the queue; the next one
@@ -40,7 +41,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from finjan.core.brewing.brew import Brewer, BrewRun
-from finjan.core.brewing.history import BrewFailure, BrewRecord
+from finjan.core.brewing.history import BrewFailure, BrewRecord, StopReason
 from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.sync.local import DEFAULT_PROFILE
@@ -62,9 +63,20 @@ STOPS_THE_QUEUE = frozenset(
         BrewFailure.LINK_LOST,
         BrewFailure.NO_REPLY,
         BrewFailure.DRIVER_ERROR,
+        BrewFailure.STOP_FAILED,
     }
 )
 """Failures after which nothing waiting is started: the machine's state is unknown."""
+
+
+def _stops_the_queue(record: BrewRecord) -> bool:
+    """True when nothing waiting may start after ``record``.
+
+    A whole-bean stop (decision 0015) leaves wet whole beans in the dripper,
+    so it holds back the queue too, until the person has emptied it and asks
+    again.
+    """
+    return record.failure in STOPS_THE_QUEUE or record.stop_reason is StopReason.WHOLE_BEANS
 
 
 class RequestStatus(StrEnum):
@@ -369,7 +381,7 @@ class BrewQueue:
             self._hold_back_waiting()
             return
         ticket._brew_ended(record)
-        if record.failure in STOPS_THE_QUEUE:
+        if _stops_the_queue(record):
             self._hold_back_waiting()
 
     def _hold_back_waiting(self) -> None:
