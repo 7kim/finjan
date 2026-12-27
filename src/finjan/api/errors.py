@@ -16,8 +16,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from finjan.api.models import ErrorBody, ErrorResponse
-from finjan.core.errors import CoreError, ErrorCode
+from finjan.api.models import ErrorBody, ErrorField, ErrorResponse
+from finjan.core.errors import CoreError, ErrorCode, FieldProblem
 
 log = logging.getLogger(__name__)
 
@@ -68,12 +68,21 @@ def error_response(
     message: str,
     details: Sequence[str] = (),
     headers: Mapping[str, str] | None = None,
+    fields: Sequence[FieldProblem] = (),
 ) -> JSONResponse:
     """The JSON response for one error, with the status its code maps to."""
-    body = ErrorResponse(error=ErrorBody(code=code, message=message, details=list(details)))
+    body = ErrorResponse(
+        error=ErrorBody(
+            code=code,
+            message=message,
+            details=list(details),
+            fields=[ErrorField(field=found.field, message=found.message) for found in fields],
+        )
+    )
     return JSONResponse(
         status_code=HTTP_STATUS[code],
-        content=body.model_dump(mode="json"),
+        # `fields` is left out when no field is named, so other errors keep their shape.
+        content=body.model_dump(mode="json", exclude_defaults=True),
         headers=headers,
     )
 
@@ -97,18 +106,36 @@ def documented(*codes: ErrorCode) -> dict[int | str, dict[str, Any]]:
 
 async def _core_error(_request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, CoreError)  # noqa: S101 - registered for CoreError only
-    return error_response(exc.code, exc.message, exc.details)
+    return error_response(exc.code, exc.message, exc.details, fields=exc.fields)
 
 
 async def _invalid_request(_request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)  # noqa: S101 - registered for it only
     details = []
+    fields = []
     for problem in exc.errors():
-        where = ".".join(str(part) for part in problem.get("loc", ()))
-        details.append(f"{where}: {problem.get('msg', 'invalid')}")
+        loc = tuple(str(part) for part in problem.get("loc", ()))
+        message = str(problem.get("msg", "invalid"))
+        details.append(f"{'.'.join(loc)}: {message}")
+        # A field of the body, such as dose_g or pours.0.water_ml, for a screen to show (#42).
+        if len(loc) > 1 and loc[0] == "body":
+            fields.append(FieldProblem(field=_body_field(loc[1:]), message=message))
     return error_response(
-        ErrorCode.INVALID_REQUEST, "The request doesn't match what the API expects.", details
+        ErrorCode.INVALID_REQUEST,
+        "The request doesn't match what the API expects.",
+        details,
+        fields=fields,
     )
+
+
+def _body_field(loc: tuple[str, ...]) -> str:
+    """The field's path in the body, without the type names a union adds to it.
+
+    A union such as a temperature's number or setting adds a step per type it
+    tried (``float``, ``enum``); a screen wants only the field.
+    """
+    kept = [part for part in loc if not part.startswith(("float", "int", "enum", "literal["))]
+    return ".".join(kept)
 
 
 async def _http_error(request: Request, exc: Exception) -> JSONResponse:

@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Make and edit recipes in Finjan on the iPhone (FR-13, NFR-01, #42): a "Recipes you made" panel and an editor with every setting, from dose, ratio, grind and grinder speed to each pour's water, temperature, pattern, flow, pause and agitation, and bypass water. Every save runs the limits check, and a failing value is shown next to its field, in English and Arabic.
+- `made_recipes` (migration 0019), and `GET`, `POST /api/v1/profiles/{profile_id}/made-recipes` and `GET`, `PUT /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}`. Each recipe belongs to the profile that made it; the guest keeps none. Two activity log actions, `recipe_made` and `recipe_changed` (#42).
+- Errors now name the field each problem is in, in `fields`, for a recipe outside the limits and for a request that doesn't match the models. It is left out when no field is named. Decision 0033 (#42).
+
 - Recipe sorting per profile (FR-15, #46): `GET /api/v1/recipes` and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` (`name`, `favourite`, `rating`, `recent`, `most_used`), worked out in core from that profile's own favourites and brews only. Each listed recipe now has `favourite`, `brews`, `last_brewed_at` and `rating`, and each list has `sort` and `sort_note`.
 - Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
 - Sort buttons on the Pi touchscreen's recipe list, and a "Your recipes" panel with the same buttons in the iPhone app, listing only the phone's own profile's recipes. Each surface keeps its last sort, and every new word is in English and Arabic (#46).

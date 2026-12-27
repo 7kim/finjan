@@ -326,7 +326,7 @@ def test_save_refuses_a_bad_recipe_from_every_source(source: RecipeSource) -> No
     assert refused.value.checkpoint is CheckPoint.SAVE
     assert refused.value.source is source
     assert refused.value.violations == (
-        LimitViolation("dose for the omni dripper", "19 g", "5 to 18 g in 0.5 g steps"),
+        LimitViolation("dose for the omni dripper", "19 g", "5 to 18 g in 0.5 g steps", "dose_g"),
     )
 
 

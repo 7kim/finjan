@@ -49,6 +49,7 @@ from finjan.core.errors import (
 )
 from finjan.core.hub import Hub
 from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
+from finjan.core.made_recipes import MadeRecipeNotFoundError
 from finjan.core.recipes import (
     CheckPoint,
     DripperType,
@@ -92,6 +93,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (REFUSED, ErrorCode.RECIPE_OUTSIDE_LIMITS, 422),
     (RecipeNotBrewableError("Odd one", "grind is 12.5"), ErrorCode.RECIPE_NOT_BREWABLE, 409),
     (LocalRecipeNotFoundError("There is no local copy."), ErrorCode.RECIPE_NOT_FOUND, 404),
+    (MadeRecipeNotFoundError("hakim", 4), ErrorCode.RECIPE_NOT_FOUND, 404),
     (NotOnStandbyError(), ErrorCode.NOT_ON_STANDBY, 409),
     (MachineHeldError(), ErrorCode.MACHINE_HELD, 409),
     (LowWaterError(320.0), ErrorCode.LOW_WATER, 409),
