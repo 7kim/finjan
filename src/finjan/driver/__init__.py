@@ -8,4 +8,6 @@ code, and only ``finjan.core`` may import this package.
 - ``link``: the Bluetooth link on xbloom-py, the only module that touches Bluetooth
 - ``firmware``: the firmware check (NFR-07)
 - ``events``: event fan-out to listeners
+- ``refusals``: the machine's refusal codes
+- ``simulator``: a simulated xBloom Studio for tests and the restore test (#10)
 """

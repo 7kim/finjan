@@ -69,6 +69,9 @@ def test_layer_check_fails_on_bad_import(package_copy: Path, layer: str, bad_imp
         ("xbloom_driver.py", "import xbloom.ble"),
         ("interface.py", "import bleak"),
         ("firmware.py", "from xbloom import spec"),
+        ("refusals.py", "from xbloom import spec"),
+        ("simulator/studio.py", "import xbloom.ble"),
+        ("simulator/driver.py", "import bleak"),
     ],
 )
 def test_only_the_link_module_touches_bluetooth(

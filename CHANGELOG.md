@@ -20,3 +20,8 @@ All notable changes to Finjan are recorded here. The format follows
 - Firmware check on every connect: the version is logged, with a warning when it isn't V12.0D.500 (#9).
 - A clear "held by another device" error when the xBloom app or another client holds the link (#9).
 - Layer check: bleak stays in the driver, and inside the driver only the link module imports xbloom-py's Bluetooth code (#9).
+- Simulated xBloom Studio behind the driver interface, so hub actions can be tested with no machine: standby, busy, off the standby screen, held by another device and low water (#10).
+- The simulator refuses commands with the machine's own refusal codes and ends brews with the machine's own faults (#10).
+- Brew events in the driver interface: grinder started and ran, watering started, pour number, weight, time left, finished, stopped, and error with a reason (#10).
+- Scriptable simulator scenarios: settable firmware, scripted refusals, faults and actions at a pour, and the whole-bean path where water starts before the grinder runs (#10).
+- A simulated link, so the real driver's connect, firmware check and held-link error run against the simulator (#10).
