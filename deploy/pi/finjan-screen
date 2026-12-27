@@ -1,0 +1,46 @@
+#!/bin/sh
+# Open the Finjan touchscreen full screen (#21). finjan-screen.service runs
+# this inside cage, as the finjan-screen user. Installed to /opt/finjan/bin.
+set -eu
+
+port="${FINJAN_PORT:-8000}"
+url="http://127.0.0.1:${port}/"
+health="http://127.0.0.1:${port}/api/v1/health"
+
+# Wait up to a minute for the hub, so the first page isn't an error. Open the
+# screen anyway after that: it shows the hub's state once it answers.
+tries=0
+while [ "$tries" -lt 60 ]; do
+    if curl --silent --fail --max-time 2 --output /dev/null "$health"; then
+        break
+    fi
+    tries=$((tries + 1))
+    sleep 1
+done
+
+browser=""
+for candidate in chromium chromium-browser; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        browser="$candidate"
+        break
+    fi
+done
+if [ -z "$browser" ]; then
+    echo "finjan-screen: no Chromium found. Run the installer again." >&2
+    exit 1
+fi
+
+exec "$browser" \
+    --kiosk \
+    --ozone-platform=wayland \
+    --no-first-run \
+    --noerrdialogs \
+    --disable-infobars \
+    --disable-session-crashed-bubble \
+    --disable-features=Translate \
+    --disable-pinch \
+    --overscroll-history-navigation=0 \
+    --password-store=basic \
+    --check-for-update-interval=31536000 \
+    --user-data-dir="${HOME}/chromium" \
+    "$url"

@@ -58,6 +58,18 @@ jobs:
       - name: Tests
         run: node --test 'tests/screen/*.test.mjs'
 
+  installer:
+    name: Pi installer dry run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        run: shellcheck deploy/pi/install.sh deploy/pi/finjan-screen tests/installer/*.sh
+      # Runs the stage 1 installer twice in a fresh Debian container with a fake
+      # login, then checks the hub, the units and the secrets file (#21).
+      - name: Dry run in a Debian container
+        run: tests/installer/run_in_container.sh
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
