@@ -15,8 +15,19 @@ All notable changes to Finjan are recorded here. The format follows
 - gitleaks secret scan before every commit via pre-commit (#8).
 - xbloom-py pinned at 0.8.0 (#8).
 - docs/setup.md and the first decision records (#8).
+- Typed recipe model and the machine limits check, run on save, on sync import and before sending, whatever the source (#12). The limits are in `src/finjan/core/recipes/limits.toml` and are still to be verified on the machine (#7, Q-01).
+- Secrets file (NFR-10): xBloom logins and AI keys load from `~/.config/finjan/secrets.toml`, outside the code folder. The hub refuses a file that is missing, a link, in the code folder, owned by another user or readable by others (#13).
+- A bad secrets file stops the hub with one message and exit code 78 (`EX_CONFIG`) instead of a crash loop (#13).
+- Secrets print as `[redacted]` everywhere: `Secret` values, and every log line, traceback and stack once the hub has loaded them (#13).
+- Layer check: only core may read secrets, so the API and the MCP server can't return them (#13).
+- `finjan-secrets-check` command and `docs/secrets.example.toml` (#13).
+- Recipe sync (FR-12): the hub signs in with the xBloom login from the secrets file and keeps a local copy of every recipe, every 30 minutes and on demand (#14).
+- Each synced recipe goes through the limits check; one that fails is kept, marked as not brewable with the reason (#14).
+- A failed sync is logged and leaves the local copies as they were. Brewing reads only the local copy and checks it again before sending (NFR-14, #14).
+- xbloom-py now installs with its `cloud` extra, still pinned at 0.8.0 (#14).
 - Machine driver interface shared by the real machine and the simulator: connect, disconnect, status, load recipe, start, stop and events (#9).
 - xBloom Studio driver that owns the one Bluetooth link, opens it only while something needs the machine and lets it go afterwards (#9).
 - Firmware check on every connect: the version is logged, with a warning when it isn't V12.0D.500 (#9).
 - A clear "held by another device" error when the xBloom app or another client holds the link (#9).
 - Layer check: bleak stays in the driver, and inside the driver only the link module imports xbloom-py's Bluetooth code (#9).
+- xbloom-py now also installs with its `ble` extra (bleak, bleak-retry-connector), still pinned at 0.8.0, so the driver can reach the machine over Bluetooth (#9).

@@ -1,4 +1,4 @@
-# 0006: The driver opens the Bluetooth link only when needed and reads a held link from the connect error
+# 0008: The driver opens the Bluetooth link only when needed and reads a held link from the connect error
 
 - Status: Accepted, to check on Hakim's machine
 - Date: 27 Dec 2026
@@ -24,5 +24,5 @@ The exact error a held machine gives depends on the Bluetooth stack and has not 
 ## What follows
 
 - On the machine: connect the xBloom app first, then ask Finjan to connect, and note the exact error. If it isn't read as held, add its wording to `_HELD_WORDS` in `src/finjan/driver/link.py`.
-- Bluetooth needs xbloom-py's `ble` extra (bleak and bleak-retry-connector), which is not installed yet. Until it is, a connect raises `MachineConnectError` saying Bluetooth support isn't installed. Adding it is a deliberate change to `pyproject.toml` and `uv.lock` (decision 0003).
+- Bluetooth comes from xbloom-py's `ble` extra (bleak and bleak-retry-connector), installed with the same 0.8.0 pin as `xbloom-py[ble,cloud]==0.8.0`. If it is ever missing, a connect raises `MachineConnectError` saying Bluetooth support isn't installed.
 - `load_recipe`, `start` and `stop` raise `NotImplementedError` until #11.

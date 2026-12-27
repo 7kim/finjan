@@ -9,10 +9,14 @@ classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     # Pinned on purpose (Q-14, R-12). Update only after a test on the machine.
     # See docs/decisions/0003-xbloom-py-pinned-library.md.
-    "xbloom-py==0.8.0",
+    "xbloom-py[ble,cloud]==0.8.0",
     "sqlalchemy>=2.0,<3",
     "alembic>=1.13,<2",
 ]
+
+[project.scripts]
+# Check the secrets file on the Pi: says what is set, by name only (#13).
+finjan-secrets-check = "finjan.core.secrets.startup:main"
 
 [dependency-groups]
 dev = [
@@ -50,7 +54,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S603", "PLC0415"]
+# Tests use fake secrets only (S105, S106).
+"tests/**" = ["S101", "S105", "S106", "S603", "PLC0415"]
 "src/finjan/core/storage/migrations/**" = ["N999"]
 
 [tool.ruff.lint.flake8-tidy-imports]
@@ -124,3 +129,11 @@ source_modules = [
 ]
 forbidden_modules = ["xbloom", "bleak", "bleak_retry_connector"]
 allow_indirect_imports = true
+
+# Secrets (NFR-10): the API and the MCP server can't read secrets, so they
+# can't return them. Core actions use them and return only safe results.
+[[tool.importlinter.contracts]]
+name = "Only core reads secrets"
+type = "forbidden"
+source_modules = ["finjan.api", "finjan.mcp"]
+forbidden_modules = ["finjan.core.secrets"]
