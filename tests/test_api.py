@@ -19,7 +19,7 @@ from finjan.api.errors import HTTP_STATUS, documented, install_error_handlers
 from finjan.api.models import RecipeSummary, SyncRunSummary
 from finjan.core.brewing.brew import BrewNotRunningError, BrewNotStoppedError
 from finjan.core.brewing.queue import (
-    NotYourBrewError,
+    NotYourBrewToStopError,
     NotYourRequestError,
     RequestNotFoundError,
     RequestNotWaitingError,
@@ -27,6 +27,7 @@ from finjan.core.brewing.queue import (
 )
 from finjan.core.errors import (
     BrewNotFoundError,
+    BrewNotRateableError,
     BrewNotStartedError,
     CoreError,
     ErrorCode,
@@ -38,6 +39,7 @@ from finjan.core.errors import (
     NoMachineError,
     NotOnStandbyError,
     NotOverTailscaleError,
+    NotYourBrewError,
     NoUsualError,
     NoXBloomAccountError,
     PhoneNotFoundError,
@@ -45,6 +47,7 @@ from finjan.core.errors import (
     PiOnlyError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
+    RatingOutOfRangeError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
     SignInCodeWrongError,
@@ -52,7 +55,7 @@ from finjan.core.errors import (
 )
 from finjan.core.hub import Hub
 from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
-from finjan.core.made_recipes import MadeRecipeNotFoundError
+from finjan.core.made_recipes import MadeRecipeNotFoundError, MadeRecipeVersionNotFoundError
 from finjan.core.recipes import (
     CheckPoint,
     DripperType,
@@ -97,6 +100,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (RecipeNotBrewableError("Odd one", "grind is 12.5"), ErrorCode.RECIPE_NOT_BREWABLE, 409),
     (LocalRecipeNotFoundError("There is no local copy."), ErrorCode.RECIPE_NOT_FOUND, 404),
     (MadeRecipeNotFoundError("hakim", 4), ErrorCode.RECIPE_NOT_FOUND, 404),
+    (MadeRecipeVersionNotFoundError(4, 9), ErrorCode.RECIPE_VERSION_NOT_FOUND, 404),
     (NotOnStandbyError(), ErrorCode.NOT_ON_STANDBY, 409),
     (MachineHeldError(), ErrorCode.MACHINE_HELD, 409),
     (LowWaterError(320.0), ErrorCode.LOW_WATER, 409),
@@ -134,8 +138,12 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
     (BrewNotRunningError(7), ErrorCode.BREW_NOT_RUNNING, 409),
-    (NotYourBrewError(7), ErrorCode.NOT_YOUR_BREW, 403),
+    (NotYourBrewToStopError(7), ErrorCode.NOT_YOUR_BREW_TO_STOP, 403),
     (BrewNotStoppedError(7, "The machine didn't answer."), ErrorCode.BREW_NOT_STOPPED, 502),
+    (BrewNotRateableError(7, started=True), ErrorCode.BREW_NOT_RATEABLE, 409),
+    (BrewNotRateableError(7, started=False), ErrorCode.BREW_NOT_RATEABLE, 409),
+    (NotYourBrewError(7), ErrorCode.NOT_YOUR_BREW, 403),
+    (RatingOutOfRangeError(9, 1, 5), ErrorCode.RATING_OUT_OF_RANGE, 422),
 ]
 
 

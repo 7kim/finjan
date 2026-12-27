@@ -50,13 +50,14 @@ import {
   usualView,
 } from "./logic.js";
 import { showMadeRecipes } from "./made.js";
+import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
 import { livePanel } from "../i18n/live.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "problem"];
+const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "history", "problem"];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
 const FROM_IPHONE = { "Finjan-Surface": "iphone" };
@@ -69,6 +70,7 @@ const state = {
   redraw: null, // shows the current view again, in a new language
   brew: null, // { key, ready, requestId }: one tap of Brew (#34)
   turn: false, // true while the check screen answers a queued brew's turn
+  rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
 };
 
@@ -164,6 +166,7 @@ async function showHome(thisPhone) {
     call,
     $,
     profileId: thisPhone.profile.id,
+    profileName: thisPhone.profile.name,
     lang: () => state.lang,
     show,
     home: start,
@@ -203,6 +206,7 @@ function showLanguage(lang) {
   $("language").lang = otherLanguage(state.lang);
   if (state.redraw) state.redraw();
   live.redraw();
+  state.rating?.redraw();
 }
 
 async function switchLanguage() {
@@ -292,7 +296,20 @@ function followRequest(request) {
     return;
   }
   renderProgress((lang) => requestView(request, lang));
-  if (!isOver(request)) state.pollTimer = setTimeout(pollRequest, POLL_MS);
+  if (isOver(request)) offerRating(request.brew);
+  else state.pollTimer = setTimeout(pollRequest, POLL_MS);
+}
+
+// After a finished brew, one tap rates the cup or skips it (#55). Nothing waits on it.
+function offerRating(brew) {
+  if (state.rating && state.rating.brewId === brew?.id) return;
+  state.rating?.hide();
+  state.rating = showRating({ call, $, brew, lang: () => state.lang });
+}
+
+function dropRating() {
+  state.rating?.hide();
+  state.rating = null;
 }
 
 function brewError(answer) {
@@ -315,6 +332,7 @@ async function pollRequest() {
 
 async function sendBrew() {
   stopPolling();
+  dropRating();
   renderProgress((lang) => ({
     kind: "starting",
     title: t(lang, "view.starting"),
@@ -368,6 +386,7 @@ function tapCheck(override) {
 
 async function start() {
   stopPolling();
+  dropRating();
   state.brew = null;
   state.turn = false;
   show("loading");

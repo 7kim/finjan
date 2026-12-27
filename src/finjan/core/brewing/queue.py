@@ -151,10 +151,10 @@ class NotYourRequestError(CoreError):
         super().__init__("Only the person who asked for this brew can cancel it.")
 
 
-class NotYourBrewError(CoreError):
+class NotYourBrewToStopError(CoreError):
     """Someone other than the person whose brew is running tried to stop it (#36)."""
 
-    code = ErrorCode.NOT_YOUR_BREW
+    code = ErrorCode.NOT_YOUR_BREW_TO_STOP
 
     def __init__(self, brew_id: int) -> None:
         self.brew_id = brew_id
@@ -370,14 +370,14 @@ class BrewQueue:
 
         Raises:
             BrewNotRunningError: That brew isn't the one running now.
-            NotYourBrewError: Another profile asked for it.
+            NotYourBrewToStopError: Another profile asked for it.
             BrewNotStoppedError: The machine didn't take the stop.
         """
         ticket = self._running
         if ticket is None or ticket.brew_id != brew_id:
             raise BrewNotRunningError(brew_id)
         if ticket.profile != profile:
-            raise NotYourBrewError(brew_id)
+            raise NotYourBrewToStopError(brew_id)
         await self._brewer.stop(brew_id)
         log.info("Brew %s was stopped by %r", brew_id, profile)
         return ticket.view(position=0)

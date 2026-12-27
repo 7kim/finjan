@@ -152,7 +152,7 @@ test("after a Stop tap, the note says it was sent or why not", () => {
   const notYours = {
     ok: false,
     status: 403,
-    data: { error: { code: "not_your_brew", message: "Only the person.", details: [] } },
+    data: { error: { code: "not_your_brew_to_stop", message: "Only the person.", details: [] } },
   };
   assert.equal(stopNote(notYours, "en").again, false);
   assert.match(stopNote(notYours, "ar").text, /صاحبه/);

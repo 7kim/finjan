@@ -29,7 +29,7 @@ from finjan.core.activity import (
 from finjan.core.brewing import BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.brew import STOPPED_BY_PERSON, BrewNotRunningError, BrewNotStoppedError
 from finjan.core.brewing.live import LivePhase
-from finjan.core.brewing.queue import NotYourBrewError
+from finjan.core.brewing.queue import NotYourBrewToStopError
 from finjan.core.errors import ErrorCode, NameTapOnlyOnThePiError, PhoneNotSignedInError
 from finjan.core.hub import Hub
 from finjan.core.machine import NoMachineDriver
@@ -129,9 +129,9 @@ def test_nobody_else_can_stop_your_brew(seeded: SeededHub, engine: Engine) -> No
 
     async def run() -> BrewRecord:
         brew_id = await start_hakims_brew(hub)
-        with pytest.raises(NotYourBrewError):
+        with pytest.raises(NotYourBrewToStopError):
             await hub.stop_brew_at_the_pi(brew_id, BROTHER, source=PI)
-        with pytest.raises(NotYourBrewError):
+        with pytest.raises(NotYourBrewToStopError):
             await hub.stop_brew_from_this_phone(brothers_phone, brew_id, source=IPHONE)
         seeded.studio.timing.wall_s_per_s = 0.0
         return await ended(hub, brew_id)
@@ -142,8 +142,8 @@ def test_nobody_else_can_stop_your_brew(seeded: SeededHub, engine: Engine) -> No
     assert (record.status, record.stop_reason) == (BrewStatus.FINISHED, None)
     tries = stop_entries(engine)
     assert [(e.profile, e.outcome) for e in tries] == [
-        (BROTHER, ErrorCode.NOT_YOUR_BREW),
-        (BROTHER, ErrorCode.NOT_YOUR_BREW),
+        (BROTHER, ErrorCode.NOT_YOUR_BREW_TO_STOP),
+        (BROTHER, ErrorCode.NOT_YOUR_BREW_TO_STOP),
     ]
     assert all(e.brew_id == record.id for e in tries)
 
@@ -292,7 +292,7 @@ def test_the_pi_stops_the_brew_of_the_person_who_tapped(pi: TestClient) -> None:
     brew_id = start_over_the_api(pi)
     brother = pi.post(f"{API_PREFIX}/profiles/brother/brews/{brew_id}/stop")
     assert brother.status_code == 403
-    assert brother.json()["error"]["code"] == "not_your_brew"
+    assert brother.json()["error"]["code"] == "not_your_brew_to_stop"
 
     answer = pi.post(f"{API_PREFIX}/profiles/hakim/brews/{brew_id}/stop")
     assert answer.status_code == 202, answer.text

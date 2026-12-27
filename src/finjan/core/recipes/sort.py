@@ -1,7 +1,7 @@
 """Sorting a profile's recipes by favourite, rating, most recent or most used (FR-15, #46).
 
 Each sort reads only the profile's own data: its own favourites, its own brews
-and, from stage 3, its own cup ratings (decision 0031). Another profile's
+and its own cup ratings (decisions 0031 and 0034). Another profile's
 favourites or brews, the guest's included, never move a recipe in this list.
 
 :func:`sort_recipes` is a plain function of its inputs, so every surface gets
@@ -40,7 +40,7 @@ class RecipeSort(StrEnum):
 
 
 NO_RATINGS_NOTE = "No cup ratings yet, so this list is in name order."
-"""What a rating sort says while the profile has no ratings (cup ratings arrive in stage 3)."""
+"""What a rating sort says while the profile has rated none of these recipes' cups (#55)."""
 NO_BREWS_NOTE = "No brews yet, so this list is in name order."
 """What a recent or most-used sort says while the profile has brewed none of these recipes."""
 NO_FAVOURITES_NOTE = "No favourites yet, so this list is in name order."
@@ -57,7 +57,8 @@ class RecipeStats:
     last_brewed_at: datetime | None = None
     """When the newest of those brews started (UTC). ``None`` if never."""
     rating: float | None = None
-    """The profile's rating of the recipe. ``None`` until cup ratings exist (stage 3)."""
+    """The profile's rating of the recipe: the mean score of its own rated cups of it, from
+    1 to 5 (#55). ``None`` when it has rated none."""
 
 
 NO_STATS = RecipeStats()

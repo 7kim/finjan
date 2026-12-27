@@ -120,6 +120,13 @@
           <ul id="result-lines" class="lines"></ul>
           <p id="result-warning" class="warning" hidden></p>
         </div>
+        <div id="rating" class="rating" hidden>
+          <p class="rating-ask" data-i18n="rating.ask">How was this cup?</p>
+          <div id="rating-scores" class="scores" role="group" data-i18n-label="rating.scores_label" aria-label="Rate this cup from 1 to 5"></div>
+          <p class="scale"><span data-i18n="rating.low">Didn't like it</span><span data-i18n="rating.high">Loved it</span></p>
+          <p id="rating-note" class="note" role="status" aria-live="polite" hidden></p>
+          <button id="rating-skip" class="button secondary" type="button" data-i18n="rating.skip">Skip</button>
+        </div>
         <div class="actions">
           <button id="cancel" class="button secondary" type="button" data-i18n="pi.cancel" hidden>Cancel this brew</button>
           <button id="retry" class="button secondary" type="button" data-i18n="action.try_again" hidden>Try again</button>

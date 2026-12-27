@@ -9,8 +9,14 @@ All notable changes to Finjan are recorded here. The format follows
 
 - Live brew screen on the Pi and the iPhone (FR-04, #36): while a brew runs, both show its pour, weight, time left and the recipe's **target** temperature, as the machine reports them, from the live stream. When the machine stops reporting, or the screen loses the hub, they say so and show no numbers.
 - **Stop the brew**, for the person whose brew it is only: `POST /api/v1/profiles/{profile_id}/brews/{brew_id}/stop` from the Pi's own touchscreen and `POST /api/v1/phone/brews/{brew_id}/stop` from a signed-in iPhone. The hub sends one stop and never retries it; a stopped brew keeps `stop_reason` `person`, and the log gets `brew_stopped` (#36).
-- New error codes `brew_not_running`, `not_your_brew` and `brew_not_stopped`, every new word in English and Arabic, and decision 0036 (#36).
+- New error codes `brew_not_running`, `not_your_brew_to_stop` and `brew_not_stopped`, every new word in English and Arabic, and decision 0036 (#36).
 
+- Recipe versions (FR-16, #43): every save of a recipe made in Finjan is kept as a version, with who saved it, from where and when. The iPhone editor's History lists them, newest first, and restores any earlier one, which is saved as the newest after the limits check. No version is ever removed.
+- `made_recipe_versions` (migration 0026), `version` on each made recipe, and `GET /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions`, `GET .../versions/{number}` and `POST .../versions/{number}/restore`. A new error code, `recipe_version_not_found`, and a new activity log action, `recipe_version_restored`. Decision 0040 (#43).
+- Cup ratings (FR-29, #55): after a finished brew, the Pi touchscreen and the iPhone app show five scores, 1 to 5, and Skip. One tap saves the score for the brew's own profile; a second tap changes it. Skip sends nothing, and the next brew never waits on a rating.
+- `PUT /api/v1/brews/{brew_id}/rating` and, over the tailnet, `PUT /api/v1/phone/brews/{brew_id}/rating`, which rates only the phone's own profile's brews. Each writes one `cup_rated` activity log entry. New error codes `brew_not_rateable`, `not_your_brew` and `rating_out_of_range` (#55).
+- The rating sort now uses each profile's own ratings: the mean score of its rated cups of each recipe, to one decimal place, shown as `rating` in each recipe list (#46, #55).
+- Migration 0020 (the `cup_ratings` table), decision 0034, and the English and Arabic words for the rating panel (#55).
 - Pi idle screen (FR-05, NFR-17, #37): "Who's brewing?" now shows a large clock that reads from about a metre, the day, the next scheduled brew and the grams of beans left, above the names. One tap of a name leaves it, so the usual is still three taps away. Until the morning schedule (#65) arrives it says **Nothing scheduled**, and until bean bags (#51) arrive it leaves the beans out.
 - `GET /api/v1/idle` (`getIdleScreen`): the next scheduled brew and the beans left, read from two sources in core (`finjan.core.idle`) that #65 and #51 plug in. Every new word is in English and Arabic. Decision 0037 (#37).
 

@@ -15,7 +15,12 @@ import {
   madePath,
   newForm,
   parseNumber,
+  formatWhen,
+  restorePath,
+  restoreProblem,
   saveProblem,
+  versionView,
+  versionsPath,
 } from "../../src/finjan/api/iphone_app/editor_logic.js";
 import { showMadeRecipes } from "../../src/finjan/api/iphone_app/made.js";
 
@@ -223,7 +228,7 @@ function fakePage() {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-async function editor({ answers = [], lang = "en" } = {}) {
+async function editor({ answers = [], lang = "en", profileName = undefined } = {}) {
   const page = fakePage();
   const calls = [];
   const views = [];
@@ -239,6 +244,7 @@ async function editor({ answers = [], lang = "en" } = {}) {
     call,
     $: (id) => page.get(id) ?? null,
     profileId: "hakim",
+    profileName,
     lang: () => lang,
     show: (view) => views.push(view),
     home: () => {
@@ -379,4 +385,154 @@ test("Cancel goes home and saves nothing", async () => {
   page.get("editor-cancel").onclick();
   assert.equal(homes(), 1);
   assert.equal(calls.length, 1);
+});
+
+// --- A recipe's history (#43) ---------------------------------------------------
+
+process.env.TZ = "UTC"; // the phone shows its own time; these tests read it in UTC
+
+const SETTINGS = MADE.settings;
+const V1 = {
+  recipe_id: 4,
+  number: 1,
+  name: "Morning omni",
+  settings: SETTINGS,
+  saved_at: "2026-12-27T07:00:00Z",
+  saved_by: "hakim",
+  surface: "iphone",
+  ai: null,
+  restored_from: null,
+};
+const V2 = { ...V1, number: 2, name: "Morning omni, finer", settings: { ...SETTINGS, grind: 55 }, saved_at: "2026-12-27T08:30:00Z", surface: "pi" };
+const VERSIONS = { ok: true, status: 200, data: { versions: [V2, V1] } };
+
+test("each version says who saved it, from where and when, in both languages", () => {
+  assert.equal(formatWhen("2026-12-27T08:30:00Z", "en"), "27 Dec 2026, 08:30");
+  const arabic = formatWhen("2026-12-27T08:30:00Z", "ar");
+  assert.match(arabic, /08:30/);
+  assert.doesNotMatch(arabic, /[\u0660-\u0669]/, "no Eastern Arabic digits");
+
+  const newest = versionView(V2, { newest: true, names: { hakim: "Hakim" } });
+  assert.equal(newest.title, "Version 2");
+  assert.equal(newest.saved, "27 Dec 2026, 08:30, by Hakim from the Pi");
+  assert.equal(newest.summary, "15 g at 1:16, grind 55, 2 pours");
+  assert.equal(newest.restoredFrom, null);
+  assert.deepEqual([newest.current, newest.canRestore], [true, false]);
+
+  const first = versionView({ ...V1, restored_from: 3 }, { newest: false });
+  assert.equal(first.saved, "27 Dec 2026, 07:00, by hakim from the iPhone");
+  assert.equal(first.restoredFrom, "Restored from version 3");
+  assert.equal(first.canRestore, true);
+
+  // A recipe made before Finjan kept versions doesn't know where it was saved.
+  const older = versionView({ ...V1, surface: null }, { newest: false, names: { hakim: "Hakim" } });
+  assert.equal(older.saved, "27 Dec 2026, 07:00, by Hakim");
+
+  const inArabic = versionView(V2, { newest: true, lang: "ar", names: { hakim: "حكيم" } });
+  assert.equal(inArabic.title, "النسخة 2");
+  assert.match(inArabic.saved, /حفظها حكيم من جهاز Pi$/);
+  assert.equal(inArabic.summary, "15 غ بنسبة 1:16، الطحن 55، صبّتان");
+});
+
+test("the history's paths are the profile's own recipe", () => {
+  assert.equal(versionsPath("hakim", 4), "/profiles/hakim/made-recipes/4/versions");
+  assert.equal(restorePath("hakim", 4, 1), "/profiles/hakim/made-recipes/4/versions/1/restore");
+});
+
+test("a restore that didn't work says why", () => {
+  const outside = {
+    ok: false,
+    status: 422,
+    data: { error: { code: "recipe_outside_limits", message: "x", details: [], fields: [{ field: "grind", message: "Grind 81 is outside 0 to 80." }] } },
+  };
+  assert.equal(
+    restoreProblem(outside, "en"),
+    "This version is outside the machine's limits now, so Finjan can't restore it.\nGrind 81 is outside 0 to 80.",
+  );
+  assert.match(restoreProblem(outside, "ar").split("\n")[0], /خارج حدود الآلة/);
+  const gone = { ok: false, status: 404, data: { error: { code: "recipe_version_not_found", message: "x", details: [] } } };
+  assert.equal(restoreProblem(gone, "en"), "This version isn't there any more, so Finjan couldn't restore it.");
+  assert.equal(restoreProblem(null, "en"), "Finjan couldn't restore this version. Try again.");
+});
+
+test("History shows only for a saved recipe", async () => {
+  const { page } = await editor({ answers: [LIST] });
+  page.get("new-recipe").onclick();
+  assert.equal(page.get("editor-history").hidden, true);
+  page.get("editor-cancel").onclick();
+  page.get("made-recipes").children[0].children[0].fire("click");
+  assert.equal(page.get("editor-history").hidden, false);
+});
+
+test("History lists every version, newest first, and only earlier ones can be restored", async () => {
+  const { page, calls, views } = await editor({ answers: [LIST, VERSIONS], profileName: "Hakim" });
+  page.get("made-recipes").children[0].children[0].fire("click");
+  await page.get("editor-history").onclick();
+  assert.deepEqual(views, ["editor", "history"]);
+  assert.equal(calls[1].path, "/profiles/hakim/made-recipes/4/versions");
+  assert.equal(page.get("history-title").textContent, "History of Morning omni");
+  const [newest, first] = page.get("history-versions").children;
+  assert.deepEqual(
+    newest.children.map((part) => part.textContent),
+    ["Version 2", "Morning omni, finer", "27 Dec 2026, 08:30, by Hakim from the Pi", "15 g at 1:16, grind 55, 2 pours", "In use now"],
+  );
+  assert.equal(newest.children.at(-1).tagName, "SPAN");
+  assert.equal(first.children.at(-1).tagName, "BUTTON");
+  assert.equal(first.children.at(-1).textContent, "Restore this version");
+});
+
+test("restoring the first version makes it the newest, and the editor shows it", async () => {
+  const restored = { ok: true, status: 200, data: { ...MADE, version: 3 } };
+  const after = { ok: true, status: 200, data: { versions: [{ ...V1, number: 3, restored_from: 1 }, V2, V1] } };
+  const { page, calls, views } = await editor({ answers: [LIST, VERSIONS, restored, after] });
+  page.get("made-recipes").children[0].children[0].fire("click");
+  page.get("field-grind").value = "50"; // typed, not saved: the restore replaces it
+  await page.get("editor-history").onclick();
+  page.get("history-versions").children[1].children.at(-1).fire("click");
+  await settle();
+  await settle();
+  assert.equal(calls[2].path, "/profiles/hakim/made-recipes/4/versions/1/restore");
+  assert.equal(calls[2].method, "POST");
+  assert.equal(calls[3].path, "/profiles/hakim/made-recipes/4/versions");
+  assert.equal(page.get("history-message").hidden, false);
+  assert.equal(page.get("history-message").textContent, "Version 1 is back, saved as version 3.");
+  const items = page.get("history-versions").children;
+  assert.equal(items.length, 3);
+  assert.equal(items[0].children[3].textContent, "Restored from version 1");
+  page.get("history-back").onclick();
+  assert.deepEqual(views, ["editor", "history", "editor"]);
+  assert.equal(page.get("field-grind").value, "60");
+});
+
+test("a version outside the limits now isn't restored, and the history says why in Arabic too", async () => {
+  const outside = {
+    ok: false,
+    status: 422,
+    data: { error: { code: "recipe_outside_limits", message: "x", details: [], fields: [{ field: "grind", message: "Grind 81 is outside 0 to 80." }] } },
+  };
+  const run = await editor({ answers: [LIST, VERSIONS, outside] });
+  const { page, calls } = run;
+  page.get("made-recipes").children[0].children[0].fire("click");
+  await page.get("editor-history").onclick();
+  page.get("history-versions").children[1].children.at(-1).fire("click");
+  await settle();
+  assert.equal(calls.length, 3);
+  assert.match(page.get("history-message").textContent, /^This version is outside the machine's limits now/);
+  assert.equal(page.get("history-versions").children[1].children.at(-1).disabled, false);
+  run.setLang("ar");
+  run.made.redraw();
+  assert.equal(page.get("history-title").textContent, "سجلّ Morning omni");
+  assert.match(page.get("history-message").textContent.split("\n")[0], /خارج حدود الآلة/);
+  assert.equal(page.get("history-versions").children[0].children[0].textContent, "النسخة 2");
+});
+
+test("a history the hub couldn't give says so, and Back keeps what was typed", async () => {
+  const { page, views } = await editor({ answers: [LIST, new Error("no hub")] });
+  page.get("made-recipes").children[0].children[0].fire("click");
+  page.get("field-grind").value = "50";
+  await page.get("editor-history").onclick();
+  assert.equal(page.get("history-message").textContent, "Finjan couldn't read this recipe's history just now.");
+  page.get("history-back").onclick();
+  assert.deepEqual(views, ["editor", "history", "editor"]);
+  assert.equal(page.get("field-grind").value, "50");
 });

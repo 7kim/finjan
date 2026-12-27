@@ -31,6 +31,8 @@ from finjan.api.models import (
     BrewQueueState,
     BrewRequest,
     BrewStart,
+    CupRating,
+    CupScore,
     Health,
     IdleScreenState,
     LanguageChoice,
@@ -39,6 +41,8 @@ from finjan.api.models import (
     MachineState,
     MadeRecipe,
     MadeRecipeList,
+    MadeRecipeVersion,
+    MadeRecipeVersionList,
     Phone,
     PhoneList,
     PhoneSignInAsk,
@@ -439,6 +443,34 @@ def get_brew(
     return Brew.from_core(hub.brew(brew_id))
 
 
+# --- Cup ratings (#55) ------------------------------------------------------
+
+BrewId = Annotated[int, Path(ge=1, description="The brew's id in history.")]
+_RATE_ERRORS = (
+    ErrorCode.BREW_NOT_FOUND,
+    ErrorCode.BREW_NOT_RATEABLE,
+    ErrorCode.PROFILE_KEEPS_NOTHING,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.put(
+    "/brews/{brew_id}/rating",
+    operation_id="rateBrew",
+    tags=["brews"],
+    summary="Rate the cup a brew made",
+    description="A score from 1 to 5 for the cup, in one tap after the brew. It counts for "
+    "the brew's own profile, the person who brewed it, and feeds that profile's rating "
+    "sort. A cup can be rated once the machine started the brew and the brew has ended; a "
+    "second score replaces the first. Skipping is no call at all, so nothing waits on a "
+    "rating. The guest keeps no ratings.",
+    responses=documented(*_RATE_ERRORS),
+)
+def rate_brew(hub: HubDep, source: SourceDep, brew_id: BrewId, body: CupScore) -> CupRating:
+    return CupRating.from_core(hub.rate_brew(brew_id, body.score, source=source))
+
+
 # --- Profiles (#26) -----------------------------------------------------------
 
 ProfileId = Annotated[
@@ -675,6 +707,77 @@ def change_made_recipe(
 ) -> MadeRecipe:
     return MadeRecipe.from_core(
         hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
+    )
+
+
+# --- Recipe versions (#43) --------------------------------------------------
+
+VersionNumber = Annotated[int, Path(ge=1, description="The version's number: 1 is the first.")]
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions",
+    operation_id="listMadeRecipeVersions",
+    tags=["recipes"],
+    summary="Every version of a recipe made in Finjan",
+    description="Every save of the recipe, newest first: its number, its settings, when, "
+    "by which profile and from which surface, and the version it restored if it was a "
+    "restore. The first is the recipe as it is now. Only the profile that made the recipe "
+    "can read them.",
+    responses=documented(*_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
+)
+def list_made_recipe_versions(
+    hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId
+) -> MadeRecipeVersionList:
+    return MadeRecipeVersionList(
+        versions=[
+            MadeRecipeVersion.from_core(version)
+            for version in hub.recipe_versions(profile_id, recipe_id)
+        ]
+    )
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}",
+    operation_id="getMadeRecipeVersion",
+    tags=["recipes"],
+    summary="Read one version of a recipe made in Finjan",
+    description="A number the recipe doesn't have is `recipe_version_not_found`.",
+    responses=documented(
+        *_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND, ErrorCode.RECIPE_VERSION_NOT_FOUND
+    ),
+)
+def get_made_recipe_version(
+    hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId, number: VersionNumber
+) -> MadeRecipeVersion:
+    return MadeRecipeVersion.from_core(hub.recipe_version(profile_id, recipe_id, number))
+
+
+@router.post(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}/restore",
+    operation_id="restoreMadeRecipeVersion",
+    tags=["recipes"],
+    summary="Restore an earlier version of a recipe made in Finjan",
+    description="Makes that version the newest again: it is saved as a new version with "
+    "the same settings, which names the one it restored. Every version stays. The restore "
+    "is checked against the machine's limits like any save, so a version saved before the "
+    "limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged "
+    "then. Restoring the newest version saves it again as a new one.",
+    responses=documented(
+        *_MADE_RECIPE_SAVE_ERRORS,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_VERSION_NOT_FOUND,
+    ),
+)
+def restore_made_recipe_version(
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    recipe_id: MadeRecipeId,
+    number: VersionNumber,
+) -> MadeRecipe:
+    return MadeRecipe.from_core(
+        hub.restore_recipe_version(profile_id, recipe_id, number, source=source)
     )
 
 
@@ -989,7 +1092,7 @@ StopBrewId = Annotated[int, Path(ge=1, description="The running brew's id in his
 
 _STOP_ERRORS = (
     ErrorCode.BREW_NOT_RUNNING,
-    ErrorCode.NOT_YOUR_BREW,
+    ErrorCode.NOT_YOUR_BREW_TO_STOP,
     ErrorCode.BREW_NOT_STOPPED,
     ErrorCode.INVALID_ACTIVITY_SOURCE,
     ErrorCode.INVALID_REQUEST,
@@ -1021,6 +1124,33 @@ async def stop_brew_from_this_phone(
 ) -> Brew:
     record = await hub.stop_brew_from_this_phone(secret, brew_id, source=source)
     return Brew.from_core(record)
+
+
+@router.put(
+    "/phone/brews/{brew_id}/rating",
+    operation_id="rateBrewFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Rate the cup from one of this phone's brews",
+    description="Over the tailnet only. `PUT /brews/{brew_id}/rating` for the profile the "
+    "`finjan_phone` cookie belongs to: the brew must be one of that profile's own, so a "
+    "phone never rates someone else's cup.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NOT_YOUR_BREW,
+        *_RATE_ERRORS,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def rate_brew_from_this_phone(
+    hub: HubDep,
+    source: SourceDep,
+    brew_id: BrewId,
+    body: CupScore,
+    secret: PhoneSecret = None,
+) -> CupRating:
+    rated = hub.rate_brew_from_phone(secret, brew_id, body.score, source=source)
+    return CupRating.from_core(rated)
 
 
 @router.delete(
