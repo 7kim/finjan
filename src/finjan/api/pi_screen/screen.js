@@ -17,12 +17,18 @@
 // and target temperature from the hub's stream, on every view, and says so
 // when the machine stops reporting (#36, FR-04). The person whose brew it is,
 // once they have tapped their name, gets Stop.
+// "Who's brewing?" is also the idle screen (#37, FR-05): the clock, the next
+// scheduled brew and the beans left sit above the names, so one tap of a name
+// leaves it and the usual is still three taps away (decision 0037).
 
 import {
+  CLOCK_MS,
   IDLE_MS,
+  IDLE_READ_MS,
   POLL_MS,
   READY_ITEMS,
   allInPlace,
+  beansLine,
   readyAnswer,
   START_TIMEOUT_MS,
   STATUS_MS,
@@ -30,9 +36,12 @@ import {
   dripperLabel,
   errorView,
   firmwareWarning,
+  formatClock,
+  formatToday,
   isOver,
   knownSort,
   newIdempotencyKey,
+  nextBrewLine,
   people,
   RECIPE_SORTS,
   recipeDetail,
@@ -91,6 +100,7 @@ const state = {
   selected: null,
   brew: null, // { recipe, key, requestId, ready }
   pollTimer: null,
+  idle: null, // the hub's last answer for the idle screen: next brew and beans left
 };
 
 class Unreachable extends Error {}
@@ -231,6 +241,41 @@ function backToPeople() {
   show("who");
   refreshStatus();
   loadPeople();
+  loadIdle();
+}
+
+// --- The idle screen (#37, FR-05): clock, next scheduled brew, beans left ---
+
+/** The clock and the day under it, from the Pi's own clock. */
+function tickClock() {
+  const now = new Date();
+  const clock = formatClock(now);
+  if ($("clock").textContent !== clock) $("clock").textContent = clock;
+  $("clock").setAttribute("datetime", now.toISOString());
+  $("today").textContent = formatToday(now, state.lang);
+}
+
+/** The next brew and the beans left, as the hub last gave them. */
+function renderIdle() {
+  tickClock();
+  $("next-brew").textContent = nextBrewLine(state.idle, new Date(), state.lang);
+  $("next-brew").dir = "auto"; // a recipe's or a person's name keeps its own direction
+  const beans = beansLine(state.idle, state.lang);
+  $("beans-line").hidden = beans === null;
+  $("beans-left").textContent = beans ? beans.text : "";
+  $("beans-left").classList.toggle("is-low", Boolean(beans && beans.low));
+}
+
+async function loadIdle() {
+  try {
+    const answer = await call("/idle");
+    if (answer.ok && answer.data) {
+      state.idle = answer.data;
+      renderIdle();
+    }
+  } catch {
+    // The busy line already says when the hub can't be reached; the clock goes on.
+  }
 }
 
 /** Back to "Who's brewing?" once a person's own screens have had no tap for a while. */
@@ -639,6 +684,7 @@ function showLanguage(lang) {
   $("language").lang = otherLanguage(state.lang);
   $("busy").textContent = t(state.lang, "machine.checking");
   greet();
+  renderIdle();
   renderSorts();
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
@@ -712,7 +758,12 @@ function start() {
   live.start();
   loadLanguage();
   loadPeople();
+  loadIdle();
   setInterval(refreshStatus, STATUS_MS);
+  setInterval(tickClock, CLOCK_MS);
+  setInterval(() => {
+    if (!$("who").hidden) loadIdle();
+  }, IDLE_READ_MS);
   setInterval(checkIdle, 5000);
   setInterval(() => {
     if (!$("home").hidden) loadRecipes();

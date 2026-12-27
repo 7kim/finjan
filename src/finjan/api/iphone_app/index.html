@@ -72,6 +72,13 @@
           <ul id="recipes" class="recipes" data-i18n-label="app.recipes_title" aria-label="Your recipes"></ul>
           <p id="no-recipes" class="note" data-i18n="app.no_recipes" hidden>No recipes yet. They show here once your xBloom recipes are synced.</p>
         </div>
+        <div id="made-panel" class="panel">
+          <h3 data-i18n="app.made_title">Recipes you made</h3>
+          <p id="made-message" class="message" role="alert" hidden></p>
+          <ul id="made-recipes" class="recipes" data-i18n-label="app.made_title" aria-label="Recipes you made"></ul>
+          <p id="no-made" class="note" data-i18n="app.no_made" hidden>No recipes made in Finjan yet.</p>
+          <button id="new-recipe" class="button secondary" type="button" data-i18n="app.new_recipe">New recipe</button>
+        </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
@@ -107,6 +114,64 @@
         <p id="result-detail" class="note" dir="auto" hidden></p>
         <button id="brew-retry" class="button primary" type="button" data-i18n="action.try_again" hidden>Try again</button>
         <button id="done" class="button secondary" type="button" hidden></button>
+      </section>
+
+      <section id="editor" class="view" hidden>
+        <h2 id="editor-title"></h2>
+        <p class="note" data-i18n="editor.limits_note">Finjan checks every setting against the machine's limits when you save.</p>
+        <form id="editor-form" class="stack" novalidate>
+          <div class="field">
+            <label for="field-name" class="label" data-i18n="editor.name">Name</label>
+            <input id="field-name" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="error-name">
+            <p id="error-name" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-dripper" class="label" data-i18n="editor.dripper">Dripper</label>
+            <select id="field-dripper" aria-describedby="error-dripper"></select>
+            <p id="error-dripper" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-dose_g" class="label" data-i18n="editor.dose">Dose (g)</label>
+            <input id="field-dose_g" class="number" type="text" inputmode="decimal" aria-describedby="error-dose_g">
+            <p id="error-dose_g" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-ratio" class="label" data-i18n="editor.ratio">Ratio, water to coffee (1:N)</label>
+            <input id="field-ratio" class="number" type="text" inputmode="decimal" aria-describedby="error-ratio">
+            <p id="error-ratio" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-grind" class="label" data-i18n="editor.grind">Grind (1 is finest, 0 skips the grinder)</label>
+            <input id="field-grind" class="number" type="text" inputmode="numeric" aria-describedby="error-grind">
+            <p id="error-grind" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-grinder_speed_rpm" class="label" data-i18n="editor.grinder_speed">Grinder speed (RPM)</label>
+            <input id="field-grinder_speed_rpm" class="number" type="text" inputmode="numeric" aria-describedby="error-grinder_speed_rpm">
+            <p id="error-grinder_speed_rpm" class="message field-message" role="alert" hidden></p>
+          </div>
+          <h3 data-i18n="editor.pours">Pours</h3>
+          <div id="pours" class="stack"></div>
+          <p id="error-pours" class="message field-message" role="alert" hidden></p>
+          <button id="add-pour" class="button secondary" type="button" data-i18n="editor.add_pour">Add a pour</button>
+          <label class="tick" for="field-bypass"><input id="field-bypass" type="checkbox"> <span data-i18n="editor.bypass">Add bypass water</span></label>
+          <div id="bypass-fields" class="stack" hidden>
+            <div class="field">
+              <label for="field-bypass-water_ml" class="label" data-i18n="editor.bypass_water">Bypass water (ml)</label>
+              <input id="field-bypass-water_ml" class="number" type="text" inputmode="decimal" aria-describedby="error-bypass-water_ml">
+              <p id="error-bypass-water_ml" class="message field-message" role="alert" hidden></p>
+            </div>
+            <div class="field">
+              <label for="field-bypass-temperature_kind" class="label" data-i18n="editor.bypass_temperature">Bypass temperature</label>
+              <select id="field-bypass-temperature_kind" aria-describedby="error-bypass-temperature"></select>
+              <input id="field-bypass-temperature" class="number" type="text" inputmode="numeric" data-i18n-label="editor.temp_degrees" aria-label="Degrees">
+              <p id="error-bypass-temperature" class="message field-message" role="alert" hidden></p>
+            </div>
+          </div>
+          <p id="editor-message" class="message" role="alert" hidden></p>
+          <button id="editor-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
+          <button id="editor-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+        </form>
       </section>
 
       <section id="problem" class="view" hidden>

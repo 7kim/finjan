@@ -30,7 +30,11 @@ from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
+from finjan.core.idle import BeansLeft as CoreBeansLeft
+from finjan.core.idle import IdleScreen as CoreIdleScreen
+from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
+from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
@@ -618,7 +622,72 @@ def _live_temperature(value: float | str) -> float | str | None:
     return str(value) if isinstance(value, str) else _number(value)
 
 
+# --- The Pi's idle screen (#37) ----------------------------------------------
+
+
+class NextBrew(ApiModel):
+    """The next brew a schedule will start."""
+
+    at: datetime = Field(description="When it starts, with its time zone.")
+    profile_id: str = Field(description="Whose brew it is: the cup counts for this profile.")
+    profile_name: str = Field(description="That profile's name, as the screens show it.")
+    recipe_id: str = Field(description="The recipe's id in the xBloom account.")
+    recipe_name: str = Field(description="The recipe's name.")
+
+    @classmethod
+    def from_core(cls, brew: CoreNextBrew) -> Self:
+        return cls(
+            at=brew.at,
+            profile_id=brew.profile_id,
+            profile_name=brew.profile_name,
+            recipe_id=brew.recipe_id,
+            recipe_name=brew.recipe_name,
+        )
+
+
+class BeansLeft(ApiModel):
+    """The beans left in stock."""
+
+    grams: float = Field(description="Grams of beans left, never below zero.", ge=0)
+    low: bool = Field(description="True when the stock is low.")
+
+    @classmethod
+    def from_core(cls, beans: CoreBeansLeft) -> Self:
+        return cls(grams=max(0.0, float(beans.grams)), low=beans.low)
+
+
+class IdleScreenState(ApiModel):
+    """What the Pi's idle screen shows besides its own clock (FR-05)."""
+
+    next_brew: NextBrew | None = Field(
+        description="The next scheduled brew; `null` when nothing is scheduled. Always "
+        "`null` until the morning schedule (#65) arrives."
+    )
+    beans: BeansLeft | None = Field(
+        description="The beans left; `null` while Finjan doesn't count beans, and the "
+        "screen then leaves them out. Always `null` until bean bags (#51) arrive."
+    )
+
+    @classmethod
+    def from_core(cls, idle: CoreIdleScreen) -> Self:
+        return cls(
+            next_brew=None if idle.next_brew is None else NextBrew.from_core(idle.next_brew),
+            beans=None if idle.beans is None else BeansLeft.from_core(idle.beans),
+        )
+
+
 # --- Errors -----------------------------------------------------------------
+
+
+class ErrorField(ApiModel):
+    """One field of the request that is wrong, so a screen can show the problem next to it."""
+
+    field: str = Field(
+        description="Where it is in the request body, such as `dose_g`, `pours` (how many), "
+        "`pours.0.water_ml` (pours count from 0) or `bypass.temperature`.",
+        examples=["pours.0.water_ml"],
+    )
+    message: str = Field(description="What is wrong with it, in plain words.")
 
 
 class ErrorBody(ApiModel):
@@ -628,6 +697,11 @@ class ErrorBody(ApiModel):
     message: str = Field(description="A plain message for a person.")
     details: list[str] = Field(
         description="Extra lines, such as each limit a recipe failed. Often empty."
+    )
+    fields: list[ErrorField] = Field(
+        default_factory=list,
+        description="The field each problem is in, where there is one: each limit a recipe "
+        "failed, or each part of a request that doesn't match the models (#42). Often empty.",
     )
 
 
@@ -874,6 +948,120 @@ class BackupState(ApiModel):
             last_ok_at=None if status.last_ok_at is None else _utc(status.last_ok_at),
             runs=[BackupRunSummary.from_core(run) for run in status.runs],
         )
+
+
+# --- Recipes made in Finjan (#42) ---------------------------------------------
+
+_WHOLE = "A whole number; anything else is refused by the limits check."
+
+
+class PourDraft(ApiModel):
+    """One pour of a recipe being made or changed."""
+
+    water_ml: float = Field(description="Water in ml.")
+    temperature: float | SpecialTemperature = Field(
+        description="Whole degrees Celsius, or `room temperature` or `boiling point`."
+    )
+    pattern: PourPattern = Field(description="`center`, `spiral` or `ring`.")
+    flow_ml_s: float = Field(description="Flow rate in ml per second.")
+    pause_s: float = Field(default=0, description=f"Pause after the pour, in seconds. {_WHOLE}")
+    agitate_before: bool = False
+    agitate_after: bool = Field(
+        default=False, description="Agitation works only with the `spiral` pattern."
+    )
+
+    def to_core(self) -> Pour:
+        return Pour(
+            water_ml=self.water_ml,
+            temperature=_degrees(self.temperature),
+            pattern=self.pattern,
+            flow_ml_s=self.flow_ml_s,
+            pause_s=_whole(self.pause_s),
+            agitate_before=self.agitate_before,
+            agitate_after=self.agitate_after,
+        )
+
+
+class BypassDraft(ApiModel):
+    """Water added straight to the cup, not through the coffee."""
+
+    water_ml: float = Field(description="Water in ml.")
+    temperature: float | SpecialTemperature = Field(
+        description="Whole degrees Celsius, or `room temperature` or `boiling point`."
+    )
+
+    def to_core(self) -> Bypass:
+        return Bypass(water_ml=self.water_ml, temperature=_degrees(self.temperature))
+
+
+class RecipeDraft(ApiModel):
+    """A recipe to make or change in Finjan. The hub checks it against the machine's
+    limits before it saves it (NFR-01); one outside them is refused with
+    `recipe_outside_limits`, naming each field that failed in `fields`."""
+
+    name: str = Field(min_length=1, max_length=200, description="What the recipe is called.")
+    dripper: DripperType = Field(description="`omni`, `other`, `xpod` or `tea`.")
+    dose_g: float = Field(description="Coffee or tea in grams.")
+    ratio: float = Field(description="The N in 1:N, water to coffee.")
+    grind: float = Field(description=f"1 (finest) to 80, or 0 to skip the grinder. {_WHOLE}")
+    grinder_speed_rpm: float = Field(description=f"Grinder speed in RPM. {_WHOLE}")
+    pours: list[PourDraft] = Field(
+        max_length=20, description="In order. The limits check says how many the machine takes."
+    )
+    bypass: BypassDraft | None = Field(default=None, description="`null` for no bypass.")
+
+    def to_core(self) -> Recipe:
+        return Recipe(
+            name=self.name.strip() or self.name,
+            dripper=self.dripper,
+            dose_g=self.dose_g,
+            ratio=self.ratio,
+            grind=_whole(self.grind),
+            grinder_speed_rpm=_whole(self.grinder_speed_rpm),
+            pours=tuple(pour.to_core() for pour in self.pours),
+            bypass=None if self.bypass is None else self.bypass.to_core(),
+        )
+
+
+def _whole(value: float) -> int:
+    """A whole number as an int. Anything else is kept, so the limits check refuses it."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value  # type: ignore[return-value]  # the check names the value that failed
+
+
+def _degrees(value: float | SpecialTemperature) -> Temperature:
+    if isinstance(value, SpecialTemperature):
+        return value
+    return _whole(value)
+
+
+class MadeRecipe(ApiModel):
+    """A recipe a person made in Finjan. It belongs to the profile that made it."""
+
+    id: int = Field(description="The recipe's id in Finjan.")
+    profile: str = Field(description="The profile that made it. Only it can change the recipe.")
+    name: str
+    settings: RecipeSettings
+    made_at: datetime = Field(description="UTC.")
+    changed_at: datetime = Field(description="UTC. The last save.")
+
+    @classmethod
+    def from_core(cls, made: CoreMadeRecipe) -> Self:
+        return cls(
+            id=made.id,
+            profile=made.profile,
+            name=made.name,
+            settings=RecipeSettings.from_core(made.recipe),
+            made_at=_utc(made.made_at),
+            changed_at=_utc(made.changed_at),
+        )
+
+
+class MadeRecipeList(ApiModel):
+    """Every recipe one profile made in Finjan, by name."""
+
+    recipes: list[MadeRecipe]
 
 
 class RestoreTableCount(ApiModel):

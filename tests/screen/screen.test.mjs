@@ -162,6 +162,7 @@ function hub(
     saves = true,
     onCancel = () => assert.fail("must not cancel"),
     onStop = () => assert.fail("must not stop"),
+    idle = { next_brew: null, beans: null },
     ...who
   } = {},
 ) {
@@ -174,6 +175,7 @@ function hub(
     if (url === "/api/v1/queue") return jsonAnswer(200, { busy: false, running: null, waiting: [] });
     if (url === "/api/v1/brews?limit=1") return jsonAnswer(200, { brews: [] });
     if (url === "/api/v1/profiles") return jsonAnswer(200, { profiles: Object.values(profiles) });
+    if (url === "/api/v1/idle") return jsonAnswer(200, typeof idle === "function" ? idle() : idle);
     const mine = url.match(/^\/api\/v1\/profiles\/(\w+)(\/.*)?$/);
     if (mine) {
       const [, id, rest = ""] = mine;
@@ -375,6 +377,135 @@ test("a person's screens go back to Who's brewing? after a while with no tap", a
     Date.now = realNow;
   }
   assert.equal($("who").hidden, false);
+});
+
+// --- The idle screen (#37, FR-05) -------------------------------------------------
+
+const pad = (value) => String(value).padStart(2, "0");
+const clockOf = (date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+/** Tomorrow at 07:00 on this machine's clock, as the schedule (#65) would give it. */
+function tomorrowAtSeven() {
+  const at = new Date();
+  at.setDate(at.getDate() + 1);
+  at.setHours(7, 0, 0, 0);
+  return at;
+}
+
+test("Who's brewing? is the idle screen: the clock, nothing scheduled, and no beans yet", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.equal($("who").hidden, false);
+  assert.equal($("idle").hidden, false);
+  assert.match($("clock").textContent, /^\d\d:\d\d$/);
+  assert.equal($("clock").textContent, clockOf(new Date()));
+  assert.ok($("today").textContent.length > 0);
+  assert.equal($("next-brew").textContent, "Nothing scheduled");
+  // Bean bags (#51) aren't counted yet, so the beans are left out.
+  assert.equal($("beans-line").hidden, true);
+  // The idle screen sits above the names, which stay on the same screen.
+  assert.ok($("people").children.length > 0);
+});
+
+test("the idle screen shows the next scheduled brew and the beans left when the hub has them", async () => {
+  const at = tomorrowAtSeven();
+  const idle = {
+    next_brew: {
+      at: at.toISOString(),
+      profile_id: "hakim",
+      profile_name: "Hakim",
+      recipe_id: "r-1",
+      recipe_name: "House omni",
+    },
+    beans: { grams: 182.5, low: false },
+  };
+  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.equal($("next-brew").textContent, "Tomorrow at 07:00 · House omni for Hakim");
+  assert.equal($("beans-line").hidden, false);
+  assert.equal($("beans-left").textContent, "182.5 g");
+  assert.equal($("beans-left").classList.contains("is-low"), false);
+});
+
+test("beans running low say so", async () => {
+  const idle = { next_brew: null, beans: { grams: 40, low: true } };
+  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.equal($("beans-left").textContent, "40 g, running low");
+  assert.equal($("beans-left").classList.contains("is-low"), true);
+});
+
+test("one tap of a name leaves the idle screen", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+  const $ = (id) => page.elements.get(id);
+  personButton(page, "Hakim").tap();
+  assert.equal($("who").hidden, true);
+  assert.equal($("home").hidden, false);
+});
+
+test("the clock keeps time, and the idle screen reads the hub again while it shows", async () => {
+  const intervals = [];
+  let reads = 0;
+  const idle = () => {
+    reads += 1;
+    return { next_brew: null, beans: null };
+  };
+  const page = await loadScreen(
+    hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch,
+    { intervals },
+  );
+  const $ = (id) => page.elements.get(id);
+  assert.equal(reads, 1);
+  const tick = intervals.find((interval) => interval.ms === 1000).fn;
+  const realDate = globalThis.Date;
+  const later = new realDate(realDate.now() + 3 * 3600000);
+  globalThis.Date = class extends realDate {
+    constructor(...args) {
+      super(...(args.length ? args : [later.getTime()]));
+    }
+    static now() {
+      return later.getTime();
+    }
+  };
+  try {
+    tick();
+  } finally {
+    globalThis.Date = realDate;
+  }
+  assert.equal($("clock").textContent, clockOf(later));
+
+  // The first 60-second timer is the idle screen's; the other reads people and recipes.
+  const readAgain = intervals.filter((interval) => interval.ms === 60000)[0];
+  assert.ok(readAgain);
+  readAgain.fn();
+  await settle();
+  assert.equal(reads, 2);
+  // On a person's own screens it doesn't read: nobody sees it there.
+  await tapName(page, "Hakim");
+  readAgain.fn();
+  await settle();
+  assert.equal(reads, 2);
+  // Back on the names it reads at once.
+  $("not-me").tap();
+  await settle();
+  assert.equal(reads, 3);
+});
+
+test("in Arabic, the idle screen reads in Arabic", async () => {
+  const at = tomorrowAtSeven();
+  const idle = {
+    next_brew: { at: at.toISOString(), profile_id: "hakim", profile_name: "حكيم", recipe_id: "r-1", recipe_name: "قهوة البيت" },
+    beans: { grams: 40, low: true },
+  };
+  const page = await loadScreen(
+    hub(() => assert.fail("must not brew"), undefined, undefined, { idle, language: "ar" }).fetch,
+  );
+  const $ = (id) => page.elements.get(id);
+  assert.equal(page.documentElement.dir, "rtl");
+  assert.equal($("next-brew").textContent, "غدًا الساعة 07:00 · قهوة البيت لـ حكيم");
+  assert.equal($("beans-left").textContent, "40 غ، أوشكت على النفاد");
+  assert.doesNotMatch($("today").textContent, /[A-Za-z\u0660-\u0669]/);
+  assert.equal($("clock").textContent, clockOf(new Date()));
 });
 
 // --- The brew itself (#20, #28) ---------------------------------------------

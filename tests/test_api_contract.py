@@ -131,6 +131,11 @@ def _machine(body: dict[str, Any]) -> None:
     }
 
 
+def _idle(body: dict[str, Any]) -> None:
+    # Nothing is scheduled and beans aren't counted until #65 and #51 (#37).
+    assert body == {"next_brew": None, "beans": None}
+
+
 def _recipe_list(body: dict[str, Any]) -> None:
     assert [r["name"] for r in body["recipes"]] == ["House omni", "Odd one"]
     assert [r["brewable"] for r in body["recipes"]] == [True, False]
@@ -593,6 +598,7 @@ LIVE_STREAM = f"{API_PREFIX}/live-brew/stream"
 CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
+    Case("idle screen", "get", f"{API_PREFIX}/idle", 200, check=_idle),
     Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
     Case(
         "restore test status",
@@ -2027,6 +2033,217 @@ STOP_CASES = [
     ),
 ]
 CASES += STOP_CASES
+# --- Recipes made in Finjan (#42) ---------------------------------------------
+
+MADE = f"{API_PREFIX}/profiles/{{profile_id}}/made-recipes"
+A_MADE = f"{API_PREFIX}/profiles/{{profile_id}}/made-recipes/{{recipe_id}}"
+NEW_RECIPE: dict[str, Any] = {
+    "name": "Morning omni",
+    "dripper": "omni",
+    "dose_g": 15,
+    "ratio": 16,
+    "grind": 60,
+    "grinder_speed_rpm": 100,
+    "pours": [
+        {
+            "water_ml": 40,
+            "temperature": 93,
+            "pattern": "spiral",
+            "flow_ml_s": 3.0,
+            "pause_s": 30,
+            "agitate_after": True,
+        },
+        {"water_ml": 200, "temperature": "boiling point", "pattern": "ring", "flow_ml_s": 3.5},
+    ],
+    "bypass": {"water_ml": 20, "temperature": "room temperature"},
+}
+
+
+def _no_made_recipes(body: dict[str, Any]) -> None:
+    assert body == {"recipes": []}
+
+
+def _made_recipe(body: dict[str, Any]) -> None:
+    assert body["profile"] == "hakim"
+    assert body["name"] == "Morning omni"
+    assert body["settings"]["pours"][1]["temperature"] == "boiling point"
+    assert body["settings"]["grind"] == 60
+
+
+def _made_list(body: dict[str, Any]) -> None:
+    assert [r["name"] for r in body["recipes"]] == ["Morning omni"]
+
+
+def _changed(body: dict[str, Any]) -> None:
+    assert body["name"] == "Morning omni, finer"
+    assert body["settings"]["grind"] == 55
+
+
+def _outside(*fields: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["error"]["code"] == "recipe_outside_limits"
+        assert [found["field"] for found in body["error"]["fields"]] == list(fields)
+
+    return check
+
+
+def _bad_field(field: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["error"]["code"] == "invalid_request"
+        assert field in [found["field"] for found in body["error"]["fields"]]
+
+    return check
+
+
+def _hakims_made(_running: RunningHub) -> dict[str, str]:
+    return {"profile_id": "hakim", "recipe_id": str(SEEN["made"]["id"])}
+
+
+def _brothers_view_of_hakims(_running: RunningHub) -> dict[str, str]:
+    return {"profile_id": "brother", "recipe_id": str(SEEN["made"]["id"])}
+
+
+MADE_CASES = [
+    Case("list Hakim's made recipes before any", "get", MADE, 200, HAKIM, check=_no_made_recipes),
+    Case(
+        "make a recipe from the iPhone",
+        "post",
+        MADE,
+        201,
+        HAKIM,
+        json=NEW_RECIPE,
+        source=FROM_IPHONE,
+        check=_made_recipe,
+        remember="made",
+    ),
+    Case(
+        "make a recipe outside the limits",
+        "post",
+        MADE,
+        422,
+        HAKIM,
+        json={**NEW_RECIPE, "dose_g": 19, "pours": [{**NEW_RECIPE["pours"][0], "water_ml": 241}]},
+        source=FROM_IPHONE,
+        check=_outside("dose_g", "pours.0.water_ml"),
+    ),
+    Case(
+        "make a recipe with no name",
+        "post",
+        MADE,
+        422,
+        HAKIM,
+        json={**NEW_RECIPE, "name": ""},
+        check=_bad_field("name"),
+    ),
+    Case(
+        "make a recipe for the guest",
+        "post",
+        MADE,
+        409,
+        GUEST,
+        json=NEW_RECIPE,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "make a recipe for an unknown profile",
+        "post",
+        MADE,
+        404,
+        NOBODY,
+        json=NEW_RECIPE,
+        check=_error("profile_not_found"),
+    ),
+    Case("list Hakim's made recipes", "get", MADE, 200, HAKIM, check=_made_list),
+    Case(
+        "list the guest's made recipes",
+        "get",
+        MADE,
+        409,
+        GUEST,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "list an unknown profile's made recipes",
+        "get",
+        MADE,
+        404,
+        NOBODY,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "list made recipes with a too-long profile id",
+        "get",
+        MADE,
+        422,
+        TOO_LONG,
+        check=_error("invalid_request"),
+    ),
+    Case("read Hakim's made recipe", "get", A_MADE, 200, before=_hakims_made, check=_made_recipe),
+    Case(
+        "read Hakim's made recipe as the brother",
+        "get",
+        A_MADE,
+        404,
+        before=_brothers_view_of_hakims,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "read a made recipe for the guest",
+        "get",
+        A_MADE,
+        409,
+        {**GUEST, "recipe_id": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "read made recipe 0",
+        "get",
+        A_MADE,
+        422,
+        {**HAKIM, "recipe_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "change Hakim's made recipe",
+        "put",
+        A_MADE,
+        200,
+        before=_hakims_made,
+        json={**NEW_RECIPE, "name": "Morning omni, finer", "grind": 55},
+        source=FROM_IPHONE,
+        check=_changed,
+    ),
+    Case(
+        "change a made recipe to one outside the limits",
+        "put",
+        A_MADE,
+        422,
+        before=_hakims_made,
+        json={**NEW_RECIPE, "grind": 81},
+        source=FROM_IPHONE,
+        check=_outside("grind"),
+    ),
+    Case(
+        "change Hakim's made recipe as the brother",
+        "put",
+        A_MADE,
+        404,
+        before=_brothers_view_of_hakims,
+        json=NEW_RECIPE,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "change a made recipe for the guest",
+        "put",
+        A_MADE,
+        409,
+        {**GUEST, "recipe_id": "1"},
+        json=NEW_RECIPE,
+        check=_error("profile_keeps_nothing"),
+    ),
+]
+
+CASES += MADE_CASES
 
 
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:

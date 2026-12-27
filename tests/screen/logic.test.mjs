@@ -8,17 +8,22 @@ import {
   READY_ITEMS,
   RECIPE_SORTS,
   allInPlace,
+  beansLine,
   brewCount,
+  brewWhen,
   brewView,
   busyView,
   dripperLabel,
   errorView,
   firmwareWarning,
+  formatClock,
   formatGrams,
+  formatToday,
   formatSeconds,
   isOver,
   knownSort,
   newIdempotencyKey,
+  nextBrewLine,
   readyAnswer,
   recipeDetail,
   sortLabel,
@@ -266,4 +271,57 @@ test("a running request that asks its ready check shows the check, not Starting"
   assert.equal(shown.over, false);
   assert.equal(shown.title, "Your turn: ready check");
   assert.equal(requestView({ status: "running", position: 0, brew: null }).asking, undefined);
+});
+
+// --- The idle screen (#37, FR-05) ----------------------------------------------
+
+/** A local time on this machine's clock, `days` from 27 Dec 2026 (a Sunday). */
+const local = (days, hours, minutes = 0) => new Date(2026, 11, 27 + days, hours, minutes);
+
+test("the clock is 24 hours with two digits, the same in both languages", () => {
+  assert.equal(formatClock(local(0, 7, 5)), "07:05");
+  assert.equal(formatClock(local(0, 23, 59)), "23:59");
+  assert.equal(formatClock(local(0, 0, 0)), "00:00");
+});
+
+test("the day under the clock has its weekday, in Western digits in Arabic too", () => {
+  assert.equal(formatToday(local(0, 9), "en"), "Sunday 27 December");
+  const arabic = formatToday(local(0, 9), "ar");
+  assert.match(arabic, /الأحد/);
+  assert.match(arabic, /27/);
+  assert.doesNotMatch(arabic, /[\u0660-\u0669]/);
+});
+
+test("the next brew says today, tomorrow, a weekday or a date", () => {
+  const now = local(0, 21, 30);
+  assert.equal(brewWhen(local(0, 22), now, "en"), "Today at 22:00");
+  assert.equal(brewWhen(local(1, 7), now, "en"), "Tomorrow at 07:00");
+  assert.equal(brewWhen(local(3, 7), now, "en"), "Wednesday at 07:00");
+  assert.equal(brewWhen(local(10, 7), now, "en"), "6 Jan at 07:00");
+  assert.equal(brewWhen(local(1, 7), now, "ar"), "غدًا الساعة 07:00");
+  // Just after midnight, a 7:00 brew is today's.
+  assert.equal(brewWhen(local(1, 7), local(1, 0, 10), "en"), "Today at 07:00");
+});
+
+test("the next brew line says nothing is scheduled until the schedule has one", () => {
+  const now = local(0, 21, 30);
+  assert.equal(nextBrewLine(null, now, "en"), "Nothing scheduled");
+  assert.equal(nextBrewLine({ next_brew: null, beans: null }, now, "en"), "Nothing scheduled");
+  assert.equal(nextBrewLine({ next_brew: null, beans: null }, now, "ar"), "لا يوجد تحضير مجدول");
+  const next = {
+    at: local(1, 7).toISOString(),
+    profile_id: "brother",
+    profile_name: "Brother",
+    recipe_id: "b-1",
+    recipe_name: "Brother's V60",
+  };
+  assert.equal(nextBrewLine({ next_brew: next, beans: null }, now, "en"), "Tomorrow at 07:00 · Brother's V60 for Brother");
+});
+
+test("the beans are left out until the hub counts them, and never show below zero", () => {
+  assert.equal(beansLine(null, "en"), null);
+  assert.equal(beansLine({ next_brew: null, beans: null }, "en"), null);
+  assert.deepEqual(beansLine({ beans: { grams: 182.46, low: false } }, "en"), { text: "182.5 g", low: false });
+  assert.deepEqual(beansLine({ beans: { grams: -2, low: true } }, "en"), { text: "0 g, running low", low: true });
+  assert.deepEqual(beansLine({ beans: { grams: 40, low: true } }, "ar"), { text: "40 غ، أوشكت على النفاد", low: true });
 });

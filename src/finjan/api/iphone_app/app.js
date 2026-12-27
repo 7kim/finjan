@@ -22,6 +22,9 @@
 // stops reporting (#36, FR-04). It shows any running brew, so a brew started
 // on the Pi can be watched here too; Stop shows only for this phone's own
 // person's brew.
+// Home also lists the recipes this phone's person made in Finjan, and opens the
+// recipe editor (#42) to make one or change one. The hub checks each save against
+// the machine's limits and names each field that failed.
 
 import {
   POLL_MS,
@@ -46,13 +49,14 @@ import {
   unreachableView,
   usualView,
 } from "./logic.js";
+import { showMadeRecipes } from "./made.js";
 import { showRecipes } from "./recipes.js";
 import { livePanel } from "../i18n/live.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["loading", "signin", "home", "check", "progress", "problem"];
+const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "problem"];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
 const FROM_IPHONE = { "Finjan-Surface": "iphone" };
@@ -155,6 +159,15 @@ async function showHome(thisPhone) {
   let machine = undefined; // not read yet
   // This phone's own recipes, in the order it last chose (#46). Never a picker.
   const recipes = showRecipes({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
+  // The recipes this person made in Finjan, and the editor (#42).
+  const made = showMadeRecipes({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+  });
   state.redraw = () => {
     $("hello").textContent = hello(thisPhone, state.lang);
     const usual = usualView(thisPhone, state.lang);
@@ -165,6 +178,7 @@ async function showHome(thisPhone) {
     $("machine").textContent =
       machine === undefined ? t(state.lang, "machine.checking") : machineLine(machine, state.lang);
     recipes.redraw();
+    made.redraw();
   };
   $("who").textContent = thisPhone.profile.name;
   $("who").hidden = false;
