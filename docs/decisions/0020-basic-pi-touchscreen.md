@@ -1,4 +1,4 @@
-# 0017: The basic Pi touchscreen is one plain page the hub serves, calling API v1 like any surface
+# 0020: The basic Pi touchscreen is one plain page the hub serves, calling API v1 like any surface
 
 - Status: Accepted; the layout, the polling and the URL are working defaults until the stage 2 screens are designed (Q-04, #24)
 - Date: 27 Dec 2026

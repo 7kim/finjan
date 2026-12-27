@@ -32,7 +32,7 @@ Every surface uses one API, under `/api/v1` (FR-48, NFR-25). Its OpenAPI documen
 
 ## The Pi touchscreen
 
-The hub serves a basic touchscreen at `/` for the Pi's 5-inch Touch Display 2: pick a synced recipe, tap Brew, see the result. It calls API v1 like any surface. See [docs/setup.md](docs/setup.md#the-pi-touchscreen) and [decision 0017](docs/decisions/0017-basic-pi-touchscreen.md).
+The hub serves a basic touchscreen at `/` for the Pi's 5-inch Touch Display 2: pick a synced recipe, tap Brew, see the result. It calls API v1 like any surface. See [docs/setup.md](docs/setup.md#the-pi-touchscreen) and [decision 0020](docs/decisions/0020-basic-pi-touchscreen.md).
 
 ## More
 

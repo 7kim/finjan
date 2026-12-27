@@ -26,12 +26,16 @@ from finjan.api.models import (
     BrewRequest,
     BrewStart,
     Health,
+    LanguageChoice,
     MachineState,
+    Profile,
+    ProfileList,
     RecipeDetail,
     RecipeList,
     RecipeSummary,
     SyncOutcome,
     SyncRunSummary,
+    UsualChoice,
 )
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import Hub
@@ -280,6 +284,128 @@ def get_brew(
     brew_id: Annotated[int, Path(ge=1, description="The brew's id in history.")],
 ) -> Brew:
     return Brew.from_core(hub.brew(brew_id))
+
+
+# --- Profiles (#26) -----------------------------------------------------------
+
+ProfileId = Annotated[
+    str,
+    Path(min_length=1, max_length=32, description="The profile's id, such as `hakim`."),
+]
+FavouriteRecipeId = Annotated[
+    str,
+    Path(min_length=1, max_length=64, description="The recipe's id in the xBloom account."),
+]
+_PROFILE_WRITE_ERRORS = (
+    ErrorCode.PROFILE_NOT_FOUND,
+    ErrorCode.PROFILE_KEEPS_NOTHING,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.get(
+    "/profiles",
+    operation_id="listProfiles",
+    tags=["profiles"],
+    summary="List the profiles",
+    description="Hakim, his brother and the guest, in the order the Pi shows them, each with "
+    "what it keeps of its own.",
+    responses=documented(),
+)
+def list_profiles(hub: HubDep) -> ProfileList:
+    return ProfileList(profiles=[Profile.from_core(profile) for profile in hub.profiles()])
+
+
+@router.get(
+    "/profiles/{profile_id}",
+    operation_id="getProfile",
+    tags=["profiles"],
+    summary="Read one profile",
+    responses=documented(ErrorCode.PROFILE_NOT_FOUND, ErrorCode.INVALID_REQUEST),
+)
+def get_profile(hub: HubDep, profile_id: ProfileId) -> Profile:
+    return Profile.from_core(hub.profile(profile_id))
+
+
+@router.put(
+    "/profiles/{profile_id}/usual",
+    operation_id="setUsual",
+    tags=["profiles"],
+    summary="Set a profile's usual",
+    description="The recipe must be one of this profile's own synced recipes, and brewable. "
+    "The guest keeps no usual.",
+    responses=documented(
+        *_PROFILE_WRITE_ERRORS, ErrorCode.RECIPE_NOT_FOUND, ErrorCode.RECIPE_NOT_BREWABLE
+    ),
+)
+def set_usual(hub: HubDep, profile_id: ProfileId, body: UsualChoice) -> Profile:
+    return Profile.from_core(hub.set_usual(profile_id, body.recipe_id))
+
+
+@router.delete(
+    "/profiles/{profile_id}/usual",
+    operation_id="clearUsual",
+    tags=["profiles"],
+    summary="Clear a profile's usual",
+    responses=documented(*_PROFILE_WRITE_ERRORS),
+)
+def clear_usual(hub: HubDep, profile_id: ProfileId) -> Profile:
+    return Profile.from_core(hub.clear_usual(profile_id))
+
+
+@router.put(
+    "/profiles/{profile_id}/favourites/{recipe_id}",
+    operation_id="markFavourite",
+    tags=["profiles"],
+    summary="Mark a recipe as a favourite",
+    description="The recipe must be one of this profile's own synced recipes. Marking it "
+    "twice is harmless. The guest keeps no favourites.",
+    responses=documented(*_PROFILE_WRITE_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
+)
+def mark_favourite(hub: HubDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId) -> Profile:
+    return Profile.from_core(hub.add_favourite(profile_id, recipe_id))
+
+
+@router.delete(
+    "/profiles/{profile_id}/favourites/{recipe_id}",
+    operation_id="unmarkFavourite",
+    tags=["profiles"],
+    summary="Take a recipe off the favourites",
+    description="Harmless when the recipe isn't a favourite.",
+    responses=documented(*_PROFILE_WRITE_ERRORS),
+)
+def unmark_favourite(hub: HubDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId) -> Profile:
+    return Profile.from_core(hub.remove_favourite(profile_id, recipe_id))
+
+
+@router.put(
+    "/profiles/{profile_id}/language",
+    operation_id="setLanguage",
+    tags=["profiles"],
+    summary="Set a profile's language",
+    description="`en` or `ar`, for the profile's screens and messages (NFR-16).",
+    responses=documented(*_PROFILE_WRITE_ERRORS),
+)
+def set_language(hub: HubDep, profile_id: ProfileId, body: LanguageChoice) -> Profile:
+    return Profile.from_core(hub.set_language(profile_id, body.language))
+
+
+@router.get(
+    "/profiles/{profile_id}/brews",
+    operation_id="listProfileBrews",
+    tags=["profiles"],
+    summary="One profile's brew history, newest first",
+    description="Only the brews that belong to this profile. The guest keeps no history.",
+    responses=documented(*_PROFILE_WRITE_ERRORS),
+)
+def list_profile_brews(
+    hub: HubDep,
+    profile_id: ProfileId,
+    limit: Annotated[int, Query(ge=1, le=200, description="How many brews to return.")] = 50,
+) -> BrewHistory:
+    return BrewHistory(
+        brews=[Brew.from_core(record) for record in hub.profile_brews(profile_id, limit)]
+    )
 
 
 def _build(*, run_background: bool) -> FastAPI:

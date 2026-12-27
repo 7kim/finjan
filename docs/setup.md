@@ -112,5 +112,5 @@ Its scripts have their own tests, run with Node 22 or later:
 make screen   # node --check and node --test 'tests/screen/*.test.mjs'
 ```
 
-`make check` runs them too, and CI runs them in the `Pi touchscreen scripts` job. See [decision 0017](decisions/0017-basic-pi-touchscreen.md).
+`make check` runs them too, and CI runs them in the `Pi touchscreen scripts` job. See [decision 0020](decisions/0020-basic-pi-touchscreen.md).
 
