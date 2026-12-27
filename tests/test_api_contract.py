@@ -113,7 +113,12 @@ def _health(body: dict[str, Any]) -> None:
 
 
 def _machine(body: dict[str, Any]) -> None:
-    assert body == {"connected": True, "firmware": "V12.0D.500", "busy": False}
+    assert body == {
+        "connected": True,
+        "firmware": "V12.0D.500",
+        "firmware_warning": None,
+        "busy": False,
+    }
 
 
 def _recipe_list(body: dict[str, Any]) -> None:

@@ -1450,6 +1450,18 @@
             "title": "Firmware",
             "description": "The firmware the machine reported on connect."
           },
+          "firmware_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Warning",
+            "description": "A plain warning when that firmware isn't V12.0D.500, the version Finjan was tested on; `null` for that version and when none was reported (NFR-07)."
+          },
           "requested_at": {
             "type": "string",
             "format": "date-time",
@@ -1499,6 +1511,7 @@
           "grams",
           "seconds",
           "firmware",
+          "firmware_warning",
           "requested_at",
           "started_at",
           "ended_at"
@@ -2055,6 +2068,18 @@
               "V12.0D.500"
             ]
           },
+          "firmware_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Warning",
+            "description": "A plain warning when the firmware isn't V12.0D.500, the version Finjan was tested on; `null` for that version and before the first connect (NFR-07)."
+          },
           "busy": {
             "type": "boolean",
             "title": "Busy",
@@ -2066,6 +2091,7 @@
         "required": [
           "connected",
           "firmware",
+          "firmware_warning",
           "busy"
         ],
         "title": "MachineState",
