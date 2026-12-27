@@ -1,0 +1,158 @@
+"""Brew history (FR-01): every brew Finjan was asked for, and how it ended."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from finjan.core.storage import BrewRow
+
+
+class BrewStatus(StrEnum):
+    """How far a brew got."""
+
+    REQUESTED = "requested"
+    """Asked for, and not yet started or failed."""
+    STARTED = "started"
+    """The machine acknowledged the start and the brew is running."""
+    FINISHED = "finished"
+    STOPPED = "stopped"
+    """Stopped before it finished, by Finjan or at the machine's own knob."""
+    FAILED = "failed"
+
+
+class BrewFailure(StrEnum):
+    """Why a brew failed. The person always sees a plain message with it."""
+
+    NO_LOCAL_COPY = "no_local_copy"
+    """There is no synced copy of the recipe on the Pi."""
+    NOT_BREWABLE = "not_brewable"
+    """The copy failed the limits check when it was synced."""
+    LIMITS = "limits"
+    """The copy fails the limits check now, for example after a limits change."""
+    NOT_READY = "not_ready"
+    """The ready check stopped it (stage 2, #28)."""
+    MACHINE_UNAVAILABLE = "machine_unavailable"
+    """The link didn't open: the machine is off, out of range or held elsewhere."""
+    NOT_ON_STANDBY = "not_on_standby"
+    """The machine isn't on its home (standby) screen (NFR-22)."""
+    LOW_WATER = "low_water"
+    """The machine refused for lack of water (NFR-23)."""
+    MACHINE_BUSY = "machine_busy"
+    MACHINE_REFUSED = "machine_refused"
+    """Any other refusal from the machine."""
+    NO_REPLY = "no_reply"
+    """The machine didn't answer, so whether it took the command is unknown."""
+    RECIPE_NOT_SUPPORTED = "recipe_not_supported"
+    """The driver can't send this recipe yet, such as one with bypass water."""
+    MACHINE_ERROR = "machine_error"
+    """The machine ended the brew with a fault."""
+    LINK_LOST = "link_lost"
+    """The link dropped during the brew, so how it ended is unknown."""
+    DRIVER_ERROR = "driver_error"
+    """Any other problem the driver reported."""
+
+
+@dataclass(frozen=True)
+class BrewRecord:
+    """One brew in history."""
+
+    id: int
+    profile: str
+    account_recipe_id: str
+    recipe_name: str | None
+    status: BrewStatus
+    failure: BrewFailure | None
+    message: str | None
+    """What the person was shown for a failure or a stop. None for a good brew."""
+    machine_reasons: tuple[str, ...]
+    """The machine's own reasons, as the driver read them: its refusal reasons, or
+    the fault that ended the brew. Empty when the machine gave none."""
+    water_needed_ml: float | None
+    grams: float | None
+    seconds: float | None
+    firmware_version: str | None
+    requested_at: datetime
+    started_at: datetime | None
+    ended_at: datetime | None
+
+    @property
+    def ok(self) -> bool:
+        """True for a brew that started or finished."""
+        return self.status in (BrewStatus.STARTED, BrewStatus.FINISHED)
+
+
+def _utc(moment: datetime) -> datetime:
+    # SQLite keeps no time zone; every time Finjan writes is UTC.
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+def _utc_or_none(moment: datetime | None) -> datetime | None:
+    return None if moment is None else _utc(moment)
+
+
+def _record(row: BrewRow) -> BrewRecord:
+    return BrewRecord(
+        id=row.id,
+        profile=row.profile,
+        account_recipe_id=row.account_recipe_id,
+        recipe_name=row.recipe_name,
+        status=BrewStatus(row.status),
+        failure=None if row.failure is None else BrewFailure(row.failure),
+        message=row.message,
+        machine_reasons=tuple(row.machine_reasons or ()),
+        water_needed_ml=row.water_needed_ml,
+        grams=row.grams,
+        seconds=row.seconds,
+        firmware_version=row.firmware_version,
+        requested_at=_utc(row.requested_at),
+        started_at=_utc_or_none(row.started_at),
+        ended_at=_utc_or_none(row.ended_at),
+    )
+
+
+def add_brew(
+    engine: Engine, profile: str, account_recipe_id: str, requested_at: datetime
+) -> BrewRecord:
+    """Write a new brew, as requested."""
+    with Session(engine) as session:
+        row = BrewRow(
+            profile=profile,
+            account_recipe_id=account_recipe_id,
+            status=BrewStatus.REQUESTED.value,
+            requested_at=requested_at,
+        )
+        session.add(row)
+        session.commit()
+        return _record(row)
+
+
+def update_brew(engine: Engine, brew_id: int, **changes: Any) -> BrewRecord:  # noqa: ANN401
+    """Change a brew's columns and return it as it now stands."""
+    with Session(engine) as session:
+        row = session.get_one(BrewRow, brew_id)
+        for name, value in changes.items():
+            if not hasattr(BrewRow, name):
+                msg = f"brews has no column {name!r}"
+                raise AttributeError(msg)
+            setattr(row, name, value.value if isinstance(value, StrEnum) else value)
+        session.commit()
+        return _record(row)
+
+
+def get_brew(engine: Engine, brew_id: int) -> BrewRecord:
+    """One brew. Raises ``sqlalchemy.exc.NoResultFound`` when there is none."""
+    with Session(engine) as session:
+        return _record(session.get_one(BrewRow, brew_id))
+
+
+def list_brews(engine: Engine, profile: str | None = None, limit: int = 50) -> list[BrewRecord]:
+    """The newest brews first, for one profile or for everyone."""
+    query = select(BrewRow).order_by(BrewRow.id.desc()).limit(limit)
+    if profile is not None:
+        query = query.where(BrewRow.profile == profile)
+    with Session(engine) as session:
+        return [_record(row) for row in session.scalars(query)]
