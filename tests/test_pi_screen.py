@@ -119,6 +119,7 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/brews?limit=1",
         "/profiles",  # the names on "Who's brewing?" (#32)
         "/profiles/",  # the owner's language before anyone taps a name (#31)
+        "/idle",  # the next scheduled brew and the beans left on the idle screen (#37)
     }
     # Everything else is the person who tapped their name (#32): their own recipes,
     # sync, usual, language, brews and cancels, all under /profiles/{id}.
@@ -199,6 +200,18 @@ def test_every_control_is_at_least_48_px() -> None:
     assert 'button.className = recipe.brewable ? "recipe" : "recipe not-brewable";' in (
         screen_file("screen.js")
     )
+
+
+def test_the_idle_clock_reads_from_about_a_metre() -> None:
+    # NFR-17 (proposed): 180 px digits are about 11 mm tall on the 5-inch Touch
+    # Display 2 (1280 x 720), well over the 5 mm or so that reads from 1 metre (#37).
+    size = re.search(r"font-size:\s*(\d+)px;", _rule(screen_file("screen.css"), ".clock"))
+    assert size is not None
+    assert int(size.group(1)) >= 160
+    # It sits on "Who's brewing?", above the names, so the name is the one tap that
+    # leaves it and the usual stays three taps away.
+    page = screen_file("index.html")
+    assert page.index('id="who"') < page.index('id="clock"') < page.index('id="people"')
 
 
 def test_a_press_shows_at_once() -> None:

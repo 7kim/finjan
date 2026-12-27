@@ -68,6 +68,38 @@
         }
       }
     },
+    "/api/v1/idle": {
+      "get": {
+        "tags": [
+          "hub"
+        ],
+        "summary": "The Pi's idle screen: the next scheduled brew and the beans left",
+        "description": "What the Pi shows when nobody is brewing, besides its own clock (FR-05, #37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+        "operationId": "getIdleScreen",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdleScreenState"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/recipes": {
       "get": {
         "tags": [
@@ -891,6 +923,120 @@
           },
           "422": {
             "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brews/{brew_id}/rating": {
+      "put": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Rate the cup a brew made",
+        "description": "A score from 1 to 5 for the cup, in one tap after the brew. It counts for the brew's own profile, the person who brewed it, and feeds that profile's rating sort. A cup can be rated once the machine started the brew and the brew has ended; a second score replaces the first. Skipping is no call at all, so nothing waits on a rating. The guest keeps no ratings.",
+        "operationId": "rateBrew",
+        "parameters": [
+          {
+            "name": "brew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The brew's id in history.",
+              "title": "Brew Id"
+            },
+            "description": "The brew's id in history."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CupScore"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CupRating"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `brew_not_rateable`, `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
             "content": {
               "application/json": {
                 "schema": {
@@ -2452,6 +2598,92 @@
         }
       }
     },
+    "/api/v1/live-brew": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "The running brew now: pour, weight, time left",
+        "description": "The same status the stream sends, once. While the machine has stopped reporting, `stale` is true and the readings are `null`.",
+        "operationId": "getLiveBrew",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveBrewStatus"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/live-brew/stream": {
+      "get": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Stream the running brew: pour, weight, time left, stale readings",
+        "description": "Server-sent events (`text/event-stream`), for an `EventSource`. The first event is the status now; each later one is a newer status, sent when it changes: a new pour, weight or time left, the brew's start and end, and when the machine stops or starts reporting again (`stale`). A client that falls behind gets the newest status, not a backlog. The stream stays open across brews; a comment line keeps it alive when nothing changes. After a reconnect the first event is the status now.",
+        "operationId": "streamLiveBrew",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/LiveBrewStatus"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions": {
       "get": {
         "tags": [
@@ -2754,92 +2986,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error. Codes: `internal_error`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/live-brew": {
-      "get": {
-        "tags": [
-          "brews"
-        ],
-        "summary": "The running brew now: pour, weight, time left",
-        "description": "The same status the stream sends, once. While the machine has stopped reporting, `stale` is true and the readings are `null`.",
-        "operationId": "getLiveBrew",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LiveBrewStatus"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error. Codes: `internal_error`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/live-brew/stream": {
-      "get": {
-        "tags": [
-          "brews"
-        ],
-        "summary": "Stream the running brew: pour, weight, time left, stale readings",
-        "description": "Server-sent events (`text/event-stream`), for an `EventSource`. The first event is the status now; each later one is a newer status, sent when it changes: a new pour, weight or time left, the brew's start and end, and when the machine stops or starts reporting again (`stale`). A client that falls behind gets the newest status, not a backlog. The stream stays open across brews; a comment line keeps it alive when nothing changes. After a reconnect the first event is the status now.",
-        "operationId": "streamLiveBrew",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "text/event-stream": {
-                "itemSchema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "string",
-                      "contentMediaType": "application/json",
-                      "contentSchema": {
-                        "$ref": "#/components/schemas/LiveBrewStatus"
-                      }
-                    },
-                    "event": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "type": "string"
-                    },
-                    "retry": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ]
                 }
               }
             }
@@ -3708,6 +3854,160 @@
         }
       }
     },
+    "/api/v1/phone/brews/{brew_id}/rating": {
+      "put": {
+        "tags": [
+          "phones",
+          "brews"
+        ],
+        "summary": "Rate the cup from one of this phone's brews",
+        "description": "Over the tailnet only. `PUT /brews/{brew_id}/rating` for the profile the `finjan_phone` cookie belongs to: the brew must be one of that profile's own, so a phone never rates someone else's cup.",
+        "operationId": "rateBrewFromThisPhone",
+        "parameters": [
+          {
+            "name": "brew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The brew's id in history.",
+              "title": "Brew Id"
+            },
+            "description": "The brew's id in history."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CupScore"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CupRating"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `not_your_brew`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `brew_not_rateable`, `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/queue/{request_id}": {
       "delete": {
         "tags": [
@@ -3921,6 +4221,7 @@
           "phone_removed",
           "recipe_made",
           "recipe_changed",
+          "cup_rated",
           "recipe_version_restored"
         ],
         "title": "ActivityAction",
@@ -4217,6 +4518,29 @@
         ],
         "title": "BackupTrigger",
         "description": "Why a backup ran."
+      },
+      "BeansLeft": {
+        "properties": {
+          "grams": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Grams",
+            "description": "Grams of beans left, never below zero."
+          },
+          "low": {
+            "type": "boolean",
+            "title": "Low",
+            "description": "True when the stock is low."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "grams",
+          "low"
+        ],
+        "title": "BeansLeft",
+        "description": "The beans left in stock."
       },
       "Brew": {
         "properties": {
@@ -4657,6 +4981,65 @@
         "title": "BypassDraft",
         "description": "Water added straight to the cup, not through the coffee."
       },
+      "CupRating": {
+        "properties": {
+          "brew_id": {
+            "type": "integer",
+            "title": "Brew Id",
+            "description": "The brew's id in history."
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "description": "The brew's own profile: the person who brewed the cup."
+          },
+          "recipe_id": {
+            "type": "string",
+            "title": "Recipe Id",
+            "description": "The brew's recipe, by its id in the xBloom account."
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "description": "From 1 to 5."
+          },
+          "rated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Rated At",
+            "description": "When the score was given, or last changed (UTC)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "brew_id",
+          "profile",
+          "recipe_id",
+          "score",
+          "rated_at"
+        ],
+        "title": "CupRating",
+        "description": "One person's score for the cup one of their brews made (#55, FR-29)."
+      },
+      "CupScore": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Score",
+            "description": "From 1 (didn't like it) to 5 (loved it)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "score"
+        ],
+        "title": "CupScore",
+        "description": "A score for the cup a brew made (#55, FR-29)."
+      },
       "DripperType": {
         "type": "string",
         "enum": [
@@ -4741,6 +5124,9 @@
           "pi_only",
           "not_over_tailscale",
           "no_usual",
+          "brew_not_rateable",
+          "not_your_brew",
+          "rating_out_of_range",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -4822,6 +5208,40 @@
         ],
         "title": "Health",
         "description": "The hub is up and answering."
+      },
+      "IdleScreenState": {
+        "properties": {
+          "next_brew": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextBrew"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next scheduled brew; `null` when nothing is scheduled. Always `null` until the morning schedule (#65) arrives."
+          },
+          "beans": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BeansLeft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The beans left; `null` while Finjan doesn't count beans, and the screen then leaves them out. Always `null` until bean bags (#51) arrive."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "next_brew",
+          "beans"
+        ],
+        "title": "IdleScreenState",
+        "description": "What the Pi's idle screen shows besides its own clock (FR-05)."
       },
       "Language": {
         "type": "string",
@@ -4937,7 +5357,7 @@
               }
             ],
             "title": "Rating",
-            "description": "This profile's rating of it; `null` until cup ratings arrive (stage 3)."
+            "description": "This profile's rating of it: the mean score, from 1 to 5 to one decimal place, of the cups of it this profile rated; `null` when it has rated none."
           }
         },
         "additionalProperties": false,
@@ -5376,6 +5796,47 @@
         ],
         "title": "MadeRecipeVersionList",
         "description": "Every version of one recipe made in Finjan, newest first. The first is the recipe now."
+      },
+      "NextBrew": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When it starts, with its time zone."
+          },
+          "profile_id": {
+            "type": "string",
+            "title": "Profile Id",
+            "description": "Whose brew it is: the cup counts for this profile."
+          },
+          "profile_name": {
+            "type": "string",
+            "title": "Profile Name",
+            "description": "That profile's name, as the screens show it."
+          },
+          "recipe_id": {
+            "type": "string",
+            "title": "Recipe Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "recipe_name": {
+            "type": "string",
+            "title": "Recipe Name",
+            "description": "The recipe's name."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at",
+          "profile_id",
+          "profile_name",
+          "recipe_id",
+          "recipe_name"
+        ],
+        "title": "NextBrew",
+        "description": "The next brew a schedule will start."
       },
       "Phone": {
         "properties": {

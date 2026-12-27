@@ -31,7 +31,10 @@ from finjan.api.models import (
     BrewQueueState,
     BrewRequest,
     BrewStart,
+    CupRating,
+    CupScore,
     Health,
+    IdleScreenState,
     LanguageChoice,
     ListedRecipe,
     LiveBrewStatus,
@@ -177,6 +180,21 @@ def get_health(hub: HubDep) -> Health:
 )
 async def get_machine_status(hub: HubDep) -> MachineState:
     return MachineState.from_core(await hub.machine_status())
+
+
+@router.get(
+    "/idle",
+    operation_id="getIdleScreen",
+    tags=["hub"],
+    summary="The Pi's idle screen: the next scheduled brew and the beans left",
+    description="What the Pi shows when nobody is brewing, besides its own clock (FR-05, "
+    "#37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while "
+    "Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) "
+    "arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+    responses=documented(),
+)
+def get_idle_screen(hub: HubDep) -> IdleScreenState:
+    return IdleScreenState.from_core(hub.idle_screen())
 
 
 SortDep = Annotated[
@@ -423,6 +441,34 @@ def get_brew(
     brew_id: Annotated[int, Path(ge=1, description="The brew's id in history.")],
 ) -> Brew:
     return Brew.from_core(hub.brew(brew_id))
+
+
+# --- Cup ratings (#55) ------------------------------------------------------
+
+BrewId = Annotated[int, Path(ge=1, description="The brew's id in history.")]
+_RATE_ERRORS = (
+    ErrorCode.BREW_NOT_FOUND,
+    ErrorCode.BREW_NOT_RATEABLE,
+    ErrorCode.PROFILE_KEEPS_NOTHING,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.put(
+    "/brews/{brew_id}/rating",
+    operation_id="rateBrew",
+    tags=["brews"],
+    summary="Rate the cup a brew made",
+    description="A score from 1 to 5 for the cup, in one tap after the brew. It counts for "
+    "the brew's own profile, the person who brewed it, and feeds that profile's rating "
+    "sort. A cup can be rated once the machine started the brew and the brew has ended; a "
+    "second score replaces the first. Skipping is no call at all, so nothing waits on a "
+    "rating. The guest keeps no ratings.",
+    responses=documented(*_RATE_ERRORS),
+)
+def rate_brew(hub: HubDep, source: SourceDep, brew_id: BrewId, body: CupScore) -> CupRating:
+    return CupRating.from_core(hub.rate_brew(brew_id, body.score, source=source))
 
 
 # --- Profiles (#26) -----------------------------------------------------------
@@ -1040,6 +1086,33 @@ async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a sepa
     if started.replayed:
         response.headers[REPLAYED] = "true"
     return BrewRequest.from_core(started.view)
+
+
+@router.put(
+    "/phone/brews/{brew_id}/rating",
+    operation_id="rateBrewFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Rate the cup from one of this phone's brews",
+    description="Over the tailnet only. `PUT /brews/{brew_id}/rating` for the profile the "
+    "`finjan_phone` cookie belongs to: the brew must be one of that profile's own, so a "
+    "phone never rates someone else's cup.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NOT_YOUR_BREW,
+        *_RATE_ERRORS,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def rate_brew_from_this_phone(
+    hub: HubDep,
+    source: SourceDep,
+    brew_id: BrewId,
+    body: CupScore,
+    secret: PhoneSecret = None,
+) -> CupRating:
+    rated = hub.rate_brew_from_phone(secret, brew_id, body.score, source=source)
+    return CupRating.from_core(rated)
 
 
 @router.delete(

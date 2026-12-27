@@ -45,6 +45,7 @@ import {
   usualView,
 } from "./logic.js";
 import { showMadeRecipes } from "./made.js";
+import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
@@ -63,6 +64,7 @@ const state = {
   redraw: null, // shows the current view again, in a new language
   brew: null, // { key, ready, requestId }: one tap of Brew (#34)
   turn: false, // true while the check screen answers a queued brew's turn
+  rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
 };
 
@@ -184,6 +186,7 @@ function showLanguage(lang) {
   // The switch names the other language, in that language.
   $("language").lang = otherLanguage(state.lang);
   if (state.redraw) state.redraw();
+  state.rating?.redraw();
 }
 
 async function switchLanguage() {
@@ -273,7 +276,20 @@ function followRequest(request) {
     return;
   }
   renderProgress((lang) => requestView(request, lang));
-  if (!isOver(request)) state.pollTimer = setTimeout(pollRequest, POLL_MS);
+  if (isOver(request)) offerRating(request.brew);
+  else state.pollTimer = setTimeout(pollRequest, POLL_MS);
+}
+
+// After a finished brew, one tap rates the cup or skips it (#55). Nothing waits on it.
+function offerRating(brew) {
+  if (state.rating && state.rating.brewId === brew?.id) return;
+  state.rating?.hide();
+  state.rating = showRating({ call, $, brew, lang: () => state.lang });
+}
+
+function dropRating() {
+  state.rating?.hide();
+  state.rating = null;
 }
 
 function brewError(answer) {
@@ -296,6 +312,7 @@ async function pollRequest() {
 
 async function sendBrew() {
   stopPolling();
+  dropRating();
   renderProgress((lang) => ({
     kind: "starting",
     title: t(lang, "view.starting"),
@@ -349,6 +366,7 @@ function tapCheck(override) {
 
 async function start() {
   stopPolling();
+  dropRating();
   state.brew = null;
   state.turn = false;
   show("loading");

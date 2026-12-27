@@ -25,6 +25,7 @@ from finjan.core.brewing.queue import (
 )
 from finjan.core.errors import (
     BrewNotFoundError,
+    BrewNotRateableError,
     BrewNotStartedError,
     CoreError,
     ErrorCode,
@@ -36,6 +37,7 @@ from finjan.core.errors import (
     NoMachineError,
     NotOnStandbyError,
     NotOverTailscaleError,
+    NotYourBrewError,
     NoUsualError,
     NoXBloomAccountError,
     PhoneNotFoundError,
@@ -43,6 +45,7 @@ from finjan.core.errors import (
     PiOnlyError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
+    RatingOutOfRangeError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
     SignInCodeWrongError,
@@ -132,6 +135,10 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NameTapOnlyOnThePiError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
+    (BrewNotRateableError(7, started=True), ErrorCode.BREW_NOT_RATEABLE, 409),
+    (BrewNotRateableError(7, started=False), ErrorCode.BREW_NOT_RATEABLE, 409),
+    (NotYourBrewError(7), ErrorCode.NOT_YOUR_BREW, 403),
+    (RatingOutOfRangeError(9, 1, 5), ErrorCode.RATING_OUT_OF_RANGE, 422),
 ]
 
 

@@ -9,11 +9,11 @@ A recipe made before this migration gets one version, number 1, from what it
 holds now: when it was last saved, by the profile that made it, with the
 surface unknown. Its earlier states weren't kept, so they can't come back.
 
-It follows 0019, the recipes made in Finjan (#42), the newest migration on its
-base when this was written. Numbers 0020 to 0025 were left to other tickets.
+It follows 0020, the cup ratings (#55), the newest migration on main when this
+merged. Numbers 0021 to 0025 were left to other tickets.
 
 Revision ID: 0026
-Revises: 0019
+Revises: 0020
 Create Date: 2026-12-27
 """
 
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0026"
-down_revision: str | None = "0019"
+down_revision: str | None = "0020"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -361,7 +361,7 @@ def _body(recipe: Recipe) -> dict[str, Any]:
 
 def test_migration_0026_gives_each_recipe_already_made_its_version_1(engine: Engine) -> None:
     config = alembic_config(engine)
-    command.upgrade(config, "0019")
+    command.upgrade(config, "0020")
     with engine.begin() as connection:
         connection.execute(
             text(
@@ -385,7 +385,7 @@ def test_migration_0026_gives_each_recipe_already_made_its_version_1(engine: Eng
         (1, "Old one", "hakim", None, None, "2026-12-26 08:00:00")
     ]
 
-    command.downgrade(config, "0019")
+    command.downgrade(config, "0020")
     assert "made_recipe_versions" not in inspect(engine).get_table_names()
     assert "version" not in {c["name"] for c in inspect(engine).get_columns("made_recipes")}
     command.upgrade(config, "head")
