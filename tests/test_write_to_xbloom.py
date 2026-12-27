@@ -559,6 +559,7 @@ def test_the_guest_and_a_hub_with_no_sync_never_fail_a_save(db: Engine, clock: C
 
 
 def test_migration_0027_adds_and_removes_the_xbloom_columns(db: Engine, clock: Clock) -> None:
+    command.downgrade(alembic_config(db), "0027")  # later migrations (0024, #38) off first
     assert current_revision(db) == "0027"
     make(db, clock)
     columns = {column["name"] for column in inspect(db).get_columns("made_recipes")}
