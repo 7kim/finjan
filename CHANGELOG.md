@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Pi brew flow (FR-49, NFR-17, #32): the Pi touchscreen opens on **Who's brewing?**. A person taps their name, then their usual, then **It's ready**, and the brew, its history and its activity log entry count for them: three taps from the names. Each person sees only their own recipes, with their usual on top, and the screen follows their language.
+- `POST /api/v1/profiles/{profile_id}/brews` and `DELETE /api/v1/profiles/{profile_id}/queue/{request_id}`, for the Pi's own touchscreen only; from anywhere else they answer `pi_only` (#32).
+- **Make this my usual** on the Pi's recipe screen, and the Pi's ready check override now reads **It's ready**. The Pi goes back to the names after a finished brew and after 90 seconds with no tap. Decision 0032 (#32).
+
 - Recipe sorting per profile (FR-15, #46): `GET /api/v1/recipes` and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` (`name`, `favourite`, `rating`, `recent`, `most_used`), worked out in core from that profile's own favourites and brews only. Each listed recipe now has `favourite`, `brews`, `last_brewed_at` and `rating`, and each list has `sort` and `sort_note`.
 - Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
 - Sort buttons on the Pi touchscreen's recipe list, and a "Your recipes" panel with the same buttons in the iPhone app, listing only the phone's own profile's recipes. Each surface keeps its last sort, and every new word is in English and Arabic (#46).

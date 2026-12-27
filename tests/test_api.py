@@ -32,6 +32,7 @@ from finjan.core.errors import (
     InvalidActivitySourceError,
     LowWaterError,
     MachineHeldError,
+    NameTapOnlyOnThePiError,
     NoMachineError,
     NotOnStandbyError,
     NotOverTailscaleError,
@@ -125,6 +126,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (SignInCodeWrongError("hakim"), ErrorCode.SIGN_IN_CODE_WRONG, 403),
     (PhoneNotFoundError(7), ErrorCode.PHONE_NOT_FOUND, 404),
     (PiOnlyError(), ErrorCode.PI_ONLY, 403),
+    (NameTapOnlyOnThePiError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
 ]

@@ -915,6 +915,79 @@ def sign_out_this_phone(
     return Phone.from_core(phone)
 
 
+# --- The Pi's name tap (#32) ---------------------------------------------------
+
+
+def _pi_start_responses() -> dict[int | str, dict[str, Any]]:
+    responses = documented(*_START_ERRORS, ErrorCode.PROFILE_NOT_FOUND, ErrorCode.PI_ONLY)
+    responses[202] = _start_responses()[202]
+    return responses
+
+
+@router.post(
+    "/profiles/{profile_id}/brews",
+    operation_id="startBrewForProfile",
+    tags=["brews"],
+    summary="Ask for a brew for the person who tapped their name on the Pi",
+    description="Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi "
+    "itself). The same as `POST /brews`, with the queue, the ready check and the same "
+    "`Idempotency-Key` rules, but the brew, its history and its activity log entry belong "
+    "to this profile, and the recipe is one of this profile's own synced recipes.",
+    status_code=202,
+    responses=_pi_start_responses(),
+    dependencies=PI_ONLY,
+)
+async def start_brew_for_profile(  # noqa: PLR0913, PLR0917 - each part of the request
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: BrewStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the client makes up for this brew, such as a UUID. Send "
+            "the same key when retrying the same request.",
+        ),
+    ],
+) -> BrewRequest:
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.start_brew_at_the_pi(
+        profile_id, body.recipe_id, idempotency_key, source=source, ready=ready
+    )
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
+@router.delete(
+    "/profiles/{profile_id}/queue/{request_id}",
+    operation_id="cancelBrewRequestForProfile",
+    tags=["brews"],
+    summary="Cancel a waiting brew for the person who tapped their name on the Pi",
+    description="Only from the Pi's own touchscreen, and only this profile's own request "
+    "while it is still waiting, as for `DELETE /queue/{request_id}`.",
+    responses=documented(
+        ErrorCode.BREW_REQUEST_NOT_FOUND,
+        ErrorCode.NOT_YOUR_BREW_REQUEST,
+        ErrorCode.BREW_REQUEST_NOT_WAITING,
+        ErrorCode.PI_ONLY,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.INVALID_REQUEST,
+    ),
+    dependencies=PI_ONLY,
+)
+def cancel_brew_request_for_profile(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, request_id: RequestId
+) -> BrewRequest:
+    view = hub.cancel_brew_request_at_the_pi(request_id, profile_id, source=source)
+    return BrewRequest.from_core(view)
+
+
 @router.get(
     "/backup",
     operation_id="getBackupStatus",
