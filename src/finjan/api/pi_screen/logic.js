@@ -9,7 +9,16 @@
 // comes from the one catalog in ../i18n/strings.js; in Arabic a hub message
 // shows as Finjan's Arabic text for its code (decision 0029).
 
-import { formatGrams, formatMl, formatSeconds, hubText, queueName, queueLine, t } from "../i18n/strings.js";
+import {
+  formatGrams,
+  formatMl,
+  formatSeconds,
+  hubText,
+  pickLanguage,
+  queueLine,
+  queueName,
+  t,
+} from "../i18n/strings.js";
 
 export { formatGrams, formatSeconds };
 
@@ -36,6 +45,80 @@ export function people(profiles) {
   return (profiles ?? []).filter((profile) => profile.keeps_data && profile.role !== "guest");
 }
 
+// --- The idle screen (#37, FR-05): clock, next scheduled brew, beans left ----
+
+/** How often the idle screen's clock is redrawn, in ms. */
+export const CLOCK_MS = 1000;
+
+/** How often the idle screen reads the next brew and the beans left from the hub, in ms. */
+export const IDLE_READ_MS = 60000;
+
+// Western digits in both languages, as everywhere on Finjan's screens (decision 0029).
+const DATE_LOCALES = { en: "en-GB", ar: "ar-AE-u-nu-latn" };
+
+const pad = (value) => String(value).padStart(2, "0");
+
+/** The clock, in the Pi's own time zone, 24 hours: 07:05, the same in both languages. */
+export function formatClock(when) {
+  const date = new Date(when);
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The day under the clock, such as Sunday 27 December, or الأحد 27 ديسمبر. */
+export function formatToday(when, lang = "en") {
+  return new Date(when).toLocaleDateString(DATE_LOCALES[pickLanguage(lang)], {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+/** Whole local days from `now` to `then`: 0 today, 1 tomorrow. */
+function daysAhead(now, then) {
+  const start = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((start(then) - start(now)) / 86400000);
+}
+
+/**
+ * When the next brew starts, in words: today, tomorrow, a weekday in the next week,
+ * or else its date. The time is the clock's own form.
+ */
+export function brewWhen(at, now, lang = "en") {
+  const then = new Date(at);
+  const time = formatClock(then);
+  const days = daysAhead(new Date(now), then);
+  if (days <= 0) return t(lang, "pi.idle_today", { time });
+  if (days === 1) return t(lang, "pi.idle_tomorrow", { time });
+  const locale = DATE_LOCALES[pickLanguage(lang)];
+  const day =
+    days < 7
+      ? then.toLocaleDateString(locale, { weekday: "long" })
+      : then.toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return t(lang, "pi.idle_on_day", { day, time });
+}
+
+/**
+ * The next brew line: when, and what for whom. "Nothing scheduled" when the hub
+ * has none, which is always so until the morning schedule (#65) arrives.
+ */
+export function nextBrewLine(idle, now, lang = "en") {
+  const next = idle ? idle.next_brew : null;
+  if (!next) return t(lang, "pi.idle_nothing");
+  const what = t(lang, "pi.idle_brew", { recipe: next.recipe_name, name: next.profile_name });
+  return `${brewWhen(next.at, now, lang)} · ${what}`;
+}
+
+/**
+ * The beans left, or null to leave the beans out: the hub counts no beans until
+ * bean bags (#51) arrive, and the ticket asks to leave them out until then.
+ */
+export function beansLine(idle, lang = "en") {
+  const beans = idle ? idle.beans : null;
+  if (!beans || typeof beans.grams !== "number") return null;
+  const grams = formatGrams(Math.max(0, beans.grams), lang);
+  return { text: beans.low ? t(lang, "pi.idle_beans_low", { grams }) : grams, low: Boolean(beans.low) };
+}
+
 /** The person's usual, from their own recipes, or null when there is none to show. */
 export function usualRecipe(person, recipes) {
   if (!person || !person.usual_recipe_id) return null;
@@ -47,6 +130,7 @@ const START_ERROR_TITLES = {
   not_on_standby: "title.not_on_standby",
   machine_held: "title.machine_held",
   low_water: "title.low_water",
+  low_water_warning: "title.low_water_warning",
   machine_busy: "title.machine_busy",
   machine_unavailable: "title.machine_unavailable",
   machine_no_reply: "title.no_reply",
@@ -65,6 +149,7 @@ const FAILURE_TITLES = {
   not_on_standby: "title.not_on_standby",
   machine_held: "title.machine_held",
   low_water: "title.low_water",
+  low_water_warning: "title.low_water_warning",
   machine_busy: "title.machine_busy",
   machine_unavailable: "title.machine_unavailable",
   no_reply: "title.no_reply",
@@ -97,6 +182,22 @@ export function readyAnswer(ticked, override = false) {
     : { said_by: "person", in_place: inPlace };
 }
 
+/**
+ * The same answer after a tap of "Brew anyway" on the low-water warning (#39,
+ * NFR-23): the person saw it and wants this one brew even if the tank runs out.
+ */
+export function brewAnywayAnswer(ready) {
+  return { ...ready, brew_on_low_water: true };
+}
+
+/** The low-water warning's text, with the water the brew needs when it is known. */
+function lowWaterWarning(english, waterMl, lang) {
+  if (typeof waterMl === "number") {
+    return hubText(lang, "hub.low_water_warning_ml", english, { ml: formatMl(waterMl, lang) });
+  }
+  return hubText(lang, "hub.low_water_warning", english);
+}
+
 const OVER = new Set(["done", "cancelled", "not_started"]);
 
 /** True once a brew request has left the queue: nothing more will change. */
@@ -117,14 +218,22 @@ function view(kind, title, message, extra = {}) {
   return { kind, title, message, lines: [], warning: null, over: true, ...extra };
 }
 
-/** What to show for an error answer to a brew or sync request. */
-export function errorView(status, body, lang = "en") {
+/**
+ * What to show for an error answer to a brew or sync request. ``recipe`` is the
+ * recipe the screen asked to brew, for the water it needs (#39).
+ */
+export function errorView(status, body, lang = "en", recipe = null) {
   const error = body && typeof body === "object" ? body.error : undefined;
   if (!error || typeof error.message !== "string") {
     return view("failed", t(lang, "view.error"), t(lang, "view.error_status", { status }));
   }
   const title = t(lang, START_ERROR_TITLES[error.code] ?? "view.error");
   const lines = Array.isArray(error.details) ? error.details.map(String) : [];
+  if (error.code === "low_water_warning") {
+    // The person can still go ahead: "Brew anyway" asks again with a new key (#39).
+    const message = lowWaterWarning(error.message, recipe?.water_ml, lang);
+    return view("warning", title, message, { lines, code: error.code, brewAnyway: true });
+  }
   const message = hubText(lang, `hub.${error.code}`, error.message);
   return view("failed", title, message, { lines, code: error.code });
 }
@@ -138,6 +247,9 @@ export function unreachableView(lang = "en") {
 
 /** The hub's message for a failed brew, in the screen's language. */
 function failureMessage(brew, lang) {
+  if (brew.failure === "low_water_warning") {
+    return lowWaterWarning(brew.message, brew.water_needed_ml, lang);
+  }
   if (brew.failure === "low_water" && typeof brew.water_needed_ml === "number") {
     return hubText(lang, "hub.low_water_ml", brew.message, { ml: formatMl(brew.water_needed_ml, lang) });
   }
@@ -196,6 +308,13 @@ export function brewView(brew, lang = "en") {
       const title = t(lang, FAILURE_TITLES[brew.failure] ?? "view.failed");
       const reasons = Array.isArray(brew.machine_reasons) ? brew.machine_reasons : [];
       const lines = reasons.map((reason) => t(lang, "view.machine_reason", { reason }));
+      if (brew.failure === "low_water_warning") {
+        return view("warning", title, failureMessage(brew, lang), {
+          lines,
+          warning,
+          brewAnyway: true,
+        });
+      }
       return view("failed", title, failureMessage(brew, lang), { lines, warning });
     }
   }

@@ -19,6 +19,13 @@
 //
 // While the machine is busy, home names whose brew is running and each waiting
 // request's place, read again every few seconds while the app is on screen (#33).
+//
+// Home also lists the recipes this phone's person made in Finjan, and opens the
+// recipe editor (#42) to make one or change one. The hub checks each save against
+// the machine's limits and names each field that failed.
+//
+// From home a person can also add a friend's recipe (#45): paste its xBloom share
+// link or photograph its QR code, see the recipe, then tap Add.
 
 import {
   POLL_MS,
@@ -26,6 +33,7 @@ import {
   START_TIMEOUT_MS,
   STATUS_MS,
   allInPlace,
+  brewAnywayAnswer,
   brewErrorView,
   brewUnreachableView,
   cleanCode,
@@ -44,12 +52,15 @@ import {
   unreachableView,
   usualView,
 } from "./logic.js";
+import { showMadeRecipes } from "./made.js";
+import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
+import { showSharedRecipes } from "./shared.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["loading", "signin", "home", "check", "progress", "problem"];
+const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "history", "shared", "problem"];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
 const FROM_IPHONE = { "Finjan-Surface": "iphone" };
@@ -62,6 +73,7 @@ const state = {
   redraw: null, // shows the current view again, in a new language
   brew: null, // { key, ready, requestId }: one tap of Brew (#34)
   turn: false, // true while the check screen answers a queued brew's turn
+  rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
   statusTimer: null, // reads the machine and the queue again while home is up (#33)
   readStatus: null, // home's read of the machine and the queue, while home is up
@@ -69,7 +81,9 @@ const state = {
 
 async function call(path, { method = "GET", body, headers: extra = {}, timeoutMs = 10000 } = {}) {
   const headers = method === "GET" ? { ...extra } : { ...FROM_IPHONE, ...extra };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // A picture's grey levels go as they are (#45); every other body is JSON.
+  const raw = body instanceof Uint8Array;
+  if (body !== undefined) headers["Content-Type"] = raw ? "application/octet-stream" : "application/json";
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   let response;
@@ -77,7 +91,7 @@ async function call(path, { method = "GET", body, headers: extra = {}, timeoutMs
     response = await fetch(`${API}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || raw ? body : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
       signal: controller?.signal,
@@ -143,6 +157,26 @@ async function showHome(thisPhone) {
   let queue = null; // who is brewing and who waits (#33), once read
   // This phone's own recipes, in the order it last chose (#46). Never a picker.
   const recipes = showRecipes({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
+  // The recipes this person made in Finjan, and the editor (#42).
+  const made = showMadeRecipes({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    profileName: thisPhone.profile.name,
+    lang: () => state.lang,
+    show,
+    home: start,
+  });
+  // A friend's recipe, from an xBloom share link or its QR code (#45).
+  const shared = showSharedRecipes({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+    openEditor: made.openEditor,
+  });
   state.redraw = () => {
     $("hello").textContent = hello(thisPhone, state.lang);
     const usual = usualView(thisPhone, state.lang);
@@ -155,6 +189,8 @@ async function showHome(thisPhone) {
         ? t(state.lang, "machine.checking")
         : machineLine(machine, state.lang, queue);
     recipes.redraw();
+    made.redraw();
+    shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;
   $("who").hidden = false;
@@ -215,6 +251,7 @@ function showLanguage(lang) {
   // The switch names the other language, in that language.
   $("language").lang = otherLanguage(state.lang);
   if (state.redraw) state.redraw();
+  state.rating?.redraw();
 }
 
 async function switchLanguage() {
@@ -285,6 +322,7 @@ function renderProgress(shownIn) {
     $("result-message").textContent = shown.message;
     $("result-detail").textContent = shown.lines.join(" · ");
     $("result-detail").hidden = shown.lines.length === 0;
+    $("brew-anyway").hidden = !shown.brewAnyway;
     $("brew-retry").hidden = !shown.retry;
     $("done").hidden = !shown.over;
     $("done").textContent = t(state.lang, shown.kind === "finished" ? "pi.done" : "pi.back");
@@ -304,11 +342,34 @@ function followRequest(request) {
     return;
   }
   renderProgress((lang) => requestView(request, lang));
-  if (!isOver(request)) state.pollTimer = setTimeout(pollRequest, POLL_MS);
+  if (isOver(request)) offerRating(request.brew);
+  else state.pollTimer = setTimeout(pollRequest, POLL_MS);
+}
+
+// After a finished brew, one tap rates the cup or skips it (#55). Nothing waits on it.
+function offerRating(brew) {
+  if (state.rating && state.rating.brewId === brew?.id) return;
+  state.rating?.hide();
+  state.rating = showRating({ call, $, brew, lang: () => state.lang });
+}
+
+function dropRating() {
+  state.rating?.hide();
+  state.rating = null;
 }
 
 function brewError(answer) {
-  return renderProgress((lang) => brewErrorView(answer.status, answer.data, lang));
+  const usual = state.phone?.usual ?? null;
+  return renderProgress((lang) => brewErrorView(answer.status, answer.data, lang, usual));
+}
+
+// The low-water warning (#39, NFR-23): the person goes ahead for this one brew.
+// It is a new brew request, so it gets a new key; the warned one never started.
+function brewAnyway() {
+  if (!state.brew) return undefined;
+  state.turn = false;
+  state.brew = { key: newIdempotencyKey(), ready: brewAnywayAnswer(state.brew.ready) };
+  return sendBrew();
 }
 
 async function pollRequest() {
@@ -327,6 +388,7 @@ async function pollRequest() {
 
 async function sendBrew() {
   stopPolling();
+  dropRating();
   renderProgress((lang) => ({
     kind: "starting",
     title: t(lang, "view.starting"),
@@ -380,6 +442,7 @@ function tapCheck(override) {
 
 async function start() {
   stopPolling();
+  dropRating();
   state.brew = null;
   state.turn = false;
   show("loading");
@@ -443,6 +506,7 @@ $("check-skip").addEventListener("click", () => tapCheck(true));
 $("check-back").addEventListener("click", start);
 // The same key again: the hub gives back the first request, never a second brew.
 $("brew-retry").addEventListener("click", sendBrew);
+$("brew-anyway").addEventListener("click", brewAnyway);
 $("done").addEventListener("click", start);
 $("signin-form").addEventListener("submit", signIn);
 $("signout").addEventListener("click", () => {

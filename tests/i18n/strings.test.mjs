@@ -33,9 +33,15 @@ const PAGES = ["pi_screen/index.html", "iphone_app/index.html"];
 const SCRIPTS = [
   "pi_screen/screen.js",
   "pi_screen/logic.js",
+  "pi_screen/rating.js",
   "iphone_app/app.js",
   "iphone_app/logic.js",
   "iphone_app/recipes.js",
+  "iphone_app/made.js",
+  "iphone_app/editor_logic.js",
+  "iphone_app/rating.js",
+  "iphone_app/shared.js",
+  "iphone_app/shared_logic.js",
 ];
 
 const placeholders = (text) =>
@@ -177,7 +183,7 @@ const brew = (fields) => ({
 
 const FAILURES = [
   "no_local_copy", "not_brewable", "limits", "not_ready", "machine_unavailable", "machine_held",
-  "not_on_standby", "low_water", "machine_busy", "machine_refused", "no_reply",
+  "not_on_standby", "low_water", "low_water_warning", "machine_busy", "machine_refused", "no_reply",
   "recipe_not_supported", "machine_error", "link_lost", "driver_error", "stop_failed",
 ];
 
@@ -194,6 +200,9 @@ test("every brew the Pi can show reads in Arabic", () => {
   }
   const low = pi.brewView(brew({ status: "failed", failure: "low_water", water_needed_ml: 300 }), "ar");
   assert.match(low.message, /300 مل/);
+  const warned = pi.brewView(brew({ status: "failed", failure: "low_water_warning", water_needed_ml: 520 }), "ar");
+  assert.match(warned.message, /520 مل/);
+  assert.equal(warned.brewAnyway, true);
   const finished = pi.brewView(brew({ grams: 241.46, seconds: 185 }), "ar");
   assert.deepEqual(finished.lines, ["الوزن: 241.5 غ", "الوقت: 3:05"]);
 });
@@ -214,7 +223,7 @@ test("every request, error and status line on the Pi reads in Arabic", () => {
     checkView(shown, shown.kind);
   }
   for (const code of [
-    "not_on_standby", "machine_held", "low_water", "machine_busy", "machine_unavailable",
+    "not_on_standby", "machine_held", "low_water", "low_water_warning", "machine_busy", "machine_unavailable",
     "machine_no_reply", "machine_refused", "recipe_not_found", "recipe_not_brewable",
     "recipe_outside_limits", "recipe_not_supported", "not_ready", "ready_check_not_asked",
     "sync_failed", "internal_error", "brand_new_code",
@@ -229,6 +238,16 @@ test("every request, error and status line on the Pi reads in Arabic", () => {
   noEnglish(pi.busyView({ busy: true }, { busy: true, waiting: [1, 2] }, "ar").text, "waiting");
   noEnglish(pi.firmwareWarning({ firmware: "V11.0", firmware_warning: "English." }, null, "ar"), "firmware");
   for (const dripper of ["omni", "other", "xpod", "tea", "new"]) noEnglish(pi.dripperLabel(dripper, "ar"), dripper);
+  // The idle screen (#37): its day, the next brew and the beans left.
+  const now = new Date(2026, 11, 27, 21, 30);
+  noEnglish(pi.formatToday(now, "ar"), "today");
+  noEnglish(pi.nextBrewLine({ next_brew: null }, now, "ar"), "nothing scheduled");
+  for (const days of [0, 1, 3, 10]) {
+    const at = new Date(2026, 11, 27 + days, 22).toISOString();
+    const next = { at, profile_id: "hakim", profile_name: "حكيم", recipe_id: "r-1", recipe_name: "قهوة" };
+    noEnglish(pi.nextBrewLine({ next_brew: next }, now, "ar"), `next brew in ${days} days`);
+  }
+  for (const low of [false, true]) noEnglish(pi.beansLine({ beans: { grams: 40, low } }, "ar").text, "beans");
 });
 
 test("every iPhone view reads in Arabic", () => {
@@ -270,7 +289,7 @@ test("every iPhone view reads in Arabic", () => {
   for (const failure of FAILURES) {
     checkView(phone.brewView(brew({ status: "failed", failure, water_needed_ml: 300 }), "ar"), `phone ${failure}`);
   }
-  for (const code of ["no_usual", "not_ready", "low_water", "machine_unavailable", "ready_check_not_asked", "brand_new_code"]) {
+  for (const code of ["no_usual", "not_ready", "low_water", "low_water_warning", "machine_unavailable", "ready_check_not_asked", "brand_new_code"]) {
     checkView(phone.brewErrorView(409, { error: { code, message: "English.", details: [] } }, "ar"), `phone ${code}`);
   }
 });

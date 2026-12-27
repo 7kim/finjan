@@ -31,6 +31,7 @@ from finjan.core.storage import create_db_engine, migrate
 from finjan.driver.interface import MachineDriver
 from finjan.driver.simulator import SimulatedDriver
 from finjan.driver.xbloom_account import XBloomAccount
+from finjan.driver.xbloom_share import XBloomSharedRecipes
 
 MACHINE_ENV = "FINJAN_MACHINE"
 HOST_ENV = "FINJAN_HOST"
@@ -144,10 +145,12 @@ def main() -> None:
     # before anything can brew, and never resumed (#40, decision 0025).
     interrupt_unfinished_brews(engine)
     name_the_brother(engine)
+    account = XBloomAccount()
     hub = Hub(
         engine=engine,
         # Each profile with its own xBloom account syncs on its own (#41).
-        sync=ProfileSyncs(engine, secrets, XBloomAccount()),
+        # Each also writes the recipes its profile made in Finjan to that account (#44).
+        sync=ProfileSyncs(engine, secrets, account, writer=account),
         machine=status_source(driver),
         # The brew action and the status read the same driver (decision 0016).
         queue=None if driver is None else brew_queue(engine, driver),
@@ -157,6 +160,8 @@ def main() -> None:
         backup=BackupRunner(engine, secrets),
         # Once a week, rebuild a working hub from the newest backup (#49, decision 0028).
         restore=RestoreTester(engine, secrets),
+        # A friend's recipe, read from its xBloom share link, with no sign-in (#45).
+        shares=XBloomSharedRecipes(),
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
     uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)

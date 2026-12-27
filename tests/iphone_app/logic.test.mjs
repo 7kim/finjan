@@ -7,6 +7,7 @@ import {
   CODE_DIGITS,
   READY_ITEMS,
   allInPlace,
+  brewAnywayAnswer,
   brewErrorView,
   brewUnreachableView,
   brewView,
@@ -120,6 +121,24 @@ test("a brew request shows where it stands", () => {
   );
   const low = brewView({ status: "failed", failure: "low_water", message: "Fill it." });
   assert.deepEqual([low.title, low.message], ["Water needed", "Fill it."]);
+});
+
+test("the low-water warning offers Brew anyway, with the usual's water (#39)", () => {
+  const body = { error: { code: "low_water_warning", message: "Tank low, needs 520 ml.", details: [] } };
+  const shown = brewErrorView(409, body, "en", { id: "r-1", water_ml: 520 });
+  assert.deepEqual([shown.kind, shown.title, shown.message, shown.brewAnyway], [
+    "warning",
+    "Not enough water?",
+    "Tank low, needs 520 ml.",
+    true,
+  ]);
+  assert.match(brewErrorView(409, body, "ar", { water_ml: 520 }).message, /520 مل/);
+  // With no recipe to read, Arabic still warns, without the number.
+  assert.ok(brewErrorView(409, body, "ar").message.length > 0);
+  const warned = brewView({ status: "failed", failure: "low_water_warning", message: "Tank low." });
+  assert.deepEqual([warned.kind, warned.brewAnyway], ["warning", true]);
+  const ready = readyAnswer(READY_ITEMS, true);
+  assert.deepEqual(brewAnywayAnswer(ready), { ...ready, brew_on_low_water: true });
 });
 
 test("an error shows the hub's own message under a short title", () => {

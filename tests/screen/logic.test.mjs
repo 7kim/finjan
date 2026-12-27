@@ -8,17 +8,23 @@ import {
   READY_ITEMS,
   RECIPE_SORTS,
   allInPlace,
+  beansLine,
+  brewAnywayAnswer,
   brewCount,
+  brewWhen,
   brewView,
   busyView,
   dripperLabel,
   errorView,
   firmwareWarning,
+  formatClock,
   formatGrams,
+  formatToday,
   formatSeconds,
   isOver,
   knownSort,
   newIdempotencyKey,
+  nextBrewLine,
   readyAnswer,
   recipeDetail,
   sortLabel,
@@ -120,6 +126,40 @@ for (const [code, title] of [
     assert.equal(shown.retry, undefined, "a refusal is never retried by itself (NFR-04)");
   });
 }
+
+test("the low-water warning offers Brew anyway, with the water the recipe needs (#39)", () => {
+  const message = "The water tank reads low, so it has about 270 ml left, and this brew needs 520 ml.";
+  const body = { error: { code: "low_water_warning", message, details: [] } };
+  const shown = errorView(409, body, "en", { id: "r-1", water_ml: 520 });
+  assert.equal(shown.title, "Not enough water?");
+  assert.equal(shown.message, message);
+  assert.equal(shown.kind, "warning");
+  assert.equal(shown.brewAnyway, true);
+  assert.equal(shown.retry, undefined, "Brew anyway is a new request, never a retry (NFR-04)");
+  const arabic = errorView(409, body, "ar", { id: "r-1", water_ml: 520 });
+  assert.match(arabic.message, /520 مل/);
+  // Any other refusal offers no Brew anyway.
+  const low = errorView(409, { error: { code: "low_water", message: "Fill it.", details: [] } });
+  assert.equal(low.brewAnyway, undefined);
+});
+
+test("a brew the warning held back reads as a warning from history too (#39)", () => {
+  const shown = brewView(
+    brew({ status: "failed", failure: "low_water_warning", message: "Tank low.", water_needed_ml: 300 }),
+  );
+  assert.deepEqual([shown.kind, shown.title, shown.message, shown.brewAnyway], [
+    "warning",
+    "Not enough water?",
+    "Tank low.",
+    true,
+  ]);
+});
+
+test("Brew anyway keeps the ready check answer and adds the go-ahead (#39)", () => {
+  const ready = readyAnswer(READY_ITEMS);
+  assert.deepEqual(brewAnywayAnswer(ready), { ...ready, brew_on_low_water: true });
+  assert.equal(ready.brew_on_low_water, undefined, "the first answer is left as it was");
+});
 
 test("an error without the API's shape still says something plain", () => {
   const shown = errorView(500, null);
@@ -297,4 +337,57 @@ test("a waiting request on the Pi says whose brew is running now", () => {
   const waiting = request({ status: "waiting", position: 1, brewing_now: who("brother", "Omar") });
   assert.deepEqual(requestView(waiting).lines, ["The machine is brewing for Omar."]);
   assert.deepEqual(requestView(request({ status: "waiting", position: 1 })).lines, []);
+});
+
+// --- The idle screen (#37, FR-05) ----------------------------------------------
+
+/** A local time on this machine's clock, `days` from 27 Dec 2026 (a Sunday). */
+const local = (days, hours, minutes = 0) => new Date(2026, 11, 27 + days, hours, minutes);
+
+test("the clock is 24 hours with two digits, the same in both languages", () => {
+  assert.equal(formatClock(local(0, 7, 5)), "07:05");
+  assert.equal(formatClock(local(0, 23, 59)), "23:59");
+  assert.equal(formatClock(local(0, 0, 0)), "00:00");
+});
+
+test("the day under the clock has its weekday, in Western digits in Arabic too", () => {
+  assert.equal(formatToday(local(0, 9), "en"), "Sunday 27 December");
+  const arabic = formatToday(local(0, 9), "ar");
+  assert.match(arabic, /الأحد/);
+  assert.match(arabic, /27/);
+  assert.doesNotMatch(arabic, /[\u0660-\u0669]/);
+});
+
+test("the next brew says today, tomorrow, a weekday or a date", () => {
+  const now = local(0, 21, 30);
+  assert.equal(brewWhen(local(0, 22), now, "en"), "Today at 22:00");
+  assert.equal(brewWhen(local(1, 7), now, "en"), "Tomorrow at 07:00");
+  assert.equal(brewWhen(local(3, 7), now, "en"), "Wednesday at 07:00");
+  assert.equal(brewWhen(local(10, 7), now, "en"), "6 Jan at 07:00");
+  assert.equal(brewWhen(local(1, 7), now, "ar"), "غدًا الساعة 07:00");
+  // Just after midnight, a 7:00 brew is today's.
+  assert.equal(brewWhen(local(1, 7), local(1, 0, 10), "en"), "Today at 07:00");
+});
+
+test("the next brew line says nothing is scheduled until the schedule has one", () => {
+  const now = local(0, 21, 30);
+  assert.equal(nextBrewLine(null, now, "en"), "Nothing scheduled");
+  assert.equal(nextBrewLine({ next_brew: null, beans: null }, now, "en"), "Nothing scheduled");
+  assert.equal(nextBrewLine({ next_brew: null, beans: null }, now, "ar"), "لا يوجد تحضير مجدول");
+  const next = {
+    at: local(1, 7).toISOString(),
+    profile_id: "brother",
+    profile_name: "Brother",
+    recipe_id: "b-1",
+    recipe_name: "Brother's V60",
+  };
+  assert.equal(nextBrewLine({ next_brew: next, beans: null }, now, "en"), "Tomorrow at 07:00 · Brother's V60 for Brother");
+});
+
+test("the beans are left out until the hub counts them, and never show below zero", () => {
+  assert.equal(beansLine(null, "en"), null);
+  assert.equal(beansLine({ next_brew: null, beans: null }, "en"), null);
+  assert.deepEqual(beansLine({ beans: { grams: 182.46, low: false } }, "en"), { text: "182.5 g", low: false });
+  assert.deepEqual(beansLine({ beans: { grams: -2, low: true } }, "en"), { text: "0 g, running low", low: true });
+  assert.deepEqual(beansLine({ beans: { grams: 40, low: true } }, "ar"), { text: "40 غ، أوشكت على النفاد", low: true });
 });

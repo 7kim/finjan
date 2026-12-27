@@ -20,21 +20,36 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import uvicorn
+import zxingcpp
 from jsonschema import Draft202012Validator
 from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.activity import ActivitySource, Surface
+from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
-from tests.fake_hub import FROM_PI, PI, READY_BODY, SeededHub, seeded_hub
+from tests.fake_hub import (
+    FROM_PI,
+    GONE_ID,
+    OFFLINE_ID,
+    OUTSIDE_ID,
+    PI,
+    READY_BODY,
+    SHARED_ID,
+    SHARED_LINK,
+    UNREADABLE_ID,
+    SeededHub,
+    seeded_hub,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCUMENT_FILE = REPO_ROOT / DOCUMENT_PATH
@@ -111,6 +126,8 @@ class Case:
     """Builds the JSON body when the case runs, from what earlier cases got."""
     phone_cookie: bool = False
     """Send the signed-in phone's cookie (#30), kept in :data:`SEEN` as ``phone_secret``."""
+    content: bytes | None = None
+    """A raw body, sent as ``application/octet-stream`` in place of JSON (#45)."""
     stream_events: int = 0
     """For a server-sent events stream: how many events to read. Each event's data
     must match the document, and ``check`` gets ``{"events": [...]}``."""
@@ -126,11 +143,20 @@ def _machine(body: dict[str, Any]) -> None:
         "firmware": "V12.0D.500",
         "firmware_warning": None,
         "busy": False,
+        "water_low": None,
+        "water_left_when_low_ml": 270,
     }
+
+
+def _idle(body: dict[str, Any]) -> None:
+    # Nothing is scheduled and beans aren't counted until #65 and #51 (#37).
+    assert body == {"next_brew": None, "beans": None}
 
 
 def _recipe_list(body: dict[str, Any]) -> None:
     assert [r["name"] for r in body["recipes"]] == ["House omni", "Odd one"]
+    # The hub adds up each recipe's water (#39); the odd one's values still add up.
+    assert body["recipes"][0]["water_ml"] == 520
     assert [r["brewable"] for r in body["recipes"]] == [True, False]
     assert body["last_sync"]["ok"] is True
 
@@ -374,6 +400,7 @@ def _activity(body: dict[str, Any]) -> None:
     asked = next(e for e in entries if e["request_id"] == first_id and e["ok"])
     assert asked["brew_id"] == SEEN["first"]["brew"]["id"]
     assert any(e["outcome"] == "low_water" and not e["ok"] for e in entries)
+    assert any(e["outcome"] == "low_water_warning" and not e["ok"] for e in entries)
 
 
 def _only_the_guest(body: dict[str, Any]) -> None:
@@ -467,6 +494,42 @@ def _no_usual_set(running: RunningHub) -> None:
 def _usual_brewed_for_hakim(body: dict[str, Any]) -> None:
     assert (body["profile"], body["recipe_id"]) == ("hakim", "r-1")
     assert body["brew"]["status"] in ("started", "finished")
+
+
+# --- Cup rating cases (#55) -------------------------------------------------
+
+RATE = f"{API_PREFIX}/brews/{{brew_id}}/rating"
+PHONE_RATE = f"{API_PREFIX}/phone/brews/{{brew_id}}/rating"
+
+
+def _a_brew(
+    profile: str, *, started: bool = True, ended: bool = True
+) -> Callable[[RunningHub], dict[str, str]]:
+    """A brew of r-1 in history for ``profile``, written through core: finished by default."""
+
+    def before(running: RunningHub) -> dict[str, str]:
+        engine = running.seeded.hub._engine
+        moment = datetime.now(UTC)
+        brew = add_brew(engine, profile, "r-1", moment)
+        if started:
+            status = BrewStatus.FINISHED if ended else BrewStatus.STARTED
+            update_brew(
+                engine,
+                brew.id,
+                status=status,
+                started_at=moment,
+                ended_at=moment if ended else None,
+            )
+        return {"brew_id": str(brew.id)}
+
+    return before
+
+
+def _rated(profile: str, score: int) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert (body["profile"], body["recipe_id"], body["score"]) == (profile, "r-1", score)
+
+    return check
 
 
 # --- Profile cases (#26) ----------------------------------------------------
@@ -591,6 +654,7 @@ LIVE_STREAM = f"{API_PREFIX}/live-brew/stream"
 CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
+    Case("idle screen", "get", f"{API_PREFIX}/idle", 200, check=_idle),
     Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
     Case(
         "restore test status",
@@ -852,7 +916,7 @@ CASES = [
         before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
         headers=_key("contract-low-water"),
         json=R1,
-        check=_error("low_water"),
+        check=_error("low_water_warning"),
     ),
     Case(
         "retry the low-water brew with its key after filling the tank",
@@ -862,6 +926,16 @@ CASES = [
         before=_fresh,
         headers=_key("contract-low-water"),
         json=R1,
+        check=_error("low_water_warning"),
+    ),
+    Case(
+        "brew anyway with the tank low, and the machine refuses",
+        "post",
+        BREWS,
+        409,
+        before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
+        headers=_key("contract-low-water-anyway"),
+        json={"recipe_id": "r-1", "ready": {**READY_BODY, "brew_on_low_water": True}},
         check=_error("low_water"),
     ),
     Case(
@@ -1581,6 +1655,133 @@ CASES = [
         phone_cookie=True,
         check=_error("driver_error"),
     ),
+    # Rate a cup in one tap after it brews (#55): for the brew's own profile.
+    Case(
+        "rate a finished brew's cup from the Pi",
+        "put",
+        RATE,
+        200,
+        before=_a_brew("hakim"),
+        json={"score": 4},
+        check=_rated("hakim", 4),
+    ),
+    Case(
+        "rate a cup that isn't in history",
+        "put",
+        RATE,
+        404,
+        {"brew_id": "999999"},
+        json={"score": 4},
+        check=_error("brew_not_found"),
+    ),
+    Case(
+        "rate a brew that is still running",
+        "put",
+        RATE,
+        409,
+        before=_a_brew("hakim", ended=False),
+        json={"score": 4},
+        check=_error("brew_not_rateable"),
+    ),
+    Case(
+        "rate the guest's cup",
+        "put",
+        RATE,
+        409,
+        before=_a_brew("guest"),
+        json={"score": 4},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "rate a cup 6 out of 5",
+        "put",
+        RATE,
+        422,
+        before=_a_brew("hakim"),
+        json={"score": 6},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "rate a cup from MCP naming no AI",
+        "put",
+        RATE,
+        422,
+        before=_a_brew("hakim"),
+        json={"score": 4},
+        source={"Finjan-Surface": "mcp"},
+        check=_error("invalid_activity_source"),
+    ),
+    Case(
+        "rate this phone's own cup",
+        "put",
+        PHONE_RATE,
+        200,
+        before=_a_brew("hakim"),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_rated("hakim", 5),
+    ),
+    Case(
+        "rate the brother's cup from Hakim's phone",
+        "put",
+        PHONE_RATE,
+        403,
+        before=_a_brew("brother"),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_your_brew"),
+    ),
+    Case(
+        "rate a cup from a phone with no sign-in",
+        "put",
+        PHONE_RATE,
+        401,
+        before=_a_brew("hakim"),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "rate a cup from a phone that isn't in history",
+        "put",
+        PHONE_RATE,
+        404,
+        {"brew_id": "999999"},
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("brew_not_found"),
+    ),
+    Case(
+        "rate a cup from a phone that never started",
+        "put",
+        PHONE_RATE,
+        409,
+        before=_a_brew("hakim", started=False),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("brew_not_rateable"),
+    ),
+    Case(
+        "rate a cup from a phone with no score",
+        "put",
+        PHONE_RATE,
+        422,
+        before=_a_brew("hakim"),
+        headers=OVER_TAILNET,
+        json={},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("invalid_request"),
+    ),
     Case("list the phones on the Pi", "get", PHONES, 200, before=_fresh, check=_hakims_two_phones),
     Case(
         "list the phones from a phone",
@@ -1827,6 +2028,569 @@ CASES = [
 ]
 
 
+# --- Recipes made in Finjan (#42) ---------------------------------------------
+
+MADE = f"{API_PREFIX}/profiles/{{profile_id}}/made-recipes"
+A_MADE = f"{API_PREFIX}/profiles/{{profile_id}}/made-recipes/{{recipe_id}}"
+NEW_RECIPE: dict[str, Any] = {
+    "name": "Morning omni",
+    "dripper": "omni",
+    "dose_g": 15,
+    "ratio": 16,
+    "grind": 60,
+    "grinder_speed_rpm": 100,
+    "pours": [
+        {
+            "water_ml": 40,
+            "temperature": 93,
+            "pattern": "spiral",
+            "flow_ml_s": 3.0,
+            "pause_s": 30,
+            "agitate_after": True,
+        },
+        {"water_ml": 200, "temperature": "boiling point", "pattern": "ring", "flow_ml_s": 3.5},
+    ],
+    "bypass": {"water_ml": 20, "temperature": "room temperature"},
+}
+
+
+def _no_made_recipes(body: dict[str, Any]) -> None:
+    assert body == {"recipes": []}
+
+
+def _made_recipe(body: dict[str, Any]) -> None:
+    assert body["profile"] == "hakim"
+    assert body["name"] == "Morning omni"
+    assert body["settings"]["pours"][1]["temperature"] == "boiling point"
+    assert body["settings"]["grind"] == 60
+
+
+def _made_list(body: dict[str, Any]) -> None:
+    assert [r["name"] for r in body["recipes"]] == ["Morning omni"]
+
+
+def _changed(body: dict[str, Any]) -> None:
+    assert body["name"] == "Morning omni, finer"
+    assert body["settings"]["grind"] == 55
+
+
+def _outside(*fields: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["error"]["code"] == "recipe_outside_limits"
+        assert [found["field"] for found in body["error"]["fields"]] == list(fields)
+
+    return check
+
+
+def _bad_field(field: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["error"]["code"] == "invalid_request"
+        assert field in [found["field"] for found in body["error"]["fields"]]
+
+    return check
+
+
+def _hakims_made(_running: RunningHub) -> dict[str, str]:
+    return {"profile_id": "hakim", "recipe_id": str(SEEN["made"]["id"])}
+
+
+def _brothers_view_of_hakims(_running: RunningHub) -> dict[str, str]:
+    return {"profile_id": "brother", "recipe_id": str(SEEN["made"]["id"])}
+
+
+MADE_CASES = [
+    Case("list Hakim's made recipes before any", "get", MADE, 200, HAKIM, check=_no_made_recipes),
+    Case(
+        "make a recipe from the iPhone",
+        "post",
+        MADE,
+        201,
+        HAKIM,
+        json=NEW_RECIPE,
+        source=FROM_IPHONE,
+        check=_made_recipe,
+        remember="made",
+    ),
+    Case(
+        "make a recipe outside the limits",
+        "post",
+        MADE,
+        422,
+        HAKIM,
+        json={**NEW_RECIPE, "dose_g": 19, "pours": [{**NEW_RECIPE["pours"][0], "water_ml": 241}]},
+        source=FROM_IPHONE,
+        check=_outside("dose_g", "pours.0.water_ml"),
+    ),
+    Case(
+        "make a recipe with no name",
+        "post",
+        MADE,
+        422,
+        HAKIM,
+        json={**NEW_RECIPE, "name": ""},
+        check=_bad_field("name"),
+    ),
+    Case(
+        "make a recipe for the guest",
+        "post",
+        MADE,
+        409,
+        GUEST,
+        json=NEW_RECIPE,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "make a recipe for an unknown profile",
+        "post",
+        MADE,
+        404,
+        NOBODY,
+        json=NEW_RECIPE,
+        check=_error("profile_not_found"),
+    ),
+    Case("list Hakim's made recipes", "get", MADE, 200, HAKIM, check=_made_list),
+    Case(
+        "list the guest's made recipes",
+        "get",
+        MADE,
+        409,
+        GUEST,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "list an unknown profile's made recipes",
+        "get",
+        MADE,
+        404,
+        NOBODY,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "list made recipes with a too-long profile id",
+        "get",
+        MADE,
+        422,
+        TOO_LONG,
+        check=_error("invalid_request"),
+    ),
+    Case("read Hakim's made recipe", "get", A_MADE, 200, before=_hakims_made, check=_made_recipe),
+    Case(
+        "read Hakim's made recipe as the brother",
+        "get",
+        A_MADE,
+        404,
+        before=_brothers_view_of_hakims,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "read a made recipe for the guest",
+        "get",
+        A_MADE,
+        409,
+        {**GUEST, "recipe_id": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "read made recipe 0",
+        "get",
+        A_MADE,
+        422,
+        {**HAKIM, "recipe_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "change Hakim's made recipe",
+        "put",
+        A_MADE,
+        200,
+        before=_hakims_made,
+        json={**NEW_RECIPE, "name": "Morning omni, finer", "grind": 55},
+        source=FROM_IPHONE,
+        check=_changed,
+    ),
+    Case(
+        "change a made recipe to one outside the limits",
+        "put",
+        A_MADE,
+        422,
+        before=_hakims_made,
+        json={**NEW_RECIPE, "grind": 81},
+        source=FROM_IPHONE,
+        check=_outside("grind"),
+    ),
+    Case(
+        "change Hakim's made recipe as the brother",
+        "put",
+        A_MADE,
+        404,
+        before=_brothers_view_of_hakims,
+        json=NEW_RECIPE,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "change a made recipe for the guest",
+        "put",
+        A_MADE,
+        409,
+        {**GUEST, "recipe_id": "1"},
+        json=NEW_RECIPE,
+        check=_error("profile_keeps_nothing"),
+    ),
+]
+
+CASES += MADE_CASES
+
+
+# --- Recipes from a share link or its QR code (#45) -------------------------
+
+SHARED_PREVIEW = f"{API_PREFIX}/profiles/{{profile_id}}/shared-recipes/preview"
+SHARED_ADD = f"{API_PREFIX}/profiles/{{profile_id}}/shared-recipes"
+READ_QR = f"{API_PREFIX}/shared-recipes/read-qr"
+
+
+def _share_link(share_id: str) -> dict[str, str]:
+    return {"link": f"https://share-h5.xbloom.com/?id={share_id}"}
+
+
+def _preview(can_save: bool, *fields: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["can_save"] is can_save
+        assert [found["field"] for found in body["problems"]] == list(fields)
+
+    return check
+
+
+def _added(body: dict[str, Any]) -> None:
+    assert body["profile"] == "brother"
+    assert body["name"] == "Friend's ring pour"
+
+
+def _qr_link(body: dict[str, Any]) -> None:
+    assert body == {"link": SHARED_LINK}
+
+
+def _qr_picture() -> tuple[bytes, int, int]:
+    image = memoryview(
+        zxingcpp.create_barcode(SHARED_LINK, zxingcpp.BarcodeFormat.QRCode).to_image(6)
+    )
+    assert image.shape is not None
+    rows, columns = image.shape
+    return bytes(image), columns, rows
+
+
+QR_PIXELS, QR_WIDTH, QR_HEIGHT = _qr_picture()
+
+SHARED_CASES = [
+    Case(
+        "preview a shared recipe",
+        "post",
+        SHARED_PREVIEW,
+        200,
+        BROTHER,
+        json=_share_link(SHARED_ID),
+        source=FROM_IPHONE,
+        check=_preview(True),
+    ),
+    Case(
+        "preview a shared recipe outside the limits",
+        "post",
+        SHARED_PREVIEW,
+        200,
+        BROTHER,
+        json=_share_link(OUTSIDE_ID),
+        check=_preview(False, "dose_g"),
+    ),
+    Case(
+        "preview a text that isn't a share link",
+        "post",
+        SHARED_PREVIEW,
+        422,
+        BROTHER,
+        json={"link": "https://example.com/?id=AbCdEf123456"},
+        check=_error("share_link_invalid"),
+    ),
+    Case(
+        "preview a link xBloom has no recipe for",
+        "post",
+        SHARED_PREVIEW,
+        404,
+        BROTHER,
+        json=_share_link(GONE_ID),
+        check=_error("shared_recipe_not_found"),
+    ),
+    Case(
+        "preview a link while xBloom is out of reach",
+        "post",
+        SHARED_PREVIEW,
+        502,
+        BROTHER,
+        json=_share_link(OFFLINE_ID),
+        check=_error("xbloom_unavailable"),
+    ),
+    Case(
+        "preview a shared recipe for the guest",
+        "post",
+        SHARED_PREVIEW,
+        409,
+        GUEST,
+        json=_share_link(SHARED_ID),
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "add a shared recipe",
+        "post",
+        SHARED_ADD,
+        201,
+        BROTHER,
+        json=_share_link(SHARED_ID),
+        source=FROM_IPHONE,
+        check=_added,
+    ),
+    Case(
+        "add a shared recipe outside the limits",
+        "post",
+        SHARED_ADD,
+        422,
+        BROTHER,
+        json=_share_link(OUTSIDE_ID),
+        source=FROM_IPHONE,
+        check=_outside("dose_g"),
+    ),
+    Case(
+        "add a shared recipe Finjan can't read",
+        "post",
+        SHARED_ADD,
+        422,
+        BROTHER,
+        json=_share_link(UNREADABLE_ID),
+        check=_error("shared_recipe_unreadable"),
+    ),
+    Case(
+        "add a link xBloom has no recipe for",
+        "post",
+        SHARED_ADD,
+        404,
+        BROTHER,
+        json=_share_link(GONE_ID),
+        check=_error("shared_recipe_not_found"),
+    ),
+    Case(
+        "add a link while xBloom is out of reach",
+        "post",
+        SHARED_ADD,
+        502,
+        BROTHER,
+        json=_share_link(OFFLINE_ID),
+        check=_error("xbloom_unavailable"),
+    ),
+    Case(
+        "add a shared recipe for the guest",
+        "post",
+        SHARED_ADD,
+        409,
+        GUEST,
+        json=_share_link(SHARED_ID),
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "read the link in a QR code",
+        "post",
+        READ_QR,
+        200,
+        query={"width": str(QR_WIDTH), "height": str(QR_HEIGHT)},
+        content=QR_PIXELS,
+        source=FROM_IPHONE,
+        check=_qr_link,
+    ),
+    Case(
+        "read a picture with no QR code",
+        "post",
+        READ_QR,
+        422,
+        query={"width": "20", "height": "10"},
+        content=b"\x80" * 200,
+        check=_error("qr_code_unreadable"),
+    ),
+]
+
+CASES += SHARED_CASES
+
+# --- Recipe versions (#43) -----------------------------------------------------
+
+VERSIONS = f"{A_MADE}/versions"
+A_VERSION = f"{A_MADE}/versions/{{number}}"
+RESTORE = f"{A_MADE}/versions/{{number}}/restore"
+
+
+def _hakims_version(number: int) -> Callable[[RunningHub], dict[str, str]]:
+    def params(_running: RunningHub) -> dict[str, str]:
+        return {**_hakims_made(_running), "number": str(number)}
+
+    return params
+
+
+def _brothers_view_of_version(_running: RunningHub) -> dict[str, str]:
+    return {**_brothers_view_of_hakims(_running), "number": "1"}
+
+
+def _two_versions(body: dict[str, Any]) -> None:
+    # Made, then changed: the refused change saved nothing.
+    versions = body["versions"]
+    assert [v["number"] for v in versions] == [2, 1]
+    assert [v["name"] for v in versions] == ["Morning omni, finer", "Morning omni"]
+    assert {(v["saved_by"], v["surface"], v["restored_from"]) for v in versions} == {
+        ("hakim", "iphone", None)
+    }
+
+
+def _first_version(body: dict[str, Any]) -> None:
+    assert body["number"] == 1
+    assert body["name"] == "Morning omni"
+    assert body["settings"]["grind"] == 60
+
+
+def _restored_first(body: dict[str, Any]) -> None:
+    assert body["version"] == 3
+    assert body["name"] == "Morning omni"
+    assert body["settings"]["grind"] == 60
+
+
+VERSION_CASES = [
+    Case(
+        "list the versions of Hakim's made recipe",
+        "get",
+        VERSIONS,
+        200,
+        before=_hakims_made,
+        check=_two_versions,
+    ),
+    Case(
+        "list the versions of Hakim's made recipe as the brother",
+        "get",
+        VERSIONS,
+        404,
+        before=_brothers_view_of_hakims,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "list the versions of a made recipe for the guest",
+        "get",
+        VERSIONS,
+        409,
+        {**GUEST, "recipe_id": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "list the versions of a made recipe for an unknown profile",
+        "get",
+        VERSIONS,
+        404,
+        {**NOBODY, "recipe_id": "1"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "list the versions of made recipe 0",
+        "get",
+        VERSIONS,
+        422,
+        {**HAKIM, "recipe_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "read the first version of Hakim's made recipe",
+        "get",
+        A_VERSION,
+        200,
+        before=_hakims_version(1),
+        check=_first_version,
+    ),
+    Case(
+        "read a version Hakim's made recipe doesn't have",
+        "get",
+        A_VERSION,
+        404,
+        before=_hakims_version(9),
+        check=_error("recipe_version_not_found"),
+    ),
+    Case(
+        "read a version of Hakim's made recipe as the brother",
+        "get",
+        A_VERSION,
+        404,
+        before=_brothers_view_of_version,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "read a version of a made recipe for the guest",
+        "get",
+        A_VERSION,
+        409,
+        {**GUEST, "recipe_id": "1", "number": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "read version 0 of a made recipe",
+        "get",
+        A_VERSION,
+        422,
+        {**HAKIM, "recipe_id": "1", "number": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "restore the first version of Hakim's made recipe",
+        "post",
+        RESTORE,
+        200,
+        before=_hakims_version(1),
+        source=FROM_IPHONE,
+        check=_restored_first,
+    ),
+    Case(
+        "restore a version Hakim's made recipe doesn't have",
+        "post",
+        RESTORE,
+        404,
+        before=_hakims_version(9),
+        source=FROM_IPHONE,
+        check=_error("recipe_version_not_found"),
+    ),
+    Case(
+        "restore a version of Hakim's made recipe as the brother",
+        "post",
+        RESTORE,
+        404,
+        before=_brothers_view_of_version,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "restore a version of a made recipe for the guest",
+        "post",
+        RESTORE,
+        409,
+        {**GUEST, "recipe_id": "1", "number": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "restore a version of a made recipe for an unknown profile",
+        "post",
+        RESTORE,
+        404,
+        {**NOBODY, "recipe_id": "1", "number": "1"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "restore version 0 of a made recipe",
+        "post",
+        RESTORE,
+        422,
+        {**HAKIM, "recipe_id": "1", "number": "0"},
+        check=_error("invalid_request"),
+    ),
+]
+
+CASES += VERSION_CASES
+
+
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:
     operation = document["paths"][case.path][case.method]
     responses = operation["responses"]
@@ -1867,14 +2631,25 @@ def _call(running_hub: RunningHub, case: Case, url: str) -> tuple[httpx.Response
     if case.phone_cookie:
         headers["Cookie"] = f"finjan_phone={SEEN['phone_secret']}"
     if not case.stream_events:
-        response = httpx.request(
-            case.method.upper(),
-            url,
-            headers=headers,
-            json=case.json if case.body is None else case.body(),
-            params=case.query,
-            timeout=10,
-        )
+        if case.content is not None:
+            headers["Content-Type"] = "application/octet-stream"
+            response = httpx.request(
+                case.method.upper(),
+                url,
+                headers=headers,
+                content=case.content,
+                params=case.query,
+                timeout=10,
+            )
+        else:
+            response = httpx.request(
+                case.method.upper(),
+                url,
+                headers=headers,
+                json=case.json if case.body is None else case.body(),
+                params=case.query,
+                timeout=10,
+            )
         assert response.status_code == case.status, response.text
         assert response.headers["content-type"] == "application/json"
         return response, response.json()

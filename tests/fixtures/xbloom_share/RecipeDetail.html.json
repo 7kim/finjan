@@ -1,0 +1,22 @@
+{
+  "result": "success",
+  "recipeVo": {
+    "tableId": 901,
+    "theName": "Friend's ring pour",
+    "dose": 16.0,
+    "grandWater": 15.0,
+    "grinderSize": 55.0,
+    "isSetGrinderSize": 1,
+    "rpm": 90,
+    "pourCount": 2,
+    "pourList": [
+      {"tableId": 31, "recipeId": 901, "theName": "Bloom", "volume": 40.0, "temperature": 94.0, "pattern": 2, "flowRate": 3.0, "pausing": 30, "isEnableVibrationBefore": 2, "isEnableVibrationAfter": 1},
+      {"tableId": 32, "recipeId": 901, "theName": "Main", "volume": 200.0, "temperature": 92.0, "pattern": 3, "flowRate": 3.5, "pausing": 0, "isEnableVibrationBefore": 2, "isEnableVibrationAfter": 2}
+    ],
+    "cupType": 2,
+    "cupTypeName": "Omni",
+    "isEnableBypassWater": 2,
+    "createTimeStamp": 1766800000901,
+    "shareRecipeLink": "https://share-h5.xbloom.com/?id=7G6KCNhtht2+zWbf9U7Vnw=="
+  }
+}

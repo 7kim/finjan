@@ -60,6 +60,14 @@
           <ul id="recipes" class="recipes" data-i18n-label="app.recipes_title" aria-label="Your recipes"></ul>
           <p id="no-recipes" class="note" data-i18n="app.no_recipes" hidden>No recipes yet. They show here once your xBloom recipes are synced.</p>
         </div>
+        <div id="made-panel" class="panel">
+          <h3 data-i18n="app.made_title">Recipes you made</h3>
+          <p id="made-message" class="message" role="alert" hidden></p>
+          <ul id="made-recipes" class="recipes" data-i18n-label="app.made_title" aria-label="Recipes you made"></ul>
+          <p id="no-made" class="note" data-i18n="app.no_made" hidden>No recipes made in Finjan yet.</p>
+          <button id="new-recipe" class="button secondary" type="button" data-i18n="app.new_recipe">New recipe</button>
+          <button id="add-shared" class="button secondary" type="button" data-i18n="app.add_shared">Add from a QR code or link</button>
+        </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
@@ -93,8 +101,108 @@
         <p id="result-recipe" class="usual-name" dir="auto"></p>
         <p id="result-message" role="status" aria-live="polite"></p>
         <p id="result-detail" class="note" dir="auto" hidden></p>
+        <div id="rating" class="rating" hidden>
+          <p class="rating-ask" data-i18n="rating.ask">How was this cup?</p>
+          <div id="rating-scores" class="scores" role="group" data-i18n-label="rating.scores_label" aria-label="Rate this cup from 1 to 5"></div>
+          <p class="scale"><span data-i18n="rating.low">Didn't like it</span><span data-i18n="rating.high">Loved it</span></p>
+          <p id="rating-note" class="note" role="status" aria-live="polite" hidden></p>
+          <button id="rating-skip" class="button secondary" type="button" data-i18n="rating.skip">Skip</button>
+        </div>
+        <button id="brew-anyway" class="button primary" type="button" data-i18n="action.brew_anyway" hidden>Brew anyway</button>
         <button id="brew-retry" class="button primary" type="button" data-i18n="action.try_again" hidden>Try again</button>
         <button id="done" class="button secondary" type="button" hidden></button>
+      </section>
+
+      <section id="editor" class="view" hidden>
+        <h2 id="editor-title"></h2>
+        <p class="note" data-i18n="editor.limits_note">Finjan checks every setting against the machine's limits when you save.</p>
+        <form id="editor-form" class="stack" novalidate>
+          <div class="field">
+            <label for="field-name" class="label" data-i18n="editor.name">Name</label>
+            <input id="field-name" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="error-name">
+            <p id="error-name" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-dripper" class="label" data-i18n="editor.dripper">Dripper</label>
+            <select id="field-dripper" aria-describedby="error-dripper"></select>
+            <p id="error-dripper" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-dose_g" class="label" data-i18n="editor.dose">Dose (g)</label>
+            <input id="field-dose_g" class="number" type="text" inputmode="decimal" aria-describedby="error-dose_g">
+            <p id="error-dose_g" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-ratio" class="label" data-i18n="editor.ratio">Ratio, water to coffee (1:N)</label>
+            <input id="field-ratio" class="number" type="text" inputmode="decimal" aria-describedby="error-ratio">
+            <p id="error-ratio" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-grind" class="label" data-i18n="editor.grind">Grind (1 is finest, 0 skips the grinder)</label>
+            <input id="field-grind" class="number" type="text" inputmode="numeric" aria-describedby="error-grind">
+            <p id="error-grind" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-grinder_speed_rpm" class="label" data-i18n="editor.grinder_speed">Grinder speed (RPM)</label>
+            <input id="field-grinder_speed_rpm" class="number" type="text" inputmode="numeric" aria-describedby="error-grinder_speed_rpm">
+            <p id="error-grinder_speed_rpm" class="message field-message" role="alert" hidden></p>
+          </div>
+          <h3 data-i18n="editor.pours">Pours</h3>
+          <div id="pours" class="stack"></div>
+          <p id="error-pours" class="message field-message" role="alert" hidden></p>
+          <button id="add-pour" class="button secondary" type="button" data-i18n="editor.add_pour">Add a pour</button>
+          <label class="tick" for="field-bypass"><input id="field-bypass" type="checkbox"> <span data-i18n="editor.bypass">Add bypass water</span></label>
+          <div id="bypass-fields" class="stack" hidden>
+            <div class="field">
+              <label for="field-bypass-water_ml" class="label" data-i18n="editor.bypass_water">Bypass water (ml)</label>
+              <input id="field-bypass-water_ml" class="number" type="text" inputmode="decimal" aria-describedby="error-bypass-water_ml">
+              <p id="error-bypass-water_ml" class="message field-message" role="alert" hidden></p>
+            </div>
+            <div class="field">
+              <label for="field-bypass-temperature_kind" class="label" data-i18n="editor.bypass_temperature">Bypass temperature</label>
+              <select id="field-bypass-temperature_kind" aria-describedby="error-bypass-temperature"></select>
+              <input id="field-bypass-temperature" class="number" type="text" inputmode="numeric" data-i18n-label="editor.temp_degrees" aria-label="Degrees">
+              <p id="error-bypass-temperature" class="message field-message" role="alert" hidden></p>
+            </div>
+          </div>
+          <p id="editor-message" class="message" role="alert" hidden></p>
+          <button id="editor-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
+          <button id="editor-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+          <button id="editor-history" class="button secondary" type="button" data-i18n="editor.history" hidden>History</button>
+        </form>
+      </section>
+
+      <section id="history" class="view" hidden>
+        <h2 id="history-title" dir="auto"></h2>
+        <p class="note" data-i18n="history.note">Every save is kept. Restore one to make it the newest again.</p>
+        <p id="history-message" class="message" role="status" aria-live="polite" hidden></p>
+        <ol id="history-versions" class="recipes versions" data-i18n-label="history.list" aria-label="Versions"></ol>
+        <button id="history-back" class="button secondary" type="button" data-i18n="history.back">Back to the recipe</button>
+      </section>
+
+      <section id="shared" class="view" hidden>
+        <h2 data-i18n="shared.title">Add a friend's recipe</h2>
+        <p class="note" data-i18n="shared.note">Scan the recipe's QR code, or paste its xBloom share link. You'll see the recipe before anything is added.</p>
+        <div class="stack">
+          <button id="shared-scan" class="button primary" type="button" data-i18n="shared.scan">Scan a QR code</button>
+          <p class="note" data-i18n="shared.scan_note">Take a photo with the code filling most of it.</p>
+          <input id="shared-photo" type="file" accept="image/*" capture="environment" hidden data-i18n-label="shared.scan" aria-label="Scan a QR code">
+          <div class="field">
+            <label for="shared-link" class="label" data-i18n="shared.link">xBloom share link</label>
+            <input id="shared-link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" dir="ltr">
+          </div>
+          <button id="shared-show" class="button secondary" type="button" data-i18n="shared.show">Show the recipe</button>
+          <p id="shared-busy" class="note" role="status" aria-live="polite" hidden></p>
+          <p id="shared-message" class="message" role="alert" hidden></p>
+          <div id="shared-preview" class="panel" hidden>
+            <h3 id="shared-name" dir="auto"></h3>
+            <ul id="shared-lines" class="lines"></ul>
+            <p id="shared-note" class="note" role="status" aria-live="polite"></p>
+            <button id="shared-save" class="button primary" type="button" data-i18n="shared.save">Add to my recipes</button>
+            <button id="shared-change" class="button secondary" type="button" data-i18n="shared.change_first">Change it first</button>
+          </div>
+          <button id="shared-cancel" class="button secondary" type="button" data-i18n="shared.cancel">Cancel</button>
+        </div>
       </section>
 
       <section id="problem" class="view" hidden>

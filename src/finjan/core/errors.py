@@ -9,6 +9,7 @@ A code never changes once it is released: a surface or a script may act on
 it. Add a new code rather than reuse one for something else.
 """
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 
@@ -22,12 +23,17 @@ class ErrorCode(StrEnum):
     """The local copy failed the limits check when it was synced (NFR-14)."""
     RECIPE_NOT_FOUND = "recipe_not_found"
     """There is no local copy of that recipe."""
+    RECIPE_VERSION_NOT_FOUND = "recipe_version_not_found"
+    """The recipe made in Finjan has no version with that number (#43)."""
     NOT_ON_STANDBY = "not_on_standby"
     """The machine refused because it isn't on its standby screen (NFR-22)."""
     MACHINE_HELD = "machine_held"
     """Another device, such as the xBloom app, holds the Bluetooth link (NFR-05)."""
     LOW_WATER = "low_water"
     """The machine refused because the tank's low-water switch tripped (NFR-23)."""
+    LOW_WATER_WARNING = "low_water_warning"
+    """The tank reads low and the brew needs more water than is left; ask again with
+    ``brew_on_low_water`` to brew it anyway (NFR-23, #39)."""
     SYNC_FAILED = "sync_failed"
     """The recipe sync didn't work; the local copies are unchanged (FR-12)."""
     BREW_REQUEST_NOT_FOUND = "brew_request_not_found"
@@ -82,6 +88,24 @@ class ErrorCode(StrEnum):
     NO_USUAL = "no_usual"
     """The profile hasn't picked a usual yet, so there is nothing for "brew my usual" to
     brew (#34, FR-49)."""
+    BREW_NOT_RATEABLE = "brew_not_rateable"
+    """The brew can't be rated: it never started on the machine, or it hasn't ended yet
+    (#55, FR-29)."""
+    NOT_YOUR_BREW = "not_your_brew"
+    """A phone can rate only its own profile's brews (#55, FR-49)."""
+    RATING_OUT_OF_RANGE = "rating_out_of_range"
+    """A cup's score is a whole number from 1 to 5 (#55, FR-29)."""
+    SHARE_LINK_INVALID = "share_link_invalid"
+    """The text isn't an xBloom share link, or the link names no recipe (#45, FR-14)."""
+    SHARED_RECIPE_NOT_FOUND = "shared_recipe_not_found"
+    """xBloom has no recipe at this share link: removed, or the link is cut short (#45)."""
+    XBLOOM_UNAVAILABLE = "xbloom_unavailable"
+    """xBloom couldn't be reached to read a share link, so nothing was added (#45)."""
+    QR_CODE_UNREADABLE = "qr_code_unreadable"
+    """No QR code could be read in the picture (#45)."""
+    SHARED_RECIPE_UNREADABLE = "shared_recipe_unreadable"
+    """xBloom's copy of a shared recipe has settings Finjan can't read, so it isn't added
+    (#45)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -94,19 +118,36 @@ class ErrorCode(StrEnum):
     """Something unexpected went wrong in the hub. The details are in its log."""
 
 
+@dataclass(frozen=True)
+class FieldProblem:
+    """One field of what a person sent that is wrong, so a screen can show it there (#42)."""
+
+    field: str
+    """Where the field is, such as ``dose_g`` or ``pours.0.water_ml`` (pours count from 0)."""
+    message: str
+    """What is wrong with it, in plain words."""
+
+
 class CoreError(Exception):
     """A problem a core action reports to a person.
 
     ``str(error)`` and :attr:`message` are the plain message. :attr:`details`
-    are extra lines, such as each limit a recipe failed.
+    are extra lines, such as each limit a recipe failed. :attr:`fields` names
+    the field each problem is in, where there is one (#42).
     """
 
     code: ErrorCode
     """Set on each subclass; :class:`BrewNotStartedError` sets it per error."""
 
-    def __init__(self, message: str, details: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        message: str,
+        details: tuple[str, ...] = (),
+        fields: tuple[FieldProblem, ...] = (),
+    ) -> None:
         self.message = message
         self.details = details
+        self.fields = fields
         super().__init__(message)
 
 
@@ -370,3 +411,88 @@ class NotOverTailscaleError(CoreError):
             "Finjan on the iPhone works over Tailscale only. Turn on Tailscale on this phone, "
             "then open Finjan again from the Home Screen."
         )
+
+
+class ShareLinkInvalidError(CoreError, ValueError):
+    """The text isn't an xBloom share link, or the link names no recipe (#45)."""
+
+    code = ErrorCode.SHARE_LINK_INVALID
+
+
+class SharedRecipeNotFoundError(CoreError, LookupError):
+    """xBloom has no recipe at the share link (#45). Nothing was added."""
+
+    code = ErrorCode.SHARED_RECIPE_NOT_FOUND
+
+
+class XBloomUnavailableError(CoreError):
+    """xBloom couldn't be reached to read a share link (#45). Nothing was added."""
+
+    code = ErrorCode.XBLOOM_UNAVAILABLE
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(
+            "Finjan couldn't read the recipe from xBloom just now. Nothing was added. "
+            "Try again in a moment.",
+            details=(reason,),
+        )
+
+
+class QrCodeUnreadableError(CoreError, ValueError):
+    """No QR code could be read in the picture (#45)."""
+
+    code = ErrorCode.QR_CODE_UNREADABLE
+
+    def __init__(self, reason: str | None = None) -> None:
+        super().__init__(
+            "Finjan couldn't find a QR code in the picture. Hold the phone steady, fill the "
+            "picture with the code, then try again.",
+            details=() if reason is None else (reason,),
+        )
+
+
+class SharedRecipeUnreadableError(CoreError, ValueError):
+    """The shared recipe has settings Finjan can't read, so it wasn't added (#45)."""
+
+    code = ErrorCode.SHARED_RECIPE_UNREADABLE
+
+    def __init__(self, problems: tuple[str, ...]) -> None:
+        super().__init__(
+            "Finjan can't read every setting of this shared recipe, so it wasn't added.",
+            details=problems,
+        )
+
+
+class BrewNotRateableError(CoreError):
+    """The brew can't be rated yet, or ever: no cup came of it (#55, FR-29)."""
+
+    code = ErrorCode.BREW_NOT_RATEABLE
+
+    def __init__(self, brew_id: int, *, started: bool) -> None:
+        self.brew_id = brew_id
+        if started:
+            message = f"Brew {brew_id} hasn't ended yet. Rate the cup once it has brewed."
+        else:
+            message = f"Brew {brew_id} never started on the machine, so there is no cup to rate."
+        super().__init__(message)
+
+
+class NotYourBrewError(CoreError):
+    """A phone tried to rate a brew that belongs to another profile (#55, FR-49)."""
+
+    code = ErrorCode.NOT_YOUR_BREW
+
+    def __init__(self, brew_id: int) -> None:
+        self.brew_id = brew_id
+        super().__init__(f"Brew {brew_id} is someone else's, so it can't be rated from this phone.")
+
+
+class RatingOutOfRangeError(CoreError):
+    """A cup's score isn't a whole number from 1 to 5 (#55, FR-29)."""
+
+    code = ErrorCode.RATING_OUT_OF_RANGE
+
+    def __init__(self, score: object, lowest: int, highest: int) -> None:
+        self.score = score
+        super().__init__(f"A cup's score is a whole number from {lowest} to {highest}.")
