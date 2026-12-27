@@ -22,10 +22,11 @@ from finjan.core.brewing import (
     get_brew,
     list_brews,
 )
+from finjan.core.brewing.queue import NOT_STARTED_MESSAGE, BrewQueue, RequestStatus
 from finjan.core.storage import migrate
 from finjan.driver.interface import CommandRefusal, EventKind, MachineDriver, MachineEvent
 from finjan.driver.simulator import SimulatedDriver, SimulatedStudio
-from tests.test_brew import RECIPE_ID, USUAL, brewer, keep_local_copy, real_driver
+from tests.test_brew import NOW, RECIPE_ID, USUAL, brewer, keep_local_copy, real_driver
 
 DRIVERS = ["simulated", "real on a simulated link"]
 
@@ -194,3 +195,56 @@ def test_an_unanswered_stop_is_saved_and_not_sent_again(db: Engine) -> None:
     assert ended.message is not None
     assert "didn't answer" in ended.message
     assert studio.received == ["load_recipe", "start", "stop"]
+
+
+# --- The queue ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("refuse_the_stop", [False, True])
+def test_a_whole_bean_stop_holds_back_the_requests_waiting(
+    db: Engine, refuse_the_stop: bool
+) -> None:
+    keep_local_copy(db)
+    keep_local_copy(db, recipe_id="acct-2")
+    studio = SimulatedStudio()
+    studio.play_whole_bean_path()
+    if refuse_the_stop:
+        studio.refuse_next(CommandRefusal.NOT_READY, "stop")
+
+    async def scenario() -> None:
+        queue = BrewQueue(brewer(db, SimulatedDriver(studio)), clock=lambda: NOW)
+        first = queue.request(RECIPE_ID)
+        second = queue.request("acct-2")
+        async with asyncio.timeout(5):
+            record = await first.ended()
+            await second.ended()
+            await studio.wait_until_idle()
+        assert record is not None
+        assert record.stop_reason is StopReason.WHOLE_BEANS
+        held = queue.get(second.request_id)
+        assert held.status is RequestStatus.NOT_STARTED
+        assert held.message == NOT_STARTED_MESSAGE
+
+    asyncio.run(scenario())
+
+    assert studio.received == ["load_recipe", "start", "stop"]
+
+
+def test_a_normal_brew_lets_the_next_request_go_on(db: Engine) -> None:
+    keep_local_copy(db)
+    keep_local_copy(db, recipe_id="acct-2")
+    studio = SimulatedStudio()
+
+    async def scenario() -> None:
+        queue = BrewQueue(brewer(db, SimulatedDriver(studio)), clock=lambda: NOW)
+        first = queue.request(RECIPE_ID)
+        second = queue.request("acct-2")
+        async with asyncio.timeout(5):
+            await first.ended()
+            record = await second.ended()
+        assert record is not None
+        assert record.status is BrewStatus.FINISHED
+
+    asyncio.run(scenario())
+
+    assert studio.received == ["load_recipe", "start", "load_recipe", "start"]

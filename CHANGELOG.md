@@ -54,5 +54,9 @@ All notable changes to Finjan are recorded here. The format follows
 - `Hub`: the one set of core actions every surface calls (#18).
 - `finjan-hub` command: loads the secrets and turns on log redaction first, then the database, the 30-minute recipe sync and the API on 127.0.0.1:8000 (`FINJAN_HOST`, `FINJAN_PORT`) (#18).
 - Layer check: the entry point sits above the four layers, and the web framework stays out of core and the driver (#18).
+- One brew at a time (FR-02): every brew request goes through a first-come queue in core, and a request made while the machine is busy waits its turn, in the order received (#17).
+- Any surface can read the busy state and the queue, and the person who made a waiting request can cancel it (#17).
+- After a brew ends with a machine problem, the requests waiting behind it are not started, and each says to check the machine and ask again (NFR-04) (#17).
 - Whole-bean check (NFR-21): for a recipe that grinds, water before the grinder has run stops the brew at the first pour, with one stop that is never sent again. The stop and its reason are saved in history with a plain message; grind 0 brews are never checked (#16).
 - Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0004), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
+- After a whole-bean stop, or a stop the machine didn't take, the requests waiting in the queue are not started (NFR-04) (#16).

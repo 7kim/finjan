@@ -1,4 +1,4 @@
-# 0014: The hub stops a brew at the first pour when water starts before the grinder has run
+# 0015: The hub stops a brew at the first pour when water starts before the grinder has run
 
 - Status: Accepted; the notifications it reads are to check on the machine (#22)
 - Date: 27 Dec 2026
@@ -12,6 +12,7 @@
 - When it trips, the brew action first saves the reason (`stop_reason = whole_beans`) on the brew, then sends the machine one stop. The stop is never sent again (NFR-04).
 - When the machine takes the stop, the brew ends as `stopped` with the reason and the message: water started before the grinder had run, Finjan stopped the brew at the first pour, and to empty the dripper and check the grinder and the beans before brewing again.
 - When the machine refuses the stop or doesn't answer, the brew ends as `failed` with `stop_failed`, the same reason, and a message that says Finjan couldn't stop it and to stop it at the machine now. Finjan stops following that brew.
+- In the one-brew queue (decision 0014), a whole-bean stop and a stop the machine didn't take both hold back the requests waiting, as a machine fault does: the dripper holds wet whole beans, or the machine may still be brewing, so nothing starts until the person has checked it and asks again (NFR-04).
 - The reason is a new `brews.stop_reason` column (migration 0004) and `BrewRecord.stop_reason`, a `StopReason`. `failure` stays for failures only, so a stopped brew keeps `failure` empty.
 
 ## Why

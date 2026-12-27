@@ -1,7 +1,7 @@
 """Brewing (FR-01): brew a synced recipe and keep its result in history.
 
 See ``docs/decisions/0012-brew-action.md`` and, for the whole-bean check,
-``docs/decisions/0014-whole-bean-check.md``.
+``docs/decisions/0015-whole-bean-check.md``.
 """
 
 from finjan.core.brewing.brew import (
