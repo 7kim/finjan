@@ -35,6 +35,8 @@ screen:
 	node --check src/finjan/api/iphone_app/made.js
 	node --check src/finjan/api/iphone_app/editor_logic.js
 	node --check src/finjan/api/iphone_app/rating.js
+	node --check src/finjan/api/iphone_app/shared.js
+	node --check src/finjan/api/iphone_app/shared_logic.js
 	node --test 'tests/screen/*.test.mjs' 'tests/iphone_app/*.test.mjs' 'tests/i18n/*.test.mjs'
 
 # The Pi installer (#21, #29): shellcheck, then a dry run in a Debian container. Needs Docker.

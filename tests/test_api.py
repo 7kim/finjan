@@ -47,11 +47,16 @@ from finjan.core.errors import (
     PiOnlyError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
+    QrCodeUnreadableError,
     RatingOutOfRangeError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
+    SharedRecipeNotFoundError,
+    SharedRecipeUnreadableError,
+    ShareLinkInvalidError,
     SignInCodeWrongError,
     SyncFailedError,
+    XBloomUnavailableError,
 )
 from finjan.core.hub import Hub
 from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
@@ -140,6 +145,11 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (BrewNotRunningError(7), ErrorCode.BREW_NOT_RUNNING, 409),
     (NotYourBrewToStopError(7), ErrorCode.NOT_YOUR_BREW_TO_STOP, 403),
     (BrewNotStoppedError(7, "The machine didn't answer."), ErrorCode.BREW_NOT_STOPPED, 502),
+    (ShareLinkInvalidError("Not a share link."), ErrorCode.SHARE_LINK_INVALID, 422),
+    (SharedRecipeNotFoundError("No recipe there."), ErrorCode.SHARED_RECIPE_NOT_FOUND, 404),
+    (XBloomUnavailableError("xBloom is down."), ErrorCode.XBLOOM_UNAVAILABLE, 502),
+    (QrCodeUnreadableError(), ErrorCode.QR_CODE_UNREADABLE, 422),
+    (SharedRecipeUnreadableError(("pour 1",)), ErrorCode.SHARED_RECIPE_UNREADABLE, 422),
     (BrewNotRateableError(7, started=True), ErrorCode.BREW_NOT_RATEABLE, 409),
     (BrewNotRateableError(7, started=False), ErrorCode.BREW_NOT_RATEABLE, 409),
     (NotYourBrewError(7), ErrorCode.NOT_YOUR_BREW, 403),
