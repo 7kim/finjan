@@ -274,6 +274,50 @@ def _the_first_brew(body: dict[str, Any]) -> None:
     assert (body["status"], body["ok"], body["failure"]) == ("finished", True, None)
 
 
+# --- Profile cases (#26) ----------------------------------------------------
+
+
+def _three_profiles(body: dict[str, Any]) -> None:
+    profiles = body["profiles"]
+    assert [p["id"] for p in profiles] == ["hakim", "brother", "guest"]
+    assert [p["role"] for p in profiles] == ["owner", "member", "guest"]
+    assert [p["admin"] for p in profiles] == [True, False, False]
+    assert [p["keeps_data"] for p in profiles] == [True, True, False]
+    assert [p["has_xbloom_account"] for p in profiles] == [True, False, False]
+
+
+def _hakim(body: dict[str, Any]) -> None:
+    assert (body["id"], body["role"], body["admin"]) == ("hakim", "owner", True)
+
+
+def _usual_is_r1(body: dict[str, Any]) -> None:
+    assert (body["id"], body["usual_recipe_id"]) == ("hakim", "r-1")
+
+
+def _no_usual(body: dict[str, Any]) -> None:
+    assert body["usual_recipe_id"] is None
+
+
+def _favourites(*ids: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["favourite_recipe_ids"] == list(ids)
+
+    return check
+
+
+def _arabic(body: dict[str, Any]) -> None:
+    assert body["language"] == "ar"
+
+
+def _hakims_brews(body: dict[str, Any]) -> None:
+    assert body["brews"]
+    assert {brew["profile"] for brew in body["brews"]} == {"hakim"}
+
+
+def _no_brews(body: dict[str, Any]) -> None:
+    assert body == {"brews": []}
+
+
 # --- The live brew (#35) ----------------------------------------------------
 
 
@@ -309,6 +353,17 @@ BREW = f"{API_PREFIX}/brews/{{brew_id}}"
 QUEUE = f"{API_PREFIX}/queue"
 REQUEST = f"{API_PREFIX}/queue/{{request_id}}"
 R1 = {"recipe_id": "r-1"}
+PROFILES = f"{API_PREFIX}/profiles"
+PROFILE = f"{API_PREFIX}/profiles/{{profile_id}}"
+USUAL = f"{API_PREFIX}/profiles/{{profile_id}}/usual"
+FAVOURITE = f"{API_PREFIX}/profiles/{{profile_id}}/favourites/{{recipe_id}}"
+LANGUAGE = f"{API_PREFIX}/profiles/{{profile_id}}/language"
+PROFILE_BREWS = f"{API_PREFIX}/profiles/{{profile_id}}/brews"
+HAKIM = {"profile_id": "hakim"}
+BROTHER = {"profile_id": "brother"}
+GUEST = {"profile_id": "guest"}
+NOBODY = {"profile_id": "cousin"}
+TOO_LONG = {"profile_id": "x" * 33}
 LIVE = f"{API_PREFIX}/live-brew"
 LIVE_STREAM = f"{API_PREFIX}/live-brew/stream"
 
@@ -602,6 +657,213 @@ CASES = [
         BREW,
         422,
         {"brew_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    # Profiles (#26), after the brews, so Hakim has a history.
+    Case("list the profiles", "get", PROFILES, 200, check=_three_profiles),
+    Case("read a profile", "get", PROFILE, 200, HAKIM, check=_hakim),
+    Case(
+        "read an unknown profile",
+        "get",
+        PROFILE,
+        404,
+        NOBODY,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "read a profile with a too-long id",
+        "get",
+        PROFILE,
+        422,
+        TOO_LONG,
+        check=_error("invalid_request"),
+    ),
+    Case("set the usual", "put", USUAL, 200, HAKIM, json=R1, check=_usual_is_r1),
+    Case(
+        "set a not-brewable recipe as the usual",
+        "put",
+        USUAL,
+        409,
+        HAKIM,
+        json={"recipe_id": "r-2"},
+        check=_error("recipe_not_brewable"),
+    ),
+    Case(
+        "set another profile's recipe as the usual",
+        "put",
+        USUAL,
+        404,
+        BROTHER,
+        json=R1,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "set the usual with no recipe",
+        "put",
+        USUAL,
+        422,
+        HAKIM,
+        json={},
+        check=_error("invalid_request"),
+    ),
+    Case("clear the usual", "delete", USUAL, 200, HAKIM, check=_no_usual),
+    Case(
+        "clear the guest's usual",
+        "delete",
+        USUAL,
+        409,
+        GUEST,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "clear an unknown profile's usual",
+        "delete",
+        USUAL,
+        404,
+        NOBODY,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "clear a usual with a too-long id",
+        "delete",
+        USUAL,
+        422,
+        TOO_LONG,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "mark a favourite",
+        "put",
+        FAVOURITE,
+        200,
+        {**HAKIM, "recipe_id": "r-2"},
+        check=_favourites("r-2"),
+    ),
+    Case(
+        "mark the same favourite again",
+        "put",
+        FAVOURITE,
+        200,
+        {**HAKIM, "recipe_id": "r-2"},
+        check=_favourites("r-2"),
+    ),
+    Case(
+        "mark a favourite with no local copy",
+        "put",
+        FAVOURITE,
+        404,
+        {**HAKIM, "recipe_id": "nope"},
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "mark a favourite for the guest",
+        "put",
+        FAVOURITE,
+        409,
+        {**GUEST, "recipe_id": "r-1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "mark a favourite with a too-long recipe id",
+        "put",
+        FAVOURITE,
+        422,
+        {**HAKIM, "recipe_id": "x" * 65},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "take a recipe off the favourites",
+        "delete",
+        FAVOURITE,
+        200,
+        {**HAKIM, "recipe_id": "r-2"},
+        check=_favourites(),
+    ),
+    Case(
+        "take a favourite off an unknown profile",
+        "delete",
+        FAVOURITE,
+        404,
+        {**NOBODY, "recipe_id": "r-1"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "take a favourite off the guest",
+        "delete",
+        FAVOURITE,
+        409,
+        {**GUEST, "recipe_id": "r-1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "take a favourite off with a too-long profile id",
+        "delete",
+        FAVOURITE,
+        422,
+        {**TOO_LONG, "recipe_id": "r-1"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "set the language",
+        "put",
+        LANGUAGE,
+        200,
+        HAKIM,
+        json={"language": "ar"},
+        check=_arabic,
+    ),
+    Case(
+        "set an unknown language",
+        "put",
+        LANGUAGE,
+        422,
+        HAKIM,
+        json={"language": "fr"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "set the guest's language",
+        "put",
+        LANGUAGE,
+        409,
+        GUEST,
+        json={"language": "ar"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "set an unknown profile's language",
+        "put",
+        LANGUAGE,
+        404,
+        NOBODY,
+        json={"language": "ar"},
+        check=_error("profile_not_found"),
+    ),
+    Case("read Hakim's brews", "get", PROFILE_BREWS, 200, HAKIM, check=_hakims_brews),
+    Case("read the brother's brews", "get", PROFILE_BREWS, 200, BROTHER, check=_no_brews),
+    Case(
+        "read the guest's brews",
+        "get",
+        PROFILE_BREWS,
+        409,
+        GUEST,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "read an unknown profile's brews",
+        "get",
+        PROFILE_BREWS,
+        404,
+        NOBODY,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "read a profile's brews with a bad limit",
+        "get",
+        PROFILE_BREWS,
+        422,
+        HAKIM,
+        query={"limit": "0"},
         check=_error("invalid_request"),
     ),
 ]

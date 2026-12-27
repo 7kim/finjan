@@ -62,6 +62,10 @@ All notable changes to Finjan are recorded here. The format follows
 - Every brew request takes an `Idempotency-Key`; a retry with the same key gets the same request back and never brews twice, also after a hub restart. Keys are kept for 24 hours (#19).
 - A brew that fails before the machine starts it answers with a stable code, such as `not_on_standby`, `machine_held` or `low_water`, and nine new codes cover the rest (#19).
 - `FINJAN_MACHINE=simulator` now brews on the simulated xBloom Studio (#19).
+- Profiles (FR-49): Hakim (owner and admin), his brother and a guest, with beans, the machine and the schedule shared (#26).
+- Each profile keeps its own usual, favourites, language (`en` or `ar`, NFR-16), xBloom account link and brew history; the guest keeps nothing (#26).
+- Every brew in history now belongs to a profile that exists, and a brew for an unknown profile is refused before it queues (#26).
+- Profile endpoints: list and read profiles, set or clear the usual, mark and unmark favourites, set the language, and read one profile's brews, with the codes `profile_not_found` and `profile_keeps_nothing` (#26).
 - Live brew status (FR-04): `GET /api/v1/live-brew/stream` streams the running brew's pour, weight and time left as server-sent events, and `GET /api/v1/live-brew` gives it once (#35).
 - When the machine stops reporting mid-brew, the live status says it is stale and leaves the old numbers out, until the machine reports again (#35).
 - The live status carries each pour's temperature as the recipe's target, named as a target, because the machine never reports a measured one (#35).

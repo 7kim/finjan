@@ -18,6 +18,8 @@ from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.machine import MachineStatus
+from finjan.core.profiles import Language, ProfileRole
+from finjan.core.profiles import Profile as CoreProfile
 from finjan.core.recipes import (
     Bypass,
     DripperType,
@@ -514,3 +516,63 @@ class ErrorResponse(ApiModel):
     """Every error response from API v1."""
 
     error: ErrorBody
+
+
+# --- Profiles (#26) -----------------------------------------------------------
+
+
+class Profile(ApiModel):
+    """One profile and what it keeps of its own. Beans, the machine and the schedule
+    are shared, so they aren't here."""
+
+    id: str = Field(description="The profile's id, such as `hakim`.")
+    name: str = Field(description="The name a person taps on the Pi.")
+    role: ProfileRole = Field(
+        description="`owner` (Hakim, the admin), `member` (his brother) or `guest`."
+    )
+    admin: bool = Field(description="True for the owner, who sets up the Pi.")
+    keeps_data: bool = Field(
+        description="False for the guest, who keeps no favourites, usual, language or history."
+    )
+    language: Language = Field(description="`en` or `ar` (right to left).")
+    usual_recipe_id: str | None = Field(
+        description='The recipe "brew my usual" brews, from this profile\'s own synced '
+        "recipes; `null` until one is picked."
+    )
+    favourite_recipe_ids: list[str] = Field(description="First marked first.")
+    has_xbloom_account: bool = Field(
+        description="True once the profile has its own xBloom account linked. The login "
+        "itself stays in the Pi-only secrets file."
+    )
+
+    @classmethod
+    def from_core(cls, profile: CoreProfile) -> Self:
+        return cls(
+            id=profile.id,
+            name=profile.name,
+            role=profile.role,
+            admin=profile.is_admin,
+            keeps_data=profile.keeps_data,
+            language=profile.language,
+            usual_recipe_id=profile.usual_recipe_id,
+            favourite_recipe_ids=list(profile.favourite_recipe_ids),
+            has_xbloom_account=profile.has_xbloom_account,
+        )
+
+
+class ProfileList(ApiModel):
+    """Every profile, as the Pi lists them: Hakim, his brother, the guest."""
+
+    profiles: list[Profile]
+
+
+class UsualChoice(ApiModel):
+    """The recipe to make a profile's usual."""
+
+    recipe_id: str = RECIPE_ID_FIELD
+
+
+class LanguageChoice(ApiModel):
+    """The language for a profile's screens and messages."""
+
+    language: Language = Field(description="`en` or `ar`.")

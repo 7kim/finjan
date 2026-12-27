@@ -108,7 +108,7 @@ def main() -> None:
         machine=status_source(driver),
         # The brew action and the status read the same driver (decision 0016).
         queue=None if driver is None else brew_queue(engine, driver),
-        # The live brew status hears the same driver (#35, decision 0019).
+        # The live brew status hears the same driver (#35, decision 0022).
         live=LiveBrew(driver),
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)

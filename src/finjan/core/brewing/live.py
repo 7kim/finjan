@@ -22,7 +22,7 @@ once the machine acknowledged it, the end as saved in history. The readings
 come from the driver's events, which can arrive before the hub hears of the
 start; they are kept for the brew they belong to.
 
-See ``docs/decisions/0019-live-brew-status-stream.md``.
+See ``docs/decisions/0022-live-brew-status-stream.md``.
 """
 
 import asyncio
@@ -41,7 +41,7 @@ log = logging.getLogger(__name__)
 STALE_AFTER_S = 5.0
 """Seconds without any report from the machine before a running brew's numbers are stale.
 
-A working default (decision 0019): the real machine reports the water poured
+A working default (decision 0022): the real machine reports the water poured
 about every 200 ms while it brews, so 5 seconds of silence means it stopped
 reporting. To check on the machine (#22), during the grind most of all.
 """

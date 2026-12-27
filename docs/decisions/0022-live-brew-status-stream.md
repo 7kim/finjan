@@ -1,4 +1,4 @@
-# 0019: The live brew status streams as server-sent events, and goes stale instead of showing old numbers
+# 0022: The live brew status streams as server-sent events, and goes stale instead of showing old numbers
 
 - Status: Accepted; the 5-second stale time is a working default, to check on the machine
 - Date: 27 Dec 2026
