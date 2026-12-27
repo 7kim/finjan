@@ -197,6 +197,65 @@ def test_an_unanswered_stop_is_saved_and_not_sent_again(db: Engine) -> None:
     assert studio.received == ["load_recipe", "start", "stop"]
 
 
+class StopBreaksDriver(SimulatedDriver):
+    """A driver whose stop fails with an error that isn't a driver error."""
+
+    def __init__(self, studio: SimulatedStudio) -> None:
+        super().__init__(studio)
+        self.stops = 0
+
+    async def stop(self) -> None:
+        self.stops += 1
+        raise OSError("the Bluetooth link dropped")
+
+
+def test_an_unexpected_error_from_the_stop_is_saved_as_a_failed_stop(db: Engine) -> None:
+    keep_local_copy(db)
+    studio = SimulatedStudio()
+    studio.play_whole_bean_path()
+    driver = StopBreaksDriver(studio)
+
+    ended = brew_and_wait(db, driver, studio)
+
+    assert ended.status is BrewStatus.FAILED
+    assert ended.failure is BrewFailure.STOP_FAILED
+    assert ended.stop_reason is StopReason.WHOLE_BEANS
+    assert ended.ended_at is not None
+    assert ended.message is not None
+    assert ended.message.startswith("Water started before the grinder had run")
+    assert "(OSError)" in ended.message
+    assert "Stop it at the machine now." in ended.message
+    assert "Finjan won't try again by itself." in ended.message
+    assert driver.stops == 1
+    assert get_brew(db, ended.id) == ended
+
+
+def test_an_unexpected_stop_error_holds_back_the_requests_waiting(db: Engine) -> None:
+    keep_local_copy(db)
+    keep_local_copy(db, recipe_id="acct-2")
+    studio = SimulatedStudio()
+    studio.play_whole_bean_path()
+    driver = StopBreaksDriver(studio)
+
+    async def scenario() -> None:
+        queue = BrewQueue(brewer(db, driver), clock=lambda: NOW)
+        first = queue.request(RECIPE_ID)
+        second = queue.request("acct-2")
+        async with asyncio.timeout(5):
+            record = await first.ended()
+            await second.ended()
+            await studio.wait_until_idle()
+        assert record is not None
+        assert record.failure is BrewFailure.STOP_FAILED
+        held = queue.get(second.request_id)
+        assert held.status is RequestStatus.NOT_STARTED
+        assert not queue.state().busy
+
+    asyncio.run(scenario())
+
+    assert driver.stops == 1
+
+
 # --- The queue ----------------------------------------------------------------
 
 

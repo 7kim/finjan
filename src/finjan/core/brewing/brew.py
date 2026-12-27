@@ -375,6 +375,23 @@ class Brewer:
                 ),
                 ended_at=self._clock(),
             )
+        except Exception as err:
+            # Anything else, such as a raw Bluetooth error while the link drops:
+            # the stop may never have reached the machine, so fail safe. Never
+            # retried (NFR-04).
+            log.exception("Brew %s: stopping the machine failed unexpectedly", brew_id)
+            return update_brew(
+                self._engine,
+                brew_id,
+                status=BrewStatus.FAILED,
+                failure=BrewFailure.STOP_FAILED,
+                message=(
+                    "Water started before the grinder had run, so it was pouring onto "
+                    "whole beans, and Finjan couldn't stop the brew "
+                    f"({type(err).__name__}). Stop it at the machine now. {NO_RETRY}"
+                ),
+                ended_at=self._clock(),
+            )
         return None
 
     def _ended(self, brew_id: int, event: MachineEvent) -> BrewRecord:
