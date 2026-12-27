@@ -91,6 +91,8 @@ class ActivityAction(StrEnum):
     """A person made a new recipe in Finjan, or tried one the limits check refused (#42)."""
     RECIPE_CHANGED = "recipe_changed"
     """A person changed a recipe they made in Finjan, or tried a change the check refused (#42)."""
+    RECIPE_VERSION_RESTORED = "recipe_version_restored"
+    """A person made an earlier version of a recipe the newest again, or tried to (#43)."""
 
 
 DONE = "done"

@@ -265,6 +265,29 @@ h3 {
   color: var(--muted);
 }
 
+/* A recipe's history (#43): one card for each version, newest first. */
+.version {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px var(--gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.version .name {
+  font-weight: 600;
+}
+
+.version .detail {
+  color: var(--muted);
+}
+
+.version .badge {
+  align-self: flex-start;
+  font-weight: 600;
+}
+
 /* The recipe editor (#42). */
 .recipe.made {
   width: 100%;

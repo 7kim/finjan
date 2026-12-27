@@ -38,6 +38,8 @@ from finjan.api.models import (
     MachineState,
     MadeRecipe,
     MadeRecipeList,
+    MadeRecipeVersion,
+    MadeRecipeVersionList,
     Phone,
     PhoneList,
     PhoneSignInAsk,
@@ -659,6 +661,77 @@ def change_made_recipe(
 ) -> MadeRecipe:
     return MadeRecipe.from_core(
         hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
+    )
+
+
+# --- Recipe versions (#43) --------------------------------------------------
+
+VersionNumber = Annotated[int, Path(ge=1, description="The version's number: 1 is the first.")]
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions",
+    operation_id="listMadeRecipeVersions",
+    tags=["recipes"],
+    summary="Every version of a recipe made in Finjan",
+    description="Every save of the recipe, newest first: its number, its settings, when, "
+    "by which profile and from which surface, and the version it restored if it was a "
+    "restore. The first is the recipe as it is now. Only the profile that made the recipe "
+    "can read them.",
+    responses=documented(*_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
+)
+def list_made_recipe_versions(
+    hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId
+) -> MadeRecipeVersionList:
+    return MadeRecipeVersionList(
+        versions=[
+            MadeRecipeVersion.from_core(version)
+            for version in hub.recipe_versions(profile_id, recipe_id)
+        ]
+    )
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}",
+    operation_id="getMadeRecipeVersion",
+    tags=["recipes"],
+    summary="Read one version of a recipe made in Finjan",
+    description="A number the recipe doesn't have is `recipe_version_not_found`.",
+    responses=documented(
+        *_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND, ErrorCode.RECIPE_VERSION_NOT_FOUND
+    ),
+)
+def get_made_recipe_version(
+    hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId, number: VersionNumber
+) -> MadeRecipeVersion:
+    return MadeRecipeVersion.from_core(hub.recipe_version(profile_id, recipe_id, number))
+
+
+@router.post(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}/restore",
+    operation_id="restoreMadeRecipeVersion",
+    tags=["recipes"],
+    summary="Restore an earlier version of a recipe made in Finjan",
+    description="Makes that version the newest again: it is saved as a new version with "
+    "the same settings, which names the one it restored. Every version stays. The restore "
+    "is checked against the machine's limits like any save, so a version saved before the "
+    "limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged "
+    "then. Restoring the newest version saves it again as a new one.",
+    responses=documented(
+        *_MADE_RECIPE_SAVE_ERRORS,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_VERSION_NOT_FOUND,
+    ),
+)
+def restore_made_recipe_version(
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    recipe_id: MadeRecipeId,
+    number: VersionNumber,
+) -> MadeRecipe:
+    return MadeRecipe.from_core(
+        hub.restore_recipe_version(profile_id, recipe_id, number, source=source)
     )
 
 

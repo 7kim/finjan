@@ -7,6 +7,8 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipe versions (FR-16, #43): every save of a recipe made in Finjan is kept as a version, with who saved it, from where and when. The iPhone editor's History lists them, newest first, and restores any earlier one, which is saved as the newest after the limits check. No version is ever removed.
+- `made_recipe_versions` (migration 0026), `version` on each made recipe, and `GET /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions`, `GET .../versions/{number}` and `POST .../versions/{number}/restore`. A new error code, `recipe_version_not_found`, and a new activity log action, `recipe_version_restored`. Decision 0040 (#43).
 - Make and edit recipes in Finjan on the iPhone (FR-13, NFR-01, #42): a "Recipes you made" panel and an editor with every setting, from dose, ratio, grind and grinder speed to each pour's water, temperature, pattern, flow, pause and agitation, and bypass water. Every save runs the limits check, and a failing value is shown next to its field, in English and Arabic.
 - `made_recipes` (migration 0019), and `GET`, `POST /api/v1/profiles/{profile_id}/made-recipes` and `GET`, `PUT /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}`. Each recipe belongs to the profile that made it; the guest keeps none. Two activity log actions, `recipe_made` and `recipe_changed` (#42).
 - Errors now name the field each problem is in, in `fields`, for a recipe outside the limits and for a request that doesn't match the models. It is left out when no field is named. Decision 0033 (#42).

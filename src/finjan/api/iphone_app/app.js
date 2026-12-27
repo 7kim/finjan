@@ -50,7 +50,7 @@ import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "problem"];
+const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "history", "problem"];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
 const FROM_IPHONE = { "Finjan-Surface": "iphone" };
@@ -145,6 +145,7 @@ async function showHome(thisPhone) {
     call,
     $,
     profileId: thisPhone.profile.id,
+    profileName: thisPhone.profile.name,
     lang: () => state.lang,
     show,
     home: start,

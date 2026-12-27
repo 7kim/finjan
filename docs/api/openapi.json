@@ -2452,6 +2452,325 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions": {
+      "get": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Every version of a recipe made in Finjan",
+        "description": "Every save of the recipe, newest first: its number, its settings, when, by which profile and from which surface, and the version it restored if it was a restore. The first is the recipe as it is now. Only the profile that made the recipe can read them.",
+        "operationId": "listMadeRecipeVersions",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The recipe's id in Finjan.",
+              "title": "Recipe Id"
+            },
+            "description": "The recipe's id in Finjan."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeRecipeVersionList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}": {
+      "get": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Read one version of a recipe made in Finjan",
+        "description": "A number the recipe doesn't have is `recipe_version_not_found`.",
+        "operationId": "getMadeRecipeVersion",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The recipe's id in Finjan.",
+              "title": "Recipe Id"
+            },
+            "description": "The recipe's id in Finjan."
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version's number: 1 is the first.",
+              "title": "Number"
+            },
+            "description": "The version's number: 1 is the first."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeRecipeVersion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `recipe_not_found`, `recipe_version_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}/restore": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Restore an earlier version of a recipe made in Finjan",
+        "description": "Makes that version the newest again: it is saved as a new version with the same settings, which names the one it restored. Every version stays. The restore is checked against the machine's limits like any save, so a version saved before the limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged then. Restoring the newest version saves it again as a new one.",
+        "operationId": "restoreMadeRecipeVersion",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The recipe's id in Finjan.",
+              "title": "Recipe Id"
+            },
+            "description": "The recipe's id in Finjan."
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version's number: 1 is the first.",
+              "title": "Number"
+            },
+            "description": "The version's number: 1 is the first."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeRecipe"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `recipe_not_found`, `recipe_version_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`, `recipe_outside_limits`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/live-brew": {
       "get": {
         "tags": [
@@ -3601,7 +3920,8 @@
           "phone_signed_out",
           "phone_removed",
           "recipe_made",
-          "recipe_changed"
+          "recipe_changed",
+          "recipe_version_restored"
         ],
         "title": "ActivityAction",
         "description": "Every core action that writes an entry."
@@ -4392,6 +4712,7 @@
           "recipe_outside_limits",
           "recipe_not_brewable",
           "recipe_not_found",
+          "recipe_version_not_found",
           "not_on_standby",
           "machine_held",
           "low_water",
@@ -4915,6 +5236,12 @@
             "format": "date-time",
             "title": "Changed At",
             "description": "UTC. The last save."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The number of the newest version, which is what this holds (#43). 1 when the recipe is made, then one more for each change or restore."
           }
         },
         "additionalProperties": false,
@@ -4925,7 +5252,8 @@
           "name",
           "settings",
           "made_at",
-          "changed_at"
+          "changed_at",
+          "version"
         ],
         "title": "MadeRecipe",
         "description": "A recipe a person made in Finjan. It belongs to the profile that made it."
@@ -4947,6 +5275,107 @@
         ],
         "title": "MadeRecipeList",
         "description": "Every recipe one profile made in Finjan, by name."
+      },
+      "MadeRecipeVersion": {
+        "properties": {
+          "recipe_id": {
+            "type": "integer",
+            "title": "Recipe Id",
+            "description": "The recipe's id in Finjan."
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Number",
+            "description": "1 for the recipe as it was made, then one more for each save."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The recipe's name in this version."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecipeSettings"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At",
+            "description": "UTC."
+          },
+          "saved_by": {
+            "type": "string",
+            "title": "Saved By",
+            "description": "The profile that saved it."
+          },
+          "surface": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Surface"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it was saved from, as the request said. None for a recipe made before Finjan kept versions."
+          },
+          "ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiName"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI involved, where one was."
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From",
+            "description": "The earlier version this one restored, or none when it was made or changed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recipe_id",
+          "number",
+          "name",
+          "settings",
+          "saved_at",
+          "saved_by",
+          "surface",
+          "ai",
+          "restored_from"
+        ],
+        "title": "MadeRecipeVersion",
+        "description": "One saved version of a recipe made in Finjan (#43, FR-16). A version never changes."
+      },
+      "MadeRecipeVersionList": {
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/MadeRecipeVersion"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "versions"
+        ],
+        "title": "MadeRecipeVersionList",
+        "description": "Every version of one recipe made in Finjan, newest first. The first is the recipe now."
       },
       "Phone": {
         "properties": {

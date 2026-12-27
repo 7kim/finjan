@@ -106,10 +106,14 @@ from finjan.core.errors import (
 from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.made_recipes import (
     MadeRecipe,
+    MadeRecipeVersion,
     change_recipe,
     get_made_recipe,
+    get_version,
     list_made_recipes,
+    list_versions,
     make_recipe,
+    restore_version,
 )
 from finjan.core.phones import (
     Phone,
@@ -648,7 +652,7 @@ class Hub:
         ) as logged:
             require_profile_with_data(self._engine, profile_id)
             checked = check_before_save(recipe, _recipe_source(source))
-            made = make_recipe(self._engine, profile_id, checked, clock=self._clock)
+            made = make_recipe(self._engine, profile_id, checked, source=source, clock=self._clock)
             logged.detail = _made_detail(made)
             return made
 
@@ -668,8 +672,49 @@ class Hub:
         ) as logged:
             get_made_recipe(self._engine, profile_id, recipe_id)
             checked = check_before_save(recipe, _recipe_source(source))
-            made = change_recipe(self._engine, profile_id, recipe_id, checked, clock=self._clock)
+            made = change_recipe(
+                self._engine, profile_id, recipe_id, checked, source=source, clock=self._clock
+            )
             logged.detail = _made_detail(made)
+            return made
+
+    def recipe_versions(self, profile_id: str, recipe_id: int) -> list[MadeRecipeVersion]:
+        """Every version of one of the profile's own recipes, newest first (#43, FR-16)."""
+        return list_versions(self._engine, profile_id, recipe_id)
+
+    def recipe_version(self, profile_id: str, recipe_id: int, number: int) -> MadeRecipeVersion:
+        """One version of one of the profile's own recipes."""
+        return get_version(self._engine, profile_id, recipe_id, number)
+
+    def restore_recipe_version(
+        self, profile_id: str, recipe_id: int, number: int, *, source: ActivitySource
+    ) -> MadeRecipe:
+        """Make an earlier version of one of the profile's recipes the newest again (#43).
+
+        The restore is a save like any other: it adds a new version with that
+        version's settings, after the limits check (NFR-01), so one saved before
+        the limits changed can't come back outside them. Every version stays.
+        Raises the profile's errors, the recipe's, the version's
+        (``recipe_version_not_found``), then ``RecipeRefusedError``.
+        """
+        with self._logged(
+            ActivityAction.RECIPE_VERSION_RESTORED,
+            source,
+            profile_id,
+            _Logged(detail=f"#{recipe_id} version {number}"),
+        ) as logged:
+            version = get_version(self._engine, profile_id, recipe_id, number)
+            checked = check_before_save(version.recipe, _recipe_source(source))
+            made = restore_version(
+                self._engine,
+                profile_id,
+                recipe_id,
+                number,
+                checked,
+                source=source,
+                clock=self._clock,
+            )
+            logged.detail = f"{_made_detail(made)}, version {number} as version {made.version}"
             return made
 
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
