@@ -2,7 +2,9 @@
 
 Each recipe belongs to the profile that made it, and only that profile can
 read or change it. Every save goes through the limits check first (NFR-01), so
-a recipe here always passed it when it was saved.
+a recipe here always passed it when it was saved. Each save is written to the
+maker's own xBloom account at that profile's next sync (#44); ``xbloom`` on a
+:class:`MadeRecipe` says how that stands.
 
 See ``docs/decisions/0033-recipes-made-in-finjan.md``.
 """
@@ -12,6 +14,8 @@ from finjan.core.made_recipes.store import (
     MadeRecipeNotFoundError,
     MadeRecipeVersion,
     MadeRecipeVersionNotFoundError,
+    XBloomCopy,
+    XBloomState,
     change_recipe,
     get_made_recipe,
     get_version,
@@ -26,6 +30,8 @@ __all__ = [
     "MadeRecipeNotFoundError",
     "MadeRecipeVersion",
     "MadeRecipeVersionNotFoundError",
+    "XBloomCopy",
+    "XBloomState",
     "change_recipe",
     "get_made_recipe",
     "get_version",

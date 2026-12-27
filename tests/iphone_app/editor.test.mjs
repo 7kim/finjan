@@ -13,6 +13,7 @@ import {
   formFromRecipe,
   madeLine,
   madePath,
+  madeXBloomLine,
   newForm,
   parseNumber,
   formatWhen,
@@ -274,6 +275,46 @@ test("the home screen lists the recipes this person made, and opens one to chang
   assert.equal(page.get("field-pours-0-temperature").hidden, true);
   assert.equal(page.get("field-bypass").checked, true);
   assert.equal(page.get("bypass-fields").hidden, false);
+});
+
+test("each recipe says where it stands in the person's xBloom app, in English and Arabic", async () => {
+  const states = {
+    written: ["In your xBloom app", "في تطبيق xBloom لديك"],
+    waiting: ["Going to your xBloom app at the next sync", "ستُرسَل إلى تطبيق xBloom لديك في المزامنة التالية"],
+    failed: [
+      "Not in your xBloom app yet. Finjan tries again at the next sync.",
+      "ليست في تطبيق xBloom لديك بعد. سيحاول فنجان مرة أخرى في المزامنة التالية.",
+    ],
+    no_account: [
+      "Not in an xBloom app: this profile has no xBloom account linked.",
+      "ليست في تطبيق xBloom: لا يوجد حساب xBloom مرتبط بهذا الملف الشخصي.",
+    ],
+  };
+  for (const [state, [english, arabic]] of Object.entries(states)) {
+    const made = { ...MADE, xbloom: { state } };
+    assert.equal(madeXBloomLine(made), english);
+    assert.equal(madeXBloomLine(made, "ar"), arabic);
+  }
+  assert.equal(madeXBloomLine(MADE), "");
+  assert.equal(madeXBloomLine({ ...MADE, xbloom: { state: "something new" } }), "");
+
+  const failed = { ...MADE, xbloom: { state: "failed", error: "xBloom couldn't be reached." } };
+  const { page, setLang, made } = await editor({
+    answers: [{ ok: true, status: 200, data: { recipes: [failed] } }],
+  });
+  const line = () => page.get("made-recipes").children[0].children[0].children[2];
+  assert.equal(line().textContent, states.failed[0]);
+  assert.equal(line().className, "detail xbloom failed");
+  assert.equal(line().hidden, false);
+  setLang("ar");
+  made.redraw();
+  assert.equal(line().textContent, states.failed[1]);
+});
+
+test("a recipe the hub says nothing about shows no xBloom line", async () => {
+  const { page } = await editor({ answers: [LIST] });
+  const line = page.get("made-recipes").children[0].children[0].children[2];
+  assert.equal(line.hidden, true);
 });
 
 test("the guest keeps no recipes, so the panel stays hidden", async () => {

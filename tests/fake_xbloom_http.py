@@ -75,6 +75,8 @@ class FakeXBloomHttp:
         self.answers = dict(answers)
         self.calls: list[str] = []
         self.login_bodies: list[dict[str, Any]] = []
+        self.bodies: list[tuple[str, str]] = []
+        """Every request body as sent, by endpoint. The recipe calls' are encrypted."""
         self.closed = False
 
     async def __aenter__(self) -> Self:
@@ -91,6 +93,7 @@ class FakeXBloomHttp:
     def post(self, url: str, *, data: str, headers: Mapping[str, str]) -> _Response:
         endpoint = url.rsplit("/", 1)[-1]
         self.calls.append(endpoint)
+        self.bodies.append((endpoint, data))
         if endpoint == "tMemberLogin.thtml":
             # The sign-in is plain JSON; the recipe calls are encrypted.
             self.login_bodies.append(json.loads(data))

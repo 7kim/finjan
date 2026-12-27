@@ -14,7 +14,18 @@ from collections.abc import AsyncIterable, AsyncIterator
 from pathlib import Path as FilePath
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Cookie, Depends, FastAPI, Header, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    FastAPI,
+    Header,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import RedirectResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
@@ -665,14 +676,22 @@ def list_made_recipes(hub: HubDep, profile_id: ProfileId) -> MadeRecipeList:
     description="Checks the recipe against the machine's limits, then saves it for this "
     "profile (NFR-01). One outside the limits is refused with `recipe_outside_limits`, "
     "and `fields` names each field that failed, so the screen can show it there. Nothing "
-    "is saved then. The guest keeps no recipes.",
+    "is saved then. The guest keeps no recipes. Once saved, the recipe is written to this "
+    "profile's own xBloom account by a sync that starts after the answer (#44); `xbloom` "
+    "says how that stands.",
     status_code=201,
     responses=documented(*_MADE_RECIPE_SAVE_ERRORS),
 )
 def make_recipe(
-    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: RecipeDraft
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: RecipeDraft,
+    background: BackgroundTasks,
 ) -> MadeRecipe:
-    return MadeRecipe.from_core(hub.make_recipe(profile_id, body.to_core(), source=source))
+    made = hub.make_recipe(profile_id, body.to_core(), source=source)
+    background.add_task(hub.write_to_xbloom, profile_id)
+    return MadeRecipe.from_core(made)
 
 
 @router.get(
@@ -695,19 +714,22 @@ def get_made_recipe(hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId)
     description="Replaces the whole recipe, after the same limits check as making one. "
     "One outside the limits is refused, naming each field in `fields`, and the saved "
     "recipe is unchanged. Only the profile that made it can change it: another "
-    "profile's is `recipe_not_found`.",
+    "profile's is `recipe_not_found`. Once saved, the change is written over the same "
+    "recipe in this profile's own xBloom account by a sync that starts after the answer "
+    "(#44).",
     responses=documented(*_MADE_RECIPE_SAVE_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
 )
-def change_made_recipe(
+def change_made_recipe(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
     hub: HubDep,
     source: SourceDep,
     profile_id: ProfileId,
     recipe_id: MadeRecipeId,
     body: RecipeDraft,
+    background: BackgroundTasks,
 ) -> MadeRecipe:
-    return MadeRecipe.from_core(
-        hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
-    )
+    made = hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
+    background.add_task(hub.write_to_xbloom, profile_id)
+    return MadeRecipe.from_core(made)
 
 
 # --- Recipe versions (#43) --------------------------------------------------
@@ -762,23 +784,26 @@ def get_made_recipe_version(
     "the same settings, which names the one it restored. Every version stays. The restore "
     "is checked against the machine's limits like any save, so a version saved before the "
     "limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged "
-    "then. Restoring the newest version saves it again as a new one.",
+    "then. Restoring the newest version saves it again as a new one. Like any save, the "
+    "restored recipe is written to this profile's own xBloom account by a sync that "
+    "starts after the answer (#44).",
     responses=documented(
         *_MADE_RECIPE_SAVE_ERRORS,
         ErrorCode.RECIPE_NOT_FOUND,
         ErrorCode.RECIPE_VERSION_NOT_FOUND,
     ),
 )
-def restore_made_recipe_version(
+def restore_made_recipe_version(  # noqa: PLR0913, PLR0917 - each part of the request
     hub: HubDep,
     source: SourceDep,
     profile_id: ProfileId,
     recipe_id: MadeRecipeId,
     number: VersionNumber,
+    background: BackgroundTasks,
 ) -> MadeRecipe:
-    return MadeRecipe.from_core(
-        hub.restore_recipe_version(profile_id, recipe_id, number, source=source)
-    )
+    made = hub.restore_recipe_version(profile_id, recipe_id, number, source=source)
+    background.add_task(hub.write_to_xbloom, profile_id)
+    return MadeRecipe.from_core(made)
 
 
 # --- The live brew (#35) ----------------------------------------------------
