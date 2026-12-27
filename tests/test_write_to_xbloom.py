@@ -34,6 +34,7 @@ from finjan.core.made_recipes import (
     get_made_recipe,
     list_made_recipes,
     make_recipe,
+    restore_version,
 )
 from finjan.core.profiles import BROTHER, HAKIM, ProfileSyncs, set_xbloom_login
 from finjan.core.recipes import (
@@ -195,7 +196,7 @@ def saved(recipe: Recipe = RECIPE) -> Any:  # noqa: ANN401 - a CheckedRecipe
 
 def make(db: Engine, clock: Clock, profile: str = HAKIM, recipe: Recipe = RECIPE) -> int:
     clock.tick()
-    return make_recipe(db, profile, saved(recipe), clock=clock).id
+    return make_recipe(db, profile, saved(recipe), source=IPHONE, clock=clock).id
 
 
 def sync(db: Engine, accounts: FakeAccounts, clock: Clock, profile: str = HAKIM) -> Any:  # noqa: ANN401
@@ -243,7 +244,7 @@ def test_a_change_is_written_over_the_same_recipe_in_the_account(
     account_id = get_made_recipe(db, HAKIM, recipe_id).xbloom.account_recipe_id
 
     clock.tick()
-    change_recipe(db, HAKIM, recipe_id, saved(OTHER), clock=clock)
+    change_recipe(db, HAKIM, recipe_id, saved(OTHER), source=IPHONE, clock=clock)
     assert get_made_recipe(db, HAKIM, recipe_id).xbloom.state is XBloomState.WAITING
     sync(db, accounts, clock)
 
@@ -252,6 +253,27 @@ def test_a_change_is_written_over_the_same_recipe_in_the_account(
     assert get_made_recipe(db, HAKIM, recipe_id).xbloom.state is XBloomState.WRITTEN
     (local,) = list_local_recipes(db, HAKIM)
     assert local.recipe == OTHER
+
+
+def test_a_restored_version_is_written_over_the_same_recipe_too(
+    db: Engine, accounts: FakeAccounts, clock: Clock
+) -> None:
+    recipe_id = make(db, clock)
+    sync(db, accounts, clock)
+    account_id = get_made_recipe(db, HAKIM, recipe_id).xbloom.account_recipe_id
+    clock.tick()
+    change_recipe(db, HAKIM, recipe_id, saved(OTHER), source=IPHONE, clock=clock)
+    sync(db, accounts, clock)
+
+    # Restoring version 1 (#43) is a save like any other, so it goes to xBloom too.
+    clock.tick()
+    restore_version(db, HAKIM, recipe_id, 1, saved(RECIPE), source=IPHONE, clock=clock)
+    assert get_made_recipe(db, HAKIM, recipe_id).xbloom.state is XBloomState.WAITING
+    sync(db, accounts, clock)
+
+    assert accounts.writes[-1] == (HAKIM_EMAIL, account_id, "Finjan omni")
+    assert list(accounts.recipes[HAKIM_EMAIL]) == [account_id]  # no second copy
+    assert get_made_recipe(db, HAKIM, recipe_id).xbloom.state is XBloomState.WRITTEN
 
 
 def test_a_written_recipe_is_not_written_again(
@@ -346,7 +368,7 @@ def test_a_save_after_a_failure_clears_it_and_waits_again(
     accounts.write_error = AccountUnavailableError("down")
     sync(db, accounts, clock)
     clock.tick()
-    change_recipe(db, HAKIM, recipe_id, saved(OTHER), clock=clock)
+    change_recipe(db, HAKIM, recipe_id, saved(OTHER), source=IPHONE, clock=clock)
     copy = get_made_recipe(db, HAKIM, recipe_id).xbloom
     assert (copy.state, copy.error) == (XBloomState.WAITING, None)
 
@@ -371,7 +393,7 @@ def test_a_recipe_changed_during_its_write_waits_and_keeps_its_xbloom_id(
 
     def change_meanwhile() -> None:
         clock.tick()
-        change_recipe(db, HAKIM, recipe_id, saved(OTHER), clock=clock)
+        change_recipe(db, HAKIM, recipe_id, saved(OTHER), source=IPHONE, clock=clock)
 
     accounts.during_write = change_meanwhile
     sync(db, accounts, clock)
@@ -396,7 +418,7 @@ def test_a_recipe_deleted_in_the_xbloom_app_is_added_again_at_its_next_change(
     assert len(accounts.writes) == 1
 
     clock.tick()
-    change_recipe(db, HAKIM, recipe_id, saved(OTHER), clock=clock)
+    change_recipe(db, HAKIM, recipe_id, saved(OTHER), source=IPHONE, clock=clock)
     sync(db, accounts, clock)
 
     assert accounts.writes[-1] == (HAKIM_EMAIL, None, "Second one")
@@ -542,7 +564,7 @@ def test_migration_0027_adds_and_removes_the_xbloom_columns(db: Engine, clock: C
     columns = {column["name"] for column in inspect(db).get_columns("made_recipes")}
     assert {"saves", "xbloom_recipe_id", "xbloom_written_save", "xbloom_write_error"} <= columns
     config = alembic_config(db)
-    command.downgrade(config, "0019")
+    command.downgrade(config, "0026")
     columns = {column["name"] for column in inspect(db).get_columns("made_recipes")}
     assert "xbloom_recipe_id" not in columns
     runs = {column["name"] for column in inspect(db).get_columns("recipe_sync_runs")}

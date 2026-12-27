@@ -410,7 +410,7 @@ def test_an_older_backup_is_brought_up_to_this_hub_s_migrations(
 ) -> None:
     # A backup made before the restore test's own migration (0014): a copy of the
     # live database taken down to 0013 by the migrations themselves, so every
-    # migration after it (0019's table, 0027's columns, and any later) is undone.
+    # migration after it (0019, 0020, 0026, 0027 and any later) is undone.
     older = tmp_path / "older.sqlite3"
     source = sqlite3.connect(live.url.database or "")
     target = sqlite3.connect(older)

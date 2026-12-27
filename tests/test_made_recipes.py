@@ -30,7 +30,7 @@ from finjan.core.recipes import (
     RecipeRefusedError,
     RecipeSource,
 )
-from finjan.core.storage import current_revision, migrate
+from finjan.core.storage import current_revision
 from finjan.core.storage.database import alembic_config
 from tests.fake_hub import seeded_hub
 
@@ -380,10 +380,10 @@ def test_times_come_from_the_hubs_clock(engine: Engine) -> None:
 
 
 def test_migration_0019_adds_and_removes_the_table(engine: Engine) -> None:
-    migrate(engine, "0019")
+    config = alembic_config(engine)
+    command.upgrade(config, "0019")
     assert current_revision(engine) == "0019"
     assert "made_recipes" in inspect(engine).get_table_names()
-    config = alembic_config(engine)
     command.downgrade(config, "0014")
     assert "made_recipes" not in inspect(engine).get_table_names()
     command.upgrade(config, "head")

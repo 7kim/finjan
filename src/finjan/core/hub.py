@@ -31,6 +31,9 @@ person.
 
 Recipes made in Finjan (#42, decision 0033) belong to the profile that made
 them, and every save runs the limits check first (NFR-01).
+After a brew, its person rates the cup from 1 to 5 in one tap, or skips (#55,
+decision 0034). The score belongs to the brew's own profile, and feeds that
+profile's rating sort; a skip writes nothing and never holds up the next brew.
 
 Every action that changes something writes exactly one entry to the activity
 log (#27, decision 0018): what, when, for which profile, from which surface and
@@ -97,19 +100,32 @@ from finjan.core.errors import (
     IdempotencyKeyReusedError,
     NameTapOnlyOnThePiError,
     NoMachineError,
+    NotYourBrewError,
     NoUsualError,
     ProfileNotFoundError,
     ReadyCheckNotAskedError,
     SignInCodeWrongError,
     SyncFailedError,
 )
+from finjan.core.idle import (
+    NO_BEAN_STOCK,
+    NO_SCHEDULE,
+    BeansLeftSource,
+    IdleScreen,
+    NextBrew,
+    NextBrewSource,
+)
 from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.made_recipes import (
     MadeRecipe,
+    MadeRecipeVersion,
     change_recipe,
     get_made_recipe,
+    get_version,
     list_made_recipes,
+    list_versions,
     make_recipe,
+    restore_version,
 )
 from finjan.core.phones import (
     Phone,
@@ -136,6 +152,7 @@ from finjan.core.profiles import (
     set_language,
     set_usual,
 )
+from finjan.core.ratings import CupRating, profile_ratings, rate_brew
 from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
 from finjan.core.recipes import Recipe, RecipeSource, check_before_save
 from finjan.core.recipes.sort import (
@@ -306,6 +323,8 @@ class Hub:
         backup: BackupRunner | None = None,
         restore: RestoreTester | None = None,
         clock: Callable[[], datetime] = _now,
+        schedule: NextBrewSource = NO_SCHEDULE,
+        beans: BeansLeftSource = NO_BEAN_STOCK,
     ) -> None:
         self._engine = engine
         self._sync = sync
@@ -327,6 +346,10 @@ class Hub:
         """Log entry ids of brew requests still waiting for their brew, by request id."""
         self._ready = _ready_gate(queue)
         """The ready check the queue's brew action runs (#28). None with no machine."""
+        self._schedule = schedule
+        """The next scheduled brew, for the idle screen (#37). Nothing until #65."""
+        self._beans = beans
+        """The beans left, for the idle screen (#37). Not counted until #51."""
 
     def info(self) -> HubInfo:
         """The hub's version and the xbloom-py version it runs on."""
@@ -344,13 +367,18 @@ class Hub:
         """Every local recipe, brewable or not, in ``sort`` order, with the newest sync run.
 
         The stage 1 list: the hub's own profile, Hakim's. Each sort uses only that
-        profile's favourites and brews (#46, decision 0031).
+        profile's favourites, brews and cup ratings (#46, #55, decision 0031).
         """
         return self._sorted_recipes(self._profile, sort)
 
     def _sorted_recipes(self, profile_id: str, sort: RecipeSort) -> RecipeList:
         profile = get_profile(self._engine, profile_id)
-        stats = profile_recipe_stats(self._engine, profile_id, profile.favourite_recipe_ids)
+        stats = profile_recipe_stats(
+            self._engine,
+            profile_id,
+            profile.favourite_recipe_ids,
+            ratings=profile_ratings(self._engine, profile_id),
+        )
         ordered = sort_recipes(list_local_recipes(self._engine, profile_id), sort, stats)
         return RecipeList(
             recipes=ordered.recipes,
@@ -367,7 +395,8 @@ class Hub:
     def profile_recipes(self, profile_id: str, sort: RecipeSort = RecipeSort.NAME) -> RecipeList:
         """One profile's own synced recipes, brewable or not, and its newest sync run (#41).
 
-        In ``sort`` order, from this profile's own favourites and brews only (#46).
+        In ``sort`` order, from this profile's own favourites, brews and cup ratings only
+        (#46, #55).
         Raises the profile's errors (not found, the guest), each with its code.
         """
         require_profile_with_data(self._engine, profile_id)
@@ -575,6 +604,72 @@ class Hub:
         except NoResultFound as err:
             raise BrewNotFoundError(brew_id) from err
 
+    # --- Cup ratings (#55) --------------------------------------------------
+
+    def rate_brew(self, brew_id: int, score: int, *, source: ActivitySource) -> CupRating:
+        """Give the cup from one brew a score from 1 to 5, for the brew's own profile.
+
+        The cup counts for the person who brewed it (FR-49), whichever surface
+        rates it. A second score replaces the first. A skip is no call at all,
+        so nothing waits on a rating. The log gets one entry, for the brew's
+        profile; a brew that isn't in history writes none, as it has no profile.
+
+        Raises:
+            BrewNotFoundError: History has no such brew.
+            RatingOutOfRangeError: ``score`` isn't a whole number from 1 to 5.
+            ProfileKeepsNothingError: The brew is the guest's (Q-03).
+            BrewNotRateableError: The brew never started, or hasn't ended yet.
+        """
+        brew = self.brew(brew_id)
+        noted = _Logged(recipe_id=brew.account_recipe_id, brew_id=brew_id, detail=f"score {score}")
+        with self._logged(ActivityAction.CUP_RATED, source, brew.profile, noted):
+            return rate_brew(self._engine, brew_id, score, clock=self._clock)
+
+    def rate_brew_from_phone(
+        self, secret: str | None, brew_id: int, score: int, *, source: ActivitySource
+    ) -> CupRating:
+        """Rate a cup from the phone holding ``secret``: only one of its own profile's brews.
+
+        Raises :class:`~finjan.core.errors.PhoneNotSignedInError`,
+        :class:`~finjan.core.errors.NotYourBrewError` for another profile's brew
+        (logged as a failed rating for the phone's profile), and everything
+        :meth:`rate_brew` raises.
+        """
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        brew = self.brew(brew_id)
+        if brew.profile != phone.profile:
+            with self._logged(
+                ActivityAction.CUP_RATED, source, phone.profile, _Logged(brew_id=brew_id)
+            ):
+                raise NotYourBrewError(brew_id)
+        return self.rate_brew(brew_id, score, source=source)
+
+    # --- The Pi's idle screen (#37) -------------------------------------------
+
+    def idle_screen(self) -> IdleScreen:
+        """The next scheduled brew and the beans left, for the Pi's idle screen (FR-05).
+
+        Only reads, so nothing is logged. A scheduled brew already past, or one
+        for a profile the hub doesn't have, isn't shown as the next one.
+        """
+        now = self._clock()
+        scheduled = self._schedule.next_brew(now)
+        next_brew = None
+        if scheduled is not None and scheduled.at >= now:
+            try:
+                profile = self.profile(scheduled.profile_id)
+            except ProfileNotFoundError:
+                profile = None
+            if profile is not None:
+                next_brew = NextBrew(
+                    at=scheduled.at,
+                    profile_id=profile.id,
+                    profile_name=profile.name,
+                    recipe_id=scheduled.recipe_id,
+                    recipe_name=scheduled.recipe_name,
+                )
+        return IdleScreen(next_brew=next_brew, beans=self._beans.beans_left())
+
     # --- Profiles (#26) -----------------------------------------------------
 
     def profiles(self) -> list[Profile]:
@@ -648,7 +743,7 @@ class Hub:
         ) as logged:
             require_profile_with_data(self._engine, profile_id)
             checked = check_before_save(recipe, _recipe_source(source))
-            made = make_recipe(self._engine, profile_id, checked, clock=self._clock)
+            made = make_recipe(self._engine, profile_id, checked, source=source, clock=self._clock)
             logged.detail = _made_detail(made)
             return made
 
@@ -668,7 +763,9 @@ class Hub:
         ) as logged:
             get_made_recipe(self._engine, profile_id, recipe_id)
             checked = check_before_save(recipe, _recipe_source(source))
-            made = change_recipe(self._engine, profile_id, recipe_id, checked, clock=self._clock)
+            made = change_recipe(
+                self._engine, profile_id, recipe_id, checked, source=source, clock=self._clock
+            )
             logged.detail = _made_detail(made)
             return made
 
@@ -689,6 +786,45 @@ class Hub:
         except Exception:
             log.exception("Writing the recipes of %s to xBloom failed", profile_id)
         return None
+
+    def recipe_versions(self, profile_id: str, recipe_id: int) -> list[MadeRecipeVersion]:
+        """Every version of one of the profile's own recipes, newest first (#43, FR-16)."""
+        return list_versions(self._engine, profile_id, recipe_id)
+
+    def recipe_version(self, profile_id: str, recipe_id: int, number: int) -> MadeRecipeVersion:
+        """One version of one of the profile's own recipes."""
+        return get_version(self._engine, profile_id, recipe_id, number)
+
+    def restore_recipe_version(
+        self, profile_id: str, recipe_id: int, number: int, *, source: ActivitySource
+    ) -> MadeRecipe:
+        """Make an earlier version of one of the profile's recipes the newest again (#43).
+
+        The restore is a save like any other: it adds a new version with that
+        version's settings, after the limits check (NFR-01), so one saved before
+        the limits changed can't come back outside them. Every version stays.
+        Raises the profile's errors, the recipe's, the version's
+        (``recipe_version_not_found``), then ``RecipeRefusedError``.
+        """
+        with self._logged(
+            ActivityAction.RECIPE_VERSION_RESTORED,
+            source,
+            profile_id,
+            _Logged(detail=f"#{recipe_id} version {number}"),
+        ) as logged:
+            version = get_version(self._engine, profile_id, recipe_id, number)
+            checked = check_before_save(version.recipe, _recipe_source(source))
+            made = restore_version(
+                self._engine,
+                profile_id,
+                recipe_id,
+                number,
+                checked,
+                source=source,
+                clock=self._clock,
+            )
+            logged.detail = f"{_made_detail(made)}, version {number} as version {made.version}"
+            return made
 
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""

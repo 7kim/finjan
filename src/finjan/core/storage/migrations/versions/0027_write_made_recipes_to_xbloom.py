@@ -5,11 +5,11 @@ account and which save is there: the newest, or an older one, with the reason
 the last try failed. A recipe made before this counts as saved once and not
 yet written, so the next sync writes it. Each sync run gets how many it wrote and how many failed.
 
-It follows 0019, the recipes made in Finjan (#42), the newest migration on the
-branch this was built on. Numbers 0020 to 0026 were left to other tickets.
+It follows 0026, the recipe versions (#43), the newest migration on main when
+this merged.
 
 Revision ID: 0027
-Revises: 0019
+Revises: 0026
 Create Date: 2026-12-27
 """
 
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0027"
-down_revision: str | None = "0019"
+down_revision: str | None = "0026"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

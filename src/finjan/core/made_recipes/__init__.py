@@ -12,21 +12,31 @@ See ``docs/decisions/0033-recipes-made-in-finjan.md``.
 from finjan.core.made_recipes.store import (
     MadeRecipe,
     MadeRecipeNotFoundError,
+    MadeRecipeVersion,
+    MadeRecipeVersionNotFoundError,
     XBloomCopy,
     XBloomState,
     change_recipe,
     get_made_recipe,
+    get_version,
     list_made_recipes,
+    list_versions,
     make_recipe,
+    restore_version,
 )
 
 __all__ = [
     "MadeRecipe",
     "MadeRecipeNotFoundError",
+    "MadeRecipeVersion",
+    "MadeRecipeVersionNotFoundError",
     "XBloomCopy",
     "XBloomState",
     "change_recipe",
     "get_made_recipe",
+    "get_version",
     "list_made_recipes",
+    "list_versions",
     "make_recipe",
+    "restore_version",
 ]

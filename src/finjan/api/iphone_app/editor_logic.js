@@ -6,7 +6,7 @@
 // failed, which the editor shows next to that field. So no limit is written
 // here. Every word comes from ../i18n/strings.js, in English or Arabic (#31).
 
-import { pickLanguage, t } from "../i18n/strings.js";
+import { formatDay, formatGrams, formatNumber, pickLanguage, t } from "../i18n/strings.js";
 
 /** The cup types and pour patterns the hub takes, as it names them. */
 export const DRIPPERS = ["omni", "other", "xpod", "tea"];
@@ -222,4 +222,78 @@ export function madeXBloomLine(made, lang = "en") {
 export function madeLine(made, lang = "en") {
   const dripper = DRIPPERS.includes(made.settings?.dripper) ? made.settings.dripper : "unknown";
   return t(lang, `dripper.${dripper}`);
+}
+
+// --- A recipe's versions (#43) ---------------------------------------------
+
+/** The hub path for every version of one of this profile's recipes made in Finjan. */
+export function versionsPath(profileId, recipeId) {
+  return `${madePath(profileId, recipeId)}/versions`;
+}
+
+/** The hub path that restores one version, which becomes the newest. */
+export function restorePath(profileId, recipeId, number) {
+  return `${versionsPath(profileId, recipeId)}/${encodeURIComponent(number)}/restore`;
+}
+
+/** A day and time such as 27 Dec 2026, 07:00, in Western digits and a 24-hour clock. */
+export function formatWhen(when, lang = "en") {
+  const locale = pickLanguage(lang) === "ar" ? "ar-AE-u-nu-latn" : "en-GB";
+  const time = new Date(when).toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return t(lang, "history.when", { day: formatDay(when, lang), time });
+}
+
+const SURFACES = ["pi", "iphone", "gahwaji", "mcp", "widget", "alexa", "schedule"];
+
+/**
+ * What one version shows: its number, whether it is the one in use, who saved
+ * it, from where and when, the version it restored, a short summary of its
+ * settings, and whether it can be restored. ``names`` maps a profile id to the
+ * name to show; an id it doesn't know shows as it is.
+ */
+export function versionView(version, { newest, lang = "en", names = {} }) {
+  const who = names[version.saved_by] ?? version.saved_by;
+  const when = formatWhen(version.saved_at, lang);
+  const saved = SURFACES.includes(version.surface)
+    ? t(lang, "history.saved", { when, who, surface: t(lang, `surface.${version.surface}`) })
+    : t(lang, "history.saved_before", { when, who });
+  const settings = version.settings ?? {};
+  const summary = [
+    t(lang, "history.summary", {
+      dose: formatGrams(settings.dose_g ?? 0, lang),
+      ratio: formatNumber(settings.ratio ?? 0),
+      grind: settings.grind ?? 0,
+    }),
+    t(lang, "history.pours", { count: (settings.pours ?? []).length }),
+  ].join(pickLanguage(lang) === "ar" ? "، " : ", ");
+  return {
+    number: version.number,
+    title: t(lang, "history.version", { number: version.number }),
+    name: version.name,
+    saved,
+    restoredFrom:
+      version.restored_from == null
+        ? null
+        : t(lang, "history.restored_from", { number: version.restored_from }),
+    summary,
+    current: newest,
+    canRestore: !newest,
+  };
+}
+
+/** What a restore that didn't work says: Finjan's words, then the hub's own lines. */
+export function restoreProblem(answer, lang = "en") {
+  const error = answer?.data?.error;
+  if (error?.code === "recipe_outside_limits") {
+    const lines = (error.fields ?? []).map((found) => found.message);
+    return [t(lang, "history.outside_limits"), ...lines].join("\n");
+  }
+  if (error?.code === "recipe_version_not_found" || error?.code === "recipe_not_found") {
+    return t(lang, "history.not_found");
+  }
+  return t(lang, "history.not_restored");
 }
