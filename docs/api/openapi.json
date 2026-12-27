@@ -254,7 +254,7 @@
           "brews"
         ],
         "summary": "Ask for a brew of a synced recipe",
-        "description": "Runs at once when the machine is free, and otherwise waits in the queue, first come first. When its turn comes at once, the answer comes once the machine has started the brew. A retry with the same `Idempotency-Key` gets the same request as it stands now, or the same error, and never brews twice. A key is kept for 24 hours.",
+        "description": "Runs at once when the machine is free, and otherwise waits in the queue, first come first. When its turn comes at once, the answer comes once the machine has started the brew. The hub's ready check runs at the brew's turn: the body's `ready` answer counts when the turn comes at once, and a queued brew asks again at its turn. A retry with the same `Idempotency-Key` gets the same request as it stands now, or the same error, and never brews twice. A key is kept for 24 hours.",
         "operationId": "startBrew",
         "parameters": [
           {
@@ -328,6 +328,16 @@
                   "enum": [
                     "true"
                   ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -649,6 +659,160 @@
           },
           "500": {
             "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/queue/{request_id}/ready": {
+      "post": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Answer the ready check of a queued brew whose turn has come",
+        "description": "A queued brew asks again when its turn comes: its request shows `ready_check_answer_by`. A person says the beans, filter, water and cup are in place, or skips the check for this one brew with `override`. The answer comes once the machine has started the brew. An answer an AI decided alone, and an override from anywhere but the Pi or a person's iPhone, are refused.",
+        "operationId": "answerReadyCheck",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The queue's id for the brew request.",
+              "title": "Request Id"
+            },
+            "description": "The queue's id for the brew request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadyAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_request_not_found`, `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `low_water`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `ready_check_not_asked`, `recipe_not_brewable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1877,7 +2041,9 @@
           "usual_cleared",
           "favourite_added",
           "favourite_removed",
-          "language_set"
+          "language_set",
+          "ready_check_answered",
+          "ready_check_overridden"
         ],
         "title": "ActivityAction",
         "description": "Every core action that writes an entry."
@@ -2363,6 +2529,19 @@
               }
             ],
             "description": "Its brew in history, once its turn came; `null` before, and for a request that never ran."
+          },
+          "ready_check_answer_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready Check Answer By",
+            "description": "Set while the request's turn has come and it asks for its ready check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the brew doesn't start. `null` otherwise."
           }
         },
         "additionalProperties": false,
@@ -2375,7 +2554,8 @@
           "status",
           "position",
           "message",
-          "brew"
+          "brew",
+          "ready_check_answer_by"
         ],
         "title": "BrewRequest",
         "description": "One brew request in the queue, and its brew once its turn came."
@@ -2388,6 +2568,17 @@
             "minLength": 1,
             "title": "Recipe Id",
             "description": "The recipe's id in the xBloom account."
+          },
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadyAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ready check answer. It counts when the brew's turn comes at once; with none, that brew doesn't start (`not_ready`). A brew that waits in the queue is asked again when its turn comes, at `POST /queue/{request_id}/ready`."
           }
         },
         "additionalProperties": false,
@@ -2396,7 +2587,7 @@
           "recipe_id"
         ],
         "title": "BrewStart",
-        "description": "A brew to ask for: which synced recipe."
+        "description": "A brew to ask for: which synced recipe, and the person's ready check answer."
       },
       "BrewStatus": {
         "type": "string",
@@ -2478,6 +2669,8 @@
           "profile_keeps_nothing",
           "invalid_activity_source",
           "no_xbloom_account",
+          "ready_check_needs_a_person",
+          "ready_check_not_asked",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -2916,6 +3109,47 @@
         "title": "ProfileRole",
         "description": "What a profile may do on the Pi."
       },
+      "ReadyAnswer": {
+        "properties": {
+          "said_by": {
+            "$ref": "#/components/schemas/SaidBy",
+            "description": "Who decided this answer: `person`, also when an AI passes on a person's words, or `ai` when an AI decided it alone. An answer an AI decided alone is always refused."
+          },
+          "in_place": {
+            "items": {
+              "$ref": "#/components/schemas/ReadyItem"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "In Place",
+            "description": "What the person says is in place: `beans`, `filter`, `water` and `cup`. The brew goes on only when all four are listed, or with `override`."
+          },
+          "override": {
+            "type": "boolean",
+            "title": "Override",
+            "description": "True to skip the ready check for this one brew. Taken only from a person on the Pi (`Finjan-Surface: pi`) or their iPhone (`iphone`) with no `Finjan-AI`; from anywhere else it is refused with `ready_check_needs_a_person`.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "said_by"
+        ],
+        "title": "ReadyAnswer",
+        "description": "A person's answer to the ready check for one brew (FR-03, #28)."
+      },
+      "ReadyItem": {
+        "type": "string",
+        "enum": [
+          "beans",
+          "filter",
+          "water",
+          "cup"
+        ],
+        "title": "ReadyItem",
+        "description": "The four things the ready check asks about, in the order it asks."
+      },
       "RecipeBypass": {
         "properties": {
           "water_ml": {
@@ -3335,6 +3569,15 @@
         ],
         "title": "RequestStatus",
         "description": "Where a brew request stands in the queue."
+      },
+      "SaidBy": {
+        "type": "string",
+        "enum": [
+          "person",
+          "ai"
+        ],
+        "title": "SaidBy",
+        "description": "Who decided the answer: a person, or an AI on its own."
       },
       "SpecialTemperature": {
         "type": "string",

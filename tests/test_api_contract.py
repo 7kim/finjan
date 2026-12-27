@@ -17,6 +17,7 @@ import json
 import socket
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,7 +33,7 @@ from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_documen
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
-from tests.fake_hub import FROM_PI, SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, READY_BODY, SeededHub, seeded_hub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCUMENT_FILE = REPO_ROOT / DOCUMENT_PATH
@@ -228,6 +229,44 @@ def _key(key: str) -> dict[str, str]:
     return {"Idempotency-Key": key}
 
 
+def _asking(*steps: Callable[[RunningHub], None]) -> Callable[[RunningHub], dict[str, str]]:
+    """A queued brew whose turn has come and asks its ready check again (#28).
+
+    A slow brew runs, a second waits behind it, the first ends, and the second
+    asks. Then ``steps`` run, such as switching the machine off.
+    """
+
+    def before(running: RunningHub) -> dict[str, str]:
+        _slow(running)
+        url = f"{running.url}{API_PREFIX}/brews"
+        headers = {**FROM_PI, "Idempotency-Key": f"asking-{uuid.uuid4()}"}
+        first = httpx.post(url, json=R1, headers=headers, timeout=10)
+        assert first.status_code == 202, first.text
+        headers = {**FROM_PI, "Idempotency-Key": f"asking-{uuid.uuid4()}"}
+        second = httpx.post(url, json=R1, headers=headers, timeout=10)
+        assert second.json()["status"] == "waiting", second.text
+        running.seeded.studio.timing.wall_s_per_s = 0.0
+        request_id = second.json()["request_id"]
+        deadline = time.monotonic() + 15
+        while True:
+            read = httpx.get(f"{running.url}{API_PREFIX}/queue/{request_id}", timeout=10).json()
+            if read["ready_check_answer_by"] is not None:
+                break
+            assert read["status"] in ("waiting", "running"), read
+            assert time.monotonic() < deadline, "the queued brew never asked"
+            time.sleep(0.02)
+        for step in steps:
+            step(running)
+        return {"request_id": str(request_id)}
+
+    return before
+
+
+def _answered(body: dict[str, Any]) -> None:
+    assert (body["status"], body["ready_check_answer_by"]) == ("running", None)
+    assert body["brew"]["status"] == "started"
+
+
 def _started(body: dict[str, Any]) -> None:
     assert (body["status"], body["position"], body["recipe_id"]) == ("running", 0, "r-1")
     assert body["brew"]["status"] == "started"
@@ -288,19 +327,28 @@ def _activity(body: dict[str, Any]) -> None:
     entries = body["entries"]
     ids = [entry["id"] for entry in entries]
     assert ids == sorted(ids, reverse=True)
-    assert {entry["surface"] for entry in entries} == {"pi"}
-    assert {entry["ai"] for entry in entries} == {None}
+    # Everything came from the Pi, but the two overrides tried through an AI (#28).
+    assert {entry["surface"] for entry in entries} == {"pi", "gahwaji", "mcp"}
+    assert {entry["ai"] for entry in entries} == {None, "gemini", "claude"}
+    through_ai = [(e["action"], e["outcome"]) for e in entries if e["ai"] is not None]
+    assert through_ai[::-1] == [
+        ("brew_requested", "ready_check_needs_a_person"),
+        ("ready_check_overridden", "ready_check_needs_a_person"),
+    ]
     actions = {entry["action"] for entry in entries}
-    assert {"recipes_synced", "brew_requested", "language_set"} <= actions
+    assert {"recipes_synced", "brew_requested", "language_set", "ready_check_answered"} <= actions
     first_id = SEEN["first"]["request_id"]
     for_first = [
         (e["action"], e["ok"], e["outcome"]) for e in entries if e["request_id"] == first_id
     ]
-    # Oldest first: asked for once (the retries with its key ask for nothing new), and
-    # a cancel refused because it had already started.
+    # Oldest first: asked for once (the retries with its key ask for nothing new), a
+    # cancel refused because it had already started, an override refused because it
+    # came through an AI, and an answer refused because it wasn't asking (#28).
     assert for_first[::-1] == [
         ("brew_requested", True, "done"),
         ("brew_request_cancelled", False, "brew_request_not_waiting"),
+        ("ready_check_overridden", False, "ready_check_needs_a_person"),
+        ("ready_check_answered", False, "ready_check_not_asked"),
     ]
     asked = next(e for e in entries if e["request_id"] == first_id and e["ok"])
     assert asked["brew_id"] == SEEN["first"]["brew"]["id"]
@@ -312,8 +360,11 @@ def _only_the_guest(body: dict[str, Any]) -> None:
     assert {entry["profile"] for entry in body["entries"]} == {"guest"}
 
 
-def _no_entries(body: dict[str, Any]) -> None:
-    assert body == {"entries": []}
+def _only_the_refused_override(body: dict[str, Any]) -> None:
+    # MCP's one entry: an override it tried to give, refused (#28).
+    assert [(e["action"], e["ai"], e["ok"]) for e in body["entries"]] == [
+        ("ready_check_overridden", "claude", False)
+    ]
 
 
 # --- Profile cases (#26) ----------------------------------------------------
@@ -404,7 +455,9 @@ BREWS = f"{API_PREFIX}/brews"
 BREW = f"{API_PREFIX}/brews/{{brew_id}}"
 QUEUE = f"{API_PREFIX}/queue"
 REQUEST = f"{API_PREFIX}/queue/{{request_id}}"
-R1 = {"recipe_id": "r-1"}
+READY = f"{API_PREFIX}/queue/{{request_id}}/ready"
+R1 = {"recipe_id": "r-1", "ready": READY_BODY}
+USUAL_R1 = {"recipe_id": "r-1"}
 PROFILES = f"{API_PREFIX}/profiles"
 PROFILE = f"{API_PREFIX}/profiles/{{profile_id}}"
 USUAL = f"{API_PREFIX}/profiles/{{profile_id}}/usual"
@@ -584,7 +637,7 @@ CASES = [
         BREWS,
         422,
         headers=_key("contract-first"),
-        json={"recipe_id": "r-2"},
+        json={"recipe_id": "r-2", "ready": READY_BODY},
         check=_error("idempotency_key_reused"),
     ),
     Case(
@@ -681,7 +734,7 @@ CASES = [
         409,
         before=_fresh,
         headers=_key("contract-odd"),
-        json={"recipe_id": "r-2"},
+        json={"recipe_id": "r-2", "ready": READY_BODY},
         check=_error("recipe_not_brewable"),
     ),
     Case(
@@ -691,7 +744,7 @@ CASES = [
         404,
         before=_fresh,
         headers=_key("contract-nope"),
-        json={"recipe_id": "nope"},
+        json={"recipe_id": "nope", "ready": READY_BODY},
         check=_error("recipe_not_found"),
     ),
     Case(
@@ -725,6 +778,102 @@ CASES = [
         check=_error("driver_error"),
     ),
     # History.
+    # The ready check (#28): a brew asked for at once with no answer, an override
+    # through an AI, and a queued brew that asks again at its turn.
+    Case(
+        "start a brew with no ready check answer",
+        "post",
+        BREWS,
+        409,
+        before=_fresh,
+        headers=_key("contract-no-check"),
+        json={"recipe_id": "r-1"},
+        check=_error("not_ready"),
+    ),
+    Case(
+        "start a brew with an override through an AI",
+        "post",
+        BREWS,
+        403,
+        before=_fresh,
+        headers=_key("contract-ai-override"),
+        json={"recipe_id": "r-1", "ready": {"said_by": "person", "override": True}},
+        source={"Finjan-Surface": "gahwaji", "Finjan-AI": "gemini"},
+        check=_error("ready_check_needs_a_person"),
+    ),
+    Case(
+        "answer a queued brew's ready check at its turn",
+        "post",
+        READY,
+        200,
+        before=_asking(),
+        json=READY_BODY,
+        check=_answered,
+    ),
+    Case(
+        "override a brew's ready check through an AI",
+        "post",
+        READY,
+        403,
+        before=_ids(request_id="first"),
+        json={"said_by": "person", "override": True},
+        source={"Finjan-Surface": "mcp", "Finjan-AI": "claude"},
+        check=_error("ready_check_needs_a_person"),
+    ),
+    Case(
+        "answer the ready check of a request that isn't asking",
+        "post",
+        READY,
+        409,
+        before=_ids(request_id="first"),
+        json=READY_BODY,
+        check=_error("ready_check_not_asked"),
+    ),
+    Case(
+        "answer the ready check of an unknown request",
+        "post",
+        READY,
+        404,
+        {"request_id": "999999"},
+        json=READY_BODY,
+        check=_error("brew_request_not_found"),
+    ),
+    Case(
+        "answer the ready check with no one named as saying it",
+        "post",
+        READY,
+        422,
+        before=_ids(request_id="first"),
+        json={"in_place": ["cup"]},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "answer the ready check with the machine switched off",
+        "post",
+        READY,
+        503,
+        before=_asking(lambda r: r.seeded.studio.switch_off()),
+        json=READY_BODY,
+        check=_error("machine_unavailable"),
+    ),
+    Case(
+        "answer the ready check when the machine doesn't answer",
+        "post",
+        READY,
+        504,
+        before=_asking(lambda r: r.seeded.studio.stay_silent_next("load_recipe")),
+        json=READY_BODY,
+        check=_error("machine_no_reply"),
+    ),
+    Case(
+        "answer the ready check when the driver breaks",
+        "post",
+        READY,
+        502,
+        before=_asking(_break_the_driver_once),
+        json=READY_BODY,
+        check=_error("driver_error"),
+    ),
     Case("read brew history", "get", BREWS, 200, before=_fresh, check=_history),
     Case(
         "read brew history with a bad limit",
@@ -770,7 +919,7 @@ CASES = [
         TOO_LONG,
         check=_error("invalid_request"),
     ),
-    Case("set the usual", "put", USUAL, 200, HAKIM, json=R1, check=_usual_is_r1),
+    Case("set the usual", "put", USUAL, 200, HAKIM, json=USUAL_R1, check=_usual_is_r1),
     Case(
         "set a not-brewable recipe as the usual",
         "put",
@@ -786,7 +935,7 @@ CASES = [
         USUAL,
         404,
         BROTHER,
-        json=R1,
+        json=USUAL_R1,
         check=_error("recipe_not_found"),
     ),
     Case(
@@ -1041,7 +1190,7 @@ CASES = [
         ACTIVITY,
         200,
         query={"surface": "mcp"},
-        check=_no_entries,
+        check=_only_the_refused_override,
     ),
     Case(
         "read an unknown profile's activity",

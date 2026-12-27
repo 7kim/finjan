@@ -32,11 +32,37 @@
         <h2 id="confirm-name"></h2>
         <p id="confirm-detail" class="note"></p>
         <p id="confirm-busy" class="note" hidden>
-          The machine is busy. Your brew will wait its turn.
+          The machine is busy. Your brew will wait its turn, and ask this again then.
         </p>
+        <fieldset id="confirm-check" class="ready-check">
+          <legend>Ready to brew?</legend>
+          <label class="check"><input id="confirm-ready-beans" type="checkbox" name="confirm-ready" value="beans"> Beans in the grinder</label>
+          <label class="check"><input id="confirm-ready-filter" type="checkbox" name="confirm-ready" value="filter"> A filter in the dripper</label>
+          <label class="check"><input id="confirm-ready-water" type="checkbox" name="confirm-ready" value="water"> Water in the tank</label>
+          <label class="check"><input id="confirm-ready-cup" type="checkbox" name="confirm-ready" value="cup"> A cup under the dripper</label>
+        </fieldset>
         <div class="actions">
           <button id="back" class="button secondary" type="button">Back</button>
-          <button id="brew" class="button primary" type="button">Brew</button>
+          <button id="skip-check" class="button secondary" type="button">Skip the check this once</button>
+          <button id="brew" class="button primary" type="button" disabled>Brew</button>
+        </div>
+      </section>
+
+      <section id="turn" class="view" hidden>
+        <h2>Your turn: ready check</h2>
+        <p id="turn-recipe" class="recipe-name"></p>
+        <p class="note">The brew before yours has finished. Put in fresh beans, a filter, water and a cup.</p>
+        <fieldset class="ready-check">
+          <legend>Ready to brew?</legend>
+          <label class="check"><input id="turn-ready-beans" type="checkbox" name="turn-ready" value="beans"> Beans in the grinder</label>
+          <label class="check"><input id="turn-ready-filter" type="checkbox" name="turn-ready" value="filter"> A filter in the dripper</label>
+          <label class="check"><input id="turn-ready-water" type="checkbox" name="turn-ready" value="water"> Water in the tank</label>
+          <label class="check"><input id="turn-ready-cup" type="checkbox" name="turn-ready" value="cup"> A cup under the dripper</label>
+        </fieldset>
+        <p id="turn-note" class="note" role="status" aria-live="polite" hidden></p>
+        <div class="actions">
+          <button id="turn-skip" class="button secondary" type="button">Skip the check this once</button>
+          <button id="turn-brew" class="button primary" type="button" disabled>Brew</button>
         </div>
       </section>
 

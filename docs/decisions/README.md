@@ -27,4 +27,5 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0021](0021-stage-1-installer.md) | The stage 1 installer is one script, run from a clone on the Pi | Accepted; follows the working default for #6, to check on a real Pi |
 | [0022](0022-live-brew-status-stream.md) | The live brew status streams as server-sent events, and goes stale instead of showing old numbers | Accepted; stale time is a working default |
 | [0023](0023-installer-tailscale.md) | The installer puts the Pi on the tailnet, and a firewall keeps the hub to the tailnet and the home network | Accepted; follows the working default for #6, to check on a real Pi and an iPhone |
+| [0024](0024-ready-check.md) | The ready check runs in the hub at each brew's turn, and only a person on the Pi or their iPhone can skip it | Accepted; time to answer, override surfaces and the Pi's check screens are working defaults |
 | [0025](0025-brew-interrupted-by-a-restart.md) | A brew a hub restart cut short is recorded as interrupted on the next start, and never resumed | Accepted; the activity log entry and the not-yet-started case are working defaults |

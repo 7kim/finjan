@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  READY_ITEMS,
+  allInPlace,
   brewView,
   busyView,
   dripperLabel,
@@ -14,6 +16,7 @@ import {
   formatSeconds,
   isOver,
   newIdempotencyKey,
+  readyAnswer,
   requestView,
   sortRecipes,
   unreachableView,
@@ -197,4 +200,29 @@ test("small formatting helpers", () => {
   assert.equal(formatGrams(15), "15 g");
   assert.equal(dripperLabel("omni"), "Omni dripper");
   assert.equal(dripperLabel("cup type 9"), "Unknown cup type");
+});
+
+test("the ready check asks about beans, filter, water and cup, in that order", () => {
+  assert.deepEqual(READY_ITEMS, ["beans", "filter", "water", "cup"]);
+  assert.equal(allInPlace(["cup", "water", "filter", "beans"]), true);
+  assert.equal(allInPlace(["beans", "filter", "water"]), false);
+});
+
+test("the ready answer is always said by a person, and an override is for one brew", () => {
+  assert.deepEqual(readyAnswer(["cup", "beans"]), { said_by: "person", in_place: ["beans", "cup"] });
+  assert.deepEqual(readyAnswer([], true), { said_by: "person", in_place: [], override: true });
+});
+
+test("a running request that asks its ready check shows the check, not Starting", () => {
+  const shown = requestView({
+    status: "running",
+    position: 0,
+    brew: null,
+    message: null,
+    ready_check_answer_by: "2026-12-27T08:05:00Z",
+  });
+  assert.equal(shown.asking, true);
+  assert.equal(shown.over, false);
+  assert.equal(shown.title, "Your turn: ready check");
+  assert.equal(requestView({ status: "running", position: 0, brew: null }).asking, undefined);
 });

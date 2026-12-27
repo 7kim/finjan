@@ -75,6 +75,10 @@ class ActivityAction(StrEnum):
     FAVOURITE_ADDED = "favourite_added"
     FAVOURITE_REMOVED = "favourite_removed"
     LANGUAGE_SET = "language_set"
+    READY_CHECK_ANSWERED = "ready_check_answered"
+    """A person answered the ready check for one brew: all in place, or what is missing (#28)."""
+    READY_CHECK_OVERRIDDEN = "ready_check_overridden"
+    """A person skipped the ready check for one brew (#28, FR-03)."""
 
 
 DONE = "done"

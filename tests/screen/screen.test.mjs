@@ -42,6 +42,10 @@ class FakeElement {
   tap() {
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
   }
+  tick() {
+    this.checked = true;
+    for (const listener of this.listeners.change ?? []) listener({});
+  }
   find(predicate) {
     for (const child of this.children) {
       if (predicate(child)) return child;
@@ -95,7 +99,7 @@ function jsonAnswer(status, body) {
   return { ok: status < 400, status, json: async () => body };
 }
 
-function hub(onBrew) {
+function hub(onBrew, onReady = () => assert.fail("must not answer"), onRead = onReady) {
   const calls = [];
   const fetch = async (url, options = {}) => {
     calls.push({ url, ...options });
@@ -104,6 +108,8 @@ function hub(onBrew) {
     if (url === "/api/v1/queue") return jsonAnswer(200, { busy: false, running: null, waiting: [] });
     if (url === "/api/v1/brews?limit=1") return jsonAnswer(200, { brews: [] });
     if (url === "/api/v1/brews" && options.method === "POST") return onBrew(options);
+    if (url.endsWith("/ready") && options.method === "POST") return onReady(url, options);
+    if (url.startsWith("/api/v1/queue/")) return onRead(url, options);
     throw new Error(`unexpected call ${url}`);
   };
   return { calls, fetch };
@@ -121,6 +127,14 @@ async function loadScreen(fetch) {
   await settle();
   await settle();
   return page;
+}
+
+const READY_ITEMS = ["beans", "filter", "water", "cup"];
+const ALL_IN_PLACE = { said_by: "person", in_place: READY_ITEMS };
+
+/** Tick the ready check's four boxes, as a person does before Brew (#28). */
+function tickAll(page, name = "confirm-ready") {
+  for (const item of READY_ITEMS) page.elements.get(`${name}-${item}`).tick();
 }
 
 function recipeButton(page, name) {
@@ -142,6 +156,10 @@ test("pick a recipe, tap Brew, see it finish", async () => {
   assert.equal($("confirm").hidden, false);
   assert.equal($("confirm-name").textContent, "House omni");
   assert.equal($("brew").hidden, false);
+  // Brew waits for the ready check: all four ticked (#28).
+  assert.equal($("brew").disabled, true);
+  tickAll(page);
+  assert.equal($("brew").disabled, false);
 
   $("brew").tap();
   // The screen answers the tap before the hub does (NFR-19).
@@ -151,7 +169,7 @@ test("pick a recipe, tap Brew, see it finish", async () => {
 
   const posts = fake.calls.filter((call) => call.method === "POST");
   assert.equal(posts.length, 1);
-  assert.deepEqual(JSON.parse(posts[0].body), { recipe_id: "r-1" });
+  assert.deepEqual(JSON.parse(posts[0].body), { recipe_id: "r-1", ready: ALL_IN_PLACE });
   assert.ok(posts[0].headers["Idempotency-Key"]);
   assert.equal(posts[0].headers["Finjan-Surface"], "pi");
 
@@ -175,6 +193,7 @@ test("a refusal shows the hub's plain message and is not retried", async () => {
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
   recipeButton(page, "House omni").tap();
+  tickAll(page);
   $("brew").tap();
   await settle();
   await settle();
@@ -194,6 +213,7 @@ test("when the hub can't be reached, Try again sends the same key", async () => 
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
   recipeButton(page, "House omni").tap();
+  tickAll(page);
   $("brew").tap();
   await settle();
   assert.equal($("result-title").textContent, "Can't reach Finjan");
@@ -217,4 +237,73 @@ test("a recipe that can't brew shows why and has no Brew button", async () => {
   recipeButton(page, "Odd one").tap();
   assert.equal($("brew").hidden, true);
   assert.match($("confirm-detail").textContent, /Bad grind\./);
+});
+
+test("skip the check sends an override for this one brew, said by a person", async () => {
+  const fake = hub(async () => jsonAnswer(202, FINISHED));
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  recipeButton(page, "House omni").tap();
+  $("confirm-ready-cup").tick();
+  $("skip-check").tap();
+  await settle();
+  const posts = fake.calls.filter((call) => call.method === "POST");
+  assert.deepEqual(JSON.parse(posts[0].body), {
+    recipe_id: "r-1",
+    ready: { said_by: "person", in_place: ["cup"], override: true },
+  });
+  assert.equal(posts[0].headers["Finjan-Surface"], "pi");
+  assert.equal(posts[0].headers["Finjan-AI"], undefined);
+});
+
+test("a queued brew asks the ready check again when its turn comes", async () => {
+  const waiting = { request_id: 7, status: "waiting", position: 1, message: null, brew: null };
+  const asking = {
+    request_id: 7,
+    status: "running",
+    position: 0,
+    message: null,
+    brew: null,
+    ready_check_answer_by: "2026-12-27T08:05:00Z",
+  };
+  const readyCalls = [];
+  const fake = hub(
+    async () => jsonAnswer(202, waiting),
+    async (url, options) => {
+      readyCalls.push({ url, options });
+      return jsonAnswer(200, { ...FINISHED, request_id: 7 });
+    },
+    async () => jsonAnswer(200, asking),
+  );
+  const timers = [];
+  const page = await loadScreen(fake.fetch);
+  const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
+  globalThis.setTimeout = (fn) => {
+    timers.push(fn);
+    return timers.length;
+  };
+  globalThis.clearTimeout = () => {};
+  const $ = (id) => page.elements.get(id);
+  recipeButton(page, "House omni").tap();
+  tickAll(page);
+  $("brew").tap();
+  await settle();
+  await settle();
+  assert.equal($("result-title").textContent, "Waiting its turn");
+
+  // The next read (the newest timer: the poll) finds its turn has come and it asks again.
+  await timers.at(-1)();
+  await settle();
+  assert.equal($("turn").hidden, false);
+  assert.equal($("turn-brew").disabled, true);
+  tickAll(page, "turn-ready");
+  $("turn-brew").tap();
+  await settle();
+  await settle();
+  assert.equal(readyCalls.length, 1);
+  assert.equal(readyCalls[0].url, "/api/v1/queue/7/ready");
+  assert.deepEqual(JSON.parse(readyCalls[0].options.body), ALL_IN_PLACE);
+  assert.equal($("result-title").textContent, "Finished");
+  globalThis.setTimeout = realSetTimeout;
+  globalThis.clearTimeout = realClearTimeout;
 });
