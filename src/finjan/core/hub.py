@@ -18,7 +18,7 @@ its own favourites, usual, language and history; the guest keeps nothing.
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import NoReturn, Protocol
@@ -29,6 +29,7 @@ from sqlalchemy.exc import NoResultFound
 from finjan.core.about import HubInfo, hub_info
 from finjan.core.brewing import Brewer, BrewFailure, BrewRecord, BrewStatus, get_brew, list_brews
 from finjan.core.brewing.keys import BrewKey, find_key, next_request_id, save_brew_id, save_key
+from finjan.core.brewing.live import LiveBrew, LiveStatus
 from finjan.core.brewing.queue import (
     BrewQueue,
     BrewTicket,
@@ -63,6 +64,7 @@ from finjan.core.profiles import (
 from finjan.core.sync import (
     DEFAULT_PROFILE,
     LocalRecipe,
+    LocalRecipeNotFoundError,
     SyncResult,
     SyncRun,
     get_local_recipe,
@@ -170,6 +172,7 @@ class Hub:
         profile: str = DEFAULT_PROFILE,
         about: Callable[[], HubInfo] = hub_info,
         queue: BrewQueue | None = None,
+        live: LiveBrew | None = None,
         clock: Callable[[], datetime] = _now,
     ) -> None:
         self._engine = engine
@@ -181,6 +184,8 @@ class Hub:
         self._queue = queue
         """None when the hub has no machine to brew on: brewing says so."""
         self._clock = clock
+        self._live = live or LiveBrew(None)
+        """The running brew's live status (#35). Idle for good with no machine."""
         self._noting: set[asyncio.Task[None]] = set()
 
     def info(self) -> HubInfo:
@@ -245,6 +250,8 @@ class Hub:
                 raise IdempotencyKeyReusedError(kept.account_recipe_id)
             view = await self._settled(self._kept_request(queue, kept))
             return StartedBrewRequest(view=view, replayed=True)
+        # Hear the machine before the brew can start, so no reading is missed.
+        self._live.listen()
         # Nothing awaits between the look-up and the save, so two requests with
         # one key can't both get here.
         ticket = queue.request(recipe_id, profile)
@@ -333,6 +340,16 @@ class Hub:
         require_profile_with_data(self._engine, profile_id)
         return list_brews(self._engine, profile=profile_id, limit=limit)
 
+    # --- The live brew (#35) ----------------------------------------------
+
+    def live_status(self) -> LiveStatus:
+        """The running brew now: pour, weight, time left, or stale (decision 0022)."""
+        return self._live.status()
+
+    def watch_live_status(self) -> AsyncIterator[LiveStatus]:
+        """The live status now, then each change, for as long as the caller listens."""
+        return self._live.watch()
+
     # --- Brewing helpers --------------------------------------------------
 
     def _brewing(self) -> BrewQueue:
@@ -382,19 +399,39 @@ class Hub:
         return view
 
     def _note_brew_when_started(self, ticket: BrewTicket) -> None:
-        """Save the brew id a keyed request gets, so a retry after a restart finds it."""
+        """Save the brew id a keyed request gets, so a retry after a restart finds it.
+
+        It also tells the live status when the brew starts and how it ended (#35).
+        """
 
         async def note() -> None:
             try:
                 run = await ticket.started()
             except Exception:  # the queue logged it; there is no brew to note
                 return
-            if run is not None:
-                save_brew_id(self._engine, ticket.request_id, run.brew_id)
+            if run is None:
+                return
+            save_brew_id(self._engine, ticket.request_id, run.brew_id)
+            if run.started.started_at is None:
+                return  # it failed before the machine started it
+            self._live.begin(run.started, self._pour_targets(run.started))
+            try:
+                ended = await run.ended()
+            except Exception:  # the brew action logged it; the status goes stale
+                return
+            self._live.end(ended)
 
         task = asyncio.get_running_loop().create_task(note())
         self._noting.add(task)
         task.add_done_callback(self._noting.discard)
+
+    def _pour_targets(self, brew: BrewRecord) -> tuple[object, ...]:
+        """Each pour's target temperature in the brew's recipe, for the live status."""
+        try:
+            local = get_local_recipe(self._engine, brew.account_recipe_id, brew.profile)
+        except LocalRecipeNotFoundError:
+            return ()
+        return tuple(pour.temperature for pour in local.recipe.pours)
 
     async def run_background(self) -> NoReturn:
         """Run the hub's timed work until cancelled: the recipe sync timer (FR-12)."""
