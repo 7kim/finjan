@@ -12,6 +12,7 @@ from typing import NoReturn
 from sqlalchemy import Engine
 
 from finjan.core.about import HubInfo
+from finjan.core.brewing.live import STALE_AFTER_S, LiveBrew
 from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import MachineStatus
 from finjan.core.secrets import Secret, Secrets, XBloomLogin
@@ -116,13 +117,15 @@ class SeededHub:
     machine: FakeMachine
     driver: SimulatedDriver
     """The simulated machine the hub brews on. Its status isn't the hub's: that's ``machine``."""
+    live: LiveBrew
+    """The running brew's live status, on ``driver``'s events (#35)."""
 
     @property
     def studio(self) -> SimulatedStudio:
         return self.driver.studio
 
 
-def seeded_hub(engine: Engine) -> SeededHub:
+def seeded_hub(engine: Engine, *, stale_after_s: float = STALE_AFTER_S) -> SeededHub:
     """A hub whose database holds one brewable and one not-brewable recipe."""
     migrate(engine)
     account = FakeAccount()
@@ -131,11 +134,13 @@ def seeded_hub(engine: Engine) -> SeededHub:
     assert result.ok, result.error
     machine = FakeMachine()
     driver = SimulatedDriver()
+    live = LiveBrew(driver, stale_after_s=stale_after_s)
     hub = Hub(
         engine=engine,
         sync=syncer,
         machine=machine,
         about=lambda: FAKE_INFO,
         queue=brew_queue(engine, driver),
+        live=live,
     )
-    return SeededHub(hub=hub, account=account, machine=machine, driver=driver)
+    return SeededHub(hub=hub, account=account, machine=machine, driver=driver, live=live)
