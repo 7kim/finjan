@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Finjan hub API",
-    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n\nA brew request carries an `Idempotency-Key` header. A retry with the same key\ngets the same request back and never brews twice.\n\nThe running brew's pour, weight and time left stream live from\n`/live-brew/stream` as server-sent events.\n\nEvery request that changes something says where it came from: a\n`Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved.\nEach such request writes one entry to the activity log, read at `/activity`.\n",
+    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n\nA brew request carries an `Idempotency-Key` header. A retry with the same key\ngets the same request back and never brews twice.\n\nThe running brew's pour, weight and time left stream live from\n`/live-brew/stream` as server-sent events.\n\nEvery request that changes something says where it came from: a\n`Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved.\nEach such request writes one entry to the activity log, read at `/activity`.\n\nAn iPhone signs in once, with a code made on the Pi, and from then on sends the\n`finjan_phone` cookie, so `/phone` says whose phone it is. The phone routes\nanswer only over the tailnet; the routes that make codes and list or remove\nphones answer only the Pi itself.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -2028,6 +2028,564 @@
         }
       }
     },
+    "/api/v1/phones/sign-in-codes": {
+      "post": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Make a one-time code for a phone to sign in",
+        "description": "Only from the Pi itself. The code is 6 digits, works once, for 10 minutes, and stops working after 5 wrong tries. Making a new code ends any code still open. The guest has no phone of its own.",
+        "operationId": "makePhoneSignInCode",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInCodeAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCode"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phones": {
+      "get": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "List the signed-in phones",
+        "description": "Only from the Pi itself. Each phone's profile and when it was last used.",
+        "operationId": "listPhones",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phones/{phone_id}": {
+      "delete": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Sign a phone out from the Pi",
+        "description": "Only from the Pi itself, as for a lost or replaced phone. Its secret stops working at once, and the app asks for a new code the next time it opens.",
+        "operationId": "removePhone",
+        "parameters": [
+          {
+            "name": "phone_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The hub's id for the phone.",
+              "title": "Phone Id"
+            },
+            "description": "The hub's id for the phone."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Phone"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `phone_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phone/sign-in": {
+      "post": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Sign this phone in with a code from the Pi",
+        "description": "Over the tailnet only. Sets the `finjan_phone` cookie, which says whose phone this is from now on.",
+        "operationId": "signInPhone",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneSignInAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThisPhone"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "`finjan_phone`: this phone's secret, HttpOnly, kept for 400 days from now.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `sign_in_code_wrong`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phone": {
+      "get": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Whose phone this is",
+        "description": "Over the tailnet only. The phone and its profile, from the `finjan_phone` cookie, so the app never shows a profile picker. Each call keeps the cookie for 400 days more.",
+        "operationId": "getThisPhone",
+        "parameters": [
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThisPhone"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "`finjan_phone`: this phone's secret, HttpOnly, kept for 400 days from now.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Sign this phone out",
+        "description": "Over the tailnet only. The phone's secret stops working at once, and its cookie is cleared.",
+        "operationId": "signOutThisPhone",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Phone"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/backup": {
       "get": {
         "tags": [
@@ -2075,7 +2633,11 @@
           "favourite_removed",
           "language_set",
           "ready_check_answered",
-          "ready_check_overridden"
+          "ready_check_overridden",
+          "phone_code_made",
+          "phone_signed_in",
+          "phone_signed_out",
+          "phone_removed"
         ],
         "title": "ActivityAction",
         "description": "Every core action that writes an entry."
@@ -2851,6 +3413,11 @@
           "no_xbloom_account",
           "ready_check_needs_a_person",
           "ready_check_not_asked",
+          "phone_not_signed_in",
+          "sign_in_code_wrong",
+          "phone_not_found",
+          "pi_only",
+          "not_over_tailscale",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -3178,6 +3745,77 @@
         ],
         "title": "MachineState",
         "description": "The machine as the hub sees it now. Asking never connects to the machine."
+      },
+      "Phone": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The hub's id for the phone."
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "description": "The profile the phone belongs to."
+          },
+          "signed_in_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Signed In At",
+            "description": "When the phone signed in, in UTC."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "description": "When the phone last opened Finjan, in UTC."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "profile",
+          "signed_in_at",
+          "last_seen_at"
+        ],
+        "title": "Phone",
+        "description": "One phone signed in to a profile. Its secret is never shown."
+      },
+      "PhoneList": {
+        "properties": {
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/Phone"
+            },
+            "type": "array",
+            "title": "Phones"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phones"
+        ],
+        "title": "PhoneList",
+        "description": "Every signed-in phone, in the Pi's profile order."
+      },
+      "PhoneSignInAsk": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "description": "The 6-digit code the Pi showed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "PhoneSignInAsk",
+        "description": "The code from the Pi, typed on the phone."
       },
       "PourPattern": {
         "type": "string",
@@ -3759,6 +4397,53 @@
         "title": "SaidBy",
         "description": "Who decided the answer: a person, or an AI on its own."
       },
+      "SignInCode": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "6 digits, typed once on the phone."
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "description": "The profile the phone signs in to."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "When the code stops working, in UTC."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "profile",
+          "expires_at"
+        ],
+        "title": "SignInCode",
+        "description": "A one-time code for one phone to sign in, shown once on the Pi."
+      },
+      "SignInCodeAsk": {
+        "properties": {
+          "profile": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Profile",
+            "description": "The profile's id, such as `hakim`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "title": "SignInCodeAsk",
+        "description": "Which profile the next phone signs in to."
+      },
       "SpecialTemperature": {
         "type": "string",
         "enum": [
@@ -3923,6 +4608,24 @@
         ],
         "title": "SyncTrigger",
         "description": "What started a sync run."
+      },
+      "ThisPhone": {
+        "properties": {
+          "phone": {
+            "$ref": "#/components/schemas/Phone"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phone",
+          "profile"
+        ],
+        "title": "ThisPhone",
+        "description": "The phone asking, and the profile it belongs to."
       },
       "UsualChoice": {
         "properties": {

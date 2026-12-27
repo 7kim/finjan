@@ -1,0 +1,178 @@
+/* The iPhone web app (#30): full screen from the Home Screen, on every current iPhone.
+ *
+ * It fits widths from 320 px (iPhone SE in zoomed view) to 440 px (Pro Max), in
+ * portrait, and keeps clear of the notch, the Dynamic Island and the Home
+ * indicator with the safe-area insets. Every control is at least
+ * --touch-target tall, above Apple's 44 pt, and every colour pair meets 4.5:1.
+ */
+
+:root {
+  --touch-target: 48px;
+  --gap: 16px;
+  --radius: 14px;
+  --bg: #1b1410;
+  --panel: #2b211b;
+  --text: #f6efe9;
+  --muted: #d4c5b9;
+  --primary: #f0b35a;
+  --primary-text: #1b1410;
+  --pressed: #c98b33;
+  --line: #5a4a3f;
+  --bad: #ff9a8a;
+  --good: #8fd694;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.4;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap);
+  padding: 12px var(--gap);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-size: 22px;
+}
+
+.who {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--gap);
+}
+
+.view,
+.stack,
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h2 {
+  font-size: 26px;
+}
+
+h3 {
+  font-size: 19px;
+}
+
+.panel {
+  margin-top: 8px;
+  padding: var(--gap);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.note,
+.label {
+  color: var(--muted);
+}
+
+.message {
+  color: var(--bad);
+}
+
+.code {
+  min-height: 56px;
+  width: 100%;
+  padding: 0 var(--gap);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 28px;
+  letter-spacing: 8px;
+  text-align: center;
+}
+
+.code:focus {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.button {
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  width: 100%;
+  padding: 0 var(--gap);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+}
+
+.button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.button.secondary,
+.button.danger {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.button.danger {
+  border-color: var(--bad);
+}
+
+.button:active {
+  background: var(--pressed);
+  color: var(--primary-text);
+}
+
+.button:disabled {
+  opacity: 0.6;
+}

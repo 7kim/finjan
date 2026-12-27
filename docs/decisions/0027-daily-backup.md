@@ -44,7 +44,7 @@
   - the daily loop backs up once a day, retries a failure after 3 hours, and keeps the day across a restart;
   - `GET /api/v1/backup` and the log page show a failed backup; the hub runs the backup beside the sync;
   - `finjan-backup-key` makes the key once, keeps the file at mode 600, prints the same public half each time and never the private half; `finjan-backup` runs one backup;
-  - the `[backup]` table in the secrets file, and migration 0013 up from 0009 and back down.
+  - the `[backup]` table in the secrets file, and migration 0013 up from 0012 and back down.
 - `tests/test_api_contract.py`: `GET /backup` against the running API.
 - The installer's dry run: git and ssh-keygen are installed, the key is in the secrets file (still mode 600), the public half is printed and the private half isn't, and a second run keeps the key.
 - No test reaches GitHub, and none holds a real key: keys are made with `ssh-keygen` when the test runs.
@@ -53,4 +53,4 @@
 
 - **For Hakim, once (docs/setup.md):** create the private repo `7kim/finjan-backup` on GitHub, run the installer on the Pi, and add the public key it prints as a deploy key with **Allow write access**. Then `sudo -u finjan env HOME=/var/lib/finjan /opt/finjan/venv/bin/finjan-backup` once on the Pi and check the commit on GitHub.
 - The restore test (#49) rebuilds a hub from `finjan.sql` and checks it against `manifest.json`.
-- Migration 0013 revises 0009, the newest migration on main when this was written.
+- Migration 0013 revises 0012 (#30's phone sign-in), the newest migration on main when this merged.

@@ -136,6 +136,13 @@ main {
   font-weight: 600;
 }
 
+/* A link that looks like a button: the Phones page (#30). */
+.button.link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .button.primary {
   background: var(--primary);
   border-color: var(--primary);
