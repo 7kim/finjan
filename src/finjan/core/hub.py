@@ -806,9 +806,7 @@ class Hub:
             if preview.unreadable:
                 raise SharedRecipeUnreadableError(preview.unreadable)
             checked = check_before_save(preview.recipe, _recipe_source(source))
-            made = make_recipe(
-                self._engine, profile_id, checked, source=source, clock=self._clock
-            )
+            made = make_recipe(self._engine, profile_id, checked, source=source, clock=self._clock)
             logged.detail = f"{_made_detail(made)} from share {preview.share_id}"
             return made
 
