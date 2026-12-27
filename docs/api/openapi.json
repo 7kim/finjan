@@ -1,0 +1,923 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Finjan hub API",
+    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "hub"
+        ],
+        "summary": "Check the hub is up",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine": {
+      "get": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "Machine status: connected, firmware and busy",
+        "operationId": "getMachineStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineState"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes": {
+      "get": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "List the local recipes",
+        "description": "Every local copy of a synced recipe by name, brewable or not, and the newest sync run.",
+        "operationId": "listRecipes",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeList"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes/{recipe_id}": {
+      "get": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Read one local recipe",
+        "operationId": "getRecipe",
+        "parameters": [
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The recipe's id in the xBloom account.",
+              "title": "Recipe Id"
+            },
+            "description": "The recipe's id in the xBloom account."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes/sync": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Sync the recipes now",
+        "description": "Waits for a timed sync already running, then syncs. When it fails, the local recipes are unchanged and still brew.",
+        "operationId": "syncRecipesNow",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncOutcome"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `sync_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DripperType": {
+        "type": "string",
+        "enum": [
+          "omni",
+          "other",
+          "xpod",
+          "tea"
+        ],
+        "title": "DripperType",
+        "description": "What the recipe brews into. Each has its own dose range."
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "Stable: a code never changes meaning once released."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "A plain message for a person."
+          },
+          "details": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Details",
+            "description": "Extra lines, such as each limit a recipe failed. Often empty."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "title": "ErrorBody",
+        "description": "The one error format: a stable code and a plain message."
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "recipe_outside_limits",
+          "recipe_not_brewable",
+          "recipe_not_found",
+          "not_on_standby",
+          "machine_held",
+          "low_water",
+          "sync_failed",
+          "invalid_request",
+          "not_found",
+          "method_not_allowed",
+          "internal_error"
+        ],
+        "title": "ErrorCode",
+        "description": "The stable code of every error the hub reports."
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "description": "Every error response from API v1."
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "description": "Always `ok` when the hub answers."
+          },
+          "hub_version": {
+            "type": "string",
+            "title": "Hub Version",
+            "description": "The hub's version.",
+            "examples": [
+              "0.1.0"
+            ]
+          },
+          "xbloom_py_version": {
+            "type": "string",
+            "title": "Xbloom Py Version",
+            "description": "The pinned xbloom-py version the hub runs on.",
+            "examples": [
+              "0.8.0"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "hub_version",
+          "xbloom_py_version"
+        ],
+        "title": "Health",
+        "description": "The hub is up and answering."
+      },
+      "MachineState": {
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "title": "Connected",
+            "description": "True while the hub holds the machine's Bluetooth link."
+          },
+          "firmware": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware",
+            "description": "The firmware version read on the last connect; `null` before the first.",
+            "examples": [
+              "V12.0D.500"
+            ]
+          },
+          "busy": {
+            "type": "boolean",
+            "title": "Busy",
+            "description": "True while a brew runs."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "connected",
+          "firmware",
+          "busy"
+        ],
+        "title": "MachineState",
+        "description": "The machine as the hub sees it now. Asking never connects to the machine."
+      },
+      "PourPattern": {
+        "type": "string",
+        "enum": [
+          "spiral",
+          "ring",
+          "center"
+        ],
+        "title": "PourPattern",
+        "description": "How the machine moves the water during a pour."
+      },
+      "RecipeBypass": {
+        "properties": {
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "Water in ml. `null` when the xBloom account's value couldn't be read."
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "$ref": "#/components/schemas/SpecialTemperature"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature",
+            "description": "Degrees Celsius, or `room temperature` or `boiling point`. `null` when the xBloom account's value couldn't be read."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "water_ml",
+          "temperature"
+        ],
+        "title": "RecipeBypass",
+        "description": "Water added straight to the cup, not through the coffee."
+      },
+      "RecipeDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dripper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DripperType"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Dripper",
+            "description": "`omni`, `other`, `xpod` or `tea`, or a cup type Finjan can't read."
+          },
+          "brewable": {
+            "type": "boolean",
+            "title": "Brewable",
+            "description": "False when the recipe failed the limits check at sync."
+          },
+          "not_brewable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Brewable Reason",
+            "description": "Which settings failed the limits check, and why; `null` when brewable."
+          },
+          "in_account": {
+            "type": "boolean",
+            "title": "In Account",
+            "description": "False once the recipe has left the xBloom account. The copy still brews."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "description": "The last sync that found it in the account (UTC)."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "The last sync that changed the local copy (UTC)."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecipeSettings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dripper",
+          "brewable",
+          "not_brewable_reason",
+          "in_account",
+          "last_seen_at",
+          "changed_at",
+          "settings"
+        ],
+        "title": "RecipeDetail",
+        "description": "One local recipe with its settings."
+      },
+      "RecipeList": {
+        "properties": {
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeSummary"
+            },
+            "type": "array",
+            "title": "Recipes"
+          },
+          "last_sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncRunSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` before the first sync."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recipes",
+          "last_sync"
+        ],
+        "title": "RecipeList",
+        "description": "Every local recipe by name, brewable or not, and the newest sync run."
+      },
+      "RecipePour": {
+        "properties": {
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "Water in ml. `null` when the xBloom account's value couldn't be read."
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "$ref": "#/components/schemas/SpecialTemperature"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature",
+            "description": "Degrees Celsius, or `room temperature` or `boiling point`. Any other text is a setting Finjan can't read. `null` when the xBloom account's value couldn't be read."
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PourPattern"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Pattern",
+            "description": "`center`, `spiral` or `ring`. Any other text is a pattern Finjan can't read, and the recipe isn't brewable."
+          },
+          "flow_ml_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flow Ml S",
+            "description": "Flow rate in ml per second. `null` when the xBloom account's value couldn't be read."
+          },
+          "pause_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause S",
+            "description": "Pause after the pour, in seconds. `null` when the xBloom account's value couldn't be read."
+          },
+          "agitate_before": {
+            "type": "boolean",
+            "title": "Agitate Before"
+          },
+          "agitate_after": {
+            "type": "boolean",
+            "title": "Agitate After"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "water_ml",
+          "temperature",
+          "pattern",
+          "flow_ml_s",
+          "pause_s",
+          "agitate_before",
+          "agitate_after"
+        ],
+        "title": "RecipePour",
+        "description": "One pour of water."
+      },
+      "RecipeSettings": {
+        "properties": {
+          "dripper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DripperType"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Dripper",
+            "description": "`omni`, `other`, `xpod` or `tea`. Any other text is a cup type Finjan can't read, and the recipe isn't brewable."
+          },
+          "dose_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dose G",
+            "description": "Coffee or tea in grams. `null` when the xBloom account's value couldn't be read."
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio",
+            "description": "The N in 1:N, water to coffee. `null` when the xBloom account's value couldn't be read."
+          },
+          "grind": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grind",
+            "description": "Grind setting, 1 (finest) to 80, or 0 to skip the grinder. `null` when the xBloom account's value couldn't be read."
+          },
+          "grinder_speed_rpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grinder Speed Rpm",
+            "description": "Grinder speed. `null` when the xBloom account's value couldn't be read."
+          },
+          "pours": {
+            "items": {
+              "$ref": "#/components/schemas/RecipePour"
+            },
+            "type": "array",
+            "title": "Pours"
+          },
+          "bypass": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeBypass"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` when the recipe has no bypass."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dripper",
+          "dose_g",
+          "ratio",
+          "grind",
+          "grinder_speed_rpm",
+          "pours",
+          "bypass"
+        ],
+        "title": "RecipeSettings",
+        "description": "A recipe's settings, as the hub keeps them."
+      },
+      "RecipeSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dripper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DripperType"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Dripper",
+            "description": "`omni`, `other`, `xpod` or `tea`, or a cup type Finjan can't read."
+          },
+          "brewable": {
+            "type": "boolean",
+            "title": "Brewable",
+            "description": "False when the recipe failed the limits check at sync."
+          },
+          "not_brewable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Brewable Reason",
+            "description": "Which settings failed the limits check, and why; `null` when brewable."
+          },
+          "in_account": {
+            "type": "boolean",
+            "title": "In Account",
+            "description": "False once the recipe has left the xBloom account. The copy still brews."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "description": "The last sync that found it in the account (UTC)."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "The last sync that changed the local copy (UTC)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dripper",
+          "brewable",
+          "not_brewable_reason",
+          "in_account",
+          "last_seen_at",
+          "changed_at"
+        ],
+        "title": "RecipeSummary",
+        "description": "One local recipe, without its settings."
+      },
+      "SpecialTemperature": {
+        "type": "string",
+        "enum": [
+          "room temperature",
+          "boiling point"
+        ],
+        "title": "SpecialTemperature",
+        "description": "The two pour temperatures that are settings rather than degrees."
+      },
+      "SyncOutcome": {
+        "properties": {
+          "trigger": {
+            "$ref": "#/components/schemas/SyncTrigger",
+            "description": "`on demand` for a sync someone asked for."
+          },
+          "fetched": {
+            "type": "integer",
+            "title": "Fetched",
+            "description": "Recipes read from the account."
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged"
+          },
+          "not_brewable": {
+            "type": "integer",
+            "title": "Not Brewable",
+            "description": "Recipes from this run that failed the limits check."
+          },
+          "gone_from_account": {
+            "type": "integer",
+            "title": "Gone From Account",
+            "description": "Local copies whose recipe is no longer in the account. They are kept."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trigger",
+          "fetched",
+          "added",
+          "updated",
+          "unchanged",
+          "not_brewable",
+          "gone_from_account"
+        ],
+        "title": "SyncOutcome",
+        "description": "What a sync that worked did."
+      },
+      "SyncRunSummary": {
+        "properties": {
+          "trigger": {
+            "$ref": "#/components/schemas/SyncTrigger",
+            "description": "`timer` or `on demand`."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At",
+            "description": "UTC."
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At",
+            "description": "UTC."
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the run failed; `null` when it worked."
+          },
+          "fetched": {
+            "type": "integer",
+            "title": "Fetched"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged"
+          },
+          "not_brewable": {
+            "type": "integer",
+            "title": "Not Brewable"
+          },
+          "gone_from_account": {
+            "type": "integer",
+            "title": "Gone From Account"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trigger",
+          "started_at",
+          "finished_at",
+          "ok",
+          "error",
+          "fetched",
+          "added",
+          "updated",
+          "unchanged",
+          "not_brewable",
+          "gone_from_account"
+        ],
+        "title": "SyncRunSummary",
+        "description": "One past run of the recipe sync."
+      },
+      "SyncTrigger": {
+        "type": "string",
+        "enum": [
+          "timer",
+          "on demand"
+        ],
+        "title": "SyncTrigger",
+        "description": "What started a sync run."
+      }
+    }
+  }
+}

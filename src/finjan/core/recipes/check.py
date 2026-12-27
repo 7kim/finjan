@@ -13,6 +13,7 @@ which names each setting and the value that failed.
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.recipes.limits import Limit, MachineLimits, machine_limits
 from finjan.core.recipes.model import (
     NO_GRINDING,
@@ -56,8 +57,10 @@ class LimitViolation:
         return f"{self.setting} is {self.value}; allowed {self.allowed}"
 
 
-class RecipeRefusedError(ValueError):
+class RecipeRefusedError(CoreError, ValueError):
     """A recipe failed the limits check, so it was not saved or sent."""
+
+    code = ErrorCode.RECIPE_OUTSIDE_LIMITS
 
     def __init__(
         self,
@@ -72,7 +75,8 @@ class RecipeRefusedError(ValueError):
         self.source = source
         reasons = "; ".join(str(violation) for violation in violations)
         super().__init__(
-            f"Recipe {recipe.name!r} from {source} was refused at {checkpoint}: {reasons}"
+            f"Recipe {recipe.name!r} from {source} was refused at {checkpoint}: {reasons}",
+            details=tuple(str(violation) for violation in violations),
         )
 
 

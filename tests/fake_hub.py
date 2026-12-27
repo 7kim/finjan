@@ -1,0 +1,126 @@
+"""A hub with made-up recipes and fakes, for the API tests. Every value is fake.
+
+The recipes go through the real recipe sync, from a fake account that never
+reaches xBloom, so the database holds exactly what a real sync would save.
+"""
+
+import asyncio
+from dataclasses import dataclass, replace
+from typing import NoReturn
+
+from sqlalchemy import Engine
+
+from finjan.core.about import HubInfo
+from finjan.core.hub import Hub
+from finjan.core.machine import MachineStatus
+from finjan.core.secrets import Secret, Secrets, XBloomLogin
+from finjan.core.storage import migrate
+from finjan.core.sync import RecipeSyncer, SyncResult
+from finjan.driver.account import AccountPour, AccountRecipe, AccountUnavailableError
+
+FAKE_EMAIL = "hakim@example.invalid"
+FAKE_PASSWORD = "fake-xbloom-pass-0001"
+SECRETS = Secrets(xbloom={"hakim": XBloomLogin(FAKE_EMAIL, Secret(FAKE_PASSWORD))})
+FAKE_INFO = HubInfo(hub_version="0.1.0", xbloom_py_version="0.8.0")
+
+POUR = AccountPour(
+    water_ml=240.0,
+    temperature=93.0,
+    pattern="spiral",
+    flow_ml_s=3.0,
+    pause_s=0.0,
+    agitate_before=False,
+    agitate_after=False,
+)
+BREWABLE = AccountRecipe(
+    account_id="r-1",
+    name="House omni",
+    dripper="omni",
+    dose_g=15.0,
+    ratio=16.0,
+    grind=50.0,
+    grinder_speed_rpm=100.0,
+    pours=(POUR, replace(POUR, temperature="boiling point", pause_s=30.0)),
+    bypass_water_ml=40.0,
+    bypass_temperature="room temperature",
+)
+NOT_BREWABLE = AccountRecipe(
+    account_id="r-2",
+    name="Odd one",
+    dripper="cup type 9",
+    dose_g=float("nan"),
+    ratio=16.0,
+    grind=12.5,
+    grinder_speed_rpm=100.0,
+    pours=(replace(POUR, pattern="pattern 7"),),
+)
+
+
+class FakeAccount:
+    """Returns its recipes, or raises its error. Never reaches xBloom."""
+
+    def __init__(self, recipes: tuple[AccountRecipe, ...] = (BREWABLE, NOT_BREWABLE)) -> None:
+        self.recipes = recipes
+        self.error: Exception | None = None
+
+    async def fetch_recipes(self, email: str, password: str) -> list[AccountRecipe]:
+        assert (email, password) == (FAKE_EMAIL, FAKE_PASSWORD)
+        if self.error is not None:
+            raise self.error
+        return list(self.recipes)
+
+    def go_offline(self) -> None:
+        """Make the next sync fail as if xBloom couldn't be reached."""
+        self.error = AccountUnavailableError("xBloom couldn't be reached. Check the internet.")
+
+
+class FakeMachine:
+    """A machine status that the test sets."""
+
+    def __init__(self, status: MachineStatus | None = None) -> None:
+        self.status = status or MachineStatus(connected=True, firmware="V12.0D.500", busy=False)
+
+    async def machine_status(self) -> MachineStatus:
+        return self.status
+
+
+class FakeSync:
+    """A recipe sync that returns what the test sets, and records the timer."""
+
+    def __init__(self, result: SyncResult) -> None:
+        self.result = result
+        self.timer_started = asyncio.Event()
+        self.timer_cancelled = False
+
+    async def sync_now(self) -> SyncResult:
+        return self.result
+
+    async def run_on_timer(self) -> NoReturn:
+        self.timer_started.set()
+        try:
+            while True:
+                await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            self.timer_cancelled = True
+            raise
+
+
+@dataclass
+class SeededHub:
+    """A hub on a database with one sync done, and the fakes behind it."""
+
+    hub: Hub
+    account: FakeAccount
+    machine: FakeMachine
+
+
+def seeded_hub(engine: Engine) -> SeededHub:
+    """A hub whose database holds one brewable and one not-brewable recipe."""
+    migrate(engine)
+    account = FakeAccount()
+    syncer = RecipeSyncer(engine, SECRETS, account)
+    result = asyncio.run(syncer.sync_now())
+    assert result.ok, result.error
+    machine = FakeMachine()
+    hub = Hub(engine=engine, sync=syncer, machine=machine, about=lambda: FAKE_INFO)
+    return SeededHub(hub=hub, account=account, machine=machine)

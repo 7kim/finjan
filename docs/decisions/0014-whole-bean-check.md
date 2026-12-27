@@ -1,4 +1,4 @@
-# 0013: The hub stops a brew at the first pour when water starts before the grinder has run
+# 0014: The hub stops a brew at the first pour when water starts before the grinder has run
 
 - Status: Accepted; the notifications it reads are to check on the machine (#22)
 - Date: 27 Dec 2026
