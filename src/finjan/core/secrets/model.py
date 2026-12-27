@@ -43,18 +43,37 @@ class TailscaleKeys:
 
 
 @dataclass(frozen=True)
+class BackupKeys:
+    """The key the hub pushes the daily backup with (#48). Optional.
+
+    ``deploy_key`` is an SSH private key that the installer makes on the Pi.
+    Its public half is added to the backup repo alone, as a deploy key with
+    write access, so it reaches nothing else. See
+    ``docs/decisions/0027-daily-backup.md``.
+    """
+
+    deploy_key: Secret | None = None
+
+    def names_set(self) -> list[str]:
+        """Return the names of the keys that are set, never their values."""
+        return [name for name, value in vars(self).items() if value is not None]
+
+
+@dataclass(frozen=True)
 class Secrets:
     """Everything in the secrets file."""
 
     xbloom: dict[str, XBloomLogin] = field(default_factory=dict)
     ai: AiKeys = field(default_factory=AiKeys)
     tailscale: TailscaleKeys = field(default_factory=TailscaleKeys)
+    backup: BackupKeys = field(default_factory=BackupKeys)
 
     def all_secrets(self) -> list[Secret]:
         """Return every secret, for the log redaction."""
         found = [login.password for login in self.xbloom.values()]
         found.extend(value for value in vars(self.ai).values() if value is not None)
         found.extend(value for value in vars(self.tailscale).values() if value is not None)
+        found.extend(value for value in vars(self.backup).values() if value is not None)
         return found
 
     def summary(self) -> dict[str, list[str]]:
@@ -63,4 +82,5 @@ class Secrets:
             "xbloom_logins": sorted(self.xbloom),
             "ai_keys": self.ai.names_set(),
             "tailscale_keys": self.tailscale.names_set(),
+            "backup_keys": self.backup.names_set(),
         }

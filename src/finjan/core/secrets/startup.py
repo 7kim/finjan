@@ -40,4 +40,5 @@ def main(argv: list[str] | None = None) -> int:
     print(f"xBloom logins: {', '.join(summary['xbloom_logins']) or 'none'}")
     print(f"AI keys set: {', '.join(summary['ai_keys']) or 'none'}")
     print(f"Tailscale keys set: {', '.join(summary['tailscale_keys']) or 'none'}")
+    print(f"Backup keys set: {', '.join(summary['backup_keys']) or 'none'}")
     return 0

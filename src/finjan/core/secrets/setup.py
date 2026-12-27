@@ -90,14 +90,40 @@ def tailscale_text(key: str) -> str:
     )
 
 
+def backup_text(key: str) -> str:
+    """The ``[backup]`` table holding the backup's deploy key, with a blank line before it."""
+    return (
+        "\n"
+        "# Pushes the daily backup to the backup repo, and reaches nothing else (#48).\n"
+        "[backup]\n"
+        f"deploy_key = {toml_string(key)}\n"
+    )
+
+
 def add_tailscale_key(path: Path, key: str) -> None:
     """Add the ``[tailscale]`` table to the end of the secrets file at ``path``.
+
+    See :func:`append_table` for how the file is checked and kept safe.
+    """
+    append_table(path, tailscale_text(key), "The Tailscale key")
+
+
+def add_backup_key(path: Path, key: str) -> None:
+    """Add the ``[backup]`` table, with the backup's deploy key, to the end of the file (#48).
+
+    See :func:`append_table` for how the file is checked and kept safe.
+    """
+    append_table(path, backup_text(key), "The backup key")
+
+
+def append_table(path: Path, text: str, what: str) -> None:
+    """Add ``text``, one new table, to the end of the secrets file at ``path``.
 
     The file is opened without following links and checked like the loader
     checks it (a regular file of this user, mode 600 or 400) before anything is
     written. If the file doesn't load afterwards, for example because it already
-    has a ``[tailscale]`` table, it is cut back to what it was and a
-    :class:`SecretsError` says why.
+    has that table, it is cut back to what it was and a :class:`SecretsError`
+    says why. ``what`` names the value in that message.
     """
     fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
     with os.fdopen(fd, "r+b") as handle:
@@ -112,7 +138,7 @@ def add_tailscale_key(path: Path, key: str) -> None:
             handle.seek(size - 1)
             if handle.read(1) != b"\n":
                 ending = b"\n"
-        handle.write(ending + tailscale_text(key).encode("utf-8"))
+        handle.write(ending + text.encode("utf-8"))
         handle.flush()
         os.fsync(handle.fileno())
         try:
@@ -121,7 +147,7 @@ def add_tailscale_key(path: Path, key: str) -> None:
             handle.truncate(size)
             handle.flush()
             os.fsync(handle.fileno())
-            msg = f"The Tailscale key wasn't added, and the file was left as it was. {error}"
+            msg = f"{what} wasn't added, and the file was left as it was. {error}"
             raise SecretsFileInvalidError(msg) from None
 
 

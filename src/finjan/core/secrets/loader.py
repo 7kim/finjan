@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import finjan
-from finjan.core.secrets.model import AiKeys, Secrets, TailscaleKeys, XBloomLogin
+from finjan.core.secrets.model import AiKeys, BackupKeys, Secrets, TailscaleKeys, XBloomLogin
 from finjan.core.secrets.secret import Secret
 
 SECRETS_PATH_ENV = "FINJAN_SECRETS_PATH"
@@ -24,6 +24,7 @@ _TOML_POSITION = re.compile(r"\(at (?:line \d+, column \d+|end of document)\)")
 _XBLOOM_FIELDS = frozenset({"email", "password"})
 _AI_FIELDS = frozenset({"gemini_api_key", "claude_api_key", "openai_api_key", "chatgpt_token"})
 _TAILSCALE_FIELDS = frozenset({"auth_key"})
+_BACKUP_FIELDS = frozenset({"deploy_key"})
 _FIX_MODE = "Run: chmod 600 {path}"
 
 
@@ -163,11 +164,14 @@ def _check_file_info(info: os.stat_result, path: Path) -> None:
 
 
 def _parse(document: dict[str, Any], path: Path) -> Secrets:
-    _no_unknown_keys(document, frozenset({"xbloom", "ai", "tailscale"}), "the top level", path)
+    _no_unknown_keys(
+        document, frozenset({"xbloom", "ai", "tailscale", "backup"}), "the top level", path
+    )
     xbloom = _parse_xbloom(_table(document, "xbloom", path), path)
     ai = _parse_ai(_table(document, "ai", path), path)
     tailscale = _parse_tailscale(_table(document, "tailscale", path), path)
-    return Secrets(xbloom=xbloom, ai=ai, tailscale=tailscale)
+    backup = _parse_backup(_table(document, "backup", path), path)
+    return Secrets(xbloom=xbloom, ai=ai, tailscale=tailscale, backup=backup)
 
 
 def _parse_xbloom(table: dict[str, Any], path: Path) -> dict[str, XBloomLogin]:
@@ -204,6 +208,12 @@ def _parse_tailscale(table: dict[str, Any], path: Path) -> TailscaleKeys:
     _no_unknown_keys(table, _TAILSCALE_FIELDS, "[tailscale]", path)
     values = {name: Secret(_text(table, name, "[tailscale]", path)) for name in table}
     return TailscaleKeys(**values)
+
+
+def _parse_backup(table: dict[str, Any], path: Path) -> BackupKeys:
+    _no_unknown_keys(table, _BACKUP_FIELDS, "[backup]", path)
+    values = {name: Secret(_text(table, name, "[backup]", path)) for name in table}
+    return BackupKeys(**values)
 
 
 def _table(document: dict[str, Any], name: str, path: Path) -> dict[str, Any]:

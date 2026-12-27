@@ -24,6 +24,10 @@ finjan-secrets-check = "finjan.core.secrets.startup:main"
 finjan-secrets-setup = "finjan.core.secrets.setup:main"
 # Hand the Tailscale auth key from the secrets file to `tailscale up`, through a pipe (#29).
 finjan-tailscale-key = "finjan.core.secrets.tailscale_key:main"
+# Make the Pi's backup key once, keep it in the secrets file, print its public half (#48).
+finjan-backup-key = "finjan.core.backup.commands:key_main"
+# Run one backup now, by hand; the hub backs up once a day by itself (#48).
+finjan-backup = "finjan.core.backup.commands:run_main"
 # Start the hub: secrets, database, recipe sync and the API (#18).
 finjan-hub = "finjan.main:main"
 
