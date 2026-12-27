@@ -2275,7 +2275,7 @@
           "recipes"
         ],
         "summary": "Make a recipe in Finjan",
-        "description": "Checks the recipe against the machine's limits, then saves it for this profile (NFR-01). One outside the limits is refused with `recipe_outside_limits`, and `fields` names each field that failed, so the screen can show it there. Nothing is saved then. The guest keeps no recipes.",
+        "description": "Checks the recipe against the machine's limits, then saves it for this profile (NFR-01). One outside the limits is refused with `recipe_outside_limits`, and `fields` names each field that failed, so the screen can show it there. Nothing is saved then. The guest keeps no recipes. Once saved, the recipe is written to this profile's own xBloom account by a sync that starts after the answer (#44); `xbloom` says how that stands.",
         "operationId": "makeRecipe",
         "parameters": [
           {
@@ -2477,7 +2477,7 @@
           "recipes"
         ],
         "summary": "Change a recipe made in Finjan",
-        "description": "Replaces the whole recipe, after the same limits check as making one. One outside the limits is refused, naming each field in `fields`, and the saved recipe is unchanged. Only the profile that made it can change it: another profile's is `recipe_not_found`.",
+        "description": "Replaces the whole recipe, after the same limits check as making one. One outside the limits is refused, naming each field in `fields`, and the saved recipe is unchanged. Only the profile that made it can change it: another profile's is `recipe_not_found`. Once saved, the change is written over the same recipe in this profile's own xBloom account by a sync that starts after the answer (#44).",
         "operationId": "changeMadeRecipe",
         "parameters": [
           {
@@ -2794,7 +2794,7 @@
           "recipes"
         ],
         "summary": "Restore an earlier version of a recipe made in Finjan",
-        "description": "Makes that version the newest again: it is saved as a new version with the same settings, which names the one it restored. Every version stays. The restore is checked against the machine's limits like any save, so a version saved before the limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged then. Restoring the newest version saves it again as a new one.",
+        "description": "Makes that version the newest again: it is saved as a new version with the same settings, which names the one it restored. Every version stays. The restore is checked against the machine's limits like any save, so a version saved before the limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged then. Restoring the newest version saves it again as a new one. Like any save, the restored recipe is written to this profile's own xBloom account by a sync that starts after the answer (#44).",
         "operationId": "restoreMadeRecipeVersion",
         "parameters": [
           {
@@ -5662,6 +5662,10 @@
             "minimum": 1.0,
             "title": "Version",
             "description": "The number of the newest version, which is what this holds (#43). 1 when the recipe is made, then one more for each change or restore."
+          },
+          "xbloom": {
+            "$ref": "#/components/schemas/MadeRecipeInXBloom",
+            "description": "How the recipe stands in the maker's own xBloom account (FR-13)."
           }
         },
         "additionalProperties": false,
@@ -5673,10 +5677,80 @@
           "settings",
           "made_at",
           "changed_at",
-          "version"
+          "version",
+          "xbloom"
         ],
         "title": "MadeRecipe",
         "description": "A recipe a person made in Finjan. It belongs to the profile that made it."
+      },
+      "MadeRecipeInXBloom": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/XBloomState",
+            "description": "`written`: the newest save is in the account and shows in the maker's xBloom app. `waiting`: it goes there at this profile's next sync, which a save starts at once. `failed`: the last try failed; the recipe stays in Finjan and is tried again at the next sync. `no_account`: the profile has no xBloom account linked yet."
+          },
+          "account_recipe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Recipe Id",
+            "description": "The recipe's id in the account once written, as the brew list knows it."
+          },
+          "written_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Written At",
+            "description": "UTC. When the last write worked."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last try failed, for a person, when `failed`."
+          },
+          "failed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed At",
+            "description": "UTC. When that try failed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "account_recipe_id",
+          "written_at",
+          "error",
+          "failed_at"
+        ],
+        "title": "MadeRecipeInXBloom",
+        "description": "How a recipe made in Finjan stands in its maker's own xBloom account (#44)."
       },
       "MadeRecipeList": {
         "properties": {
@@ -6972,6 +7046,18 @@
             "type": "integer",
             "title": "Gone From Account",
             "description": "Local copies whose recipe is no longer in the account. They are kept."
+          },
+          "written": {
+            "type": "integer",
+            "title": "Written",
+            "description": "Recipes made in Finjan this run wrote to the account (#44).",
+            "default": 0
+          },
+          "write_failed": {
+            "type": "integer",
+            "title": "Write Failed",
+            "description": "Recipes made in Finjan this run couldn't write. They stay in Finjan and are tried again at the next sync.",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -7140,6 +7226,17 @@
         ],
         "title": "UsualChoice",
         "description": "The recipe to make a profile's usual."
+      },
+      "XBloomState": {
+        "type": "string",
+        "enum": [
+          "written",
+          "waiting",
+          "failed",
+          "no_account"
+        ],
+        "title": "XBloomState",
+        "description": "How a recipe made in Finjan stands in its maker's xBloom account (#44)."
       }
     }
   }

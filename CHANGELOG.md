@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipes made in Finjan go to the maker's own xBloom account (FR-13, US-11, #44): a new recipe is added there and a change is written over the same recipe, so it shows in that person's xBloom app. Each profile's sync writes its waiting recipes first, then reads the account, so the recipe is on that profile's brew list in the same run. A save starts that sync at once.
+- A write that fails leaves the recipe in Finjan, is logged, is shown on the recipe and is tried again at the next sync (#44).
+- `xbloom` on each made recipe (`written`, `waiting`, `failed`, `no_account`, with the recipe's id in the account and the last failure), `written` and `write_failed` on the sync answer and on each sync run, and migration 0027 (#44).
+- A line under each of "Recipes you made" on the iPhone saying whether it is in the person's xBloom app, in English and Arabic. Decision 0041 (#44).
 - Recipe versions (FR-16, #43): every save of a recipe made in Finjan is kept as a version, with who saved it, from where and when. The iPhone editor's History lists them, newest first, and restores any earlier one, which is saved as the newest after the limits check. No version is ever removed.
 - `made_recipe_versions` (migration 0026), `version` on each made recipe, and `GET /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions`, `GET .../versions/{number}` and `POST .../versions/{number}/restore`. A new error code, `recipe_version_not_found`, and a new activity log action, `recipe_version_restored`. Decision 0040 (#43).
 - Cup ratings (FR-29, #55): after a finished brew, the Pi touchscreen and the iPhone app show five scores, 1 to 5, and Skip. One tap saves the score for the brew's own profile; a second tap changes it. Skip sends nothing, and the next brew never waits on a rating.
