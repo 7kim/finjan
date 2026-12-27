@@ -132,8 +132,8 @@ check "hub listens on every address behind the firewall" \
     grep -qx 'Environment=FINJAN_HOST=0.0.0.0' /etc/systemd/system/finjan-hub.service.d/tailnet.conf
 check "hub needs the firewall" \
     grep -qx 'Requires=finjan-firewall.service' /etc/systemd/system/finjan-hub.service.d/tailnet.conf
-check "systemd sees the drop-in" \
-    bash -c 'systemctl cat finjan-hub.service | grep -qx "Environment=FINJAN_HOST=0.0.0.0"'
+check "the hub's unit with the drop-in passes systemd-analyze verify" \
+    systemd-analyze verify /etc/systemd/system/finjan-hub.service /etc/systemd/system/finjan-firewall.service
 check "firewall starts on boot" test -L /etc/systemd/system/sysinit.target.wants/finjan-firewall.service
 check "firewall is written for port 8000" grep -q 'tcp dport 8000 counter drop' /etc/finjan/firewall.nft
 check "firewall loads" nft -f /etc/finjan/firewall.nft
