@@ -32,7 +32,7 @@ from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_documen
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
-from tests.fake_hub import SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, SeededHub, seeded_hub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCUMENT_FILE = REPO_ROOT / DOCUMENT_PATH
@@ -103,6 +103,8 @@ class Case:
     query: dict[str, str] = field(default_factory=dict)
     remember: str | None = None
     """Keep the body in :data:`SEEN` under this name, for later cases."""
+    source: dict[str, str] | None = None
+    """The surface and AI headers. ``None`` sends the Pi's on every change (#27)."""
 
 
 def _health(body: dict[str, Any]) -> None:
@@ -271,6 +273,41 @@ def _the_first_brew(body: dict[str, Any]) -> None:
     assert (body["status"], body["ok"], body["failure"]) == ("finished", True, None)
 
 
+# --- Activity log cases (#27) ----------------------------------------------
+
+
+def _activity(body: dict[str, Any]) -> None:
+    entries = body["entries"]
+    ids = [entry["id"] for entry in entries]
+    assert ids == sorted(ids, reverse=True)
+    assert {entry["surface"] for entry in entries} == {"pi"}
+    assert {entry["ai"] for entry in entries} == {None}
+    actions = {entry["action"] for entry in entries}
+    assert {"recipes_synced", "brew_requested", "language_set"} <= actions
+    first_id = SEEN["first"]["request_id"]
+    for_first = [
+        (e["action"], e["ok"], e["outcome"]) for e in entries if e["request_id"] == first_id
+    ]
+    # Oldest first: asked for once (the retries with its key ask for nothing new), and
+    # a cancel refused because it had already started.
+    assert for_first[::-1] == [
+        ("brew_requested", True, "done"),
+        ("brew_request_cancelled", False, "brew_request_not_waiting"),
+    ]
+    asked = next(e for e in entries if e["request_id"] == first_id and e["ok"])
+    assert asked["brew_id"] == SEEN["first"]["brew"]["id"]
+    assert any(e["outcome"] == "low_water" and not e["ok"] for e in entries)
+
+
+def _only_the_guest(body: dict[str, Any]) -> None:
+    assert body["entries"]
+    assert {entry["profile"] for entry in body["entries"]} == {"guest"}
+
+
+def _no_entries(body: dict[str, Any]) -> None:
+    assert body == {"entries": []}
+
+
 # --- Profile cases (#26) ----------------------------------------------------
 
 
@@ -328,6 +365,7 @@ USUAL = f"{API_PREFIX}/profiles/{{profile_id}}/usual"
 FAVOURITE = f"{API_PREFIX}/profiles/{{profile_id}}/favourites/{{recipe_id}}"
 LANGUAGE = f"{API_PREFIX}/profiles/{{profile_id}}/language"
 PROFILE_BREWS = f"{API_PREFIX}/profiles/{{profile_id}}/brews"
+ACTIVITY = f"{API_PREFIX}/activity"
 HAKIM = {"profile_id": "hakim"}
 BROTHER = {"profile_id": "brother"}
 GUEST = {"profile_id": "guest"}
@@ -366,6 +404,23 @@ CASES = [
         502,
         before=_offline,
         check=_error("sync_failed"),
+    ),
+    Case(
+        "sync now with no surface",
+        "post",
+        SYNC,
+        422,
+        before=_online,
+        source={},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "sync now from MCP naming no AI",
+        "post",
+        SYNC,
+        422,
+        source={"Finjan-Surface": "mcp"},
+        check=_error("invalid_activity_source"),
     ),
     # A brew, retried with its key, a second one queued behind it, and cancels.
     Case(
@@ -469,6 +524,26 @@ CASES = [
         "post",
         BREWS,
         422,
+        json=R1,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "ask for a brew from the Pi naming an AI",
+        "post",
+        BREWS,
+        422,
+        headers=_key("contract-pi-ai"),
+        source={"Finjan-Surface": "pi", "Finjan-AI": "claude"},
+        json=R1,
+        check=_error("invalid_activity_source"),
+    ),
+    Case(
+        "ask for a brew from a surface Finjan doesn't know",
+        "post",
+        BREWS,
+        422,
+        headers=_key("contract-fax"),
+        source={"Finjan-Surface": "fax"},
         json=R1,
         check=_error("invalid_request"),
     ),
@@ -815,6 +890,40 @@ CASES = [
         query={"limit": "0"},
         check=_error("invalid_request"),
     ),
+    # The activity log (#27), last, so every action above is in it.
+    Case("read the activity log", "get", ACTIVITY, 200, query={"limit": "200"}, check=_activity),
+    Case(
+        "read the guest's activity",
+        "get",
+        ACTIVITY,
+        200,
+        query={"profile": "guest"},
+        check=_only_the_guest,
+    ),
+    Case(
+        "read the activity from MCP",
+        "get",
+        ACTIVITY,
+        200,
+        query={"surface": "mcp"},
+        check=_no_entries,
+    ),
+    Case(
+        "read an unknown profile's activity",
+        "get",
+        ACTIVITY,
+        404,
+        query={"profile": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "read the activity with a bad limit",
+        "get",
+        ACTIVITY,
+        422,
+        query={"limit": "0"},
+        check=_error("invalid_request"),
+    ),
 ]
 
 
@@ -836,10 +945,13 @@ def test_the_running_api_matches_the_document(running_hub: RunningHub, case: Cas
     params = dict(case.params)
     if case.before is not None:
         params |= case.before(running_hub) or {}
+    source = case.source
+    if source is None:
+        source = {} if case.method == "get" else FROM_PI
     response = httpx.request(
         case.method.upper(),
         running_hub.url + case.path.format(**params),
-        headers=case.headers,
+        headers={**source, **case.headers},
         json=case.json,
         params=case.query,
         timeout=10,

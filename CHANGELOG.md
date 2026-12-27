@@ -66,3 +66,7 @@ All notable changes to Finjan are recorded here. The format follows
 - Each profile keeps its own usual, favourites, language (`en` or `ar`, NFR-16), xBloom account link and brew history; the guest keeps nothing (#26).
 - Every brew in history now belongs to a profile that exists, and a brew for an unknown profile is refused before it queues (#26).
 - Profile endpoints: list and read profiles, set or clear the usual, mark and unmark favourites, set the language, and read one profile's brews, with the codes `profile_not_found` and `profile_keeps_nothing` (#26).
+- Activity log (FR-51): every core action that changes something writes exactly one entry, with what was done, when, for which profile, from which surface and, where an AI was involved, which AI, and whether it worked or the code it failed with (#27).
+- Every request that changes something sends a `Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved; the hub never guesses them, and refuses a change with no surface (`invalid_request`) or a surface and AI that don't fit (`invalid_activity_source`) (#27).
+- `GET /api/v1/activity`: the log, newest first, filtered by profile and by surface (#27).
+- `/log`: a simple activity log page for Hakim in the Pi's browser, with filters by profile and surface (#27).

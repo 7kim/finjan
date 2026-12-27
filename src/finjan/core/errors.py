@@ -58,6 +58,9 @@ class ErrorCode(StrEnum):
     """Finjan has no profile with that id (#26)."""
     PROFILE_KEEPS_NOTHING = "profile_keeps_nothing"
     """The guest profile keeps no favourites, usual, language or history (#26, Q-03)."""
+    INVALID_ACTIVITY_SOURCE = "invalid_activity_source"
+    """The request's surface and AI don't fit: one that acts through an AI named none,
+    or one with no AI named one (#27, FR-51)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -208,4 +211,16 @@ class ProfileKeepsNothingError(CoreError):
         self.name = name
         super().__init__(
             f"The {name} profile keeps no favourites, usual, language or history of its own."
+        )
+
+
+class InvalidActivitySourceError(CoreError):
+    """A request's surface and AI don't fit together (#27, FR-51)."""
+
+    code = ErrorCode.INVALID_ACTIVITY_SOURCE
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            "The request's surface and AI don't fit together, so Finjan can't log it.",
+            details=(reason,),
         )

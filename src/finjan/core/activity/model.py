@@ -1,0 +1,102 @@
+"""What an activity log entry is, and where an action came from (FR-51, #27)."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+
+from finjan.core.errors import InvalidActivitySourceError
+
+
+class Surface(StrEnum):
+    """Where a person asked for an action. Every request names its own; none is guessed."""
+
+    PI = "pi"
+    """The Pi touchscreen. Brewing by touch only, no AI or voice."""
+    IPHONE = "iphone"
+    """The iPhone web app's own buttons (stage 2)."""
+    GAHWAJI = "gahwaji"
+    """Gahwaji's chat or voice, inside the iPhone web app (stages 4 and 5)."""
+    MCP = "mcp"
+    """Claude or Codex, through Finjan's MCP server (stage 4)."""
+    WIDGET = "widget"
+    """The iPhone widget, through MCP (stage 5)."""
+    ALEXA = "alexa"
+    """The Alexa skill (stage 6)."""
+    SCHEDULE = "schedule"
+    """The morning schedule, run by the hub itself (stage 4)."""
+
+
+class AiName(StrEnum):
+    """The AI involved in an action, as the surface names it."""
+
+    GEMINI = "gemini"
+    OPENAI = "openai"
+    CLAUDE = "claude"
+    CODEX = "codex"
+
+
+AI_REQUIRED = frozenset({Surface.GAHWAJI, Surface.MCP, Surface.WIDGET})
+"""Surfaces that always act through an AI, so they must say which."""
+NO_AI = frozenset({Surface.PI, Surface.IPHONE, Surface.SCHEDULE})
+"""Surfaces with no AI in them, so naming one is a mistake."""
+
+
+@dataclass(frozen=True)
+class ActivitySource:
+    """Where an action came from: the surface and, where one was involved, the AI.
+
+    Raises :class:`~finjan.core.errors.InvalidActivitySourceError` when a
+    surface that always uses an AI names none, or one with no AI names one.
+    Alexa may name one or not.
+    """
+
+    surface: Surface
+    ai: AiName | None = None
+
+    def __post_init__(self) -> None:
+        if self.ai is None and self.surface in AI_REQUIRED:
+            raise InvalidActivitySourceError(
+                f"Say which AI asked: {self.surface.value} always acts through one."
+            )
+        if self.ai is not None and self.surface in NO_AI:
+            raise InvalidActivitySourceError(
+                f"{self.surface.value} has no AI in it, so it can't name {self.ai.value}."
+            )
+
+
+class ActivityAction(StrEnum):
+    """Every core action that writes an entry."""
+
+    BREW_REQUESTED = "brew_requested"
+    BREW_REQUEST_CANCELLED = "brew_request_cancelled"
+    RECIPES_SYNCED = "recipes_synced"
+    USUAL_SET = "usual_set"
+    USUAL_CLEARED = "usual_cleared"
+    FAVOURITE_ADDED = "favourite_added"
+    FAVOURITE_REMOVED = "favourite_removed"
+    LANGUAGE_SET = "language_set"
+
+
+DONE = "done"
+"""The outcome of an action that did what was asked. Otherwise it is the error code."""
+
+
+@dataclass(frozen=True)
+class ActivityEntry:
+    """One entry in the activity log."""
+
+    id: int
+    at: datetime
+    action: ActivityAction
+    profile: str
+    source: ActivitySource
+    outcome: str
+    """:data:`DONE`, or the stable error code the action failed with."""
+    recipe_id: str | None = None
+    request_id: int | None = None
+    brew_id: int | None = None
+    detail: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.outcome == DONE

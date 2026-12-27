@@ -1,0 +1,111 @@
+"""A simple activity log page for Hakim on the Pi (#27, FR-51).
+
+``/log`` shows the newest entries as a plain table, with links that filter by
+profile and by surface. It is one server-made page with no scripts, so it
+works in the Pi's browser offline. It reads the same core action as
+``GET /api/v1/activity`` and is no part of the API, so it stays out of the
+OpenAPI document. Times show in UTC until the screens are designed (#24).
+"""
+
+from html import escape
+from typing import Annotated
+from urllib.parse import urlencode
+
+from fastapi import FastAPI, Query, Request
+from fastapi.responses import HTMLResponse
+
+from finjan.core.activity import ActivityEntry, Surface
+from finjan.core.hub import Hub
+
+LOG_PATH = "/log"
+SHOWN = 100
+"""How many entries the page shows."""
+
+_STYLE = """
+body { font-family: system-ui, sans-serif; margin: 16px; background: #fff; color: #111; }
+h1 { font-size: 24px; margin: 0 0 12px; }
+nav { margin: 0 0 12px; line-height: 2.4; }
+nav a { display: inline-block; min-height: 48px; padding: 0 12px; margin-right: 4px;
+  border: 1px solid #555; border-radius: 6px; color: #111; text-decoration: none;
+  line-height: 48px; }
+nav a.on { background: #111; color: #fff; }
+table { border-collapse: collapse; width: 100%; font-size: 16px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ccc; vertical-align: top; }
+td.failed { color: #8b0000; font-weight: 600; }
+"""
+
+
+def _link(label: str, query: dict[str, str], *, on: bool) -> str:
+    href = LOG_PATH + ("?" + urlencode(query) if query else "")
+    css = ' class="on"' if on else ""
+    return f'<a href="{escape(href)}"{css}>{escape(label)}</a>'
+
+
+def _row(entry: ActivityEntry) -> str:
+    about = [
+        f"recipe {entry.recipe_id}" if entry.recipe_id else "",
+        f"request {entry.request_id}" if entry.request_id is not None else "",
+        f"brew {entry.brew_id}" if entry.brew_id is not None else "",
+        entry.detail or "",
+    ]
+    outcome = "done" if entry.ok else f"failed: {entry.outcome}"
+    cells = [
+        entry.at.strftime("%Y-%m-%d %H:%M:%S UTC"),
+        entry.action.value.replace("_", " "),
+        entry.profile,
+        entry.source.surface.value,
+        entry.source.ai.value if entry.source.ai is not None else "none",
+        outcome,
+        ", ".join(part for part in about if part),
+    ]
+    tds = "".join(f"<td>{escape(cell)}</td>" for cell in cells[:5])
+    css = "" if entry.ok else ' class="failed"'
+    return f"<tr>{tds}<td{css}>{escape(cells[5])}</td><td>{escape(cells[6])}</td></tr>"
+
+
+def render_log(
+    entries: list[ActivityEntry],
+    profiles: list[str],
+    profile: str | None,
+    surface: Surface | None,
+) -> str:
+    """The page for these entries, with the filters as they are set."""
+    keep_surface = {} if surface is None else {"surface": surface.value}
+    keep_profile = {} if profile is None else {"profile": profile}
+    by_profile = [_link("Everyone", keep_surface, on=profile is None)] + [
+        _link(name, {"profile": name, **keep_surface}, on=name == profile) for name in profiles
+    ]
+    by_surface = [_link("Every surface", keep_profile, on=surface is None)] + [
+        _link(each.value, {**keep_profile, "surface": each.value}, on=each is surface)
+        for each in Surface
+    ]
+    rows = "".join(_row(entry) for entry in entries) or (
+        '<tr><td colspan="7">Nothing logged yet.</td></tr>'
+    )
+    return (
+        "<!doctype html>"
+        '<html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>Finjan activity log</title><style>{_STYLE}</style></head><body>"
+        "<h1>Activity log</h1>"
+        f'<nav aria-label="Profile">{"".join(by_profile)}</nav>'
+        f'<nav aria-label="Surface">{"".join(by_surface)}</nav>'
+        "<table><thead><tr><th>When</th><th>What</th><th>Profile</th><th>Surface</th>"
+        "<th>AI</th><th>Outcome</th><th>About</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table></body></html>"
+    )
+
+
+def install_log_view(app: FastAPI) -> None:
+    """Serve the activity log page at :data:`LOG_PATH`."""
+
+    @app.get(LOG_PATH, include_in_schema=False, response_class=HTMLResponse)
+    def log_page(
+        request: Request,
+        profile: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        surface: Annotated[Surface | None, Query()] = None,
+    ) -> HTMLResponse:
+        hub: Hub = request.app.state.hub
+        entries = hub.activity(profile=profile, surface=surface, limit=SHOWN)
+        profiles = [each.id for each in hub.profiles()]
+        return HTMLResponse(render_log(entries, profiles, profile, surface))
