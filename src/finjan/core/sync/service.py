@@ -231,6 +231,7 @@ class RecipeSyncer:
         account: RecipeAccount,
         *,
         profile: str = DEFAULT_PROFILE,
+        login: str | None = None,
         interval: timedelta = SYNC_INTERVAL,
         sleep: Sleep = asyncio.sleep,
         now: Callable[[], datetime] = _utc_now,
@@ -239,10 +240,22 @@ class RecipeSyncer:
         self._secrets = secrets
         self._account = account
         self._profile = profile
+        self._login = profile if login is None else login
+        """The name of the ``[xbloom.<name>]`` login in the secrets file (#41)."""
         self._interval_s = interval.total_seconds()
         self._sleep = sleep
         self._now = now
         self._lock = asyncio.Lock()
+
+    @property
+    def profile(self) -> str:
+        """The profile whose recipes this syncs."""
+        return self._profile
+
+    @property
+    def login(self) -> str:
+        """The name of the login in the secrets file this signs in with."""
+        return self._login
 
     async def sync_once(self, trigger: SyncTrigger) -> SyncResult:
         """Run one sync, after any run already going. Never raises: a failure is returned."""
@@ -254,13 +267,14 @@ class RecipeSyncer:
 
     async def _sync(self, trigger: SyncTrigger, started: datetime) -> SyncResult:
         profile = self._profile
-        login = self._secrets.xbloom.get(profile)
+        login = self._secrets.xbloom.get(self._login)
         if login is None:
             return _failed(
                 profile,
                 trigger,
-                f"The secrets file has no xBloom login for {profile}. "
-                f"Add an [xbloom.{profile}] table with the email and password.",
+                f"The secrets file has no xBloom login {self._login} for {profile}. "
+                f"Add an [xbloom.{self._login}] table with the email and password, "
+                "then restart the hub.",
             )
         try:
             # The password leaves Finjan here, on its way to xBloom.

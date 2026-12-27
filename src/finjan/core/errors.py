@@ -58,6 +58,8 @@ class ErrorCode(StrEnum):
     """Finjan has no profile with that id (#26)."""
     PROFILE_KEEPS_NOTHING = "profile_keeps_nothing"
     """The guest profile keeps no favourites, usual, language or history (#26, Q-03)."""
+    NO_XBLOOM_ACCOUNT = "no_xbloom_account"
+    """The profile has no xBloom account linked, so it has no recipes to sync (#41)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -208,4 +210,16 @@ class ProfileKeepsNothingError(CoreError):
         self.name = name
         super().__init__(
             f"The {name} profile keeps no favourites, usual, language or history of its own."
+        )
+
+
+class NoXBloomAccountError(CoreError):
+    """The profile has no xBloom account linked, so there is nothing to sync (#41)."""
+
+    code = ErrorCode.NO_XBLOOM_ACCOUNT
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        super().__init__(
+            f"The {name} profile has no xBloom account linked, so it has no recipes to sync."
         )

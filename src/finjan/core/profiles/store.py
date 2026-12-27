@@ -17,6 +17,9 @@ from finjan.core.profiles.model import Language, Profile, ProfileRole
 from finjan.core.storage import ProfileFavouriteRow, ProfileRow
 from finjan.core.sync.local import RecipeNotBrewableError, get_local_recipe
 
+PROFILE_NAME_LENGTH = 64
+"""The longest name a profile can show, as ``profiles.name`` holds."""
+
 XBLOOM_LOGIN_NAME = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 """A login's name in the secrets file, as the secrets loader accepts it."""
 
@@ -202,6 +205,48 @@ def set_xbloom_login(engine: Engine, profile_id: str, login_name: str | None) ->
         raise ValueError(msg)
     with Session(engine) as session:
         row = _row_that_keeps_data(session, profile_id)
+        if login_name is not None:
+            other = session.scalars(
+                select(ProfileRow).where(
+                    ProfileRow.xbloom_login == login_name, ProfileRow.id != profile_id
+                )
+            ).one_or_none()
+            if other is not None:
+                # One account syncing into two lists would mix two people's recipes.
+                msg = f"The xBloom login {login_name!r} is already linked to {other.name}."
+                raise ValueError(msg)
         row.xbloom_login = login_name
+        session.commit()
+        return _profile(session, row)
+
+
+def linked_xbloom_logins(engine: Engine) -> dict[str, str]:
+    """Each profile that has its own xBloom account, and the name of its login.
+
+    In the order the Pi lists the profiles. The guest never has one.
+    """
+    with Session(engine) as session:
+        rows = session.scalars(
+            select(ProfileRow)
+            .where(ProfileRow.xbloom_login.is_not(None))
+            .order_by(ProfileRow.position, ProfileRow.id)
+        )
+        return {row.id: row.xbloom_login for row in rows if row.xbloom_login is not None}
+
+
+def rename_profile(engine: Engine, profile_id: str, name: str) -> Profile:
+    """Change the name a person taps on the Pi. Surrounding spaces are dropped.
+
+    Raises:
+        ProfileNotFoundError: No such profile.
+        ValueError: The name is empty or longer than 64 characters.
+    """
+    name = name.strip()
+    if not name or len(name) > PROFILE_NAME_LENGTH:
+        msg = f"A profile's name must be 1 to {PROFILE_NAME_LENGTH} characters."
+        raise ValueError(msg)
+    with Session(engine) as session:
+        row = _row(session, profile_id)
+        row.name = name
         session.commit()
         return _profile(session, row)

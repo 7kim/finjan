@@ -33,6 +33,7 @@ from finjan.core.errors import (
     MachineHeldError,
     NoMachineError,
     NotOnStandbyError,
+    NoXBloomAccountError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
     SyncFailedError,
@@ -103,6 +104,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (BrewNotFoundError(9), ErrorCode.BREW_NOT_FOUND, 404),
     (ProfileNotFoundError("cousin"), ErrorCode.PROFILE_NOT_FOUND, 404),
     (ProfileKeepsNothingError("Guest"), ErrorCode.PROFILE_KEEPS_NOTHING, 409),
+    (NoXBloomAccountError("Brother"), ErrorCode.NO_XBLOOM_ACCOUNT, 409),
 ]
 
 

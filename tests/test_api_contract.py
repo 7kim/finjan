@@ -274,13 +274,23 @@ def _the_first_brew(body: dict[str, Any]) -> None:
 # --- Profile cases (#26) ----------------------------------------------------
 
 
+def _no_recipes_yet(body: dict[str, Any]) -> None:
+    assert body == {"recipes": [], "last_sync": None}
+
+
+def _brothers_failed_sync(body: dict[str, Any]) -> None:
+    # The brother's login isn't in the fake secrets file, so his run fails on its own.
+    assert body["error"]["code"] == "sync_failed"
+    assert "[xbloom.brother]" in body["error"]["details"][0]
+
+
 def _three_profiles(body: dict[str, Any]) -> None:
     profiles = body["profiles"]
     assert [p["id"] for p in profiles] == ["hakim", "brother", "guest"]
     assert [p["role"] for p in profiles] == ["owner", "member", "guest"]
     assert [p["admin"] for p in profiles] == [True, False, False]
     assert [p["keeps_data"] for p in profiles] == [True, True, False]
-    assert [p["has_xbloom_account"] for p in profiles] == [True, False, False]
+    assert [p["has_xbloom_account"] for p in profiles] == [True, True, False]
 
 
 def _hakim(body: dict[str, Any]) -> None:
@@ -328,6 +338,8 @@ USUAL = f"{API_PREFIX}/profiles/{{profile_id}}/usual"
 FAVOURITE = f"{API_PREFIX}/profiles/{{profile_id}}/favourites/{{recipe_id}}"
 LANGUAGE = f"{API_PREFIX}/profiles/{{profile_id}}/language"
 PROFILE_BREWS = f"{API_PREFIX}/profiles/{{profile_id}}/brews"
+PROFILE_RECIPES = f"{API_PREFIX}/profiles/{{profile_id}}/recipes"
+PROFILE_SYNC = f"{API_PREFIX}/profiles/{{profile_id}}/recipes/sync"
 HAKIM = {"profile_id": "hakim"}
 BROTHER = {"profile_id": "brother"}
 GUEST = {"profile_id": "guest"}
@@ -813,6 +825,73 @@ CASES = [
         422,
         HAKIM,
         query={"limit": "0"},
+        check=_error("invalid_request"),
+    ),
+    # Each profile's own recipes and sync (#41), after the brother's history.
+    Case("sync Hakim's recipes", "post", PROFILE_SYNC, 200, HAKIM, before=_online, check=_synced),
+    Case("list Hakim's recipes", "get", PROFILE_RECIPES, 200, HAKIM, check=_recipe_list),
+    Case(
+        "list the brother's recipes before his first sync",
+        "get",
+        PROFILE_RECIPES,
+        200,
+        BROTHER,
+        check=_no_recipes_yet,
+    ),
+    Case(
+        "list the guest's recipes",
+        "get",
+        PROFILE_RECIPES,
+        409,
+        GUEST,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "list an unknown profile's recipes",
+        "get",
+        PROFILE_RECIPES,
+        404,
+        NOBODY,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "list recipes with a too-long profile id",
+        "get",
+        PROFILE_RECIPES,
+        422,
+        TOO_LONG,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "sync the brother's recipes with no login on the Pi",
+        "post",
+        PROFILE_SYNC,
+        502,
+        BROTHER,
+        check=_brothers_failed_sync,
+    ),
+    Case(
+        "sync the guest's recipes",
+        "post",
+        PROFILE_SYNC,
+        409,
+        GUEST,
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "sync an unknown profile's recipes",
+        "post",
+        PROFILE_SYNC,
+        404,
+        NOBODY,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "sync with a too-long profile id",
+        "post",
+        PROFILE_SYNC,
+        422,
+        TOO_LONG,
         check=_error("invalid_request"),
     ),
 ]

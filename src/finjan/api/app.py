@@ -400,6 +400,40 @@ def list_profile_brews(
     )
 
 
+@router.get(
+    "/profiles/{profile_id}/recipes",
+    operation_id="listProfileRecipes",
+    tags=["profiles"],
+    summary="One profile's own synced recipes",
+    description="The local copies synced from this profile's own xBloom account, by name, "
+    "brewable or not, and its newest sync run. The guest keeps none.",
+    responses=documented(*_PROFILE_WRITE_ERRORS),
+)
+def list_profile_recipes(hub: HubDep, profile_id: ProfileId) -> RecipeList:
+    found = hub.profile_recipes(profile_id)
+    return RecipeList(
+        recipes=[RecipeSummary.from_core(local) for local in found.recipes],
+        last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
+    )
+
+
+@router.post(
+    "/profiles/{profile_id}/recipes/sync",
+    operation_id="syncProfileRecipesNow",
+    tags=["profiles"],
+    summary="Sync one profile's recipes now",
+    description="Signs in to this profile's own xBloom account and syncs its recipes into its "
+    "own list. Waits for a run of this profile's already going. When it fails, this "
+    "profile's local recipes are unchanged and still brew, and no other profile's sync is "
+    "touched.",
+    responses=documented(
+        *_PROFILE_WRITE_ERRORS, ErrorCode.NO_XBLOOM_ACCOUNT, ErrorCode.SYNC_FAILED
+    ),
+)
+async def sync_profile_recipes_now(hub: HubDep, profile_id: ProfileId) -> SyncOutcome:
+    return SyncOutcome.from_core(await hub.sync_now(profile_id))
+
+
 def _build(*, run_background: bool) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

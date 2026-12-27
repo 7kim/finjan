@@ -29,7 +29,10 @@ from finjan.core.storage import RecipeSyncRunRow, SyncedRecipeRow
 from finjan.core.sync.convert import known
 
 DEFAULT_PROFILE = "hakim"
-"""Stage 1 syncs Hakim's account only. The brother's comes in stage 2 (#41)."""
+"""Hakim's profile: the one stage 1 synced, and the default for the stage 1 calls.
+
+Every profile with its own xBloom account syncs into its own list (#41,
+``finjan.core.profiles.ProfileSyncs``)."""
 
 
 class LocalRecipeNotFoundError(CoreError, LookupError):
