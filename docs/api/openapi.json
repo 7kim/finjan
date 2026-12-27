@@ -2917,6 +2917,309 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/shared-recipes/preview": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Show the recipe an xBloom share link names, before adding it",
+        "description": "Reads the recipe from xBloom's share page and checks it against the machine's limits. Nothing is saved, and nothing is logged. `can_save` says whether saving would add it as it is; `problems` names each setting outside the limits. A text that isn't a share link is `share_link_invalid`, a link xBloom has no recipe for is `shared_recipe_not_found`, and xBloom out of reach is `xbloom_unavailable`. The guest keeps no recipes.",
+        "operationId": "previewSharedRecipe",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRecipePreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `shared_recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `share_link_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `xbloom_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/shared-recipes": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Add the recipe an xBloom share link names to this profile's recipes",
+        "description": "Reads the link again, checks the recipe against the machine's limits, then saves it as one of this profile's recipes made in Finjan (NFR-01). One outside the limits is `recipe_outside_limits`, naming each field in `fields`; one with settings Finjan can't read is `shared_recipe_unreadable`. Nothing is saved then. The guest keeps no recipes. Once saved, the recipe is written to this profile's own xBloom account by a sync that starts after the answer, like any recipe made in Finjan (#44).",
+        "operationId": "addSharedRecipe",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeRecipe"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `shared_recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`, `recipe_outside_limits`, `share_link_invalid`, `shared_recipe_unreadable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `xbloom_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shared-recipes/read-qr": {
+      "post": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Read the share link in a picture of a QR code",
+        "description": "The body is the picture as one grey level per pixel (0 to 255), row by row, `width` times `height` bytes, sent as `application/octet-stream`. The iPhone makes it from a photo, so the hub needs no image library. Nothing is saved. A picture with no code Finjan can read, or whose size doesn't match its bytes, is `qr_code_unreadable`.",
+        "operationId": "readQrCode",
+        "parameters": [
+          {
+            "name": "width",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "description": "The picture's size in pixels.",
+              "title": "Width"
+            },
+            "description": "The picture's size in pixels."
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "description": "The picture's size in pixels.",
+              "title": "Height"
+            },
+            "description": "The picture's size in pixels."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCodeText"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `qr_code_unreadable`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/live-brew": {
       "get": {
         "tags": [
@@ -4222,7 +4525,8 @@
           "recipe_made",
           "recipe_changed",
           "cup_rated",
-          "recipe_version_restored"
+          "recipe_version_restored",
+          "recipe_added_from_link"
         ],
         "title": "ActivityAction",
         "description": "Every core action that writes an entry."
@@ -5127,6 +5431,11 @@
           "brew_not_rateable",
           "not_your_brew",
           "rating_out_of_range",
+          "share_link_invalid",
+          "shared_recipe_not_found",
+          "xbloom_unavailable",
+          "qr_code_unreadable",
+          "shared_recipe_unreadable",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -6150,6 +6459,22 @@
         "title": "ProfileRole",
         "description": "What a profile may do on the Pi."
       },
+      "QrCodeText": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "title": "Link",
+            "description": "The code's text. Preview it as a share link: the hub doesn't check it here."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "title": "QrCodeText",
+        "description": "What a picture's QR code holds."
+      },
       "ReadyAnswer": {
         "properties": {
           "said_by": {
@@ -6935,6 +7260,76 @@
         ],
         "title": "SaidBy",
         "description": "Who decided the answer: a person, or an AI on its own."
+      },
+      "SharedLink": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Link",
+            "description": "An xBloom share link, a share message with one in it, or a bare share id.",
+            "examples": [
+              "https://share-h5.xbloom.com/?id=7G6KCNhtht2+zWbf9U7Vnw=="
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "title": "SharedLink",
+        "description": "What a person pasted, or what a QR code held: an xBloom share link or a share message."
+      },
+      "SharedRecipePreview": {
+        "properties": {
+          "share_id": {
+            "type": "string",
+            "title": "Share Id",
+            "description": "The recipe's id in its share link."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecipeSettings"
+          },
+          "can_save": {
+            "type": "boolean",
+            "title": "Can Save",
+            "description": "True when saving would add it as it is. False while a setting is outside the machine's limits or can't be read: saving refuses it then."
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorField"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Each setting outside the machine's limits, named by field as an error's `fields` are. Empty when it is inside them."
+          },
+          "unreadable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable",
+            "description": "What Finjan couldn't read in xBloom's copy, in plain words. Usually empty."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "share_id",
+          "name",
+          "settings",
+          "can_save",
+          "problems",
+          "unreadable"
+        ],
+        "title": "SharedRecipePreview",
+        "description": "A shared recipe as saving would add it. Nothing is saved yet."
       },
       "SignInCode": {
         "properties": {

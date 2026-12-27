@@ -350,6 +350,21 @@ h3 {
   font-weight: 600;
 }
 
+/* Adding a friend's recipe (#45): the preview's lines, and lines that follow Finjan's own. */
+#shared-message,
+#shared-note {
+  white-space: pre-line;
+}
+
+.lines {
+  margin: 0 0 8px;
+  padding-inline-start: 20px;
+}
+
+.lines li {
+  margin: 4px 0;
+}
+
 /* Rate the cup after it brews (#55): five scores in a row, the tapped one filled in. */
 .rating {
   display: grid;

@@ -22,6 +22,7 @@ from finjan.core.secrets import Secret, Secrets, XBloomLogin
 from finjan.core.storage import migrate
 from finjan.core.sync import SyncResult
 from finjan.driver.account import AccountPour, AccountRecipe, AccountUnavailableError
+from finjan.driver.shared import NoSharedRecipeError, ShareLinkUnavailableError
 from finjan.driver.simulator import SimulatedDriver, SimulatedStudio
 
 FAKE_EMAIL = "hakim@example.invalid"
@@ -88,6 +89,43 @@ class FakeAccount:
         self.error = AccountUnavailableError("xBloom couldn't be reached. Check the internet.")
 
 
+SHARED_ID = "7G6KCNhtht2+zWbf9U7Vnw=="
+"""A made-up share id. :class:`FakeSharedRecipes` has a brewable recipe under it."""
+SHARED_LINK = f"https://share-h5.xbloom.com/?id={SHARED_ID}"
+"""A made-up xBloom share link, in the shape the xBloom app shares."""
+OUTSIDE_ID = "OutsideTheLimits01=="
+"""A made-up share id whose recipe is outside the machine's limits."""
+UNREADABLE_ID = "CantBeRead0000001=="
+"""A made-up share id whose recipe has a setting Finjan can't read."""
+GONE_ID = "RemovedFromXBloom1=="
+"""A made-up share id xBloom has no recipe for."""
+OFFLINE_ID = "XBloomIsOffline001=="
+"""A made-up share id for which xBloom can't be reached."""
+SHARED = replace(BREWABLE, account_id="901", name="Friend's ring pour")
+
+
+class FakeSharedRecipes:
+    """Shared recipes by share id, from made-up values. Never reaches xBloom."""
+
+    def __init__(self) -> None:
+        self.recipes: dict[str, AccountRecipe] = {
+            SHARED_ID: SHARED,
+            OUTSIDE_ID: replace(SHARED, name="Too strong", dose_g=40.0),
+            UNREADABLE_ID: replace(
+                SHARED, name="Odd agitation", problems=("pour 1 agitation has the setting 7",)
+            ),
+        }
+        self.asked: list[str] = []
+
+    async def fetch_shared(self, share_id: str) -> AccountRecipe:
+        self.asked.append(share_id)
+        if share_id == OFFLINE_ID:
+            raise ShareLinkUnavailableError("xBloom couldn't be reached (made up).")
+        if share_id not in self.recipes:
+            raise NoSharedRecipeError("xBloom has no recipe at this link (made up).")
+        return self.recipes[share_id]
+
+
 class FakeMachine:
     """A machine status that the test sets."""
 
@@ -132,6 +170,8 @@ class SeededHub:
     """The simulated machine the hub brews on. Its status isn't the hub's: that's ``machine``."""
     live: LiveBrew
     """The running brew's live status, on ``driver``'s events (#35)."""
+    shares: FakeSharedRecipes
+    """The shared recipes the hub reads share links from (#45)."""
 
     @property
     def studio(self) -> SimulatedStudio:
@@ -148,6 +188,7 @@ def seeded_hub(
     result = asyncio.run(syncer.sync_now())
     assert result.ok, result.error
     machine = FakeMachine()
+    shares = FakeSharedRecipes()
     driver = SimulatedDriver()
     live = LiveBrew(driver, stale_after_s=stale_after_s)
     hub = Hub(
@@ -157,8 +198,11 @@ def seeded_hub(
         about=lambda: FAKE_INFO,
         queue=brew_queue(engine, driver, ready=ready),
         live=live,
+        shares=shares,
     )
-    return SeededHub(hub=hub, account=account, machine=machine, driver=driver, live=live)
+    return SeededHub(
+        hub=hub, account=account, machine=machine, driver=driver, live=live, shares=shares
+    )
 
 
 async def until_asked(hub: Hub, request_id: int, within_s: float = 10) -> None:
