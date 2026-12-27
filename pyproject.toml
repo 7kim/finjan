@@ -126,6 +126,8 @@ source_modules = [
     "finjan.driver.events",
     "finjan.driver.firmware",
     "finjan.driver.xbloom_driver",
+    "finjan.driver.refusals",
+    "finjan.driver.simulator",
 ]
 forbidden_modules = ["xbloom", "bleak", "bleak_retry_connector"]
 allow_indirect_imports = true
