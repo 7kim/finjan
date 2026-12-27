@@ -35,9 +35,9 @@ from finjan.core.idle import IdleScreen as CoreIdleScreen
 from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
+from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
 from finjan.core.made_recipes import XBloomCopy as CoreXBloomCopy
 from finjan.core.made_recipes import XBloomState
-from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
