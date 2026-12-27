@@ -107,6 +107,14 @@ from finjan.core.errors import (
     SignInCodeWrongError,
     SyncFailedError,
 )
+from finjan.core.idle import (
+    NO_BEAN_STOCK,
+    NO_SCHEDULE,
+    BeansLeftSource,
+    IdleScreen,
+    NextBrew,
+    NextBrewSource,
+)
 from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.made_recipes import (
     MadeRecipe,
@@ -311,6 +319,8 @@ class Hub:
         backup: BackupRunner | None = None,
         restore: RestoreTester | None = None,
         clock: Callable[[], datetime] = _now,
+        schedule: NextBrewSource = NO_SCHEDULE,
+        beans: BeansLeftSource = NO_BEAN_STOCK,
     ) -> None:
         self._engine = engine
         self._sync = sync
@@ -332,6 +342,10 @@ class Hub:
         """Log entry ids of brew requests still waiting for their brew, by request id."""
         self._ready = _ready_gate(queue)
         """The ready check the queue's brew action runs (#28). None with no machine."""
+        self._schedule = schedule
+        """The next scheduled brew, for the idle screen (#37). Nothing until #65."""
+        self._beans = beans
+        """The beans left, for the idle screen (#37). Not counted until #51."""
 
     def info(self) -> HubInfo:
         """The hub's version and the xbloom-py version it runs on."""
@@ -625,6 +639,32 @@ class Hub:
             ):
                 raise NotYourBrewError(brew_id)
         return self.rate_brew(brew_id, score, source=source)
+
+    # --- The Pi's idle screen (#37) -------------------------------------------
+
+    def idle_screen(self) -> IdleScreen:
+        """The next scheduled brew and the beans left, for the Pi's idle screen (FR-05).
+
+        Only reads, so nothing is logged. A scheduled brew already past, or one
+        for a profile the hub doesn't have, isn't shown as the next one.
+        """
+        now = self._clock()
+        scheduled = self._schedule.next_brew(now)
+        next_brew = None
+        if scheduled is not None and scheduled.at >= now:
+            try:
+                profile = self.profile(scheduled.profile_id)
+            except ProfileNotFoundError:
+                profile = None
+            if profile is not None:
+                next_brew = NextBrew(
+                    at=scheduled.at,
+                    profile_id=profile.id,
+                    profile_name=profile.name,
+                    recipe_id=scheduled.recipe_id,
+                    recipe_name=scheduled.recipe_name,
+                )
+        return IdleScreen(next_brew=next_brew, beans=self._beans.beans_left())
 
     # --- Profiles (#26) -----------------------------------------------------
 

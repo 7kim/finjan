@@ -139,6 +139,50 @@ main {
   touch-action: manipulation;
 }
 
+/* The idle screen (#37, FR-05) sits above the names on "Who's brewing?". The clock
+ * reads from about 1 metre (NFR-17, proposed): 180 px digits are about 11 mm tall
+ * on the 5-inch Touch Display 2. It is not a control, so a tap on it does nothing;
+ * a name is the one tap that leaves the idle screen. */
+.idle {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-block-end: var(--gap);
+  text-align: center;
+}
+
+.clock {
+  font-size: 180px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+
+.today {
+  font-size: 30px;
+  color: var(--muted);
+}
+
+.idle-lines {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 40px;
+  margin-block-start: 8px;
+  font-size: 26px;
+}
+
+.idle-line .label {
+  color: var(--muted);
+  margin-inline-end: 8px;
+}
+
+.idle-line .value.is-low {
+  color: var(--warn);
+}
+
 /* "Who's brewing?" (#32): one large button per person, the first tap of three. */
 .people {
   list-style: none;
