@@ -103,6 +103,9 @@ class Case:
     query: dict[str, str] = field(default_factory=dict)
     remember: str | None = None
     """Keep the body in :data:`SEEN` under this name, for later cases."""
+    stream_events: int = 0
+    """For a server-sent events stream: how many events to read. Each event's data
+    must match the document, and ``check`` gets ``{"events": [...]}``."""
 
 
 def _health(body: dict[str, Any]) -> None:
@@ -320,6 +323,34 @@ def _no_brews(body: dict[str, Any]) -> None:
     assert body == {"brews": []}
 
 
+# --- The live brew (#35) ----------------------------------------------------
+
+
+def _live_idle(body: dict[str, Any]) -> None:
+    assert (body["phase"], body["brew_id"], body["stale"]) == ("idle", None, False)
+    assert (body["pour"], body["grams"], body["seconds_left"]) == (None, None, None)
+
+
+def _live_idle_stream(body: dict[str, Any]) -> None:
+    (first,) = body["events"]
+    _live_idle(first)
+
+
+def _live_brewing(body: dict[str, Any]) -> None:
+    assert body["phase"] == "brewing"
+    assert body["brew_id"] == SEEN["first"]["brew"]["id"]
+    assert (body["recipe_id"], body["recipe_name"], body["pours"]) == ("r-1", "House omni", 2)
+    assert body["stale"] is False
+
+
+def _live_brewing_stream(body: dict[str, Any]) -> None:
+    events = body["events"]
+    for event in events:
+        _live_brewing(event)
+    sequences = [event["sequence"] for event in events]
+    assert sequences == sorted(set(sequences))
+
+
 RECIPE = f"{API_PREFIX}/recipes/{{recipe_id}}"
 SYNC = f"{API_PREFIX}/recipes/sync"
 BREWS = f"{API_PREFIX}/brews"
@@ -338,11 +369,22 @@ BROTHER = {"profile_id": "brother"}
 GUEST = {"profile_id": "guest"}
 NOBODY = {"profile_id": "cousin"}
 TOO_LONG = {"profile_id": "x" * 33}
+LIVE = f"{API_PREFIX}/live-brew"
+LIVE_STREAM = f"{API_PREFIX}/live-brew/stream"
 
 CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
     Case("list recipes", "get", f"{API_PREFIX}/recipes", 200, check=_recipe_list),
+    Case("read the live brew before any brew", "get", LIVE, 200, check=_live_idle),
+    Case(
+        "stream the live brew before any brew",
+        "get",
+        LIVE_STREAM,
+        200,
+        stream_events=1,
+        check=_live_idle_stream,
+    ),
     Case("read a brewable recipe", "get", RECIPE, 200, {"recipe_id": "r-1"}, check=_brewable),
     Case(
         "read a not-brewable recipe", "get", RECIPE, 200, {"recipe_id": "r-2"}, check=_not_brewable
@@ -394,6 +436,15 @@ CASES = [
         check=_same_as_first,
     ),
     Case("read the queue while a brew runs", "get", QUEUE, 200, check=_busy_with_first),
+    Case("read the live brew while a brew runs", "get", LIVE, 200, check=_live_brewing),
+    Case(
+        "stream the live brew while a brew runs",
+        "get",
+        LIVE_STREAM,
+        200,
+        stream_events=3,
+        check=_live_brewing_stream,
+    ),
     Case(
         "ask for a second brew while the first runs",
         "post",
@@ -830,9 +881,48 @@ def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:
         f"{case.method.upper()} {case.path} returned {case.status}, "
         f"which the OpenAPI document doesn't list ({', '.join(responses)})"
     )
-    schema: dict[str, Any] = responses[str(case.status)]["content"]["application/json"]["schema"]
+    content = responses[str(case.status)]["content"]
+    if case.stream_events:
+        item = content["text/event-stream"]["itemSchema"]
+        schema: dict[str, Any] = item["properties"]["data"]["contentSchema"]
+    else:
+        schema = content["application/json"]["schema"]
     # Resolve "#/components/..." against the whole document.
     return {**schema, "components": document["components"]}
+
+
+def _read_events(response: httpx.Response, count: int) -> list[Any]:
+    """The data of the first ``count`` server-sent events, read as JSON."""
+    events: list[Any] = []
+    data: list[str] = []
+    for line in response.iter_lines():
+        if line.startswith("data:"):
+            data.append(line.removeprefix("data:").removeprefix(" "))
+        elif not line and data:
+            events.append(json.loads("\n".join(data)))
+            data = []
+            if len(events) == count:
+                break
+    return events
+
+
+def _call(running_hub: RunningHub, case: Case, url: str) -> tuple[httpx.Response, Any]:
+    if not case.stream_events:
+        response = httpx.request(
+            case.method.upper(),
+            url,
+            headers=case.headers,
+            json=case.json,
+            params=case.query,
+            timeout=10,
+        )
+        assert response.status_code == case.status, response.text
+        assert response.headers["content-type"] == "application/json"
+        return response, response.json()
+    with httpx.stream(case.method.upper(), url, headers=case.headers, timeout=10) as response:
+        assert response.status_code == case.status
+        assert response.headers["content-type"].startswith("text/event-stream")
+        return response, {"events": _read_events(response, case.stream_events)}
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
@@ -841,21 +931,14 @@ def test_the_running_api_matches_the_document(running_hub: RunningHub, case: Cas
     params = dict(case.params)
     if case.before is not None:
         params |= case.before(running_hub) or {}
-    response = httpx.request(
-        case.method.upper(),
-        running_hub.url + case.path.format(**params),
-        headers=case.headers,
-        json=case.json,
-        params=case.query,
-        timeout=10,
-    )
-    assert response.status_code == case.status, response.text
-    assert response.headers["content-type"] == "application/json"
-    body = response.json()
-    errors = sorted(
-        Draft202012Validator(_schema(document, case)).iter_errors(body), key=lambda e: e.path
-    )
-    assert not errors, "\n".join(f"{list(e.path)}: {e.message}" for e in errors)
+    _response, body = _call(running_hub, case, running_hub.url + case.path.format(**params))
+    validator = Draft202012Validator(_schema(document, case))
+    bodies = body["events"] if case.stream_events else [body]
+    if case.stream_events:
+        assert len(bodies) == case.stream_events, "the stream ended early"
+    for one in bodies:
+        errors = sorted(validator.iter_errors(one), key=lambda e: e.path)
+        assert not errors, "\n".join(f"{list(e.path)}: {e.message}" for e in errors)
     if case.check is not None:
         case.check(body)
     if case.remember is not None:
@@ -911,7 +994,12 @@ def test_every_operation_has_a_stable_id_and_typed_responses() -> None:
             assert method in METHODS
             ids.append(operation["operationId"])
             for status, response in operation["responses"].items():
-                schema = response["content"]["application/json"]["schema"]
+                content = response["content"]
+                if status == "200" and "text/event-stream" in content:
+                    data = content["text/event-stream"]["itemSchema"]["properties"]["data"]
+                    schema = data["contentSchema"]
+                else:
+                    schema = content["application/json"]["schema"]
                 assert "$ref" in schema, f"{operation['operationId']} {status} isn't a model"
                 if not status.startswith("2"):
                     assert schema["$ref"] == "#/components/schemas/ErrorResponse"
