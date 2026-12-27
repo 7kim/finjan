@@ -145,10 +145,12 @@ def main() -> None:
     # before anything can brew, and never resumed (#40, decision 0025).
     interrupt_unfinished_brews(engine)
     name_the_brother(engine)
+    account = XBloomAccount()
     hub = Hub(
         engine=engine,
         # Each profile with its own xBloom account syncs on its own (#41).
-        sync=ProfileSyncs(engine, secrets, XBloomAccount()),
+        # Each also writes the recipes its profile made in Finjan to that account (#44).
+        sync=ProfileSyncs(engine, secrets, account, writer=account),
         machine=status_source(driver),
         # The brew action and the status read the same driver (decision 0016).
         queue=None if driver is None else brew_queue(engine, driver),

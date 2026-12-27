@@ -5,6 +5,10 @@
 // made it and there is still no profile picker. The editor sends what was typed;
 // the hub checks it against the machine's limits and names each field that
 // failed (decision 0033), and the editor shows that next to the field.
+//
+// A recipe's History (#43) lists every version the hub kept, newest first, with
+// who saved it, from where and when, and restores any earlier one, which the hub
+// saves as the newest (decision 0040).
 
 import {
   DRIPPERS,
@@ -18,9 +22,14 @@ import {
   localProblems,
   madeLine,
   madePath,
+  madeXBloomLine,
   newForm,
   newPour,
+  restorePath,
+  restoreProblem,
   saveProblem,
+  versionView,
+  versionsPath,
 } from "./editor_logic.js";
 import { t } from "../i18n/strings.js";
 
@@ -56,13 +65,14 @@ function options(select, values, words) {
  * and ``home`` goes back to the home screen. The answer's ``redraw`` shows the
  * panel, or the editor while it is open, again in a new language.
  */
-export function showMadeRecipes({ call, $, profileId, lang, show, home }) {
+export function showMadeRecipes({ call, $, profileId, profileName = null, lang, show, home }) {
   let list = null; // the hub's last answer
   let unread = false;
   let editing = null; // { recipeId, form } while the editor is open
   let problemsFor = () => new Map(); // the language -> field -> words, from the phone or the hub
   let message = null; // a function of the language, for the line over Save
   let saving = false;
+  let history = null; // { versions, message, restoring } while History is open
 
   // --- The list on the home screen ------------------------------------------
 
@@ -74,7 +84,12 @@ export function showMadeRecipes({ call, $, profileId, lang, show, home }) {
       const button = element("button", { type: "button", className: "recipe made" });
       const name = element("span", { className: "name", dir: "auto", textContent: made.name });
       const line = element("span", { className: "detail", textContent: madeLine(made, lang()) });
-      button.append(name, line);
+      const xbloom = element("span", {
+        className: `detail xbloom ${made.xbloom?.state ?? ""}`.trim(),
+        textContent: madeXBloomLine(made, lang()),
+      });
+      xbloom.hidden = !xbloom.textContent;
+      button.append(name, line, xbloom);
       button.addEventListener("click", () => openEditor(made));
       const item = element("li");
       item.append(button);
@@ -239,6 +254,7 @@ export function showMadeRecipes({ call, $, profileId, lang, show, home }) {
     $("field-bypass-temperature_kind").value = form.bypass.temperature_kind;
     $("field-bypass-temperature").value = form.bypass.temperature;
     $("field-bypass-temperature").hidden = form.bypass.temperature_kind !== "degrees";
+    $("editor-history").hidden = editing.recipeId === null;
     $("editor-save").disabled = saving;
     $("editor-save").textContent = t(lang(), saving ? "editor.saving" : "editor.save");
     showProblems();
@@ -288,6 +304,99 @@ export function showMadeRecipes({ call, $, profileId, lang, show, home }) {
     renderEditor();
   }
 
+  // --- A recipe's history (#43) ----------------------------------------------
+
+  const names = () => (profileName ? { [profileId]: profileName } : {});
+
+  function renderHistory() {
+    $("history-title").textContent = t(lang(), "history.title", { name: editing.form.name });
+    const message = history.message ? history.message(lang()) : "";
+    $("history-message").textContent = message;
+    $("history-message").hidden = !message;
+    const items = (history.versions ?? []).map((version, index) => {
+      const shown = versionView(version, { newest: index === 0, lang: lang(), names: names() });
+      const item = element("li", { className: "version" });
+      item.append(element("span", { className: "name", textContent: shown.title }));
+      item.append(element("span", { className: "detail", dir: "auto", textContent: shown.name }));
+      item.append(element("span", { className: "detail", textContent: shown.saved }));
+      if (shown.restoredFrom) {
+        item.append(element("span", { className: "detail", textContent: shown.restoredFrom }));
+      }
+      item.append(element("span", { className: "detail", textContent: shown.summary }));
+      if (shown.current) {
+        item.append(element("span", { className: "badge", textContent: t(lang(), "history.now") }));
+      } else {
+        const restore = element("button", {
+          type: "button",
+          className: "button secondary",
+          disabled: history.restoring !== null,
+          textContent: t(
+            lang(),
+            history.restoring === version.number ? "history.restoring" : "history.restore",
+          ),
+        });
+        restore.addEventListener("click", () => restoreVersion(version.number));
+        item.append(restore);
+      }
+      return item;
+    });
+    $("history-versions").replaceChildren(...items);
+  }
+
+  async function loadHistory() {
+    let answer;
+    try {
+      answer = await call(versionsPath(profileId, editing.recipeId));
+    } catch {
+      answer = null;
+    }
+    if (!history) return;
+    if (answer?.ok && answer.data) history.versions = answer.data.versions;
+    else history.message = (now) => t(now, "history.unread");
+    renderHistory();
+  }
+
+  function openHistory() {
+    readForm(); // keep what was typed, for Back
+    history = { versions: [], message: null, restoring: null };
+    renderHistory();
+    show("history");
+    return loadHistory();
+  }
+
+  async function restoreVersion(number) {
+    if (!history || history.restoring !== null) return;
+    history.restoring = number;
+    history.message = null;
+    renderHistory();
+    let answer;
+    try {
+      answer = await call(restorePath(profileId, editing.recipeId, number), { method: "POST" });
+    } catch {
+      answer = null;
+    }
+    history.restoring = null;
+    if (answer?.ok && answer.data) {
+      // The restored recipe is the newest now: the editor shows it from here on.
+      editing = { recipeId: answer.data.id, form: formFromRecipe(answer.data) };
+      const to = answer.data.version;
+      history.message = (now) => t(now, "history.restored", { from: number, to });
+      return loadHistory();
+    }
+    history.message = (now) => restoreProblem(answer, now);
+    renderHistory();
+  }
+
+  function closeHistory() {
+    history = null;
+    problemsFor = () => new Map();
+    message = null;
+    renderEditor();
+    show("editor");
+  }
+
+  $("editor-history").onclick = openHistory;
+  $("history-back").onclick = closeHistory;
   $("new-recipe").onclick = () => openEditor(null);
   $("editor-save").onclick = save;
   $("editor-cancel").onclick = () => {
@@ -307,11 +416,12 @@ export function showMadeRecipes({ call, $, profileId, lang, show, home }) {
   };
 
   function redraw() {
-    if (editing) {
+    if (history) renderHistory();
+    else if (editing) {
       readForm(); // keep what was typed, then show it all in the new language
       renderEditor();
     } else renderList();
   }
 
-  return { loaded: load(), redraw, openEditor, save };
+  return { loaded: load(), redraw, openEditor, save, openHistory, restoreVersion };
 }

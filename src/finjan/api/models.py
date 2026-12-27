@@ -30,13 +30,21 @@ from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
+from finjan.core.idle import BeansLeft as CoreBeansLeft
+from finjan.core.idle import IdleScreen as CoreIdleScreen
+from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
+from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
+from finjan.core.made_recipes import XBloomCopy as CoreXBloomCopy
+from finjan.core.made_recipes import XBloomState
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
 from finjan.core.profiles import Language, ProfileRole
 from finjan.core.profiles import Profile as CoreProfile
+from finjan.core.ratings import HIGHEST_SCORE, LOWEST_SCORE
+from finjan.core.ratings import CupRating as CoreCupRating
 from finjan.core.ready import ReadyAnswer as CoreReadyAnswer
 from finjan.core.ready import ReadyItem, SaidBy
 from finjan.core.recipes import (
@@ -250,7 +258,8 @@ class ListedRecipe(RecipeSummary):
         description="When the newest of those brews started (UTC); `null` if never."
     )
     rating: float | None = Field(
-        description="This profile's rating of it; `null` until cup ratings arrive (stage 3)."
+        description="This profile's rating of it: the mean score, from 1 to 5 to one decimal "
+        "place, of the cups of it this profile rated; `null` when it has rated none."
     )
 
     @classmethod
@@ -337,6 +346,14 @@ class SyncOutcome(ApiModel):
     gone_from_account: int = Field(
         description="Local copies whose recipe is no longer in the account. They are kept."
     )
+    written: int = Field(
+        default=0, description="Recipes made in Finjan this run wrote to the account (#44)."
+    )
+    write_failed: int = Field(
+        default=0,
+        description="Recipes made in Finjan this run couldn't write. They stay in Finjan and "
+        "are tried again at the next sync.",
+    )
 
     @classmethod
     def from_core(cls, result: SyncResult) -> Self:
@@ -348,6 +365,8 @@ class SyncOutcome(ApiModel):
             unchanged=result.unchanged,
             not_brewable=result.not_brewable,
             gone_from_account=result.gone_from_account,
+            written=result.written,
+            write_failed=result.write_failed,
         )
 
 
@@ -470,6 +489,36 @@ class Brew(ApiModel):
 
 def _optional_number(value: float | None) -> float | None:
     return None if value is None else _number(value)
+
+
+class CupScore(ApiModel):
+    """A score for the cup a brew made (#55, FR-29)."""
+
+    score: int = Field(
+        ge=LOWEST_SCORE,
+        le=HIGHEST_SCORE,
+        description=f"From {LOWEST_SCORE} (didn't like it) to {HIGHEST_SCORE} (loved it).",
+    )
+
+
+class CupRating(ApiModel):
+    """One person's score for the cup one of their brews made (#55, FR-29)."""
+
+    brew_id: int = Field(description="The brew's id in history.")
+    profile: str = Field(description="The brew's own profile: the person who brewed the cup.")
+    recipe_id: str = Field(description="The brew's recipe, by its id in the xBloom account.")
+    score: int = Field(description=f"From {LOWEST_SCORE} to {HIGHEST_SCORE}.")
+    rated_at: datetime = Field(description="When the score was given, or last changed (UTC).")
+
+    @classmethod
+    def from_core(cls, rating: CoreCupRating) -> Self:
+        return cls(
+            brew_id=rating.brew_id,
+            profile=rating.profile,
+            recipe_id=rating.account_recipe_id,
+            score=rating.score,
+            rated_at=_utc(rating.rated_at),
+        )
 
 
 class BrewHistory(ApiModel):
@@ -617,6 +666,60 @@ class LiveBrewStatus(ApiModel):
 
 def _live_temperature(value: float | str) -> float | str | None:
     return str(value) if isinstance(value, str) else _number(value)
+
+
+# --- The Pi's idle screen (#37) ----------------------------------------------
+
+
+class NextBrew(ApiModel):
+    """The next brew a schedule will start."""
+
+    at: datetime = Field(description="When it starts, with its time zone.")
+    profile_id: str = Field(description="Whose brew it is: the cup counts for this profile.")
+    profile_name: str = Field(description="That profile's name, as the screens show it.")
+    recipe_id: str = Field(description="The recipe's id in the xBloom account.")
+    recipe_name: str = Field(description="The recipe's name.")
+
+    @classmethod
+    def from_core(cls, brew: CoreNextBrew) -> Self:
+        return cls(
+            at=brew.at,
+            profile_id=brew.profile_id,
+            profile_name=brew.profile_name,
+            recipe_id=brew.recipe_id,
+            recipe_name=brew.recipe_name,
+        )
+
+
+class BeansLeft(ApiModel):
+    """The beans left in stock."""
+
+    grams: float = Field(description="Grams of beans left, never below zero.", ge=0)
+    low: bool = Field(description="True when the stock is low.")
+
+    @classmethod
+    def from_core(cls, beans: CoreBeansLeft) -> Self:
+        return cls(grams=max(0.0, float(beans.grams)), low=beans.low)
+
+
+class IdleScreenState(ApiModel):
+    """What the Pi's idle screen shows besides its own clock (FR-05)."""
+
+    next_brew: NextBrew | None = Field(
+        description="The next scheduled brew; `null` when nothing is scheduled. Always "
+        "`null` until the morning schedule (#65) arrives."
+    )
+    beans: BeansLeft | None = Field(
+        description="The beans left; `null` while Finjan doesn't count beans, and the "
+        "screen then leaves them out. Always `null` until bean bags (#51) arrive."
+    )
+
+    @classmethod
+    def from_core(cls, idle: CoreIdleScreen) -> Self:
+        return cls(
+            next_brew=None if idle.next_brew is None else NextBrew.from_core(idle.next_brew),
+            beans=None if idle.beans is None else BeansLeft.from_core(idle.beans),
+        )
 
 
 # --- Errors -----------------------------------------------------------------
@@ -979,6 +1082,33 @@ def _degrees(value: float | SpecialTemperature) -> Temperature:
     return _whole(value)
 
 
+class MadeRecipeInXBloom(ApiModel):
+    """How a recipe made in Finjan stands in its maker's own xBloom account (#44)."""
+
+    state: XBloomState = Field(
+        description="`written`: the newest save is in the account and shows in the maker's "
+        "xBloom app. `waiting`: it goes there at this profile's next sync, which a save starts "
+        "at once. `failed`: the last try failed; the recipe stays in Finjan and is tried again "
+        "at the next sync. `no_account`: the profile has no xBloom account linked yet."
+    )
+    account_recipe_id: str | None = Field(
+        description="The recipe's id in the account once written, as the brew list knows it."
+    )
+    written_at: datetime | None = Field(description="UTC. When the last write worked.")
+    error: str | None = Field(description="Why the last try failed, for a person, when `failed`.")
+    failed_at: datetime | None = Field(description="UTC. When that try failed.")
+
+    @classmethod
+    def from_core(cls, copy: CoreXBloomCopy) -> Self:
+        return cls(
+            state=copy.state,
+            account_recipe_id=copy.account_recipe_id,
+            written_at=None if copy.written_at is None else _utc(copy.written_at),
+            error=copy.error,
+            failed_at=None if copy.failed_at is None else _utc(copy.failed_at),
+        )
+
+
 class MadeRecipe(ApiModel):
     """A recipe a person made in Finjan. It belongs to the profile that made it."""
 
@@ -988,6 +1118,14 @@ class MadeRecipe(ApiModel):
     settings: RecipeSettings
     made_at: datetime = Field(description="UTC.")
     changed_at: datetime = Field(description="UTC. The last save.")
+    version: int = Field(
+        ge=1,
+        description="The number of the newest version, which is what this holds (#43). "
+        "1 when the recipe is made, then one more for each change or restore.",
+    )
+    xbloom: MadeRecipeInXBloom = Field(
+        description="How the recipe stands in the maker's own xBloom account (FR-13)."
+    )
 
     @classmethod
     def from_core(cls, made: CoreMadeRecipe) -> Self:
@@ -998,7 +1136,50 @@ class MadeRecipe(ApiModel):
             settings=RecipeSettings.from_core(made.recipe),
             made_at=_utc(made.made_at),
             changed_at=_utc(made.changed_at),
+            version=made.version,
+            xbloom=MadeRecipeInXBloom.from_core(made.xbloom),
         )
+
+
+class MadeRecipeVersion(ApiModel):
+    """One saved version of a recipe made in Finjan (#43, FR-16). A version never changes."""
+
+    recipe_id: int = Field(description="The recipe's id in Finjan.")
+    number: int = Field(
+        ge=1, description="1 for the recipe as it was made, then one more for each save."
+    )
+    name: str = Field(description="The recipe's name in this version.")
+    settings: RecipeSettings
+    saved_at: datetime = Field(description="UTC.")
+    saved_by: str = Field(description="The profile that saved it.")
+    surface: Surface | None = Field(
+        description="Where it was saved from, as the request said. None for a recipe made "
+        "before Finjan kept versions."
+    )
+    ai: AiName | None = Field(description="The AI involved, where one was.")
+    restored_from: int | None = Field(
+        description="The earlier version this one restored, or none when it was made or changed."
+    )
+
+    @classmethod
+    def from_core(cls, version: CoreMadeRecipeVersion) -> Self:
+        return cls(
+            recipe_id=version.recipe_id,
+            number=version.number,
+            name=version.name,
+            settings=RecipeSettings.from_core(version.recipe),
+            saved_at=_utc(version.saved_at),
+            saved_by=version.saved_by,
+            surface=version.surface,
+            ai=version.ai,
+            restored_from=version.restored_from,
+        )
+
+
+class MadeRecipeVersionList(ApiModel):
+    """Every version of one recipe made in Finjan, newest first. The first is the recipe now."""
+
+    versions: list[MadeRecipeVersion]
 
 
 class MadeRecipeList(ApiModel):

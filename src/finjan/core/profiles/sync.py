@@ -2,7 +2,8 @@
 
 Every profile linked to an xBloom account gets its own
 :class:`~finjan.core.sync.RecipeSyncer`, which signs in with that profile's
-login from the Pi-only secrets file and keeps the recipes under that profile.
+login from the Pi-only secrets file, writes the recipes that profile made in
+Finjan to that same account (#44), and keeps the recipes under that profile.
 The runs are independent: each has its own lock, its own log lines and its
 own row in ``recipe_sync_runs``, and one account failing, or hanging, never
 stops another's. See ``docs/decisions/0019-brother-xbloom-login.md``.
@@ -26,7 +27,7 @@ from finjan.core.profiles.store import (
 from finjan.core.secrets import Secrets
 from finjan.core.sync import SYNC_INTERVAL, RecipeSyncer, SyncResult, SyncTrigger
 from finjan.core.sync.service import Sleep
-from finjan.driver.account import RecipeAccount
+from finjan.driver.account import RecipeAccount, RecipeWriter
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ class ProfileSyncs:
         secrets: Secrets,
         account: RecipeAccount,
         *,
+        writer: RecipeWriter | None = None,
         interval: timedelta = SYNC_INTERVAL,
         sleep: Sleep = asyncio.sleep,
         now: Callable[[], datetime] = _utc_now,
@@ -58,6 +60,8 @@ class ProfileSyncs:
         self._engine = engine
         self._secrets = secrets
         self._account = account
+        self._writer = writer
+        """Writes each profile's recipes made in Finjan to its own account (#44)."""
         self._interval_s = interval.total_seconds()
         self._sleep = sleep
         self._now = now
@@ -75,6 +79,7 @@ class ProfileSyncs:
                 self._account,
                 profile=profile,
                 login=login,
+                writer=self._writer,
                 now=self._now,
             )
             self._syncers[key] = found

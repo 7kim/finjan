@@ -1,10 +1,12 @@
-"""Sync a profile's xBloom recipes into local copies, on a timer and on demand (FR-12).
+"""Sync a profile's xBloom recipes into local copies, on a timer and on demand (FR-12, FR-13).
 
-Each run signs in with the profile's login from the secrets file, pulls every
-recipe, puts each through the limits check and saves a local copy of each.
-A recipe that fails the check is kept, marked as not brewable with the
-reason. If the run fails, the local copies stay as they were and the failure
-is logged. See ``docs/decisions/0010-recipe-sync.md``.
+Each run signs in with the profile's login from the secrets file, first writes
+the recipes the profile made or changed in Finjan to its account (#44,
+``finjan.core.sync.write``), then pulls every recipe, puts each through the
+limits check and saves a local copy of each. A recipe that fails the check is
+kept, marked as not brewable with the reason. If the run fails, the local
+copies stay as they were and the failure is logged. See
+``docs/decisions/0010-recipe-sync.md`` and ``0041-write-made-recipes-to-xbloom.md``.
 """
 
 import asyncio
@@ -24,7 +26,8 @@ from finjan.core.secrets import Secrets
 from finjan.core.storage import RecipeSyncRunRow, SyncedRecipeRow
 from finjan.core.sync.convert import recipe_from_account
 from finjan.core.sync.local import DEFAULT_PROFILE, recipe_to_json
-from finjan.driver.account import AccountError, AccountRecipe, RecipeAccount
+from finjan.core.sync.write import WriteRun, write_waiting_recipes
+from finjan.driver.account import AccountError, AccountRecipe, RecipeAccount, RecipeWriter
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +59,10 @@ class SyncResult:
     """Recipes from this run that failed the limits check (kept, not brewable)."""
     gone_from_account: int = 0
     """Local copies whose recipe is no longer in the account (kept)."""
+    written: int = 0
+    """Recipes made in Finjan this run wrote to the account (#44)."""
+    write_failed: int = 0
+    """Recipes made in Finjan this run couldn't write. They wait for the next run."""
 
 
 def _utc_now() -> datetime:
@@ -92,12 +99,14 @@ def _same_json(saved: object, new: object) -> bool:
     return json.dumps(saved, sort_keys=True) == json.dumps(new, sort_keys=True)
 
 
-def _apply(
+def _apply(  # noqa: PLR0913 - the run's parts, and what its writes did
     engine: Engine,
     profile: str,
     trigger: SyncTrigger,
     checked: list[_Checked],
     now: datetime,
+    *,
+    writes: WriteRun,
 ) -> SyncResult:
     """Save every recipe in one transaction, so a failure leaves the copies as they were."""
     added = updated = unchanged = gone = 0
@@ -160,6 +169,8 @@ def _apply(
         unchanged=unchanged,
         not_brewable=sum(1 for item in checked if not item.brewable),
         gone_from_account=gone,
+        written=writes.written,
+        write_failed=writes.failed,
     )
 
 
@@ -180,19 +191,31 @@ def _record(engine: Engine, result: SyncResult, started: datetime, finished: dat
                     unchanged=result.unchanged,
                     not_brewable=result.not_brewable,
                     gone_from_account=result.gone_from_account,
+                    written=result.written,
+                    write_failed=result.write_failed,
                 )
             )
     except Exception:
         log.exception("Recipe sync for %s: the run couldn't be recorded", result.profile)
 
 
-def _failed(profile: str, trigger: SyncTrigger, error: str) -> SyncResult:
+def _failed(
+    profile: str, trigger: SyncTrigger, error: str, writes: WriteRun | None = None
+) -> SyncResult:
     log.warning(
         "Recipe sync for %s failed: %s The local copies are unchanged and still brewable.",
         profile,
         error,
     )
-    return SyncResult(profile=profile, trigger=trigger, ok=False, error=error)
+    writes = writes or WriteRun()
+    return SyncResult(
+        profile=profile,
+        trigger=trigger,
+        ok=False,
+        error=error,
+        written=writes.written,
+        write_failed=writes.failed,
+    )
 
 
 def _log_result(result: SyncResult, checked: list[_Checked]) -> None:
@@ -206,7 +229,7 @@ def _log_result(result: SyncResult, checked: list[_Checked]) -> None:
             )
     log.info(
         "Recipe sync for %s (%s): %d recipes, %d new, %d changed, %d unchanged, "
-        "%d not brewable, %d no longer in the account",
+        "%d not brewable, %d no longer in the account; %d written to it, %d not written",
         result.profile,
         result.trigger,
         result.fetched,
@@ -215,6 +238,8 @@ def _log_result(result: SyncResult, checked: list[_Checked]) -> None:
         result.unchanged,
         result.not_brewable,
         result.gone_from_account,
+        result.written,
+        result.write_failed,
     )
 
 
@@ -232,6 +257,7 @@ class RecipeSyncer:
         *,
         profile: str = DEFAULT_PROFILE,
         login: str | None = None,
+        writer: RecipeWriter | None = None,
         interval: timedelta = SYNC_INTERVAL,
         sleep: Sleep = asyncio.sleep,
         now: Callable[[], datetime] = _utc_now,
@@ -242,6 +268,8 @@ class RecipeSyncer:
         self._profile = profile
         self._login = profile if login is None else login
         """The name of the ``[xbloom.<name>]`` login in the secrets file (#41)."""
+        self._writer = writer
+        """Writes the recipes made in Finjan to the account (#44). None: they wait."""
         self._interval_s = interval.total_seconds()
         self._sleep = sleep
         self._now = now
@@ -276,23 +304,36 @@ class RecipeSyncer:
                 f"Add an [xbloom.{self._login}] table with the email and password, "
                 "then restart the hub.",
             )
+        writes = WriteRun()
+        if self._writer is not None:
+            # Written first, so the same run brings each one back as a synced copy.
+            writes = await write_waiting_recipes(
+                self._engine,
+                self._writer,
+                profile,
+                login.email,
+                login.password.reveal(),
+                now=started,
+            )
         try:
             # The password leaves Finjan here, on its way to xBloom.
             fetched = await self._account.fetch_recipes(login.email, login.password.reveal())
         except AccountError as error:
-            return _failed(profile, trigger, str(error))
+            return _failed(profile, trigger, str(error), writes)
         except Exception as error:
             log.exception("Recipe sync for %s: unexpected error reading the account", profile)
-            return _failed(profile, trigger, f"Unexpected error: {type(error).__name__}.")
+            return _failed(profile, trigger, f"Unexpected error: {type(error).__name__}.", writes)
 
         # The last copy of a recipe the account lists twice wins.
         by_id = {recipe.account_id: recipe for recipe in fetched}
         try:
             checked = [_check(recipe) for recipe in by_id.values()]
-            result = _apply(self._engine, profile, trigger, checked, started)
+            result = _apply(self._engine, profile, trigger, checked, started, writes=writes)
         except Exception as error:
             log.exception("Recipe sync for %s: the local copies couldn't be saved", profile)
-            return _failed(profile, trigger, f"The local copies couldn't be saved: {error}.")
+            return _failed(
+                profile, trigger, f"The local copies couldn't be saved: {error}.", writes
+            )
         _log_result(result, checked)
         return result
 

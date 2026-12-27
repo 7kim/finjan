@@ -14,7 +14,18 @@ from collections.abc import AsyncIterable, AsyncIterator
 from pathlib import Path as FilePath
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Cookie, Depends, FastAPI, Header, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    FastAPI,
+    Header,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import RedirectResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
@@ -31,13 +42,18 @@ from finjan.api.models import (
     BrewQueueState,
     BrewRequest,
     BrewStart,
+    CupRating,
+    CupScore,
     Health,
+    IdleScreenState,
     LanguageChoice,
     ListedRecipe,
     LiveBrewStatus,
     MachineState,
     MadeRecipe,
     MadeRecipeList,
+    MadeRecipeVersion,
+    MadeRecipeVersionList,
     Phone,
     PhoneList,
     PhoneSignInAsk,
@@ -179,6 +195,21 @@ def get_health(hub: HubDep) -> Health:
 )
 async def get_machine_status(hub: HubDep) -> MachineState:
     return MachineState.from_core(await hub.machine_status())
+
+
+@router.get(
+    "/idle",
+    operation_id="getIdleScreen",
+    tags=["hub"],
+    summary="The Pi's idle screen: the next scheduled brew and the beans left",
+    description="What the Pi shows when nobody is brewing, besides its own clock (FR-05, "
+    "#37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while "
+    "Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) "
+    "arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+    responses=documented(),
+)
+def get_idle_screen(hub: HubDep) -> IdleScreenState:
+    return IdleScreenState.from_core(hub.idle_screen())
 
 
 SortDep = Annotated[
@@ -427,6 +458,34 @@ def get_brew(
     return Brew.from_core(hub.brew(brew_id))
 
 
+# --- Cup ratings (#55) ------------------------------------------------------
+
+BrewId = Annotated[int, Path(ge=1, description="The brew's id in history.")]
+_RATE_ERRORS = (
+    ErrorCode.BREW_NOT_FOUND,
+    ErrorCode.BREW_NOT_RATEABLE,
+    ErrorCode.PROFILE_KEEPS_NOTHING,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.put(
+    "/brews/{brew_id}/rating",
+    operation_id="rateBrew",
+    tags=["brews"],
+    summary="Rate the cup a brew made",
+    description="A score from 1 to 5 for the cup, in one tap after the brew. It counts for "
+    "the brew's own profile, the person who brewed it, and feeds that profile's rating "
+    "sort. A cup can be rated once the machine started the brew and the brew has ended; a "
+    "second score replaces the first. Skipping is no call at all, so nothing waits on a "
+    "rating. The guest keeps no ratings.",
+    responses=documented(*_RATE_ERRORS),
+)
+def rate_brew(hub: HubDep, source: SourceDep, brew_id: BrewId, body: CupScore) -> CupRating:
+    return CupRating.from_core(hub.rate_brew(brew_id, body.score, source=source))
+
+
 # --- Profiles (#26) -----------------------------------------------------------
 
 ProfileId = Annotated[
@@ -621,14 +680,22 @@ def list_made_recipes(hub: HubDep, profile_id: ProfileId) -> MadeRecipeList:
     description="Checks the recipe against the machine's limits, then saves it for this "
     "profile (NFR-01). One outside the limits is refused with `recipe_outside_limits`, "
     "and `fields` names each field that failed, so the screen can show it there. Nothing "
-    "is saved then. The guest keeps no recipes.",
+    "is saved then. The guest keeps no recipes. Once saved, the recipe is written to this "
+    "profile's own xBloom account by a sync that starts after the answer (#44); `xbloom` "
+    "says how that stands.",
     status_code=201,
     responses=documented(*_MADE_RECIPE_SAVE_ERRORS),
 )
 def make_recipe(
-    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: RecipeDraft
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: RecipeDraft,
+    background: BackgroundTasks,
 ) -> MadeRecipe:
-    return MadeRecipe.from_core(hub.make_recipe(profile_id, body.to_core(), source=source))
+    made = hub.make_recipe(profile_id, body.to_core(), source=source)
+    background.add_task(hub.write_to_xbloom, profile_id)
+    return MadeRecipe.from_core(made)
 
 
 @router.get(
@@ -651,19 +718,96 @@ def get_made_recipe(hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId)
     description="Replaces the whole recipe, after the same limits check as making one. "
     "One outside the limits is refused, naming each field in `fields`, and the saved "
     "recipe is unchanged. Only the profile that made it can change it: another "
-    "profile's is `recipe_not_found`.",
+    "profile's is `recipe_not_found`. Once saved, the change is written over the same "
+    "recipe in this profile's own xBloom account by a sync that starts after the answer "
+    "(#44).",
     responses=documented(*_MADE_RECIPE_SAVE_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
 )
-def change_made_recipe(
+def change_made_recipe(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
     hub: HubDep,
     source: SourceDep,
     profile_id: ProfileId,
     recipe_id: MadeRecipeId,
     body: RecipeDraft,
+    background: BackgroundTasks,
 ) -> MadeRecipe:
-    return MadeRecipe.from_core(
-        hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
+    made = hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
+    background.add_task(hub.write_to_xbloom, profile_id)
+    return MadeRecipe.from_core(made)
+
+
+# --- Recipe versions (#43) --------------------------------------------------
+
+VersionNumber = Annotated[int, Path(ge=1, description="The version's number: 1 is the first.")]
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions",
+    operation_id="listMadeRecipeVersions",
+    tags=["recipes"],
+    summary="Every version of a recipe made in Finjan",
+    description="Every save of the recipe, newest first: its number, its settings, when, "
+    "by which profile and from which surface, and the version it restored if it was a "
+    "restore. The first is the recipe as it is now. Only the profile that made the recipe "
+    "can read them.",
+    responses=documented(*_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
+)
+def list_made_recipe_versions(
+    hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId
+) -> MadeRecipeVersionList:
+    return MadeRecipeVersionList(
+        versions=[
+            MadeRecipeVersion.from_core(version)
+            for version in hub.recipe_versions(profile_id, recipe_id)
+        ]
     )
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}",
+    operation_id="getMadeRecipeVersion",
+    tags=["recipes"],
+    summary="Read one version of a recipe made in Finjan",
+    description="A number the recipe doesn't have is `recipe_version_not_found`.",
+    responses=documented(
+        *_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND, ErrorCode.RECIPE_VERSION_NOT_FOUND
+    ),
+)
+def get_made_recipe_version(
+    hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId, number: VersionNumber
+) -> MadeRecipeVersion:
+    return MadeRecipeVersion.from_core(hub.recipe_version(profile_id, recipe_id, number))
+
+
+@router.post(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}/versions/{number}/restore",
+    operation_id="restoreMadeRecipeVersion",
+    tags=["recipes"],
+    summary="Restore an earlier version of a recipe made in Finjan",
+    description="Makes that version the newest again: it is saved as a new version with "
+    "the same settings, which names the one it restored. Every version stays. The restore "
+    "is checked against the machine's limits like any save, so a version saved before the "
+    "limits changed may be refused with `recipe_outside_limits`; the recipe is unchanged "
+    "then. Restoring the newest version saves it again as a new one. Like any save, the "
+    "restored recipe is written to this profile's own xBloom account by a sync that "
+    "starts after the answer (#44).",
+    responses=documented(
+        *_MADE_RECIPE_SAVE_ERRORS,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_VERSION_NOT_FOUND,
+    ),
+)
+def restore_made_recipe_version(  # noqa: PLR0913, PLR0917 - each part of the request
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    recipe_id: MadeRecipeId,
+    number: VersionNumber,
+    background: BackgroundTasks,
+) -> MadeRecipe:
+    made = hub.restore_recipe_version(profile_id, recipe_id, number, source=source)
+    background.add_task(hub.write_to_xbloom, profile_id)
+    return MadeRecipe.from_core(made)
 
 
 # --- Recipes from a share link or its QR code (#45) -------------------------
@@ -703,16 +847,24 @@ async def preview_shared_recipe(
     description="Reads the link again, checks the recipe against the machine's limits, then "
     "saves it as one of this profile's recipes made in Finjan (NFR-01). One outside the limits "
     "is `recipe_outside_limits`, naming each field in `fields`; one with settings Finjan can't "
-    "read is `shared_recipe_unreadable`. Nothing is saved then. The guest keeps no recipes.",
+    "read is `shared_recipe_unreadable`. Nothing is saved then. The guest keeps no recipes. "
+    "Once saved, the recipe is written to this profile's own xBloom account by a sync that "
+    "starts after the answer, like any recipe made in Finjan (#44).",
     status_code=201,
     responses=documented(
         *_MADE_RECIPE_SAVE_ERRORS, *_SHARE_ERRORS, ErrorCode.SHARED_RECIPE_UNREADABLE
     ),
 )
 async def add_shared_recipe(
-    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: SharedLink
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: SharedLink,
+    background: BackgroundTasks,
 ) -> MadeRecipe:
-    return MadeRecipe.from_core(await hub.add_shared_recipe(profile_id, body.link, source=source))
+    made = await hub.add_shared_recipe(profile_id, body.link, source=source)
+    background.add_task(hub.write_to_xbloom, profile_id)
+    return MadeRecipe.from_core(made)
 
 
 PictureSide = Annotated[
@@ -1055,6 +1207,33 @@ async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a sepa
     if started.replayed:
         response.headers[REPLAYED] = "true"
     return BrewRequest.from_core(started.view)
+
+
+@router.put(
+    "/phone/brews/{brew_id}/rating",
+    operation_id="rateBrewFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Rate the cup from one of this phone's brews",
+    description="Over the tailnet only. `PUT /brews/{brew_id}/rating` for the profile the "
+    "`finjan_phone` cookie belongs to: the brew must be one of that profile's own, so a "
+    "phone never rates someone else's cup.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NOT_YOUR_BREW,
+        *_RATE_ERRORS,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def rate_brew_from_this_phone(
+    hub: HubDep,
+    source: SourceDep,
+    brew_id: BrewId,
+    body: CupScore,
+    secret: PhoneSecret = None,
+) -> CupRating:
+    rated = hub.rate_brew_from_phone(secret, brew_id, body.score, source=source)
+    return CupRating.from_core(rated)
 
 
 @router.delete(
