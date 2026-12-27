@@ -13,4 +13,6 @@ code, and only ``finjan.core`` may import this package.
 - ``events``: event fan-out to listeners
 - ``refusals``: the machine's refusal codes
 - ``simulator``: a simulated xBloom Studio for tests and the restore test (#10)
+- ``shared``: finds the share id in an xBloom share link or share message (#45)
+- ``xbloom_share``: reads a shared recipe from xBloom's share page, with no sign-in (#45)
 """

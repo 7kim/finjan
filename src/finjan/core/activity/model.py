@@ -96,6 +96,9 @@ class ActivityAction(StrEnum):
     A skip writes nothing."""
     RECIPE_VERSION_RESTORED = "recipe_version_restored"
     """A person made an earlier version of a recipe the newest again, or tried to (#43)."""
+    RECIPE_ADDED_FROM_LINK = "recipe_added_from_link"
+    """A person added a recipe from an xBloom share link or its QR code, after a preview, or
+    tried one that couldn't be added (#45)."""
 
 
 DONE = "done"
