@@ -7,8 +7,10 @@
   and nothing else. Running it again keeps the key and prints the same public key.
 - ``finjan-backup``: runs one backup now, as the hub's user, and says how it went.
   For a check by hand; the hub backs up once a day by itself.
+- ``finjan-restore-test``: runs the restore test now (#49), as the hub's user,
+  and says how it went. For the first pass by hand; the hub runs it once a week.
 
-See ``docs/decisions/0027-daily-backup.md``.
+See ``docs/decisions/0027-daily-backup.md`` and ``docs/decisions/0028-restore-test.md``.
 """
 
 import logging
@@ -19,6 +21,7 @@ import tempfile
 from pathlib import Path
 from typing import TextIO
 
+from finjan.core.backup.restore import RestoreTester, RestoreTrigger
 from finjan.core.backup.service import BackupRunner, BackupTrigger
 from finjan.core.secrets import (
     EXIT_CONFIG,
@@ -124,4 +127,35 @@ def run_main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
         print(f"Backup pushed: commit {run.commit}, {run.size_bytes} bytes.", file=stream)
         return 0
     print(f"Backup failed ({run.error_code}): {run.error}", file=sys.stderr)
+    return EXIT_FAILED
+
+
+def restore_main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
+    """Run the restore test now and say how it went. Exits 0 when it passed, 1 when not.
+
+    Usage: ``finjan-restore-test``, as the hub's user. It clones the backup repo
+    with the hub's key, restores the newest backup into a temporary database,
+    compares it with the hub's database, starts a second hub on it with the
+    simulated machine, and records the run where the hub shows it.
+    """
+    del argv
+    stream = out if out is not None else sys.stdout
+    secrets = load_secrets_or_exit()
+    install_log_redaction(secrets)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    engine = create_db_engine()
+    migrate(engine)
+    run = RestoreTester(engine, secrets).run_once(RestoreTrigger.BY_HAND)
+    engine.dispose()
+    if run.ok:
+        print(
+            f"Restore test passed: backup {run.commit}, made {run.exported_at}, "
+            f"{len(run.tables)} tables checked, and a hub started on it served its recipes "
+            "and history.",
+            file=stream,
+        )
+        for count in run.tables:
+            print(f"  {count.table}: {count.backup} in the backup, {count.live} live", file=stream)
+        return 0
+    print(f"Restore test failed ({run.error_code}): {run.error}", file=sys.stderr)
     return EXIT_FAILED

@@ -55,7 +55,7 @@ def export_database(engine: Engine, *, at: datetime) -> Export:
         try:
             source.backup(snapshot)
             sql = "\n".join(snapshot.iterdump()) + "\n"
-            tables = _row_counts(snapshot)
+            tables = row_counts(snapshot)
         finally:
             snapshot.close()
     finally:
@@ -73,7 +73,8 @@ def export_database(engine: Engine, *, at: datetime) -> Export:
     return Export(files={SQL_FILE: data, MANIFEST_FILE: manifest_data})
 
 
-def _row_counts(connection: sqlite3.Connection) -> dict[str, int]:
+def row_counts(connection: sqlite3.Connection) -> dict[str, int]:
+    """How many rows each table holds, by name, leaving out SQLite's own tables."""
     names = [
         row[0]
         for row in connection.execute(

@@ -45,6 +45,7 @@ from finjan.api.models import (
     RecipeDetail,
     RecipeList,
     RecipeSummary,
+    RestoreTestState,
     SignInCode,
     SignInCodeAsk,
     SyncOutcome,
@@ -999,6 +1000,21 @@ def cancel_brew_request_for_profile(
 )
 def get_backup_status(hub: HubDep) -> BackupState:
     return BackupState.from_core(hub.backup_status())
+
+
+@router.get(
+    "/backup/restore-test",
+    operation_id="getRestoreTestStatus",
+    tags=["hub"],
+    summary="The weekly restore test: failing or not, last pass, newest runs",
+    description="Once a week the hub rebuilds a working hub from the newest backup, on the "
+    "simulated machine, and checks it against the live database (#49). `failing` is true "
+    "when the newest run failed; each run says why, as a stable code and a message for a "
+    "person, and gives the record counts it compared.",
+    responses=documented(),
+)
+def get_restore_test_status(hub: HubDep) -> RestoreTestState:
+    return RestoreTestState.from_core(hub.restore_status())
 
 
 def _build(*, run_background: bool) -> FastAPI:
