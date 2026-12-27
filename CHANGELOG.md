@@ -7,6 +7,9 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Who is brewing and each place in the queue on every surface (FR-02, #33): each brew request in `GET /api/v1/queue`, `GET /api/v1/queue/{request_id}` and the brew routes now has `who` (`profile`, `name`, `guest`), and a waiting one has `brewing_now`, whose brew has the machine. A guest's brew always shows as Guest.
+- The Pi's busy line and the iPhone's home name whose brew is running and each waiting request's place, such as "The machine is brewing for Hakim. Waiting: 1. Brother, 2. Guest.", in English and Arabic; a waiting brew's screen says whose brew is running now. The iPhone's home reads it again every 3 seconds while the app is on screen. Decision 0035 (#33).
+
 - Low-water warning (NFR-23, #39): while the tank's low-water switch reads low, a brew of a recipe that needs more than the about 270 ml left stops before anything reaches the machine, with `low_water_warning` (409) and the water it needs. The person can still go ahead with `brew_on_low_water: true` in the ready check answer; it skips nothing else.
 - The Pi touchscreen and the iPhone app show **Not enough water?** with **Brew anyway**, in English and Arabic (#39).
 - Each recipe now has `water_ml`, all the water it takes from the tank, and `GET /api/v1/machine` has `water_low` and `water_left_when_low_ml` (#39).
