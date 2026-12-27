@@ -20,6 +20,22 @@
 
     <main>
       <section id="who" class="view">
+        <!-- The idle screen (#37, FR-05): the clock, the next scheduled brew and the
+             beans left, above the names. Tapping a name leaves it in one tap. -->
+        <div id="idle" class="idle">
+          <time id="clock" class="clock" dir="ltr"></time>
+          <p id="today" class="today"></p>
+          <div class="idle-lines">
+            <p class="idle-line">
+              <span class="label" data-i18n="pi.idle_next">Next brew</span>
+              <span id="next-brew" class="value"></span>
+            </p>
+            <p id="beans-line" class="idle-line" hidden>
+              <span class="label" data-i18n="pi.idle_beans">Beans left</span>
+              <span id="beans-left" class="value"></span>
+            </p>
+          </div>
+        </div>
         <h2 data-i18n="pi.who">Who's brewing?</h2>
         <p class="note" data-i18n="pi.who_note">Tap your name, so the cup counts for you.</p>
         <ul id="people" class="people" data-i18n-label="pi.people_label" aria-label="People"></ul>

@@ -129,6 +129,11 @@ def _machine(body: dict[str, Any]) -> None:
     }
 
 
+def _idle(body: dict[str, Any]) -> None:
+    # Nothing is scheduled and beans aren't counted until #65 and #51 (#37).
+    assert body == {"next_brew": None, "beans": None}
+
+
 def _recipe_list(body: dict[str, Any]) -> None:
     assert [r["name"] for r in body["recipes"]] == ["House omni", "Odd one"]
     assert [r["brewable"] for r in body["recipes"]] == [True, False]
@@ -591,6 +596,7 @@ LIVE_STREAM = f"{API_PREFIX}/live-brew/stream"
 CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
+    Case("idle screen", "get", f"{API_PREFIX}/idle", 200, check=_idle),
     Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
     Case(
         "restore test status",
