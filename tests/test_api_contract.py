@@ -2211,6 +2211,182 @@ MADE_CASES = [
 CASES += MADE_CASES
 
 
+# --- Recipe versions (#43) -----------------------------------------------------
+
+VERSIONS = f"{A_MADE}/versions"
+A_VERSION = f"{A_MADE}/versions/{{number}}"
+RESTORE = f"{A_MADE}/versions/{{number}}/restore"
+
+
+def _hakims_version(number: int) -> Callable[[RunningHub], dict[str, str]]:
+    def params(_running: RunningHub) -> dict[str, str]:
+        return {**_hakims_made(_running), "number": str(number)}
+
+    return params
+
+
+def _brothers_view_of_version(_running: RunningHub) -> dict[str, str]:
+    return {**_brothers_view_of_hakims(_running), "number": "1"}
+
+
+def _two_versions(body: dict[str, Any]) -> None:
+    # Made, then changed: the refused change saved nothing.
+    versions = body["versions"]
+    assert [v["number"] for v in versions] == [2, 1]
+    assert [v["name"] for v in versions] == ["Morning omni, finer", "Morning omni"]
+    assert {(v["saved_by"], v["surface"], v["restored_from"]) for v in versions} == {
+        ("hakim", "iphone", None)
+    }
+
+
+def _first_version(body: dict[str, Any]) -> None:
+    assert body["number"] == 1
+    assert body["name"] == "Morning omni"
+    assert body["settings"]["grind"] == 60
+
+
+def _restored_first(body: dict[str, Any]) -> None:
+    assert body["version"] == 3
+    assert body["name"] == "Morning omni"
+    assert body["settings"]["grind"] == 60
+
+
+VERSION_CASES = [
+    Case(
+        "list the versions of Hakim's made recipe",
+        "get",
+        VERSIONS,
+        200,
+        before=_hakims_made,
+        check=_two_versions,
+    ),
+    Case(
+        "list the versions of Hakim's made recipe as the brother",
+        "get",
+        VERSIONS,
+        404,
+        before=_brothers_view_of_hakims,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "list the versions of a made recipe for the guest",
+        "get",
+        VERSIONS,
+        409,
+        {**GUEST, "recipe_id": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "list the versions of a made recipe for an unknown profile",
+        "get",
+        VERSIONS,
+        404,
+        {**NOBODY, "recipe_id": "1"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "list the versions of made recipe 0",
+        "get",
+        VERSIONS,
+        422,
+        {**HAKIM, "recipe_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "read the first version of Hakim's made recipe",
+        "get",
+        A_VERSION,
+        200,
+        before=_hakims_version(1),
+        check=_first_version,
+    ),
+    Case(
+        "read a version Hakim's made recipe doesn't have",
+        "get",
+        A_VERSION,
+        404,
+        before=_hakims_version(9),
+        check=_error("recipe_version_not_found"),
+    ),
+    Case(
+        "read a version of Hakim's made recipe as the brother",
+        "get",
+        A_VERSION,
+        404,
+        before=_brothers_view_of_version,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "read a version of a made recipe for the guest",
+        "get",
+        A_VERSION,
+        409,
+        {**GUEST, "recipe_id": "1", "number": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "read version 0 of a made recipe",
+        "get",
+        A_VERSION,
+        422,
+        {**HAKIM, "recipe_id": "1", "number": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "restore the first version of Hakim's made recipe",
+        "post",
+        RESTORE,
+        200,
+        before=_hakims_version(1),
+        source=FROM_IPHONE,
+        check=_restored_first,
+    ),
+    Case(
+        "restore a version Hakim's made recipe doesn't have",
+        "post",
+        RESTORE,
+        404,
+        before=_hakims_version(9),
+        source=FROM_IPHONE,
+        check=_error("recipe_version_not_found"),
+    ),
+    Case(
+        "restore a version of Hakim's made recipe as the brother",
+        "post",
+        RESTORE,
+        404,
+        before=_brothers_view_of_version,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "restore a version of a made recipe for the guest",
+        "post",
+        RESTORE,
+        409,
+        {**GUEST, "recipe_id": "1", "number": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "restore a version of a made recipe for an unknown profile",
+        "post",
+        RESTORE,
+        404,
+        {**NOBODY, "recipe_id": "1", "number": "1"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "restore version 0 of a made recipe",
+        "post",
+        RESTORE,
+        422,
+        {**HAKIM, "recipe_id": "1", "number": "0"},
+        check=_error("invalid_request"),
+    ),
+]
+
+CASES += VERSION_CASES
+
+
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:
     operation = document["paths"][case.path][case.method]
     responses = operation["responses"]

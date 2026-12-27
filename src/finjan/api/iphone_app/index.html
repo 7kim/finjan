@@ -166,7 +166,16 @@
           <p id="editor-message" class="message" role="alert" hidden></p>
           <button id="editor-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
           <button id="editor-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+          <button id="editor-history" class="button secondary" type="button" data-i18n="editor.history" hidden>History</button>
         </form>
+      </section>
+
+      <section id="history" class="view" hidden>
+        <h2 id="history-title" dir="auto"></h2>
+        <p class="note" data-i18n="history.note">Every save is kept. Restore one to make it the newest again.</p>
+        <p id="history-message" class="message" role="status" aria-live="polite" hidden></p>
+        <ol id="history-versions" class="recipes versions" data-i18n-label="history.list" aria-label="Versions"></ol>
+        <button id="history-back" class="button secondary" type="button" data-i18n="history.back">Back to the recipe</button>
       </section>
 
       <section id="problem" class="view" hidden>

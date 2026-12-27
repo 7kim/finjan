@@ -35,6 +35,7 @@ from finjan.core.idle import IdleScreen as CoreIdleScreen
 from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
+from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
@@ -1077,6 +1078,11 @@ class MadeRecipe(ApiModel):
     settings: RecipeSettings
     made_at: datetime = Field(description="UTC.")
     changed_at: datetime = Field(description="UTC. The last save.")
+    version: int = Field(
+        ge=1,
+        description="The number of the newest version, which is what this holds (#43). "
+        "1 when the recipe is made, then one more for each change or restore.",
+    )
 
     @classmethod
     def from_core(cls, made: CoreMadeRecipe) -> Self:
@@ -1087,7 +1093,49 @@ class MadeRecipe(ApiModel):
             settings=RecipeSettings.from_core(made.recipe),
             made_at=_utc(made.made_at),
             changed_at=_utc(made.changed_at),
+            version=made.version,
         )
+
+
+class MadeRecipeVersion(ApiModel):
+    """One saved version of a recipe made in Finjan (#43, FR-16). A version never changes."""
+
+    recipe_id: int = Field(description="The recipe's id in Finjan.")
+    number: int = Field(
+        ge=1, description="1 for the recipe as it was made, then one more for each save."
+    )
+    name: str = Field(description="The recipe's name in this version.")
+    settings: RecipeSettings
+    saved_at: datetime = Field(description="UTC.")
+    saved_by: str = Field(description="The profile that saved it.")
+    surface: Surface | None = Field(
+        description="Where it was saved from, as the request said. None for a recipe made "
+        "before Finjan kept versions."
+    )
+    ai: AiName | None = Field(description="The AI involved, where one was.")
+    restored_from: int | None = Field(
+        description="The earlier version this one restored, or none when it was made or changed."
+    )
+
+    @classmethod
+    def from_core(cls, version: CoreMadeRecipeVersion) -> Self:
+        return cls(
+            recipe_id=version.recipe_id,
+            number=version.number,
+            name=version.name,
+            settings=RecipeSettings.from_core(version.recipe),
+            saved_at=_utc(version.saved_at),
+            saved_by=version.saved_by,
+            surface=version.surface,
+            ai=version.ai,
+            restored_from=version.restored_from,
+        )
+
+
+class MadeRecipeVersionList(ApiModel):
+    """Every version of one recipe made in Finjan, newest first. The first is the recipe now."""
+
+    versions: list[MadeRecipeVersion]
 
 
 class MadeRecipeList(ApiModel):

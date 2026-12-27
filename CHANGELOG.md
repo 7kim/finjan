@@ -7,6 +7,8 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipe versions (FR-16, #43): every save of a recipe made in Finjan is kept as a version, with who saved it, from where and when. The iPhone editor's History lists them, newest first, and restores any earlier one, which is saved as the newest after the limits check. No version is ever removed.
+- `made_recipe_versions` (migration 0026), `version` on each made recipe, and `GET /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}/versions`, `GET .../versions/{number}` and `POST .../versions/{number}/restore`. A new error code, `recipe_version_not_found`, and a new activity log action, `recipe_version_restored`. Decision 0040 (#43).
 - Cup ratings (FR-29, #55): after a finished brew, the Pi touchscreen and the iPhone app show five scores, 1 to 5, and Skip. One tap saves the score for the brew's own profile; a second tap changes it. Skip sends nothing, and the next brew never waits on a rating.
 - `PUT /api/v1/brews/{brew_id}/rating` and, over the tailnet, `PUT /api/v1/phone/brews/{brew_id}/rating`, which rates only the phone's own profile's brews. Each writes one `cup_rated` activity log entry. New error codes `brew_not_rateable`, `not_your_brew` and `rating_out_of_range` (#55).
 - The rating sort now uses each profile's own ratings: the mean score of its rated cups of each recipe, to one decimal place, shown as `rating` in each recipe list (#46, #55).

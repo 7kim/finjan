@@ -64,7 +64,8 @@ class MadeRecipeRow(Base):
 
     It belongs to the profile that made it, and only that profile can change
     it. It passed the limits check before it was saved (NFR-01). Writing it to
-    the maker's xBloom account is #44; keeping each earlier version is #43.
+    the maker's xBloom account is #44. Every save is also kept as a
+    :class:`MadeRecipeVersionRow` (#43); this row is always the newest one.
     """
 
     __tablename__ = "made_recipes"
@@ -77,3 +78,36 @@ class MadeRecipeRow(Base):
     made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     """The last save. The same as ``made_at`` until the recipe is first changed."""
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    """The number of the newest version, which is what this row holds (#43)."""
+
+
+class MadeRecipeVersionRow(Base):
+    """One saved version of a recipe made in Finjan (#43, FR-16).
+
+    Every save adds one: making the recipe is version 1, and each change or
+    restore adds the next number. A version is never changed or removed, so a
+    bad change costs nothing. Restoring an earlier version adds a new one with
+    its settings, and ``restored_from`` names the version it came from.
+    """
+
+    __tablename__ = "made_recipe_versions"
+    __table_args__ = (UniqueConstraint("recipe_id", "number"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recipe_id: Mapped[int] = mapped_column(Integer, ForeignKey("made_recipes.id"), index=True)
+    number: Mapped[int]
+    """1 for the recipe as it was made, then one more for each save."""
+    name: Mapped[str] = mapped_column(String(200))
+    recipe: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """The recipe in Finjan's own shape, as this version saved it."""
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    saved_by: Mapped[str] = mapped_column(String(32), ForeignKey("profiles.id"))
+    """The profile that saved it."""
+    surface: Mapped[str | None] = mapped_column(String(16))
+    """Where it was saved from (the iPhone, the Pi, an AI...). Unknown for a recipe
+    made before versions were kept."""
+    ai: Mapped[str | None] = mapped_column(String(16))
+    """The AI involved, where one was."""
+    restored_from: Mapped[int | None]
+    """The earlier version this one restored, or none for a made or changed one."""
