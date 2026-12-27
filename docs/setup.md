@@ -84,6 +84,12 @@ Every route is under `/api/v1`, takes and returns typed models in `src/finjan/ap
 
 After changing a route or a model, run `make openapi` to update [docs/api/openapi.json](api/openapi.json). The contract tests in `tests/test_api_contract.py` start the API on a local port and check every answer against that document, and fail if the file is out of date or a new operation has no case. See [decision 0013](decisions/0013-hub-api-v1.md).
 
+## The activity log
+
+Every request that changes something says where it came from: a `Finjan-Surface` header (`pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`) and, where an AI was involved, a `Finjan-AI` header (`gemini`, `openai`, `claude` or `codex`). The hub never guesses them, so a change without the surface is refused. For example: `curl -X POST -H 'Finjan-Surface: pi' http://127.0.0.1:8000/api/v1/recipes/sync`.
+
+Each such action writes one entry to the `activity_log` table, whether it worked or failed with a code. Read it at `GET /api/v1/activity`, filtered with `?profile=` and `?surface=`, or open `http://127.0.0.1:8000/log` in the Pi's browser for a simple page. See [decision 0018](decisions/0018-activity-log.md).
+
 ## Updating xbloom-py
 
 xbloom-py is pinned to one version in `pyproject.toml`. Update it on purpose, after a test on the machine (R-12): change the pin, run `uv lock`, change `PINNED_XBLOOM_PY` in `tests/test_about.py`, and note the test in the changelog. See [decision 0003](decisions/0003-xbloom-py-pinned-library.md).

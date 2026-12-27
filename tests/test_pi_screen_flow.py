@@ -22,7 +22,7 @@ from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, create_app
 from finjan.driver.interface import BrewErrorReason
-from tests.fake_hub import SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, SeededHub, seeded_hub
 
 BREWABLE_ID = "r-1"
 TAP_S = 1.0
@@ -38,7 +38,7 @@ def seeded(engine: Engine) -> SeededHub:
 
 @pytest.fixture
 def client(seeded: SeededHub) -> Iterator[TestClient]:
-    with TestClient(create_app(seeded.hub, run_background=False)) as test_client:
+    with TestClient(create_app(seeded.hub, run_background=False), headers=FROM_PI) as test_client:
         yield test_client
 
 

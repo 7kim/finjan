@@ -12,6 +12,7 @@ from typing import NoReturn
 from sqlalchemy import Engine
 
 from finjan.core.about import HubInfo
+from finjan.core.activity import ActivitySource, Surface
 from finjan.core.brewing.live import STALE_AFTER_S, LiveBrew
 from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import MachineStatus
@@ -26,6 +27,10 @@ FAKE_EMAIL = "hakim@example.invalid"
 FAKE_PASSWORD = "fake-xbloom-pass-0001"
 SECRETS = Secrets(xbloom={"hakim": XBloomLogin(FAKE_EMAIL, Secret(FAKE_PASSWORD))})
 FAKE_INFO = HubInfo(hub_version="0.1.0", xbloom_py_version="0.8.0")
+PI = ActivitySource(Surface.PI)
+"""Where the tests' actions come from, unless a test says otherwise: the Pi touchscreen."""
+FROM_PI = {"Finjan-Surface": "pi"}
+"""The header a request from the Pi sends, so the activity log knows where it came from."""
 
 POUR = AccountPour(
     water_ml=240.0,

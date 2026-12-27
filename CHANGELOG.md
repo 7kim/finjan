@@ -86,3 +86,7 @@ All notable changes to Finjan are recorded here. The format follows
 - The hub's systemd unit restarts it after a crash and never gives up, but not on exit code 78 from a bad secrets file (NFR-13, #21).
 - `finjan-secrets-setup`: asks for the xBloom login on the Pi and writes the secrets file with mode 600, and never replaces one that is there, so running the installer again is safe (NFR-10, #21).
 - `make installer` and a CI job: shellcheck, then the installer run four times in a fresh Debian container with a fake login, checking the hub, the units and the secrets file (#21).
+- Activity log (FR-51): every core action that changes something writes exactly one entry, with what was done, when, for which profile, from which surface and, where an AI was involved, which AI, and whether it worked or the code it failed with (#27).
+- Every request that changes something sends a `Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved; the hub never guesses them, and refuses a change with no surface (`invalid_request`) or a surface and AI that don't fit (`invalid_activity_source`) (#27).
+- `GET /api/v1/activity`: the log, newest first, filtered by profile and by surface (#27).
+- `/log`: a simple activity log page for Hakim in the Pi's browser, with filters by profile and surface (#27).

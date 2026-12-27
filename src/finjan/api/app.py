@@ -20,7 +20,10 @@ from fastapi.staticfiles import StaticFiles
 
 import finjan
 from finjan.api.errors import documented, install_error_handlers
+from finjan.api.log_view import install_log_view
 from finjan.api.models import (
+    ActivityEntry,
+    ActivityLog,
     Brew,
     BrewHistory,
     BrewQueueState,
@@ -39,6 +42,7 @@ from finjan.api.models import (
     SyncRunSummary,
     UsualChoice,
 )
+from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import Hub
 
@@ -58,6 +62,10 @@ gets the same request back and never brews twice.
 
 The running brew's pour, weight and time left stream live from
 `/live-brew/stream` as server-sent events.
+
+Every request that changes something says where it came from: a
+`Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved.
+Each such request writes one entry to the activity log, read at `/activity`.
 """
 
 SCREEN_PATH = "/screen"
@@ -67,6 +75,8 @@ SCREEN_DIR = FilePath(__file__).with_name("pi_screen")
 
 IDEMPOTENCY_KEY = "Idempotency-Key"
 REPLAYED = "Idempotent-Replayed"
+SURFACE_HEADER = "Finjan-Surface"
+AI_HEADER = "Finjan-AI"
 
 
 def _hub(request: Request) -> Hub:
@@ -76,6 +86,33 @@ def _hub(request: Request) -> Hub:
 
 HubDep = Annotated[Hub, Depends(_hub)]
 """The running hub, for a route. It never shows in the OpenAPI document."""
+
+
+def _source(
+    surface: Annotated[
+        Surface,
+        Header(
+            alias=SURFACE_HEADER,
+            description="Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, "
+            "`widget`, `alexa` or `schedule`. Required, so the activity log never guesses.",
+        ),
+    ],
+    ai: Annotated[
+        AiName | None,
+        Header(
+            alias=AI_HEADER,
+            description="The AI involved: `gemini`, `openai`, `claude` or `codex`. Required "
+            "from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; "
+            "either from `alexa`.",
+        ),
+    ] = None,
+) -> ActivitySource:
+    return ActivitySource(surface=surface, ai=ai)
+
+
+SourceDep = Annotated[ActivitySource, Depends(_source)]
+"""Where a request that changes something comes from (#27). Raises
+``invalid_activity_source`` when its surface and AI don't fit together."""
 
 router = APIRouter(prefix=API_PREFIX)
 
@@ -143,10 +180,12 @@ def get_recipe(
     summary="Sync the recipes now",
     description="Waits for a timed sync already running, then syncs. When it fails, "
     "the local recipes are unchanged and still brew.",
-    responses=documented(ErrorCode.SYNC_FAILED),
+    responses=documented(
+        ErrorCode.SYNC_FAILED, ErrorCode.INVALID_ACTIVITY_SOURCE, ErrorCode.INVALID_REQUEST
+    ),
 )
-async def sync_recipes_now(hub: HubDep) -> SyncOutcome:
-    return SyncOutcome.from_core(await hub.sync_now())
+async def sync_recipes_now(hub: HubDep, source: SourceDep) -> SyncOutcome:
+    return SyncOutcome.from_core(await hub.sync_now(source=source))
 
 
 # --- Brews, the queue and history (#19) --------------------------------------
@@ -163,6 +202,7 @@ _START_ERRORS = (
     ErrorCode.RECIPE_OUTSIDE_LIMITS,
     ErrorCode.RECIPE_NOT_SUPPORTED,
     ErrorCode.IDEMPOTENCY_KEY_REUSED,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
     ErrorCode.INVALID_REQUEST,
     ErrorCode.DRIVER_ERROR,
     ErrorCode.MACHINE_UNAVAILABLE,
@@ -202,6 +242,7 @@ RequestId = Annotated[int, Path(ge=1, description="The queue's id for the brew r
 )
 async def start_brew(
     hub: HubDep,
+    source: SourceDep,
     body: BrewStart,
     response: Response,
     idempotency_key: Annotated[
@@ -216,7 +257,7 @@ async def start_brew(
         ),
     ],
 ) -> BrewRequest:
-    started = await hub.start_brew(body.recipe_id, idempotency_key)
+    started = await hub.start_brew(body.recipe_id, idempotency_key, source=source)
     if started.replayed:
         response.headers[REPLAYED] = "true"
     return BrewRequest.from_core(started.view)
@@ -255,11 +296,12 @@ def get_brew_request(hub: HubDep, request_id: RequestId) -> BrewRequest:
     responses=documented(
         ErrorCode.BREW_REQUEST_NOT_FOUND,
         ErrorCode.BREW_REQUEST_NOT_WAITING,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
         ErrorCode.INVALID_REQUEST,
     ),
 )
-def cancel_brew_request(hub: HubDep, request_id: RequestId) -> BrewRequest:
-    return BrewRequest.from_core(hub.cancel_brew_request(request_id))
+def cancel_brew_request(hub: HubDep, source: SourceDep, request_id: RequestId) -> BrewRequest:
+    return BrewRequest.from_core(hub.cancel_brew_request(request_id, source=source))
 
 
 @router.get(
@@ -301,11 +343,12 @@ FavouriteRecipeId = Annotated[
     str,
     Path(min_length=1, max_length=64, description="The recipe's id in the xBloom account."),
 ]
-_PROFILE_WRITE_ERRORS = (
+_PROFILE_READ_ERRORS = (
     ErrorCode.PROFILE_NOT_FOUND,
     ErrorCode.PROFILE_KEEPS_NOTHING,
     ErrorCode.INVALID_REQUEST,
 )
+_PROFILE_WRITE_ERRORS = (*_PROFILE_READ_ERRORS, ErrorCode.INVALID_ACTIVITY_SOURCE)
 
 
 @router.get(
@@ -343,8 +386,8 @@ def get_profile(hub: HubDep, profile_id: ProfileId) -> Profile:
         *_PROFILE_WRITE_ERRORS, ErrorCode.RECIPE_NOT_FOUND, ErrorCode.RECIPE_NOT_BREWABLE
     ),
 )
-def set_usual(hub: HubDep, profile_id: ProfileId, body: UsualChoice) -> Profile:
-    return Profile.from_core(hub.set_usual(profile_id, body.recipe_id))
+def set_usual(hub: HubDep, source: SourceDep, profile_id: ProfileId, body: UsualChoice) -> Profile:
+    return Profile.from_core(hub.set_usual(profile_id, body.recipe_id, source=source))
 
 
 @router.delete(
@@ -354,8 +397,8 @@ def set_usual(hub: HubDep, profile_id: ProfileId, body: UsualChoice) -> Profile:
     summary="Clear a profile's usual",
     responses=documented(*_PROFILE_WRITE_ERRORS),
 )
-def clear_usual(hub: HubDep, profile_id: ProfileId) -> Profile:
-    return Profile.from_core(hub.clear_usual(profile_id))
+def clear_usual(hub: HubDep, source: SourceDep, profile_id: ProfileId) -> Profile:
+    return Profile.from_core(hub.clear_usual(profile_id, source=source))
 
 
 @router.put(
@@ -367,8 +410,10 @@ def clear_usual(hub: HubDep, profile_id: ProfileId) -> Profile:
     "twice is harmless. The guest keeps no favourites.",
     responses=documented(*_PROFILE_WRITE_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
 )
-def mark_favourite(hub: HubDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId) -> Profile:
-    return Profile.from_core(hub.add_favourite(profile_id, recipe_id))
+def mark_favourite(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId
+) -> Profile:
+    return Profile.from_core(hub.add_favourite(profile_id, recipe_id, source=source))
 
 
 @router.delete(
@@ -379,8 +424,10 @@ def mark_favourite(hub: HubDep, profile_id: ProfileId, recipe_id: FavouriteRecip
     description="Harmless when the recipe isn't a favourite.",
     responses=documented(*_PROFILE_WRITE_ERRORS),
 )
-def unmark_favourite(hub: HubDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId) -> Profile:
-    return Profile.from_core(hub.remove_favourite(profile_id, recipe_id))
+def unmark_favourite(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId
+) -> Profile:
+    return Profile.from_core(hub.remove_favourite(profile_id, recipe_id, source=source))
 
 
 @router.put(
@@ -391,8 +438,10 @@ def unmark_favourite(hub: HubDep, profile_id: ProfileId, recipe_id: FavouriteRec
     description="`en` or `ar`, for the profile's screens and messages (NFR-16).",
     responses=documented(*_PROFILE_WRITE_ERRORS),
 )
-def set_language(hub: HubDep, profile_id: ProfileId, body: LanguageChoice) -> Profile:
-    return Profile.from_core(hub.set_language(profile_id, body.language))
+def set_language(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: LanguageChoice
+) -> Profile:
+    return Profile.from_core(hub.set_language(profile_id, body.language, source=source))
 
 
 @router.get(
@@ -401,7 +450,7 @@ def set_language(hub: HubDep, profile_id: ProfileId, body: LanguageChoice) -> Pr
     tags=["profiles"],
     summary="One profile's brew history, newest first",
     description="Only the brews that belong to this profile. The guest keeps no history.",
-    responses=documented(*_PROFILE_WRITE_ERRORS),
+    responses=documented(*_PROFILE_READ_ERRORS),
 )
 def list_profile_brews(
     hub: HubDep,
@@ -420,7 +469,7 @@ def list_profile_brews(
     summary="One profile's own synced recipes",
     description="The local copies synced from this profile's own xBloom account, by name, "
     "brewable or not, and its newest sync run. The guest keeps none.",
-    responses=documented(*_PROFILE_WRITE_ERRORS),
+    responses=documented(*_PROFILE_READ_ERRORS),
 )
 def list_profile_recipes(hub: HubDep, profile_id: ProfileId) -> RecipeList:
     found = hub.profile_recipes(profile_id)
@@ -443,8 +492,10 @@ def list_profile_recipes(hub: HubDep, profile_id: ProfileId) -> RecipeList:
         *_PROFILE_WRITE_ERRORS, ErrorCode.NO_XBLOOM_ACCOUNT, ErrorCode.SYNC_FAILED
     ),
 )
-async def sync_profile_recipes_now(hub: HubDep, profile_id: ProfileId) -> SyncOutcome:
-    return SyncOutcome.from_core(await hub.sync_now(profile_id))
+async def sync_profile_recipes_now(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId
+) -> SyncOutcome:
+    return SyncOutcome.from_core(await hub.sync_now(profile_id, source=source))
 
 
 # --- The live brew (#35) ----------------------------------------------------
@@ -498,6 +549,34 @@ async def stream_live_brew(hub: HubDep) -> AsyncIterable[LiveBrewStatus]:
         yield LiveBrewStatus.from_core(status)
 
 
+# --- The activity log (#27) ---------------------------------------------------
+
+
+@router.get(
+    "/activity",
+    operation_id="listActivity",
+    tags=["activity"],
+    summary="The activity log, newest first",
+    description="Every action that changed something: what, when, for which profile, from "
+    "which surface and which AI, and whether it worked or the code it failed with. Filter "
+    "by profile, by surface, or both. The guest's actions are here too.",
+    responses=documented(ErrorCode.PROFILE_NOT_FOUND, ErrorCode.INVALID_REQUEST),
+)
+def list_activity(
+    hub: HubDep,
+    profile: Annotated[
+        str | None,
+        Query(min_length=1, max_length=32, description="Only this profile's entries."),
+    ] = None,
+    surface: Annotated[Surface | None, Query(description="Only this surface's entries.")] = None,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_ENTRIES, description="How many entries to return.")
+    ] = 50,
+) -> ActivityLog:
+    entries = hub.activity(profile=profile, surface=surface, limit=limit)
+    return ActivityLog(entries=[ActivityEntry.from_core(entry) for entry in entries])
+
+
 def _build(*, run_background: bool) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -524,6 +603,7 @@ def _build(*, run_background: bool) -> FastAPI:
     install_error_handlers(app)
     app.include_router(router)
     _serve_screen(app)
+    install_log_view(app)
     return app
 
 
