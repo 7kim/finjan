@@ -51,6 +51,9 @@ class BrewFailure(StrEnum):
     """The machine isn't on its home (standby) screen (NFR-22)."""
     LOW_WATER = "low_water"
     """The machine refused for lack of water (NFR-23)."""
+    LOW_WATER_WARNING = "low_water_warning"
+    """The tank reads low and the recipe needs more than is left, so Finjan warned
+    first and didn't send it (NFR-23, #39)."""
     MACHINE_BUSY = "machine_busy"
     MACHINE_REFUSED = "machine_refused"
     """Any other refusal from the machine."""

@@ -34,6 +34,7 @@ import {
   READY_ITEMS,
   START_TIMEOUT_MS,
   allInPlace,
+  brewAnywayAnswer,
   brewErrorView,
   brewUnreachableView,
   cleanCode,
@@ -294,6 +295,7 @@ function renderProgress(shownIn) {
     $("result-message").textContent = shown.message;
     $("result-detail").textContent = shown.lines.join(" · ");
     $("result-detail").hidden = shown.lines.length === 0;
+    $("brew-anyway").hidden = !shown.brewAnyway;
     $("brew-retry").hidden = !shown.retry;
     $("done").hidden = !shown.over;
     $("done").textContent = t(state.lang, shown.kind === "finished" ? "pi.done" : "pi.back");
@@ -330,7 +332,17 @@ function dropRating() {
 }
 
 function brewError(answer) {
-  return renderProgress((lang) => brewErrorView(answer.status, answer.data, lang));
+  const usual = state.phone?.usual ?? null;
+  return renderProgress((lang) => brewErrorView(answer.status, answer.data, lang, usual));
+}
+
+// The low-water warning (#39, NFR-23): the person goes ahead for this one brew.
+// It is a new brew request, so it gets a new key; the warned one never started.
+function brewAnyway() {
+  if (!state.brew) return undefined;
+  state.turn = false;
+  state.brew = { key: newIdempotencyKey(), ready: brewAnywayAnswer(state.brew.ready) };
+  return sendBrew();
 }
 
 async function pollRequest() {
@@ -464,6 +476,7 @@ $("check-skip").addEventListener("click", () => tapCheck(true));
 $("check-back").addEventListener("click", start);
 // The same key again: the hub gives back the first request, never a second brew.
 $("brew-retry").addEventListener("click", sendBrew);
+$("brew-anyway").addEventListener("click", brewAnyway);
 $("done").addEventListener("click", start);
 $("signin-form").addEventListener("submit", signIn);
 $("signout").addEventListener("click", () => {

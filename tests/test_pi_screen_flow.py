@@ -42,12 +42,15 @@ def client(seeded: SeededHub) -> Iterator[TestClient]:
         yield test_client
 
 
-def tap_brew(client: TestClient, recipe_id: str = BREWABLE_ID) -> httpx.Response:
+def tap_brew(
+    client: TestClient, recipe_id: str = BREWABLE_ID, *, brew_on_low_water: bool = False
+) -> httpx.Response:
     """What the screen sends on a tap of Brew: a new key for each tap, and the ready
-    check the person ticked (#28)."""
+    check the person ticked (#28). ``brew_on_low_water`` is a tap of Brew anyway (#39)."""
+    ready = {**READY_BODY, "brew_on_low_water": True} if brew_on_low_water else READY_BODY
     response: httpx.Response = client.post(
         f"{API_PREFIX}/brews",
-        json={"recipe_id": recipe_id, "ready": READY_BODY},
+        json={"recipe_id": recipe_id, "ready": ready},
         headers={"Idempotency-Key": str(uuid.uuid4())},
     )
     return response
@@ -144,6 +147,14 @@ def test_a_held_link_names_the_other_device(seeded: SeededHub, client: TestClien
 def test_low_water_says_how_much_is_needed(seeded: SeededHub, client: TestClient) -> None:
     seeded.studio.water_low = True
     answer = tap_brew(client)
+    assert answer.status_code == 409
+    error = answer.json()["error"]
+    # The hub warns first (#39): the recipe needs more than a low tank has left.
+    assert error["code"] == "low_water_warning"
+    assert re.search(r"needs \d+(\.\d+)? ml", error["message"])
+    assert "about 270 ml left" in error["message"]
+    # Brew anyway: the simulator's machine still refuses for water, with the water needed.
+    answer = tap_brew(client, brew_on_low_water=True)
     assert answer.status_code == 409
     error = answer.json()["error"]
     assert error["code"] == "low_water"
