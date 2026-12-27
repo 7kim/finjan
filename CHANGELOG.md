@@ -70,6 +70,10 @@ All notable changes to Finjan are recorded here. The format follows
 - Each profile keeps its own usual, favourites, language (`en` or `ar`, NFR-16), xBloom account link and brew history; the guest keeps nothing (#26).
 - Every brew in history now belongs to a profile that exists, and a brew for an unknown profile is refused before it queues (#26).
 - Profile endpoints: list and read profiles, set or clear the usual, mark and unmark favourites, set the language, and read one profile's brews, with the codes `profile_not_found` and `profile_keeps_nothing` (#26).
+- Live brew status (FR-04): `GET /api/v1/live-brew/stream` streams the running brew's pour, weight and time left as server-sent events, and `GET /api/v1/live-brew` gives it once (#35).
+- When the machine stops reporting mid-brew, the live status says it is stale and leaves the old numbers out, until the machine reports again (#35).
+- The live status carries each pour's temperature as the recipe's target, named as a target, because the machine never reports a measured one (#35).
+- The simulated xBloom Studio can fall silent mid-brew and start reporting again, for tests (#35).
 - Stage 1 installer (FR-47): `sudo ./deploy/pi/install.sh` on a fresh Raspberry Pi OS installs the hub in `/opt/finjan`, makes the `finjan` and `finjan-screen` users, and starts the hub and the full-screen touchscreen on boot (#21).
 - The hub's systemd unit restarts it after a crash and never gives up, but not on exit code 78 from a bad secrets file (NFR-13, #21).
 - `finjan-secrets-setup`: asks for the xBloom login on the Pi and writes the secrets file with mode 600, and never replaces one that is there, so running the installer again is safe (NFR-10, #21).
