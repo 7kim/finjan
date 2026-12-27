@@ -1,4 +1,4 @@
-# 0008: Load and start are separate steps, each sent once and acknowledged; brew events come from the machine's own notifications
+# 0011: Load and start are separate steps, each sent once and acknowledged; brew events come from the machine's own notifications
 
 - Status: Accepted, to check on the machine in #11's real brew and in #7
 - Date: 27 Dec 2026

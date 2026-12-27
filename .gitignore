@@ -17,4 +17,6 @@ build/
 *.sqlite3-*
 .env
 .env.*
-secrets/
+# A secrets folder or file at the repo root (the code package finjan/core/secrets is not ignored).
+/secrets/
+secrets.toml

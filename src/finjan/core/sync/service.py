@@ -1,0 +1,296 @@
+"""Sync a profile's xBloom recipes into local copies, on a timer and on demand (FR-12).
+
+Each run signs in with the profile's login from the secrets file, pulls every
+recipe, puts each through the limits check and saves a local copy of each.
+A recipe that fails the check is kept, marked as not brewable with the
+reason. If the run fails, the local copies stay as they were and the failure
+is logged. See ``docs/decisions/0010-recipe-sync.md``.
+"""
+
+import asyncio
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from typing import NoReturn
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from finjan.core.recipes import RecipeRefusedError, check_on_sync_import
+from finjan.core.secrets import Secrets
+from finjan.core.storage import RecipeSyncRunRow, SyncedRecipeRow
+from finjan.core.sync.convert import recipe_from_account
+from finjan.core.sync.local import DEFAULT_PROFILE, recipe_to_json
+from finjan.driver.account import AccountError, AccountRecipe, RecipeAccount
+
+log = logging.getLogger(__name__)
+
+SYNC_INTERVAL = timedelta(minutes=30)
+"""How often the timer syncs. The spec sets none; see decision 0010."""
+
+
+class SyncTrigger(StrEnum):
+    """What started a sync run."""
+
+    TIMER = "timer"
+    ON_DEMAND = "on demand"
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    """What one sync run did."""
+
+    profile: str
+    trigger: SyncTrigger
+    ok: bool
+    error: str | None = None
+    """Why the run failed, for a person. ``None`` when it worked."""
+    fetched: int = 0
+    added: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    not_brewable: int = 0
+    """Recipes from this run that failed the limits check (kept, not brewable)."""
+    gone_from_account: int = 0
+    """Local copies whose recipe is no longer in the account (kept)."""
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class _Checked:
+    account_id: str
+    name: str
+    recipe: dict[str, object]
+    brewable: bool
+    reason: str | None
+
+
+def _check(account_recipe: AccountRecipe) -> _Checked:
+    recipe = recipe_from_account(account_recipe)
+    reasons = list(account_recipe.problems)
+    try:
+        check_on_sync_import(recipe)
+    except RecipeRefusedError as refused:
+        reasons.extend(str(violation) for violation in refused.violations)
+    return _Checked(
+        account_id=account_recipe.account_id,
+        name=recipe.name,
+        recipe=recipe_to_json(recipe),
+        brewable=not reasons,
+        reason="; ".join(reasons) if reasons else None,
+    )
+
+
+def _same_json(saved: object, new: object) -> bool:
+    # Compare as text: an unreadable value is NaN, which never equals itself.
+    return json.dumps(saved, sort_keys=True) == json.dumps(new, sort_keys=True)
+
+
+def _apply(
+    engine: Engine,
+    profile: str,
+    trigger: SyncTrigger,
+    checked: list[_Checked],
+    now: datetime,
+) -> SyncResult:
+    """Save every recipe in one transaction, so a failure leaves the copies as they were."""
+    added = updated = unchanged = gone = 0
+    with Session(engine) as session, session.begin():
+        rows = {
+            row.account_recipe_id: row
+            for row in session.scalars(
+                select(SyncedRecipeRow).where(SyncedRecipeRow.profile == profile)
+            )
+        }
+        for item in checked:
+            row = rows.pop(item.account_id, None)
+            if row is None:
+                session.add(
+                    SyncedRecipeRow(
+                        profile=profile,
+                        account_recipe_id=item.account_id,
+                        name=item.name,
+                        recipe=item.recipe,
+                        brewable=item.brewable,
+                        not_brewable_reason=item.reason,
+                        in_account=True,
+                        first_synced_at=now,
+                        last_seen_at=now,
+                        changed_at=now,
+                    )
+                )
+                added += 1
+                continue
+            same = (
+                row.name == item.name
+                and _same_json(row.recipe, item.recipe)
+                and row.brewable == item.brewable
+                and row.not_brewable_reason == item.reason
+                and row.in_account
+            )
+            row.last_seen_at = now
+            if same:
+                unchanged += 1
+                continue
+            row.name = item.name
+            row.recipe = item.recipe
+            row.brewable = item.brewable
+            row.not_brewable_reason = item.reason
+            row.in_account = True
+            row.changed_at = now
+            updated += 1
+        for row in rows.values():
+            if row.in_account:
+                row.in_account = False
+                row.changed_at = now
+            gone += 1
+    return SyncResult(
+        profile=profile,
+        trigger=trigger,
+        ok=True,
+        fetched=len(checked),
+        added=added,
+        updated=updated,
+        unchanged=unchanged,
+        not_brewable=sum(1 for item in checked if not item.brewable),
+        gone_from_account=gone,
+    )
+
+
+def _record(engine: Engine, result: SyncResult, started: datetime, finished: datetime) -> None:
+    try:
+        with Session(engine) as session, session.begin():
+            session.add(
+                RecipeSyncRunRow(
+                    profile=result.profile,
+                    trigger=str(result.trigger),
+                    started_at=started,
+                    finished_at=finished,
+                    ok=result.ok,
+                    error=result.error,
+                    fetched=result.fetched,
+                    added=result.added,
+                    updated=result.updated,
+                    unchanged=result.unchanged,
+                    not_brewable=result.not_brewable,
+                    gone_from_account=result.gone_from_account,
+                )
+            )
+    except Exception:
+        log.exception("Recipe sync for %s: the run couldn't be recorded", result.profile)
+
+
+def _failed(profile: str, trigger: SyncTrigger, error: str) -> SyncResult:
+    log.warning(
+        "Recipe sync for %s failed: %s The local copies are unchanged and still brewable.",
+        profile,
+        error,
+    )
+    return SyncResult(profile=profile, trigger=trigger, ok=False, error=error)
+
+
+def _log_result(result: SyncResult, checked: list[_Checked]) -> None:
+    for item in checked:
+        if not item.brewable:
+            log.warning(
+                "Recipe sync for %s: %r is kept but can't be brewed: %s",
+                result.profile,
+                item.name,
+                item.reason,
+            )
+    log.info(
+        "Recipe sync for %s (%s): %d recipes, %d new, %d changed, %d unchanged, "
+        "%d not brewable, %d no longer in the account",
+        result.profile,
+        result.trigger,
+        result.fetched,
+        result.added,
+        result.updated,
+        result.unchanged,
+        result.not_brewable,
+        result.gone_from_account,
+    )
+
+
+Sleep = Callable[[float], Awaitable[None]]
+
+
+class RecipeSyncer:
+    """Runs the sync on a timer and on demand, one run at a time."""
+
+    def __init__(  # noqa: PLR0913 - each is a separate thing a test can swap
+        self,
+        engine: Engine,
+        secrets: Secrets,
+        account: RecipeAccount,
+        *,
+        profile: str = DEFAULT_PROFILE,
+        interval: timedelta = SYNC_INTERVAL,
+        sleep: Sleep = asyncio.sleep,
+        now: Callable[[], datetime] = _utc_now,
+    ) -> None:
+        self._engine = engine
+        self._secrets = secrets
+        self._account = account
+        self._profile = profile
+        self._interval_s = interval.total_seconds()
+        self._sleep = sleep
+        self._now = now
+        self._lock = asyncio.Lock()
+
+    async def sync_once(self, trigger: SyncTrigger) -> SyncResult:
+        """Run one sync, after any run already going. Never raises: a failure is returned."""
+        async with self._lock:
+            started = self._now()
+            result = await self._sync(trigger, started)
+            _record(self._engine, result, started, self._now())
+            return result
+
+    async def _sync(self, trigger: SyncTrigger, started: datetime) -> SyncResult:
+        profile = self._profile
+        login = self._secrets.xbloom.get(profile)
+        if login is None:
+            return _failed(
+                profile,
+                trigger,
+                f"The secrets file has no xBloom login for {profile}. "
+                f"Add an [xbloom.{profile}] table with the email and password.",
+            )
+        try:
+            # The password leaves Finjan here, on its way to xBloom.
+            fetched = await self._account.fetch_recipes(login.email, login.password.reveal())
+        except AccountError as error:
+            return _failed(profile, trigger, str(error))
+        except Exception as error:
+            log.exception("Recipe sync for %s: unexpected error reading the account", profile)
+            return _failed(profile, trigger, f"Unexpected error: {type(error).__name__}.")
+
+        # The last copy of a recipe the account lists twice wins.
+        by_id = {recipe.account_id: recipe for recipe in fetched}
+        try:
+            checked = [_check(recipe) for recipe in by_id.values()]
+            result = _apply(self._engine, profile, trigger, checked, started)
+        except Exception as error:
+            log.exception("Recipe sync for %s: the local copies couldn't be saved", profile)
+            return _failed(profile, trigger, f"The local copies couldn't be saved: {error}.")
+        _log_result(result, checked)
+        return result
+
+    async def sync_now(self) -> SyncResult:
+        """Sync now, for a person who asked. Waits for a run already going, then runs."""
+        return await self.sync_once(SyncTrigger.ON_DEMAND)
+
+    async def run_on_timer(self) -> NoReturn:
+        """Sync at once, then every interval, until cancelled. A failed run doesn't stop it."""
+        while True:
+            try:
+                await self.sync_once(SyncTrigger.TIMER)
+            except Exception:
+                log.exception("Recipe sync for %s: the timed run failed", self._profile)
+            await self._sleep(self._interval_s)
