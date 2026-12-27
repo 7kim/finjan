@@ -57,6 +57,9 @@ jobs:
           node --check src/finjan/api/pi_screen/logic.js
           node --check src/finjan/api/iphone_app/app.js
           node --check src/finjan/api/iphone_app/logic.js
+          node --check src/finjan/api/iphone_app/recipes.js
+          node --check src/finjan/api/iphone_app/made.js
+          node --check src/finjan/api/iphone_app/editor_logic.js
           node --check src/finjan/api/i18n/strings.js
       # tests/i18n fails when a word is missing in English or Arabic (#31).
       - name: Tests

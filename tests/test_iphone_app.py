@@ -208,7 +208,8 @@ def test_every_change_says_it_comes_from_the_iphone() -> None:
 
 
 def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
-    [field] = [field for field in parsed().fields if field.get("type") == "text"]
+    [field] = [field for field in parsed().fields if field.get("id") == "code"]
+    assert field["type"] == "text"
     assert field["inputmode"] == "numeric"
     assert field["autocomplete"] == "one-time-code"
     assert field["maxlength"] == "6"
@@ -216,11 +217,37 @@ def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
 
 def test_there_is_no_profile_picker() -> None:
     page = app_file("index.html").lower()
-    assert "<select" not in page
+    # The only lists to pick from are the recipe editor's settings (#42), never a profile.
+    assert re.findall(r'<select id="([^"]+)"', page) == [
+        "field-dripper",
+        "field-bypass-temperature_kind",
+    ]
     script = app_file("app.js")
     # The app never lists profiles. It names only its own, to save its language (#31).
     uses = re.findall(r"/profiles[^`\"]*", script)
     assert uses == ["/profiles/${state.phone.profile.id}/language"]
+
+
+def test_recipes_made_in_finjan_are_only_ever_the_phones_own_profiles() -> None:
+    # The editor saves for the profile the hub named for this phone (#42): never a picker.
+    assert "showMadeRecipes({\n    call,\n    $,\n    profileId: thisPhone.profile.id," in app_file(
+        "app.js"
+    )
+    logic = app_file("editor_logic.js")
+    assert re.findall(r"`(/[^`]*)`", logic) == [
+        "/profiles/${encodeURIComponent(profileId)}/made-recipes"
+    ]
+    script = app_file("made.js")
+    assert "/profiles" not in script
+    assert "call(madePath(profileId))" in script
+    assert "call(madePath(profileId, recipeId)" in script
+
+
+def test_the_hub_serves_the_editors_scripts(client: TestClient) -> None:
+    for name in ("made.js", "editor_logic.js"):
+        answer = client.get(f"/app/{name}")
+        assert answer.status_code == 200
+        assert "javascript" in answer.headers["content-type"]
 
 
 def test_the_recipe_list_is_only_ever_the_phones_own_profiles() -> None:
@@ -275,7 +302,11 @@ def test_the_home_shows_the_usual_with_a_brew_button() -> None:
 
 
 def test_the_ready_check_asks_for_the_four_things_with_a_tick_each() -> None:
-    boxes = [field for field in parsed().fields if field.get("type") == "checkbox"]
+    boxes = [
+        field
+        for field in parsed().fields
+        if field.get("type") == "checkbox" and field.get("name") == "ready"
+    ]
     ids = [box["id"] for box in boxes]
     assert ids == ["ready-beans", "ready-filter", "ready-water", "ready-cup"]
     page = app_file("index.html")

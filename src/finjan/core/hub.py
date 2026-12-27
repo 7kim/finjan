@@ -29,6 +29,9 @@ brews its profile's usual in one tap (#34, decision 0030): the profile comes
 from the phone, never from the request, so the brew counts for that phone's
 person.
 
+Recipes made in Finjan (#42, decision 0033) belong to the profile that made
+them, and every save runs the limits check first (NFR-01).
+
 Every action that changes something writes exactly one entry to the activity
 log (#27, decision 0018): what, when, for which profile, from which surface and
 which AI, and whether it worked or the code it failed with. Each such action
@@ -109,6 +112,13 @@ from finjan.core.idle import (
     NextBrewSource,
 )
 from finjan.core.machine import MachineStatus, MachineStatusSource
+from finjan.core.made_recipes import (
+    MadeRecipe,
+    change_recipe,
+    get_made_recipe,
+    list_made_recipes,
+    make_recipe,
+)
 from finjan.core.phones import (
     Phone,
     PhoneSignIn,
@@ -135,6 +145,7 @@ from finjan.core.profiles import (
     set_usual,
 )
 from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
+from finjan.core.recipes import Recipe, RecipeSource, check_before_save
 from finjan.core.recipes.sort import (
     RecipeSort,
     RecipeStats,
@@ -655,6 +666,52 @@ class Hub:
         ):
             return set_language(self._engine, profile_id, language)
 
+    # --- Recipes made in Finjan (#42) ---------------------------------------
+
+    def made_recipes(self, profile_id: str) -> list[MadeRecipe]:
+        """Every recipe the profile made in Finjan, by name. The guest keeps none."""
+        return list_made_recipes(self._engine, profile_id)
+
+    def made_recipe(self, profile_id: str, recipe_id: int) -> MadeRecipe:
+        """One recipe the profile made. Another profile's reads as not found."""
+        return get_made_recipe(self._engine, profile_id, recipe_id)
+
+    def make_recipe(self, profile_id: str, recipe: Recipe, *, source: ActivitySource) -> MadeRecipe:
+        """Save a new recipe for the profile, once it passes the limits check (NFR-01).
+
+        Raises the profile's errors (not found, the guest) first, then
+        ``RecipeRefusedError`` naming each field outside the limits. Nothing is
+        saved then. Either way, the log gets one entry.
+        """
+        with self._logged(
+            ActivityAction.RECIPE_MADE, source, profile_id, _Logged(detail=recipe.name)
+        ) as logged:
+            require_profile_with_data(self._engine, profile_id)
+            checked = check_before_save(recipe, _recipe_source(source))
+            made = make_recipe(self._engine, profile_id, checked, clock=self._clock)
+            logged.detail = _made_detail(made)
+            return made
+
+    def change_recipe(
+        self, profile_id: str, recipe_id: int, recipe: Recipe, *, source: ActivitySource
+    ) -> MadeRecipe:
+        """Save a change to one of the profile's own recipes, once it passes the limits check.
+
+        Raises the profile's errors, the recipe's (not one this profile made),
+        then ``RecipeRefusedError``. The recipe is unchanged then.
+        """
+        with self._logged(
+            ActivityAction.RECIPE_CHANGED,
+            source,
+            profile_id,
+            _Logged(detail=f"#{recipe_id} {recipe.name}"),
+        ) as logged:
+            get_made_recipe(self._engine, profile_id, recipe_id)
+            checked = check_before_save(recipe, _recipe_source(source))
+            made = change_recipe(self._engine, profile_id, recipe_id, checked, clock=self._clock)
+            logged.detail = _made_detail(made)
+            return made
+
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""
         require_profile_with_data(self._engine, profile_id)
@@ -1016,6 +1073,27 @@ def _ready_gate(queue: BrewQueue | None) -> ReadyGate | None:
         msg = "The hub's brew queue must run the hub's ready check (#28): use brew_queue()."
         raise TypeError(msg)
     return check
+
+
+_RECIPE_SOURCES: dict[Surface, RecipeSource] = {
+    Surface.PI: RecipeSource.BUTTON,
+    Surface.IPHONE: RecipeSource.BUTTON,
+    Surface.SCHEDULE: RecipeSource.BUTTON,
+    Surface.GAHWAJI: RecipeSource.AI,
+    Surface.ALEXA: RecipeSource.AI,
+    Surface.MCP: RecipeSource.MCP,
+    Surface.WIDGET: RecipeSource.MCP,
+}
+
+
+def _recipe_source(source: ActivitySource) -> RecipeSource:
+    """Where a recipe came from, for the limits check: a person's buttons, an AI or MCP."""
+    return _RECIPE_SOURCES[source.surface]
+
+
+def _made_detail(made: MadeRecipe) -> str:
+    """The log entry's detail for a recipe made in Finjan: its id and its name."""
+    return f"#{made.id} {made.name}"
 
 
 def _phone_detail(phone: Phone) -> str:

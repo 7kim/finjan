@@ -264,3 +264,56 @@ h3 {
 .recipe.not-brewable .name {
   color: var(--muted);
 }
+
+/* The recipe editor (#42). */
+.recipe.made {
+  width: 100%;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field input[type="text"],
+.field select {
+  min-height: var(--touch-target);
+  width: 100%;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.field input[type="text"]:focus,
+.field select:focus {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* A setting's problem, under it: the hub's line can follow Finjan's own. */
+.field-message {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.pour {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px var(--gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pour legend {
+  font-weight: 600;
+}
