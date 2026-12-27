@@ -9,7 +9,7 @@ classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     # Pinned on purpose (Q-14, R-12). Update only after a test on the machine.
     # See docs/decisions/0003-xbloom-py-pinned-library.md.
-    "xbloom-py==0.8.0",
+    "xbloom-py[cloud]==0.8.0",
     "sqlalchemy>=2.0,<3",
     "alembic>=1.13,<2",
 ]

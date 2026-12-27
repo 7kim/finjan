@@ -11,3 +11,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0005](0005-reused-code-notes.md) | Copied code carries a one-line note of where it came from | Accepted |
 | [0006](0006-recipe-limits-check.md) | One limits check, with the limits in a config file | Accepted; limits wait on #7 |
 | [0007](0007-secrets-file.md) | Secrets live in one TOML file on the Pi that only the hub's user can read | Accepted |
+| [0010](0010-recipe-sync.md) | Recipe sync keeps a local copy of every recipe, every 30 minutes and on demand | Accepted; interval is a working default |

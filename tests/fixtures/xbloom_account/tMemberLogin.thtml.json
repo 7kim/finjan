@@ -1,0 +1,5 @@
+{
+  "result": "success",
+  "token": "not-a-real-token",
+  "member": {"tableId": 555}
+}

@@ -12,8 +12,14 @@ from finjan.core.storage.database import (
     migrate,
 )
 
+# Every table module is imported here, so Base.metadata is complete for the
+# migrations and their check.
+from finjan.core.storage.recipe_tables import RecipeSyncRunRow, SyncedRecipeRow
+
 __all__ = [
     "Base",
+    "RecipeSyncRunRow",
+    "SyncedRecipeRow",
     "create_db_engine",
     "current_revision",
     "default_database_path",
