@@ -1,0 +1,11 @@
+# Decision records
+
+One short file per design decision (NFR-28). Each says what was decided, why, and what follows. A decision that changes later gets a new record that replaces the old one; the old one stays, marked as replaced.
+
+| Id | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-language-and-tooling.md) | The hub is written in Python 3.12+, with uv, ruff, mypy, pytest and import-linter | Accepted |
+| [0002](0002-q11-start-stage-1-fresh.md) | Q-11: start stage 1 fresh | Working default, waiting on Hakim (#3) |
+| [0003](0003-xbloom-py-pinned-library.md) | Q-14: build on xbloom-py as a pinned library | Working default, waiting on Hakim (#4) |
+| [0004](0004-local-database-sqlite.md) | The local database is SQLite with Alembic migrations | Accepted |
+| [0005](0005-reused-code-notes.md) | Copied code carries a one-line note of where it came from | Accepted |

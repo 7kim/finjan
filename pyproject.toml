@@ -1,0 +1,111 @@
+[project]
+name = "finjan"
+version = "0.1.0"
+description = "Finjan hub: runs Hakim's xBloom Studio from a Raspberry Pi. Private, never published."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary. Private repository, never published." }
+classifiers = ["Private :: Do Not Upload"]
+dependencies = [
+    # Pinned on purpose (Q-14, R-12). Update only after a test on the machine.
+    # See docs/decisions/0003-xbloom-py-pinned-library.md.
+    "xbloom-py==0.8.0",
+    "sqlalchemy>=2.0,<3",
+    "alembic>=1.13,<2",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17,<0.18",
+    "mypy>=2.5,<3",
+    "pytest>=9,<10",
+    "pytest-cov>=7,<8",
+    "import-linter>=2.18,<3",
+    "pre-commit>=4,<5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/finjan"]
+
+[tool.uv]
+required-version = ">=0.11"
+
+# --- Linting and formatting -------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "RUF", "PT", "C4", "PL", "ANN", "TID",
+]
+ignore = [
+    "PLR2004",  # magic values are fine in tests and limits tables
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "PLC0415"]
+"src/finjan/core/storage/migrations/**" = ["N999"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+# --- Static types -----------------------------------------------------------
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+warn_unreachable = true
+
+# --- Tests ------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--cov=finjan.core",
+    "--cov-report=term-missing",
+    "--cov-fail-under=80",
+]
+
+[tool.coverage.run]
+branch = true
+
+# --- Layer check (NFR-24) ---------------------------------------------------
+# Only core may import the driver. The API and the MCP server may import
+# only core. All xBloom code, including the xbloom-py library, stays in the
+# driver.
+
+[tool.importlinter]
+root_package = "finjan"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: api and mcp above core, core above driver"
+type = "layers"
+layers = [
+    "finjan.api | finjan.mcp",
+    "finjan.core",
+    "finjan.driver",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only core imports the driver"
+type = "forbidden"
+source_modules = ["finjan.api", "finjan.mcp"]
+forbidden_modules = ["finjan.driver"]
+
+[[tool.importlinter.contracts]]
+name = "xBloom code lives only in the driver"
+type = "forbidden"
+source_modules = ["finjan.core", "finjan.api", "finjan.mcp"]
+forbidden_modules = ["xbloom"]

@@ -1,0 +1,32 @@
+# Finjan
+
+Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone web app, and later an AI barista called Gahwaji.
+
+> **This repository is private and must never be published.**
+> Finjan reuses code from projects that have no license or a paid tier (R-11, NFR-29). Do not make this repository public, fork it to a public account, or push its code anywhere public.
+
+## The hub's four layers
+
+| Folder | Layer | May import |
+| --- | --- | --- |
+| `src/finjan/driver` | Machine driver: all xBloom code, the one owner of the Bluetooth link | xbloom-py |
+| `src/finjan/core` | Core actions and rules, and the local database | `finjan.driver` |
+| `src/finjan/api` | HTTP API | `finjan.core` |
+| `src/finjan/mcp` | MCP server (empty until stage 4) | `finjan.core` |
+| `tests` | Tests | anything |
+
+`make layers` (and CI) fails if any import breaks these rules (NFR-24).
+
+## Getting started
+
+See [docs/setup.md](docs/setup.md). In short:
+
+```sh
+make install   # dependencies and the pre-commit secret scan
+make check     # lint, format check, type check, layer check and tests
+```
+
+## More
+
+- [docs/decisions/](docs/decisions/): a short record of each design decision
+- [CHANGELOG.md](CHANGELOG.md)
