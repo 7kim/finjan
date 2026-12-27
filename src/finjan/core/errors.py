@@ -28,6 +28,9 @@ class ErrorCode(StrEnum):
     """Another device, such as the xBloom app, holds the Bluetooth link (NFR-05)."""
     LOW_WATER = "low_water"
     """The machine refused because the tank's low-water switch tripped (NFR-23)."""
+    LOW_WATER_WARNING = "low_water_warning"
+    """The tank reads low and the brew needs more water than is left; ask again with
+    ``brew_on_low_water`` to brew it anyway (NFR-23, #39)."""
     SYNC_FAILED = "sync_failed"
     """The recipe sync didn't work; the local copies are unchanged (FR-12)."""
     BREW_REQUEST_NOT_FOUND = "brew_request_not_found"

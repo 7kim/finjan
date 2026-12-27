@@ -11,6 +11,7 @@ from finjan.core.brewing.brew import (
     BrewRun,
     NotReadyError,
     ReadyCheck,
+    ReadyResult,
     no_ready_check,
 )
 from finjan.core.brewing.history import (
@@ -22,10 +23,12 @@ from finjan.core.brewing.history import (
     list_brews,
 )
 from finjan.core.brewing.restart import interrupt_unfinished_brews
+from finjan.core.brewing.water import LOW_WATER_LEFT_ML, low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 
 __all__ = [
     "GO_TO_HOME_SCREEN",
+    "LOW_WATER_LEFT_ML",
     "WHOLE_BEANS_STOPPED",
     "BrewFailure",
     "BrewRecord",
@@ -35,10 +38,13 @@ __all__ = [
     "Brewer",
     "NotReadyError",
     "ReadyCheck",
+    "ReadyResult",
     "StopReason",
     "WholeBeanCheck",
     "get_brew",
     "interrupt_unfinished_brews",
     "list_brews",
+    "low_water_warning",
     "no_ready_check",
+    "warns_on_low_water",
 ]

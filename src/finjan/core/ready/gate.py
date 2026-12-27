@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from finjan.core.brewing.brew import BrewRequest, NotReadyError
+from finjan.core.brewing.brew import BrewRequest, NotReadyError, ReadyResult
 from finjan.core.ready.model import GivenAnswer, ReadyAnswer
 
 log = logging.getLogger(__name__)
@@ -111,15 +111,13 @@ class ReadyGate:
         asking.future.set_result(given)
         return True
 
-    async def __call__(self, request: BrewRequest) -> None:
+    async def __call__(self, request: BrewRequest) -> ReadyResult:
         expected = None if request.request_id is None else self._expected.pop(request.request_id)
         if expected is None or (expected.at_once and expected.given is None):
             raise NotReadyError(CHECK_FIRST)
-        if expected.given is not None:
-            _check(expected.given)
-            return
-        given = await self._ask(request)
+        given = expected.given if expected.given is not None else await self._ask(request)
         _check(given)
+        return ReadyResult(brew_on_low_water=given.answer.brew_on_low_water)
 
     async def _ask(self, request: BrewRequest) -> GivenAnswer:
         assert request.request_id is not None  # noqa: S101 - only queued requests wait

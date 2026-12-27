@@ -8,6 +8,7 @@ import {
   READY_ITEMS,
   RECIPE_SORTS,
   allInPlace,
+  brewAnywayAnswer,
   brewCount,
   brewView,
   busyView,
@@ -120,6 +121,40 @@ for (const [code, title] of [
     assert.equal(shown.retry, undefined, "a refusal is never retried by itself (NFR-04)");
   });
 }
+
+test("the low-water warning offers Brew anyway, with the water the recipe needs (#39)", () => {
+  const message = "The water tank reads low, so it has about 270 ml left, and this brew needs 520 ml.";
+  const body = { error: { code: "low_water_warning", message, details: [] } };
+  const shown = errorView(409, body, "en", { id: "r-1", water_ml: 520 });
+  assert.equal(shown.title, "Not enough water?");
+  assert.equal(shown.message, message);
+  assert.equal(shown.kind, "warning");
+  assert.equal(shown.brewAnyway, true);
+  assert.equal(shown.retry, undefined, "Brew anyway is a new request, never a retry (NFR-04)");
+  const arabic = errorView(409, body, "ar", { id: "r-1", water_ml: 520 });
+  assert.match(arabic.message, /520 مل/);
+  // Any other refusal offers no Brew anyway.
+  const low = errorView(409, { error: { code: "low_water", message: "Fill it.", details: [] } });
+  assert.equal(low.brewAnyway, undefined);
+});
+
+test("a brew the warning held back reads as a warning from history too (#39)", () => {
+  const shown = brewView(
+    brew({ status: "failed", failure: "low_water_warning", message: "Tank low.", water_needed_ml: 300 }),
+  );
+  assert.deepEqual([shown.kind, shown.title, shown.message, shown.brewAnyway], [
+    "warning",
+    "Not enough water?",
+    "Tank low.",
+    true,
+  ]);
+});
+
+test("Brew anyway keeps the ready check answer and adds the go-ahead (#39)", () => {
+  const ready = readyAnswer(READY_ITEMS);
+  assert.deepEqual(brewAnywayAnswer(ready), { ...ready, brew_on_low_water: true });
+  assert.equal(ready.brew_on_low_water, undefined, "the first answer is left as it was");
+});
 
 test("an error without the API's shape still says something plain", () => {
   const shown = errorView(500, null);

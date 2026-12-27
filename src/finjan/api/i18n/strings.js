@@ -30,6 +30,7 @@ export const STRINGS = {
     "unit.ml": "{value} ml",
     "machine.checking": "Checking the machine…",
     "action.try_again": "Try again",
+    "action.brew_anyway": "Brew anyway",
 
     // --- Pi touchscreen ----------------------------------------------------
     "pi.phones": "Phones",
@@ -118,6 +119,7 @@ export const STRINGS = {
     "title.not_on_standby": "Go back to the home screen",
     "title.machine_held": "Another device is connected",
     "title.low_water": "Water needed",
+    "title.low_water_warning": "Not enough water?",
     "title.machine_busy": "The machine is busy",
     "title.machine_unavailable": "Can't reach the machine",
     "title.no_reply": "The machine didn't answer",
@@ -194,6 +196,10 @@ export const STRINGS = {
       "Another device, probably the xBloom app, is connected to the machine. Close it, then try again.",
     "hub.low_water": "The water tank is low. Fill the tank, then try again.",
     "hub.low_water_ml": "The water tank is low, and this brew needs {ml}. Fill the tank, then try again.",
+    "hub.low_water_warning":
+      "The water tank reads low and may not have enough for this brew. Fill the tank and brew again, or brew it anyway.",
+    "hub.low_water_warning_ml":
+      "The water tank reads low, with less left than this brew needs ({ml}). Fill the tank and brew again, or brew it anyway: the machine may run out part way.",
     "hub.sync_failed":
       "The recipe sync didn't work. Your recipes on the hub are unchanged and still brew.",
     "hub.brew_request_not_found": "No brew request in the queue has that number.",
@@ -236,6 +242,7 @@ export const STRINGS = {
     "hub.failure.machine_held": "Another device is connected to the machine.",
     "hub.failure.not_on_standby": "The machine wasn't on its home screen.",
     "hub.failure.low_water": "The water tank was low.",
+    "hub.failure.low_water_warning": "The water tank read low, so Finjan warned before brewing.",
     "hub.failure.machine_busy": "The machine was busy.",
     "hub.failure.machine_refused": "The machine refused the brew.",
     "hub.failure.no_reply": "The machine didn't answer. Check the machine before you try again.",
@@ -262,6 +269,7 @@ export const STRINGS = {
     "unit.ml": "{value} مل",
     "machine.checking": "جارٍ فحص الآلة…",
     "action.try_again": "حاول مرة أخرى",
+    "action.brew_anyway": "حضّر على أي حال",
 
     // --- Pi touchscreen ----------------------------------------------------
     "pi.phones": "الهواتف",
@@ -344,6 +352,7 @@ export const STRINGS = {
     "title.not_on_standby": "ارجع إلى الشاشة الرئيسية",
     "title.machine_held": "جهاز آخر متصل",
     "title.low_water": "الماء مطلوب",
+    "title.low_water_warning": "قد لا يكفي الماء",
     "title.machine_busy": "الآلة مشغولة",
     "title.machine_unavailable": "تعذّر الوصول إلى الآلة",
     "title.no_reply": "لم تردّ الآلة",
@@ -422,6 +431,10 @@ export const STRINGS = {
       "جهاز آخر، على الأرجح تطبيق xBloom، متصل بالآلة. أغلق تطبيق xBloom أو أوقف البلوتوث في ذلك الهاتف، ثم حاول مرة أخرى.",
     "hub.low_water": "خزان الماء منخفض. املأ الخزان، ثم حاول مرة أخرى.",
     "hub.low_water_ml": "خزان الماء منخفض، وهذا التحضير يحتاج {ml}. املأ الخزان، ثم حاول مرة أخرى.",
+    "hub.low_water_warning":
+      "خزان الماء منخفض، وقد لا يكفي لهذا التحضير. املأ الخزان وحضّر مرة أخرى، أو حضّره على أي حال.",
+    "hub.low_water_warning_ml":
+      "خزان الماء منخفض، وما بقي فيه أقل مما يحتاجه هذا التحضير ({ml}). املأ الخزان وحضّر مرة أخرى، أو حضّره على أي حال: قد ينفد الماء في منتصف التحضير.",
     "hub.sync_failed": "لم تنجح مزامنة الوصفات. وصفاتك على المركز لم تتغيّر وما زال بالإمكان تحضيرها.",
     "hub.brew_request_not_found": "لا يوجد طلب تحضير بهذا الرقم في قائمة الانتظار.",
     "hub.not_your_brew_request": "لا يلغي هذا التحضير إلا من طلبه.",
@@ -460,6 +473,7 @@ export const STRINGS = {
     "hub.failure.machine_held": "جهاز آخر متصل بالآلة.",
     "hub.failure.not_on_standby": "لم تكن الآلة على شاشتها الرئيسية.",
     "hub.failure.low_water": "كان خزان الماء منخفضًا.",
+    "hub.failure.low_water_warning": "كان خزان الماء منخفضًا، فنبّه فنجان قبل التحضير.",
     "hub.failure.machine_busy": "كانت الآلة مشغولة.",
     "hub.failure.machine_refused": "رفضت الآلة التحضير.",
     "hub.failure.no_reply": "لم تردّ الآلة. تحقّق من الآلة قبل أن تحاول مرة أخرى.",

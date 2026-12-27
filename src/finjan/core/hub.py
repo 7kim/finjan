@@ -167,6 +167,7 @@ START_FAILURES: dict[BrewFailure, ErrorCode] = {
     BrewFailure.MACHINE_HELD: ErrorCode.MACHINE_HELD,
     BrewFailure.NOT_ON_STANDBY: ErrorCode.NOT_ON_STANDBY,
     BrewFailure.LOW_WATER: ErrorCode.LOW_WATER,
+    BrewFailure.LOW_WATER_WARNING: ErrorCode.LOW_WATER_WARNING,
     BrewFailure.MACHINE_BUSY: ErrorCode.MACHINE_BUSY,
     BrewFailure.MACHINE_REFUSED: ErrorCode.MACHINE_REFUSED,
     BrewFailure.NO_REPLY: ErrorCode.MACHINE_NO_REPLY,

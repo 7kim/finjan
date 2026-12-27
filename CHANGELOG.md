@@ -7,6 +7,11 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Low-water warning (NFR-23, #39): while the tank's low-water switch reads low, a brew of a recipe that needs more than the about 270 ml left stops before anything reaches the machine, with `low_water_warning` (409) and the water it needs. The person can still go ahead with `brew_on_low_water: true` in the ready check answer; it skips nothing else.
+- The Pi touchscreen and the iPhone app show **Not enough water?** with **Brew anyway**, in English and Arabic (#39).
+- Each recipe now has `water_ml`, all the water it takes from the tank, and `GET /api/v1/machine` has `water_low` and `water_left_when_low_ml` (#39).
+- The simulated xBloom Studio's `tank_reads_low()` and `fill_tank()`: a low tank with water left, on a machine that brews anyway or refuses. Decision 0039 (#39).
+
 - Pi brew flow (FR-49, NFR-17, #32): the Pi touchscreen opens on **Who's brewing?**. A person taps their name, then their usual, then **It's ready**, and the brew, its history and its activity log entry count for them: three taps from the names. Each person sees only their own recipes, with their usual on top, and the screen follows their language.
 - `POST /api/v1/profiles/{profile_id}/brews` and `DELETE /api/v1/profiles/{profile_id}/queue/{request_id}`, for the Pi's own touchscreen only; from anywhere else they answer `pi_only` (#32).
 - **Make this my usual** on the Pi's recipe screen, and the Pi's ready check override now reads **It's ready**. The Pi goes back to the names after a finished brew and after 90 seconds with no tap. Decision 0032 (#32).
