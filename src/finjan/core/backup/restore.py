@@ -487,18 +487,47 @@ def _exported_at(manifest: dict[str, Any]) -> datetime | None:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
+_REFUSED_ACTIONS = frozenset({sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH})
+"""What the backup's SQL may never do while it is restored: open or close another file."""
+
+
+def _only_this_database(refused: list[int]) -> Callable[..., int]:
+    """An SQLite authorizer that refuses ATTACH and DETACH, and notes each refusal."""
+
+    def authorize(action: int, *_: object) -> int:
+        if action in _REFUSED_ACTIONS:
+            refused.append(action)
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    return authorize
+
+
 def _restore(sql: bytes, manifest: dict[str, Any], path: Path) -> None:
     """Rebuild a database at ``path`` from ``sql``, and check it against ``manifest``."""
     path.parent.mkdir(mode=0o700)
+    refused: list[int] = []
     try:
         connection = sqlite3.connect(path)
         try:
+            # The SQL comes from the backup repo, so it is only data to load. It may
+            # never open another database file: an ATTACH could reach the live
+            # database, and VACUUM INTO (an ATTACH too) could write anywhere.
+            connection.set_authorizer(_only_this_database(refused))
             connection.executescript(sql.decode("utf-8"))
+            connection.set_authorizer(None)
             counts = row_counts(connection)
             revision = _revision(connection)
         finally:
             connection.close()
     except (sqlite3.Error, UnicodeDecodeError) as error:
+        if refused:
+            raise _FailedError(
+                RestoreErrorCode.SQL_FAILED,
+                f"{SQL_FILE} tried to open another database file, which a backup never "
+                "does, so nothing was restored. The backup repo may have been changed: "
+                "check 7kim/finjan-backup on GitHub.",
+            ) from None
         raise _FailedError(
             RestoreErrorCode.SQL_FAILED,
             f"{SQL_FILE} couldn't be restored into a new database: {type(error).__name__}.",

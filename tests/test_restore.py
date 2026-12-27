@@ -325,6 +325,51 @@ def test_sql_that_doesn_t_restore_fails(
     assert run.error_code is RestoreErrorCode.SQL_FAILED
 
 
+def test_a_tampered_backup_can_never_reach_the_live_database(
+    make_tester: Callable[..., RestoreTester],
+    back_up: Callable[[], None],
+    live: Engine,
+    remote: Path,
+    tmp_path: Path,
+) -> None:
+    back_up()
+    brews = rows(live, "brews")
+    assert brews > 0
+    live_path = live.url.database
+    assert live_path is not None
+    elsewhere = tmp_path / "written-elsewhere.sqlite3"
+    files = newest(remote)
+    tampered = files[SQL_FILE] + (
+        f"ATTACH DATABASE '{live_path}' AS live;\n"
+        "DELETE FROM live.brews;\n"
+        f"VACUUM INTO '{elsewhere}';\n"
+    ).encode()
+    craft(remote, tmp_path, with_sql(files, tampered))
+    run = make_tester().run_once(RestoreTrigger.BY_HAND)
+    assert run.error_code is RestoreErrorCode.SQL_FAILED
+    assert run.error is not None
+    assert "tried to open another database file" in run.error
+    assert live_path not in run.error
+    assert rows(live, "brews") == brews
+    assert not elsewhere.exists()
+
+
+def test_a_backup_can_never_write_another_file_with_vacuum_into(
+    make_tester: Callable[..., RestoreTester],
+    back_up: Callable[[], None],
+    remote: Path,
+    tmp_path: Path,
+) -> None:
+    back_up()
+    elsewhere = tmp_path / "written-elsewhere.sqlite3"
+    files = newest(remote)
+    tampered = files[SQL_FILE] + f"VACUUM INTO '{elsewhere}';\n".encode()
+    craft(remote, tmp_path, with_sql(files, tampered))
+    run = make_tester().run_once(RestoreTrigger.BY_HAND)
+    assert run.error_code is RestoreErrorCode.SQL_FAILED
+    assert not elsewhere.exists()
+
+
 def test_counts_that_don_t_match_the_manifest_fail(
     make_tester: Callable[..., RestoreTester],
     back_up: Callable[[], None],
