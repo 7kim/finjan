@@ -48,6 +48,7 @@ import {
   unreachableView,
   usualRecipe,
 } from "./logic.js";
+import { showRating } from "./rating.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
@@ -94,6 +95,7 @@ const state = {
   busy: false,
   selected: null,
   brew: null, // { recipe, key, requestId, ready }
+  rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
   idle: null, // the hub's last answer for the idle screen: next brew and beans left
 };
@@ -213,6 +215,7 @@ async function loadPerson() {
 
 function backToPeople() {
   stopPolling();
+  dropRating();
   state.redraw = null;
   state.brew = null;
   state.selected = null;
@@ -474,6 +477,18 @@ function showError(status, body) {
   state.redraw();
 }
 
+// After a finished brew, one tap rates the cup or skips it (#55). Nothing waits on it.
+function offerRating(brew) {
+  if (state.rating && state.rating.brewId === brew?.id) return;
+  state.rating?.hide();
+  state.rating = showRating({ call, $, brew, lang: () => state.lang });
+}
+
+function dropRating() {
+  state.rating?.hide();
+  state.rating = null;
+}
+
 function stopPolling() {
   if (state.pollTimer !== null) {
     clearTimeout(state.pollTimer);
@@ -502,6 +517,7 @@ function followRequest(request) {
   }
   renderProgress(shown);
   if (isOver(request)) {
+    offerRating(request.brew);
     refreshStatus();
     return;
   }
@@ -527,6 +543,7 @@ async function pollRequest() {
 async function startBrew() {
   const { recipe, key } = state.brew;
   stopPolling();
+  dropRating();
   const starting = () => ({
     kind: "starting",
     title: t(state.lang, "view.starting"),
@@ -620,6 +637,7 @@ function backHome() {
     return;
   }
   stopPolling();
+  dropRating();
   state.redraw = null;
   state.brew = null;
   state.selected = null;
@@ -672,6 +690,7 @@ function showLanguage(lang) {
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   if (!$("turn").hidden) $("turn-note").hidden = true;
   if (!$("progress").hidden && state.redraw) state.redraw();
+  state.rating?.redraw();
   refreshStatus();
 }
 
