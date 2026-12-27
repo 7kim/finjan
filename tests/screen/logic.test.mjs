@@ -6,7 +6,9 @@ import { test } from "node:test";
 
 import {
   READY_ITEMS,
+  RECIPE_SORTS,
   allInPlace,
+  brewCount,
   brewView,
   busyView,
   dripperLabel,
@@ -15,8 +17,10 @@ import {
   formatGrams,
   formatSeconds,
   isOver,
+  knownSort,
   newIdempotencyKey,
   readyAnswer,
+  recipeDetail,
   requestView,
   sortRecipes,
   unreachableView,
@@ -192,6 +196,38 @@ test("recipes list brewable first, then by name", () => {
     { name: "Alpha", brewable: true },
   ]);
   assert.deepEqual(sorted.map((r) => r.name), ["Alpha", "Zed", "Odd"]);
+});
+
+test("any other sort keeps the hub's order, brewable first (#46)", () => {
+  const hubOrder = [
+    { name: "Zed", brewable: true },
+    { name: "Odd", brewable: false },
+    { name: "Alpha", brewable: true },
+  ];
+  assert.deepEqual(sortRecipes(hubOrder, "most_used").map((r) => r.name), ["Zed", "Alpha", "Odd"]);
+  assert.deepEqual(sortRecipes(hubOrder, "name").map((r) => r.name), ["Alpha", "Zed", "Odd"]);
+});
+
+test("the sorts are the hub's, and an unknown kept one falls back to name", () => {
+  assert.deepEqual(
+    RECIPE_SORTS.map((choice) => choice.sort),
+    ["name", "favourite", "rating", "recent", "most_used"],
+  );
+  assert.equal(knownSort("recent"), "recent");
+  assert.equal(knownSort("colour"), "name");
+  assert.equal(knownSort(null), "name");
+});
+
+test("a recipe's line shows what its place in the list comes from", () => {
+  const recipe = { dripper: "omni", brewable: true, favourite: true, brews: 1, rating: null };
+  assert.equal(recipeDetail(recipe), "Omni dripper · Favourite");
+  assert.equal(recipeDetail(recipe, "most_used"), "Omni dripper · Favourite · Brewed once");
+  assert.equal(recipeDetail({ ...recipe, favourite: false, brews: 0 }, "recent"),
+    "Omni dripper · Not brewed yet");
+  assert.equal(recipeDetail({ ...recipe, rating: 4.5 }, "rating"),
+    "Omni dripper · Favourite · Rated 4.5");
+  assert.equal(recipeDetail({ ...recipe, brewable: false }), "Can't brew: tap to see why");
+  assert.equal(brewCount(7), "Brewed 7 times");
 });
 
 test("small formatting helpers", () => {

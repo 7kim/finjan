@@ -18,7 +18,10 @@ import {
   errorView,
   firmwareWarning,
   isOver,
+  knownSort,
   newIdempotencyKey,
+  RECIPE_SORTS,
+  recipeDetail,
   requestView,
   sortRecipes,
   unreachableView,
@@ -27,8 +30,29 @@ import {
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
 
+// The list's sort is kept on this screen between visits (#46, decision 0031).
+const SORT_KEY = "finjan.recipeSort";
+
+function keptSort() {
+  try {
+    return knownSort(globalThis.localStorage?.getItem(SORT_KEY));
+  } catch {
+    return "name";
+  }
+}
+
+function keepSort(sort) {
+  try {
+    globalThis.localStorage?.setItem(SORT_KEY, sort);
+  } catch {
+    // A screen that can't keep it starts on the name sort next time.
+  }
+}
+
 const state = {
   recipes: [],
+  sort: keptSort(),
+  sortNote: null,
   busy: false,
   selected: null,
   brew: null, // { recipe, key, requestId, ready }
@@ -83,7 +107,7 @@ function recipeButton(recipe) {
   name.textContent = recipe.name;
   const detail = document.createElement("span");
   detail.className = "detail";
-  detail.textContent = recipe.brewable ? dripperLabel(recipe.dripper) : "Can't brew: tap to see why";
+  detail.textContent = recipeDetail(recipe, state.sort);
   button.append(name, detail);
   button.addEventListener("click", () => openRecipe(recipe));
   const item = document.createElement("li");
@@ -91,17 +115,43 @@ function recipeButton(recipe) {
   return item;
 }
 
+function renderSorts() {
+  const buttons = RECIPE_SORTS.map(({ sort, label }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button secondary";
+    button.textContent = label;
+    button.setAttribute("aria-pressed", String(sort === state.sort));
+    button.addEventListener("click", () => pickSort(sort));
+    return button;
+  });
+  $("sort").replaceChildren(...buttons);
+}
+
 function renderRecipes() {
   const list = $("recipes");
-  list.replaceChildren(...sortRecipes(state.recipes).map(recipeButton));
+  list.replaceChildren(...sortRecipes(state.recipes, state.sort).map(recipeButton));
   $("no-recipes").hidden = state.recipes.length > 0;
+  $("sort-note").textContent = state.sortNote ?? "";
+  $("sort-note").hidden = !state.sortNote;
+}
+
+// The list shows the new order's buttons at once, and the hub's order when it answers.
+function pickSort(sort) {
+  state.sort = knownSort(sort);
+  keepSort(state.sort);
+  renderSorts();
+  loadRecipes();
 }
 
 async function loadRecipes() {
+  const sort = state.sort;
   try {
-    const answer = await call("/recipes");
-    if (answer.ok && answer.data) {
+    const answer = await (sort === "name" ? call("/recipes") : call(`/recipes?sort=${sort}`));
+    // A slower answer for an order that was changed since is dropped.
+    if (answer.ok && answer.data && sort === state.sort) {
       state.recipes = answer.data.recipes;
+      state.sortNote = answer.data.sort_note ?? null;
       renderRecipes();
     }
   } catch {
@@ -377,6 +427,7 @@ function start() {
   // Nothing on this screen needs a right click or a long press.
   document.addEventListener("contextmenu", (event) => event.preventDefault());
 
+  renderSorts();
   loadRecipes();
   refreshStatus();
   setInterval(refreshStatus, STATUS_MS);

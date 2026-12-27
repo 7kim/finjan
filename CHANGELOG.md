@@ -7,6 +7,11 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipe sorting per profile (FR-15, #46): `GET /api/v1/recipes` and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` (`name`, `favourite`, `rating`, `recent`, `most_used`), worked out in core from that profile's own favourites and brews only. Each listed recipe now has `favourite`, `brews`, `last_brewed_at` and `rating`, and each list has `sort` and `sort_note`.
+- Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
+- Sort buttons on the Pi touchscreen's recipe list, and a "Your recipes" panel with the same buttons in the iPhone app, listing only the phone's own profile's recipes. Each surface keeps its last sort (#46).
+- Decision 0031 (#46).
+
 - Ready check in the hub (FR-03, #28): before any brew a person says the beans, filter, water and cup are in place, or skips the check for that one brew. A brew asked for with no answer doesn't start (`not_ready`). Every answer says who said it; one an AI decided alone is refused (`ready_check_needs_a_person`).
 - The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).
 - A queued brew asks the ready check again when its turn comes: `ready_check_answer_by` on the request, answered at `POST /api/v1/queue/{request_id}/ready` (FR-02, #28).

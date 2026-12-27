@@ -219,12 +219,50 @@ export function firmwareWarning(machine, newestBrew) {
   return null;
 }
 
-/** The recipes in the order the list shows them: brewable first, then by name. */
-export function sortRecipes(recipes) {
-  return [...recipes].sort((a, b) => {
-    if (a.brewable !== b.brewable) return a.brewable ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+/**
+ * The recipes in the order the list shows them: brewable first. By name for the
+ * name sort; for any other sort (#46), in the hub's order, which only the hub
+ * can work out from the profile's favourites and brews.
+ */
+export function sortRecipes(recipes, sort = "name") {
+  const brewableFirst = (a, b) => (a.brewable === b.brewable ? 0 : a.brewable ? -1 : 1);
+  if (sort !== "name") return [...recipes].sort(brewableFirst);
+  return [...recipes].sort((a, b) => brewableFirst(a, b) || a.name.localeCompare(b.name));
+}
+
+/** The ways the recipe list can be sorted (#46, FR-15), as the hub names them. */
+export const RECIPE_SORTS = [
+  { sort: "name", label: "Name" },
+  { sort: "favourite", label: "Favourites" },
+  { sort: "rating", label: "Rating" },
+  { sort: "recent", label: "Recent" },
+  { sort: "most_used", label: "Most used" },
+];
+
+/** A sort that was kept from last time, or the name sort if it isn't one the hub knows. */
+export function knownSort(kept) {
+  return RECIPE_SORTS.some((choice) => choice.sort === kept) ? kept : "name";
+}
+
+/** How many times this profile brewed a recipe, in words. */
+export function brewCount(brews) {
+  if (!brews) return "Not brewed yet";
+  return brews === 1 ? "Brewed once" : `Brewed ${brews} times`;
+}
+
+/**
+ * The line under a recipe's name: its cup type, and what the list's sort is
+ * built from, so the order makes sense at a glance.
+ */
+export function recipeDetail(recipe, sort = "name") {
+  if (!recipe.brewable) return "Can't brew: tap to see why";
+  const parts = [dripperLabel(recipe.dripper)];
+  if (recipe.favourite) parts.push("Favourite");
+  if (sort === "recent" || sort === "most_used") parts.push(brewCount(recipe.brews));
+  if (sort === "rating" && typeof recipe.rating === "number") {
+    parts.push(`Rated ${recipe.rating}`);
+  }
+  return parts.join(" · ");
 }
 
 const DRIPPERS = { omni: "Omni dripper", other: "Other dripper", xpod: "xPod", tea: "Tea" };

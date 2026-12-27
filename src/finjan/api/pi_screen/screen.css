@@ -104,6 +104,19 @@ main {
   gap: var(--gap);
 }
 
+/* The recipe list's sort (#46): one row of buttons, the chosen one filled in. */
+.sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sorts .button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
 .recipes {
   list-style: none;
   margin: 0;

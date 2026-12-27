@@ -45,6 +45,16 @@
       <section id="home" class="view" hidden>
         <h2 id="hello"></h2>
         <p id="machine" class="note" role="status" aria-live="polite">Checking the machine…</p>
+        <div id="recipes-panel" class="panel">
+          <h3>Your recipes</h3>
+          <div id="sort" class="sorts" role="group" aria-label="Sort your recipes"></div>
+          <p id="sort-note" class="note" role="status" aria-live="polite" hidden></p>
+          <p id="recipes-message" class="message" role="alert" hidden></p>
+          <ul id="recipes" class="recipes" aria-label="Your recipes"></ul>
+          <p id="no-recipes" class="note" hidden>
+            No recipes yet. They show here once your xBloom recipes are synced.
+          </p>
+        </div>
         <div class="panel">
           <h3>This phone</h3>
           <p id="phone-note" class="note"></p>

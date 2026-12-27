@@ -74,8 +74,21 @@
           "recipes"
         ],
         "summary": "List the local recipes",
-        "description": "Every local copy of a synced recipe by name, brewable or not, and the newest sync run.",
+        "description": "Every local copy of a synced recipe, brewable or not, in the order asked for (by name unless `sort` says otherwise), and the newest sync run. This is the hub's own list, Hakim's: each sort uses his favourites and brews.",
         "operationId": "listRecipes",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RecipeSort",
+              "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name.",
+              "default": "name"
+            },
+            "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -83,6 +96,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RecipeList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1650,7 +1673,7 @@
           "profiles"
         ],
         "summary": "One profile's own synced recipes",
-        "description": "The local copies synced from this profile's own xBloom account, by name, brewable or not, and its newest sync run. The guest keeps none.",
+        "description": "The local copies synced from this profile's own xBloom account, brewable or not, in the order asked for (by name unless `sort` says otherwise), and its newest sync run. Each sort uses only this profile's own favourites, brews and ratings. The guest keeps none.",
         "operationId": "listProfileRecipes",
         "parameters": [
           {
@@ -1665,6 +1688,17 @@
               "title": "Profile Id"
             },
             "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RecipeSort",
+              "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name.",
+              "default": "name"
+            },
+            "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name."
           }
         ],
         "responses": {
@@ -3319,6 +3353,118 @@
         "title": "LanguageChoice",
         "description": "The language for a profile's screens and messages."
       },
+      "ListedRecipe": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dripper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DripperType"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Dripper",
+            "description": "`omni`, `other`, `xpod` or `tea`, or a cup type Finjan can't read."
+          },
+          "brewable": {
+            "type": "boolean",
+            "title": "Brewable",
+            "description": "False when the recipe failed the limits check at sync."
+          },
+          "not_brewable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Brewable Reason",
+            "description": "Which settings failed the limits check, and why; `null` when brewable."
+          },
+          "in_account": {
+            "type": "boolean",
+            "title": "In Account",
+            "description": "False once the recipe has left the xBloom account. The copy still brews."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "description": "The last sync that found it in the account (UTC)."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "The last sync that changed the local copy (UTC)."
+          },
+          "favourite": {
+            "type": "boolean",
+            "title": "Favourite",
+            "description": "True when this list's profile marked it a favourite."
+          },
+          "brews": {
+            "type": "integer",
+            "title": "Brews",
+            "description": "How many of this profile's own brews of it started on the machine."
+          },
+          "last_brewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Brewed At",
+            "description": "When the newest of those brews started (UTC); `null` if never."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "This profile's rating of it; `null` until cup ratings arrive (stage 3)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dripper",
+          "brewable",
+          "not_brewable_reason",
+          "in_account",
+          "last_seen_at",
+          "changed_at",
+          "favourite",
+          "brews",
+          "last_brewed_at",
+          "rating"
+        ],
+        "title": "ListedRecipe",
+        "description": "One recipe in a list, with what the list's profile has of its own about it (#46)."
+      },
       "LiveBrewStatus": {
         "properties": {
           "sequence": {
@@ -3911,7 +4057,7 @@
         "properties": {
           "recipes": {
             "items": {
-              "$ref": "#/components/schemas/RecipeSummary"
+              "$ref": "#/components/schemas/ListedRecipe"
             },
             "type": "array",
             "title": "Recipes"
@@ -3926,16 +4072,34 @@
               }
             ],
             "description": "`null` before the first sync."
+          },
+          "sort": {
+            "$ref": "#/components/schemas/RecipeSort",
+            "description": "The order the recipes are in."
+          },
+          "sort_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Note",
+            "description": "A plain line to show when the profile has nothing yet for this sort (no favourites, brews or ratings), so the list is in name order; `null` otherwise."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "recipes",
-          "last_sync"
+          "last_sync",
+          "sort",
+          "sort_note"
         ],
         "title": "RecipeList",
-        "description": "Every local recipe by name, brewable or not, and the newest sync run."
+        "description": "One profile's local recipes, brewable or not, in the order asked for, and the\nnewest sync run."
       },
       "RecipePour": {
         "properties": {
@@ -4123,78 +4287,17 @@
         "title": "RecipeSettings",
         "description": "A recipe's settings, as the hub keeps them."
       },
-      "RecipeSummary": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id",
-            "description": "The recipe's id in the xBloom account."
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "dripper": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DripperType"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Dripper",
-            "description": "`omni`, `other`, `xpod` or `tea`, or a cup type Finjan can't read."
-          },
-          "brewable": {
-            "type": "boolean",
-            "title": "Brewable",
-            "description": "False when the recipe failed the limits check at sync."
-          },
-          "not_brewable_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Brewable Reason",
-            "description": "Which settings failed the limits check, and why; `null` when brewable."
-          },
-          "in_account": {
-            "type": "boolean",
-            "title": "In Account",
-            "description": "False once the recipe has left the xBloom account. The copy still brews."
-          },
-          "last_seen_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Last Seen At",
-            "description": "The last sync that found it in the account (UTC)."
-          },
-          "changed_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Changed At",
-            "description": "The last sync that changed the local copy (UTC)."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
+      "RecipeSort": {
+        "type": "string",
+        "enum": [
           "name",
-          "dripper",
-          "brewable",
-          "not_brewable_reason",
-          "in_account",
-          "last_seen_at",
-          "changed_at"
+          "favourite",
+          "rating",
+          "recent",
+          "most_used"
         ],
-        "title": "RecipeSummary",
-        "description": "One local recipe, without its settings."
+        "title": "RecipeSort",
+        "description": "How a recipe list is ordered."
       },
       "RequestStatus": {
         "type": "string",

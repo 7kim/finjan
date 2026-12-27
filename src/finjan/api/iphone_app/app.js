@@ -13,6 +13,7 @@ import {
   problemView,
   unreachableView,
 } from "./logic.js";
+import { showRecipes } from "./recipes.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
@@ -75,6 +76,8 @@ async function showHome(thisPhone) {
   $("signout-confirm").hidden = true;
   $("machine").textContent = "Checking the machine…";
   show("home");
+  // This phone's own recipes, in the order it last chose (#46). Never a picker.
+  showRecipes({ call, $, profileId: thisPhone.profile.id });
   try {
     const machine = await call("/machine");
     $("machine").textContent = machineLine(machine.ok ? machine.data : null);
