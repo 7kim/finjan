@@ -26,9 +26,14 @@ import {
   errorView,
   firmwareWarning,
   isOver,
+  knownSort,
   newIdempotencyKey,
   people,
+  RECIPE_SORTS,
+  recipeDetail,
   requestView,
+  sortLabel,
+  sortNote,
   sortRecipes,
   unreachableView,
   usualRecipe,
@@ -46,6 +51,25 @@ const OWNER = "hakim";
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
 const PERSON_VIEWS = new Set(["home", "confirm"]);
 
+// The list's sort is kept on this screen between visits (#46, decision 0031).
+const SORT_KEY = "finjan.recipeSort";
+
+function keptSort() {
+  try {
+    return knownSort(globalThis.localStorage?.getItem(SORT_KEY));
+  } catch {
+    return "name";
+  }
+}
+
+function keepSort(sort) {
+  try {
+    globalThis.localStorage?.setItem(SORT_KEY, sort);
+  } catch {
+    // A screen that can't keep it starts on the name sort next time.
+  }
+}
+
 const state = {
   lang: "en",
   people: [],
@@ -55,6 +79,8 @@ const state = {
   doneGoesTo: "home", // where Done goes: "who" after a finished brew
   redraw: null, // shows the progress view again, in a new language
   recipes: [],
+  sort: keptSort(),
+  list: null, // the hub's last answer for the list, for its sort note
   busy: false,
   selected: null,
   brew: null, // { recipe, key, requestId, ready }
@@ -146,6 +172,7 @@ function pickPerson(profile) {
   // The screen changes at once (NFR-19); their recipes follow from the hub.
   state.person = profile;
   state.recipes = [];
+  state.list = null;
   if (profile.language && profile.language !== state.lang) {
     showLanguage(profile.language);
   }
@@ -180,6 +207,7 @@ function backToPeople() {
   state.selected = null;
   state.person = null;
   state.recipes = [];
+  state.list = null;
   $("language-note").hidden = true;
   show("who");
   refreshStatus();
@@ -205,9 +233,7 @@ function recipeButton(recipe) {
   name.textContent = recipe.name;
   const detail = document.createElement("span");
   detail.className = "detail";
-  detail.textContent = recipe.brewable
-    ? dripperLabel(recipe.dripper, state.lang)
-    : t(state.lang, "pi.cant_brew_tap");
+  detail.textContent = recipeDetail(recipe, state.sort, state.lang);
   button.append(name, detail);
   button.addEventListener("click", () => openRecipe(recipe));
   const item = document.createElement("li");
@@ -215,10 +241,26 @@ function recipeButton(recipe) {
   return item;
 }
 
+function renderSorts() {
+  const buttons = RECIPE_SORTS.map((sort) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button secondary";
+    button.textContent = sortLabel(sort, state.lang);
+    button.setAttribute("aria-pressed", String(sort === state.sort));
+    button.addEventListener("click", () => pickSort(sort));
+    return button;
+  });
+  $("sort").replaceChildren(...buttons);
+}
+
 function renderRecipes() {
   const list = $("recipes");
-  list.replaceChildren(...sortRecipes(state.recipes).map(recipeButton));
+  list.replaceChildren(...sortRecipes(state.recipes, state.sort).map(recipeButton));
   $("no-recipes").hidden = state.recipes.length > 0;
+  const note = sortNote(state.list, state.lang);
+  $("sort-note").textContent = note ?? "";
+  $("sort-note").hidden = note === null;
   // The usual on top, one tap from the ready check (NFR-17: 3 taps from idle).
   const usual = usualRecipe(state.person, state.recipes);
   const shown = usual === null ? [] : [recipeButton(usual)];
@@ -227,13 +269,26 @@ function renderRecipes() {
   $("no-usual").hidden = usual !== null || state.recipes.length === 0;
 }
 
+// The chosen button shows at once (NFR-19), and the hub's order when it answers.
+function pickSort(sort) {
+  state.sort = knownSort(sort);
+  keepSort(state.sort);
+  renderSorts();
+  loadRecipes();
+}
+
 async function loadRecipes() {
   if (!state.person) return;
   const asked = state.person.id;
+  const sort = state.sort;
+  // The person's own list, in their own order (#46), from their own favourites and brews.
+  const path = sort === "name" ? "/recipes" : `/recipes?sort=${sort}`;
   try {
-    const answer = await call(mine("/recipes"));
-    if (answer.ok && answer.data && state.person && state.person.id === asked) {
+    const answer = await call(mine(path));
+    // A slower answer for another person, or an order changed since, is dropped.
+    if (answer.ok && answer.data && state.person && state.person.id === asked && sort === state.sort) {
       state.recipes = answer.data.recipes;
+      state.list = answer.data;
       renderRecipes();
     }
   } catch {
@@ -565,6 +620,7 @@ function showLanguage(lang) {
   $("language").lang = otherLanguage(state.lang);
   $("busy").textContent = t(state.lang, "machine.checking");
   greet();
+  renderSorts();
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   if (!$("turn").hidden) $("turn-note").hidden = true;

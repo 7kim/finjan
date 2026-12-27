@@ -74,8 +74,21 @@
           "recipes"
         ],
         "summary": "List the local recipes",
-        "description": "Every local copy of a synced recipe by name, brewable or not, and the newest sync run.",
+        "description": "Every local copy of a synced recipe, brewable or not, in the order asked for (by name unless `sort` says otherwise), and the newest sync run. This is the hub's own list, Hakim's: each sort uses his favourites and brews.",
         "operationId": "listRecipes",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RecipeSort",
+              "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name.",
+              "default": "name"
+            },
+            "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -83,6 +96,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RecipeList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1828,7 +1851,7 @@
           "profiles"
         ],
         "summary": "One profile's own synced recipes",
-        "description": "The local copies synced from this profile's own xBloom account, by name, brewable or not, and its newest sync run. The guest keeps none.",
+        "description": "The local copies synced from this profile's own xBloom account, brewable or not, in the order asked for (by name unless `sort` says otherwise), and its newest sync run. Each sort uses only this profile's own favourites, brews and ratings. The guest keeps none.",
         "operationId": "listProfileRecipes",
         "parameters": [
           {
@@ -1843,6 +1866,17 @@
               "title": "Profile Id"
             },
             "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RecipeSort",
+              "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name.",
+              "default": "name"
+            },
+            "description": "How to order the list (#46): `name` (the default), `favourite` (favourites first), `rating` (highest rated first), `recent` (last brewed first) or `most_used` (brewed most often first). Each uses only this list's profile's own favourites, brews and ratings; ties and recipes with none go by name."
           }
         ],
         "responses": {
@@ -2753,6 +2787,193 @@
           },
           "500": {
             "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phone/usual/brews": {
+      "post": {
+        "tags": [
+          "phones",
+          "brews"
+        ],
+        "summary": "Brew this phone's usual",
+        "description": "Over the tailnet only. Asks for a brew of the usual of the profile the `finjan_phone` cookie belongs to, so the brew counts for that person; the request names no recipe or profile. Otherwise it is `POST /brews`: the ready check runs at the brew's turn, the body's `ready` answer counts when the turn comes at once, a queued brew asks again at its turn, and a retry with the same `Idempotency-Key` gets the same request back and never brews twice.",
+        "operationId": "brewUsualFromThisPhone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this brew. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this brew. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsualBrewStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `low_water`, `machine_busy`, `machine_held`, `machine_refused`, `no_usual`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
             "content": {
               "application/json": {
                 "schema": {
@@ -3723,6 +3944,7 @@
           "phone_not_found",
           "pi_only",
           "not_over_tailscale",
+          "no_usual",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -3803,6 +4025,118 @@
         ],
         "title": "LanguageChoice",
         "description": "The language for a profile's screens and messages."
+      },
+      "ListedRecipe": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dripper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DripperType"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Dripper",
+            "description": "`omni`, `other`, `xpod` or `tea`, or a cup type Finjan can't read."
+          },
+          "brewable": {
+            "type": "boolean",
+            "title": "Brewable",
+            "description": "False when the recipe failed the limits check at sync."
+          },
+          "not_brewable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Brewable Reason",
+            "description": "Which settings failed the limits check, and why; `null` when brewable."
+          },
+          "in_account": {
+            "type": "boolean",
+            "title": "In Account",
+            "description": "False once the recipe has left the xBloom account. The copy still brews."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "description": "The last sync that found it in the account (UTC)."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "The last sync that changed the local copy (UTC)."
+          },
+          "favourite": {
+            "type": "boolean",
+            "title": "Favourite",
+            "description": "True when this list's profile marked it a favourite."
+          },
+          "brews": {
+            "type": "integer",
+            "title": "Brews",
+            "description": "How many of this profile's own brews of it started on the machine."
+          },
+          "last_brewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Brewed At",
+            "description": "When the newest of those brews started (UTC); `null` if never."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "This profile's rating of it; `null` until cup ratings arrive (stage 3)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dripper",
+          "brewable",
+          "not_brewable_reason",
+          "in_account",
+          "last_seen_at",
+          "changed_at",
+          "favourite",
+          "brews",
+          "last_brewed_at",
+          "rating"
+        ],
+        "title": "ListedRecipe",
+        "description": "One recipe in a list, with what the list's profile has of its own about it (#46)."
       },
       "LiveBrewStatus": {
         "properties": {
@@ -4396,7 +4730,7 @@
         "properties": {
           "recipes": {
             "items": {
-              "$ref": "#/components/schemas/RecipeSummary"
+              "$ref": "#/components/schemas/ListedRecipe"
             },
             "type": "array",
             "title": "Recipes"
@@ -4411,16 +4745,34 @@
               }
             ],
             "description": "`null` before the first sync."
+          },
+          "sort": {
+            "$ref": "#/components/schemas/RecipeSort",
+            "description": "The order the recipes are in."
+          },
+          "sort_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Note",
+            "description": "A plain line to show when the profile has nothing yet for this sort (no favourites, brews or ratings), so the list is in name order; `null` otherwise."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "recipes",
-          "last_sync"
+          "last_sync",
+          "sort",
+          "sort_note"
         ],
         "title": "RecipeList",
-        "description": "Every local recipe by name, brewable or not, and the newest sync run."
+        "description": "One profile's local recipes, brewable or not, in the order asked for, and the\nnewest sync run."
       },
       "RecipePour": {
         "properties": {
@@ -4607,6 +4959,18 @@
         ],
         "title": "RecipeSettings",
         "description": "A recipe's settings, as the hub keeps them."
+      },
+      "RecipeSort": {
+        "type": "string",
+        "enum": [
+          "name",
+          "favourite",
+          "rating",
+          "recent",
+          "most_used"
+        ],
+        "title": "RecipeSort",
+        "description": "How a recipe list is ordered."
       },
       "RecipeSummary": {
         "properties": {
@@ -4921,16 +5285,47 @@
           },
           "profile": {
             "$ref": "#/components/schemas/Profile"
+          },
+          "usual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The profile's usual, which `POST /phone/usual/brews` brews (#34); `null` until the profile picks one."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "phone",
-          "profile"
+          "profile",
+          "usual"
         ],
         "title": "ThisPhone",
-        "description": "The phone asking, and the profile it belongs to."
+        "description": "The phone asking, the profile it belongs to, and that profile's usual."
+      },
+      "UsualBrewStart": {
+        "properties": {
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadyAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ready check answer. It counts when the brew's turn comes at once; with none, that brew doesn't start (`not_ready`). A brew that waits in the queue is asked again when its turn comes, at `POST /queue/{request_id}/ready`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UsualBrewStart",
+        "description": "A brew of this phone's usual: only the person's ready check answer. The recipe\nis the profile's usual, and the profile is the phone's own."
       },
       "UsualChoice": {
         "properties": {

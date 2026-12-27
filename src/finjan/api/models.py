@@ -37,6 +37,7 @@ from finjan.core.recipes import (
     SpecialTemperature,
     Temperature,
 )
+from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
 
 
@@ -226,6 +227,35 @@ def _summary_fields(local: LocalRecipe) -> dict[str, object]:
     }
 
 
+class ListedRecipe(RecipeSummary):
+    """One recipe in a list, with what the list's profile has of its own about it (#46)."""
+
+    favourite: bool = Field(description="True when this list's profile marked it a favourite.")
+    brews: int = Field(
+        description="How many of this profile's own brews of it started on the machine."
+    )
+    last_brewed_at: datetime | None = Field(
+        description="When the newest of those brews started (UTC); `null` if never."
+    )
+    rating: float | None = Field(
+        description="This profile's rating of it; `null` until cup ratings arrive (stage 3)."
+    )
+
+    @classmethod
+    def from_listed(cls, local: LocalRecipe, stats: RecipeStats = NO_STATS) -> Self:
+        return cls.model_validate(
+            {
+                **_summary_fields(local),
+                "favourite": stats.favourite,
+                "brews": stats.brews,
+                "last_brewed_at": None
+                if stats.last_brewed_at is None
+                else _utc(stats.last_brewed_at),
+                "rating": stats.rating,
+            }
+        )
+
+
 class RecipeDetail(RecipeSummary):
     """One local recipe with its settings."""
 
@@ -271,10 +301,16 @@ class SyncRunSummary(ApiModel):
 
 
 class RecipeList(ApiModel):
-    """Every local recipe by name, brewable or not, and the newest sync run."""
+    """One profile's local recipes, brewable or not, in the order asked for, and the
+    newest sync run."""
 
-    recipes: list[RecipeSummary]
+    recipes: list[ListedRecipe]
     last_sync: SyncRunSummary | None = Field(description="`null` before the first sync.")
+    sort: RecipeSort = Field(description="The order the recipes are in.")
+    sort_note: str | None = Field(
+        description="A plain line to show when the profile has nothing yet for this sort "
+        "(no favourites, brews or ratings), so the list is in name order; `null` otherwise."
+    )
 
 
 class SyncOutcome(ApiModel):
@@ -755,10 +791,26 @@ class Phone(ApiModel):
 
 
 class ThisPhone(ApiModel):
-    """The phone asking, and the profile it belongs to."""
+    """The phone asking, the profile it belongs to, and that profile's usual."""
 
     phone: Phone
     profile: Profile
+    usual: RecipeSummary | None = Field(
+        description="The profile's usual, which `POST /phone/usual/brews` brews (#34); "
+        "`null` until the profile picks one."
+    )
+
+
+class UsualBrewStart(ApiModel):
+    """A brew of this phone's usual: only the person's ready check answer. The recipe
+    is the profile's usual, and the profile is the phone's own."""
+
+    ready: ReadyAnswer | None = Field(
+        default=None,
+        description="The ready check answer. It counts when the brew's turn comes at once; "
+        "with none, that brew doesn't start (`not_ready`). A brew that waits in the queue "
+        "is asked again when its turn comes, at `POST /queue/{request_id}/ready`.",
+    )
 
 
 class PhoneList(ApiModel):

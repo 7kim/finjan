@@ -154,6 +154,34 @@ export const STRINGS = {
     "app.machine_disconnected": "The machine isn't connected right now.",
     "app.machine_busy": "The machine is busy brewing.",
     "app.machine_ready": "The machine is ready.",
+    // Brew my usual (#34).
+    "app.usual": "Your usual",
+    "app.usual_note": "Tap Brew, then tick the ready check.",
+    "app.no_usual": "No usual yet",
+    "app.no_usual_note": "Pick one of your recipes as your usual on the Pi, then brew it from here.",
+    "app.asking_usual": "Asking Finjan for your usual.",
+    "app.brew_unreachable":
+      "Check that Tailscale is on, then try again. Finjan never brews the same tap twice.",
+
+    // --- Sorting recipe lists (#46), on both surfaces ------------------------
+    "sort.label": "Sort recipes",
+    "sort.name": "Name",
+    "sort.favourite": "Favourites",
+    "sort.rating": "Rating",
+    "sort.recent": "Recent",
+    "sort.most_used": "Most used",
+    "sort.note.favourite": "No favourites yet, so this list is in name order.",
+    "sort.note.rating": "No cup ratings yet, so this list is in name order.",
+    "sort.note.recent": "No brews yet, so this list is in name order.",
+    "sort.note.most_used": "No brews yet, so this list is in name order.",
+    "recipe.favourite": "Favourite",
+    "recipe.not_brewed": "Not brewed yet",
+    "recipe.brewed": { one: "Brewed once", other: "Brewed {count} times" },
+    "recipe.rated": "Rated {rating}",
+    "recipe.cant_brew": "Can't brew",
+    "app.recipes_title": "Your recipes",
+    "app.no_recipes": "No recipes yet. They show here once your xBloom recipes are synced.",
+    "app.recipes_unread": "Finjan couldn't read your recipes just now.",
 
     // --- The hub's messages, by code ----------------------------------------
     // English shows the hub's own message; these are only for an answer with none.
@@ -194,6 +222,7 @@ export const STRINGS = {
     "hub.pi_only": "Only the Pi itself can do this.",
     "hub.not_over_tailscale":
       "Finjan works on this phone over Tailscale only. Turn on Tailscale, then try again.",
+    "hub.no_usual": "This profile hasn't picked a usual yet. Pick one, then brew it from here.",
     "hub.invalid_request": "The request doesn't match what the hub expects.",
     "hub.not_found": "There is nothing at that address.",
     "hub.method_not_allowed": "That address doesn't take this kind of request.",
@@ -350,6 +379,39 @@ export const STRINGS = {
     "app.machine_disconnected": "الآلة غير متصلة الآن.",
     "app.machine_busy": "الآلة مشغولة بالتحضير.",
     "app.machine_ready": "الآلة جاهزة.",
+    // Brew my usual (#34).
+    "app.usual": "قهوتك المعتادة",
+    "app.usual_note": "اضغط «حضّر»، ثم علّم على فحص الجاهزية.",
+    "app.no_usual": "لا توجد قهوة معتادة بعد",
+    "app.no_usual_note": "اختر إحدى وصفاتك لتكون قهوتك المعتادة على الـPi، ثم حضّرها من هنا.",
+    "app.asking_usual": "جارٍ طلب قهوتك المعتادة من فنجان.",
+    "app.brew_unreachable": "تأكد من تشغيل Tailscale، ثم حاول مرة أخرى. لا يحضّر فنجان الضغطة نفسها مرتين.",
+
+    // --- ترتيب قوائم الوصفات (#46) ------------------------------------------
+    "sort.label": "ترتيب الوصفات",
+    "sort.name": "الاسم",
+    "sort.favourite": "المفضّلة",
+    "sort.rating": "التقييم",
+    "sort.recent": "الأحدث",
+    "sort.most_used": "الأكثر استخدامًا",
+    "sort.note.favourite": "لا توجد وصفات مفضّلة بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.rating": "لا توجد تقييمات للأكواب بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.recent": "لا توجد تحضيرات بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.most_used": "لا توجد تحضيرات بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "recipe.favourite": "مفضّلة",
+    "recipe.not_brewed": "لم تُحضَّر بعد",
+    "recipe.brewed": {
+      one: "حُضّرت مرة واحدة",
+      two: "حُضّرت مرتين",
+      few: "حُضّرت {count} مرات",
+      many: "حُضّرت {count} مرة",
+      other: "حُضّرت {count} مرة",
+    },
+    "recipe.rated": "التقييم {rating}",
+    "recipe.cant_brew": "لا يمكن تحضيرها",
+    "app.recipes_title": "وصفاتك",
+    "app.no_recipes": "لا توجد وصفات بعد. ستظهر هنا بعد مزامنة وصفاتك من xBloom.",
+    "app.recipes_unread": "تعذّر على فنجان قراءة وصفاتك الآن.",
 
     // --- The hub's messages, by code ----------------------------------------
     "hub.recipe_outside_limits": "هذه الوصفة خارج حدود الآلة، لذلك لا يمكن تحضيرها.",
@@ -384,6 +446,7 @@ export const STRINGS = {
     "hub.phone_not_found": "لا يوجد هاتف مسجّل الدخول بهذا الرقم.",
     "hub.pi_only": "لا يفعل هذا إلا جهاز Pi نفسه.",
     "hub.not_over_tailscale": "يعمل فنجان على هذا الهاتف عبر Tailscale فقط. شغّل Tailscale، ثم حاول مرة أخرى.",
+    "hub.no_usual": "لم يختر هذا الملف الشخصي قهوة معتادة بعد. اختر واحدة، ثم حضّرها من هنا.",
     "hub.invalid_request": "لا يطابق الطلب ما يتوقعه المركز.",
     "hub.not_found": "لا يوجد شيء على هذا العنوان.",
     "hub.method_not_allowed": "لا يقبل هذا العنوان هذا النوع من الطلبات.",

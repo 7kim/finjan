@@ -41,6 +41,12 @@ class FakeElement {
   addEventListener(kind, listener) {
     (this.listeners[kind] ??= []).push(listener);
   }
+  setAttribute(name, value) {
+    (this.attributes ??= {})[name] = String(value);
+  }
+  getAttribute(name) {
+    return this.attributes?.[name] ?? null;
+  }
   tap() {
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
   }
@@ -693,4 +699,115 @@ test("a language the hub couldn't save says so, and the screen keeps it", async 
   assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
   assert.equal($("language-note").hidden, false);
   assert.match($("language-note").textContent, /لم يتمكّن فنجان من حفظ اللغة/);
+});
+
+// --- Sorting the list (#46) ---------------------------------------------------
+
+const SORTED = {
+  recipes: [
+    { id: "r-2", name: "Odd one", dripper: "x", brewable: false, not_brewable_reason: "Bad grind.",
+      favourite: false, brews: 0, last_brewed_at: null, rating: null },
+    { id: "r-3", name: "Zed omni", dripper: "omni", brewable: true, not_brewable_reason: null,
+      favourite: true, brews: 4, last_brewed_at: "2026-12-27T06:00:00Z", rating: null },
+    { id: "r-1", name: "House omni", dripper: "omni", brewable: true, not_brewable_reason: null,
+      favourite: false, brews: 1, last_brewed_at: "2026-12-26T06:00:00Z", rating: null },
+  ],
+  last_sync: null,
+  sort: "most_used",
+  sort_note: null,
+};
+const NO_RATINGS = {
+  ...RECIPES,
+  sort: "rating",
+  sort_note: "No cup ratings yet, so this list is in name order.",
+};
+
+/** The hub, answering the sorted lists too. */
+function sortingHub(base = hub(() => assert.fail("no brew"))) {
+  const fetch = async (url, options = {}) => {
+    if (url === "/api/v1/profiles/hakim/recipes?sort=most_used") {
+      base.calls.push({ url, ...options });
+      return jsonAnswer(200, SORTED);
+    }
+    if (url === "/api/v1/profiles/hakim/recipes?sort=rating") return jsonAnswer(200, NO_RATINGS);
+    return base.fetch(url, options);
+  };
+  return { calls: base.calls, fetch };
+}
+
+function sortButton(page, label) {
+  return page.elements.get("sort").children.find((node) => node.textContent === label);
+}
+
+test("a sort button lists the recipes in the hub's order and keeps the choice", async () => {
+  const kept = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  };
+  const fake = sortingHub();
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  // Each person's own list, in their own order (#32, #46).
+  await tapName(page, "Hakim");
+  assert.deepEqual(
+    $("sort").children.map((button) => button.textContent),
+    ["Name", "Favourites", "Rating", "Recent", "Most used"],
+  );
+  assert.equal(sortButton(page, "Name").getAttribute("aria-pressed"), "true");
+
+  sortButton(page, "Most used").tap();
+  // The button shows as chosen at once, before the hub answers (NFR-19).
+  assert.equal(sortButton(page, "Most used").getAttribute("aria-pressed"), "true");
+  await settle();
+  await settle();
+  const names = $("recipes").children.map((item) => item.children[0].children[0].textContent);
+  // In the hub's order, with the one that can't brew still last.
+  assert.deepEqual(names, ["Zed omni", "House omni", "Odd one"]);
+  const detail = $("recipes").children[0].children[0].children[1].textContent;
+  assert.equal(detail, "Omni dripper · Favourite · Brewed 4 times");
+  assert.equal(kept.get("finjan.recipeSort"), "most_used");
+  assert.ok(fake.calls.some((call) => call.url === "/api/v1/profiles/hakim/recipes?sort=most_used"));
+  assert.ok(fake.calls.every((call) => !call.method || call.method === "GET"));
+
+  // Opened again, the screen starts on the sort it kept.
+  const again = await loadScreen(fake.fetch);
+  assert.equal(
+    again.elements.get("sort").children.find((b) => b.textContent === "Most used")
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  delete globalThis.localStorage;
+});
+
+test("a sort with nothing to go on says so", async () => {
+  const page = await loadScreen(sortingHub().fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  assert.equal($("sort-note").hidden, true);
+  sortButton(page, "Rating").tap();
+  await settle();
+  await settle();
+  assert.equal($("sort-note").hidden, false);
+  assert.equal($("sort-note").textContent, "No cup ratings yet, so this list is in name order.");
+});
+
+test("in Arabic, the sort buttons, each line and the note read in Arabic", async () => {
+  const base = hub(() => assert.fail("no brew"), undefined, undefined, { language: "ar" });
+  const page = await loadScreen(sortingHub(base).fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  assert.deepEqual(
+    $("sort").children.map((button) => button.textContent),
+    ["الاسم", "المفضّلة", "التقييم", "الأحدث", "الأكثر استخدامًا"],
+  );
+  sortButton(page, "التقييم").tap();
+  await settle();
+  await settle();
+  assert.equal($("sort-note").textContent, "لا توجد تقييمات للأكواب بعد، لذلك القائمة مرتّبة حسب الاسم.");
+  sortButton(page, "الأكثر استخدامًا").tap();
+  await settle();
+  await settle();
+  const detail = $("recipes").children[0].children[0].children[1].textContent;
+  assert.equal(detail, "مقطّر Omni · مفضّلة · حُضّرت 4 مرات");
 });

@@ -206,6 +206,31 @@ Sign in from the app on the Home Screen, not from Safari: iOS keeps the Home Scr
 
 On a computer, `uv run finjan-hub` with `FINJAN_MACHINE=simulator` serves the app at `http://127.0.0.1:8000/app/`; open the Phones page at `http://127.0.0.1:8000/phones` to make a code.
 
+### Brewing your usual from the iPhone
+
+The app's home shows your usual with a **Brew** button (#34, decision 0030). The brew counts for the phone's own profile: the hub takes it from the phone's sign-in, never from a picker.
+
+1. Tap **Brew**. The ready check comes first: tick **Beans**, **Filter**, **Water** and **Cup** once each is in place, then tap **Brew**. Or tap **Skip the check this once** when you know it is ready.
+2. If the machine is busy, the app says your brew's place in the queue. Keep the app open: when its turn comes, it asks the ready check again, since the cup and filter of the brew before it may still be in.
+3. The app says when the machine has started, and when your coffee is ready.
+
+**Picking your usual:** on the Pi, tap your name, then one of your recipes, then **Make this my usual** (#32). From a terminal on the Pi it also works: list your recipes, then set one by its `id`:
+
+```sh
+curl -s http://127.0.0.1:8000/api/v1/profiles/hakim/recipes
+curl -s -X PUT http://127.0.0.1:8000/api/v1/profiles/hakim/usual \
+  -H 'Finjan-Surface: pi' -H 'Content-Type: application/json' -d '{"recipe_id": "<id>"}'
+```
+
+Use `brother` in place of `hakim` for the brother's usual. With no usual, the app says so and shows no **Brew** button.
+
+**Checking it** (the test in #34): on each iPhone, first against the simulator (`FINJAN_MACHINE=simulator` on a computer or the Pi), then the real machine:
+
+- The home shows your usual and **Brew**.
+- **Brew** stays off until all four are ticked, and **Skip the check this once** brews anyway.
+- With the machine busy (start a brew on the Pi first), the phone's brew waits, then asks the ready check again at its turn.
+- On the Pi, the activity log (`http://127.0.0.1:8000/log`) shows the brew under your own profile, from `iphone`, and the brother's phone shows his.
+
 **Checking it** (the test in #29): on mobile data, with Tailscale on, the address opens the web app; with Tailscale off, it doesn't. On the Pi:
 
 ```sh

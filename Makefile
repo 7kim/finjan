@@ -29,6 +29,7 @@ screen:
 	node --check src/finjan/api/pi_screen/logic.js
 	node --check src/finjan/api/iphone_app/app.js
 	node --check src/finjan/api/iphone_app/logic.js
+	node --check src/finjan/api/iphone_app/recipes.js
 	node --test 'tests/screen/*.test.mjs' 'tests/iphone_app/*.test.mjs'
 
 # The Pi installer (#21, #29): shellcheck, then a dry run in a Debian container. Needs Docker.

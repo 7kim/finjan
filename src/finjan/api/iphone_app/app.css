@@ -178,3 +178,89 @@ h3 {
 .button:disabled {
   opacity: 0.6;
 }
+
+/* Brew my usual (#34): the usual's name, the ready check's four ticks. */
+
+.usual-name {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.ticks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch-target);
+  padding: 0 var(--gap);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.tick input {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.result.finished #result-title {
+  color: var(--good);
+}
+
+.result.failed #result-title {
+  color: var(--bad);
+}
+
+/* This phone's own recipe list and its sort (#46). */
+.sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sorts .button {
+  width: auto;
+}
+
+.sorts .button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.recipes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipe {
+  display: flex;
+  flex-direction: column;
+  padding: 12px var(--gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.recipe .name {
+  font-weight: 600;
+}
+
+.recipe .detail,
+.recipe.not-brewable .name {
+  color: var(--muted);
+}

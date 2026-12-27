@@ -33,6 +33,7 @@ const SCRIPTS = [
   "pi_screen/logic.js",
   "iphone_app/app.js",
   "iphone_app/logic.js",
+  "iphone_app/recipes.js",
 ];
 
 const placeholders = (text) =>
@@ -243,6 +244,33 @@ test("every iPhone view reads in Arabic", () => {
   checkView(phone.problemView(500, { error: { code: "internal_error", message: "English." } }, "ar"), "internal");
   checkView(phone.problemView(502, null, "ar"), "no body");
   noEnglish(phone.errorMessage({ code: "sign_in_code_wrong", message: "English." }, "ar"), "wrong code");
+  // Brew my usual (#34): the home, the brew request, its errors and its result.
+  const usual = { id: "r-1", name: "قهوة", brewable: true, not_brewable_reason: null };
+  for (const shown of [phone.usualView({ usual }, "ar"), phone.usualView({ usual: null }, "ar")]) {
+    noEnglish(shown.name, "usual name");
+    noEnglish(shown.note, "usual note");
+  }
+  const request = (fields) => ({ request_id: 1, status: "running", position: 0, message: "English.", brew: null, ...fields });
+  for (const shown of [
+    phone.requestView(request({ status: "waiting", position: 1 }), "ar"),
+    phone.requestView(request({ status: "waiting", position: 3 }), "ar"),
+    phone.requestView(request({ ready_check_answer_by: "2026-12-27T08:00:00Z" }), "ar"),
+    phone.requestView(request({}), "ar"),
+    phone.requestView(request({ status: "cancelled" }), "ar"),
+    phone.requestView(request({ status: "not_started" }), "ar"),
+    phone.requestView(request({ status: "done", brew: brew({}) }), "ar"),
+    phone.brewUnreachableView("ar"),
+    phone.brewErrorView(500, null, "ar"),
+  ]) {
+    checkView(shown, `phone ${shown.kind}`);
+    for (const line of shown.lines) noEnglish(line, `phone ${shown.kind} line`);
+  }
+  for (const failure of FAILURES) {
+    checkView(phone.brewView(brew({ status: "failed", failure, water_needed_ml: 300 }), "ar"), `phone ${failure}`);
+  }
+  for (const code of ["no_usual", "not_ready", "low_water", "machine_unavailable", "ready_check_not_asked", "brand_new_code"]) {
+    checkView(phone.brewErrorView(409, { error: { code, message: "English.", details: [] } }, "ar"), `phone ${code}`);
+  }
 });
 
 test("a phone starts in its own language, then follows its profile", () => {
