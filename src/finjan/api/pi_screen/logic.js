@@ -249,12 +249,59 @@ export function firmwareWarning(machine, newestBrew, lang = "en") {
   return null;
 }
 
-/** The recipes in the order the list shows them: brewable first, then by name. */
-export function sortRecipes(recipes) {
-  return [...recipes].sort((a, b) => {
-    if (a.brewable !== b.brewable) return a.brewable ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+/**
+ * The recipes in the order the list shows them: brewable first. By name for the
+ * name sort; for any other sort (#46), in the hub's order, which only the hub
+ * can work out from the profile's favourites and brews.
+ */
+export function sortRecipes(recipes, sort = "name") {
+  const brewableFirst = (a, b) => (a.brewable === b.brewable ? 0 : a.brewable ? -1 : 1);
+  if (sort !== "name") return [...recipes].sort(brewableFirst);
+  return [...recipes].sort((a, b) => brewableFirst(a, b) || a.name.localeCompare(b.name));
+}
+
+/** The ways the recipe list can be sorted (#46, FR-15), as the hub names them. */
+export const RECIPE_SORTS = ["name", "favourite", "rating", "recent", "most_used"];
+
+/** A sort that was kept from last time, or the name sort if it isn't one the hub knows. */
+export function knownSort(kept) {
+  return RECIPE_SORTS.includes(kept) ? kept : "name";
+}
+
+/** A sort button's label, in the screen's language. */
+export function sortLabel(sort, lang = "en") {
+  return t(lang, `sort.${knownSort(sort)}`);
+}
+
+/**
+ * The line over the list when the hub fell back to name order for this sort:
+ * the hub's own words in English, Finjan's Arabic for the sort in Arabic.
+ * ``null`` when there is nothing to say.
+ */
+export function sortNote(list, lang = "en") {
+  if (!list || !list.sort_note) return null;
+  return hubText(lang, `sort.note.${knownSort(list.sort)}`, list.sort_note);
+}
+
+/** How many times this profile brewed a recipe, in words. */
+export function brewCount(brews, lang = "en") {
+  if (!brews) return t(lang, "recipe.not_brewed");
+  return t(lang, "recipe.brewed", { count: brews });
+}
+
+/**
+ * The line under a recipe's name: its cup type, and what the list's sort is
+ * built from, so the order makes sense at a glance.
+ */
+export function recipeDetail(recipe, sort = "name", lang = "en") {
+  if (!recipe.brewable) return t(lang, "pi.cant_brew_tap");
+  const parts = [dripperLabel(recipe.dripper, lang)];
+  if (recipe.favourite) parts.push(t(lang, "recipe.favourite"));
+  if (sort === "recent" || sort === "most_used") parts.push(brewCount(recipe.brews, lang));
+  if (sort === "rating" && typeof recipe.rating === "number") {
+    parts.push(t(lang, "recipe.rated", { rating: recipe.rating }));
+  }
+  return parts.join(" · ");
 }
 
 const DRIPPERS = new Set(["omni", "other", "xpod", "tea"]);

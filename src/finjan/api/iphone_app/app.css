@@ -221,3 +221,46 @@ h3 {
 .result.failed #result-title {
   color: var(--bad);
 }
+
+/* This phone's own recipe list and its sort (#46). */
+.sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sorts .button {
+  width: auto;
+}
+
+.sorts .button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.recipes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipe {
+  display: flex;
+  flex-direction: column;
+  padding: 12px var(--gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.recipe .name {
+  font-weight: 600;
+}
+
+.recipe .detail,
+.recipe.not-brewable .name {
+  color: var(--muted);
+}

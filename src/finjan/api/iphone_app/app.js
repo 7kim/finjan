@@ -40,6 +40,7 @@ import {
   unreachableView,
   usualView,
 } from "./logic.js";
+import { showRecipes } from "./recipes.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
@@ -132,6 +133,8 @@ async function showHome(thisPhone) {
   state.phone = thisPhone;
   showLanguage(profileLanguage(thisPhone, state.lang));
   let machine = undefined; // not read yet
+  // This phone's own recipes, in the order it last chose (#46). Never a picker.
+  const recipes = showRecipes({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
   state.redraw = () => {
     $("hello").textContent = hello(thisPhone, state.lang);
     const usual = usualView(thisPhone, state.lang);
@@ -141,6 +144,7 @@ async function showHome(thisPhone) {
     $("phone-note").textContent = phoneNote(thisPhone, state.lang);
     $("machine").textContent =
       machine === undefined ? t(state.lang, "machine.checking") : machineLine(machine, state.lang);
+    recipes.redraw();
   };
   $("who").textContent = thisPhone.profile.name;
   $("who").hidden = false;

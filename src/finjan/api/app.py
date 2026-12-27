@@ -33,6 +33,7 @@ from finjan.api.models import (
     BrewStart,
     Health,
     LanguageChoice,
+    ListedRecipe,
     LiveBrewStatus,
     MachineState,
     Phone,
@@ -56,9 +57,11 @@ from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import Hub
+from finjan.core.hub import RecipeList as CoreRecipeList
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import require_phone_network, require_the_pi
 from finjan.core.profiles import Profile as CoreProfile
+from finjan.core.recipes.sort import NO_STATS, RecipeSort
 
 API_PREFIX = "/api/v1"
 OPENAPI_PATH = f"{API_PREFIX}/openapi.json"
@@ -170,21 +173,41 @@ async def get_machine_status(hub: HubDep) -> MachineState:
     return MachineState.from_core(await hub.machine_status())
 
 
+SortDep = Annotated[
+    RecipeSort,
+    Query(
+        description="How to order the list (#46): `name` (the default), `favourite` "
+        "(favourites first), `rating` (highest rated first), `recent` (last brewed first) "
+        "or `most_used` (brewed most often first). Each uses only this list's profile's own "
+        "favourites, brews and ratings; ties and recipes with none go by name."
+    ),
+]
+
+
+def _recipe_list(found: CoreRecipeList) -> RecipeList:
+    return RecipeList(
+        recipes=[
+            ListedRecipe.from_listed(local, found.stats.get(local.account_recipe_id, NO_STATS))
+            for local in found.recipes
+        ],
+        last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
+        sort=found.sort,
+        sort_note=found.sort_note,
+    )
+
+
 @router.get(
     "/recipes",
     operation_id="listRecipes",
     tags=["recipes"],
     summary="List the local recipes",
-    description="Every local copy of a synced recipe by name, brewable or not, "
-    "and the newest sync run.",
-    responses=documented(),
+    description="Every local copy of a synced recipe, brewable or not, in the order asked "
+    "for (by name unless `sort` says otherwise), and the newest sync run. This is the hub's "
+    "own list, Hakim's: each sort uses his favourites and brews.",
+    responses=documented(ErrorCode.INVALID_REQUEST),
 )
-def list_recipes(hub: HubDep) -> RecipeList:
-    found = hub.recipes()
-    return RecipeList(
-        recipes=[RecipeSummary.from_core(local) for local in found.recipes],
-        last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
-    )
+def list_recipes(hub: HubDep, sort: SortDep = RecipeSort.NAME) -> RecipeList:
+    return _recipe_list(hub.recipes(sort))
 
 
 @router.get(
@@ -530,16 +553,16 @@ def list_profile_brews(
     operation_id="listProfileRecipes",
     tags=["profiles"],
     summary="One profile's own synced recipes",
-    description="The local copies synced from this profile's own xBloom account, by name, "
-    "brewable or not, and its newest sync run. The guest keeps none.",
+    description="The local copies synced from this profile's own xBloom account, brewable or "
+    "not, in the order asked for (by name unless `sort` says otherwise), and its newest sync "
+    "run. Each sort uses only this profile's own favourites, brews and ratings. The guest "
+    "keeps none.",
     responses=documented(*_PROFILE_READ_ERRORS),
 )
-def list_profile_recipes(hub: HubDep, profile_id: ProfileId) -> RecipeList:
-    found = hub.profile_recipes(profile_id)
-    return RecipeList(
-        recipes=[RecipeSummary.from_core(local) for local in found.recipes],
-        last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
-    )
+def list_profile_recipes(
+    hub: HubDep, profile_id: ProfileId, sort: SortDep = RecipeSort.NAME
+) -> RecipeList:
+    return _recipe_list(hub.profile_recipes(profile_id, sort))
 
 
 @router.post(

@@ -27,9 +27,23 @@ class FakeElement {
     this.checked = false;
     this.className = "";
     this.listeners = {};
+    this.children = [];
+    this.attributes = {};
   }
   addEventListener(kind, listener) {
     (this.listeners[kind] ??= []).push(listener);
+  }
+  append(...nodes) {
+    this.children.push(...nodes);
+  }
+  replaceChildren(...nodes) {
+    this.children = nodes;
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+  }
+  getAttribute(name) {
+    return this.attributes[name] ?? null;
   }
   fire(kind) {
     for (const listener of this.listeners[kind] ?? []) listener({ preventDefault() {} });
@@ -63,6 +77,7 @@ function fakePage() {
     querySelectorAll: (selector) =>
       marked.filter((el) => (selector === "[data-i18n]" ? el.dataset.i18n : el.dataset.i18nLabel)),
     getElementById: (id) => elements.get(id) ?? null,
+    createElement: (tag) => new FakeElement(tag, null),
   };
 }
 
@@ -513,4 +528,102 @@ test("the usual and its ready check read in Arabic on an Arabic profile", async 
   assert.match(els.get("usual-note").textContent, /[\u0600-\u06ff]/);
   els.get("brew").fire("click");
   assert.equal(els.get("check-title").textContent, "جاهز للتحضير؟");
+});
+
+// --- The phone's own recipe list, sorted (#46) --------------------------------
+
+const BROTHERS_PHONE = {
+  phone: { id: 5, profile: "brother", signed_in_at: "2026-12-27T07:00:00Z", last_seen_at: "x" },
+  profile: { id: "brother", name: "Brother", language: "en" },
+};
+const listed = (sort, sortNote = null) => ({
+  recipes: [
+    { id: "b-2", name: "Odd one", dripper: "x", brewable: false, not_brewable_reason: "Bad.",
+      favourite: false, brews: 0, last_brewed_at: null, rating: null },
+    { id: "b-1", name: "Brother's tea", dripper: "tea", brewable: true,
+      not_brewable_reason: null, favourite: true, brews: 3, last_brewed_at: "x", rating: null },
+  ],
+  last_sync: null,
+  sort,
+  sort_note: sortNote,
+});
+const RECIPE_ROUTES = {
+  "GET /api/v1/profiles/brother/recipes?sort=name": () => answer(200, listed("name")),
+  "GET /api/v1/profiles/brother/recipes?sort=most_used": () => answer(200, listed("most_used")),
+  "GET /api/v1/profiles/brother/recipes?sort=rating": () =>
+    answer(200, listed("rating", "No cup ratings yet, so this list is in name order.")),
+};
+
+test("the phone lists its own profile's recipes, in the sort it keeps", async () => {
+  const kept = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  };
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, BROTHERS_PHONE),
+    ...RECIPE_ROUTES,
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  const sorts = els.get("sort").children;
+  assert.deepEqual(sorts.map((b) => b.textContent),
+    ["Name", "Favourites", "Rating", "Recent", "Most used"]);
+  assert.equal(sorts[0].getAttribute("aria-pressed"), "true");
+  assert.ok(sorts.every((b) => b.className.startsWith("button ")));
+
+  sorts.find((b) => b.textContent === "Most used").fire("click");
+  await settle();
+  const items = els.get("recipes").children;
+  // The brewable one first; each line says what its place comes from.
+  assert.deepEqual(items.map((item) => item.children[0].textContent), ["Brother's tea", "Odd one"]);
+  assert.equal(items[0].children[1].textContent, "Tea · Favourite · Brewed 3 times");
+  assert.equal(kept.get("finjan.recipeSort.brother"), "most_used");
+  assert.equal(els.get("sort-note").hidden, true);
+
+  els.get("sort").children.find((b) => b.textContent === "Rating").fire("click");
+  await settle();
+  assert.equal(els.get("sort-note").hidden, false);
+  assert.match(els.get("sort-note").textContent, /No cup ratings yet/);
+
+  // Only this phone's own profile is ever asked for, and nothing is changed.
+  const recipeCalls = calls.filter((call) => call.url.includes("/recipes"));
+  assert.ok(recipeCalls.every((call) => call.url.startsWith("/api/v1/profiles/brother/")));
+  assert.ok(calls.every((call) => call.method === "GET"));
+
+  // Opened again, the phone starts on the sort it kept.
+  const again = await load(fetch);
+  const chosen = again.get("sort").children.find((b) => b.getAttribute("aria-pressed") === "true");
+  assert.equal(chosen.textContent, "Rating");
+  delete globalThis.localStorage;
+});
+
+test("the recipe list follows the switch into Arabic", async () => {
+  const { fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, BROTHERS_PHONE),
+    "PUT /api/v1/profiles/brother/language": () => answer(200, {}),
+    ...RECIPE_ROUTES,
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  els.get("sort").children.find((b) => b.textContent === "Rating").fire("click");
+  await settle();
+  els.get("language").fire("click");
+  await settle();
+  const sorts = els.get("sort").children.map((b) => b.textContent);
+  assert.deepEqual(sorts, ["الاسم", "المفضّلة", "التقييم", "الأحدث", "الأكثر استخدامًا"]);
+  // The hub's English note is shown in Arabic, by its sort.
+  assert.equal(els.get("sort-note").textContent,
+    "لا توجد تقييمات للأكواب بعد، لذلك القائمة مرتّبة حسب الاسم.");
+  assert.equal(els.get("recipes").children[0].children[1].textContent, "شاي · مفضّلة");
+});
+
+test("when the recipes can't be read, the rest of the home screen still shows", async () => {
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE), ...MACHINE });
+  const els = await load(fetch);
+  assert.deepEqual(shown(els), ["home"]);
+  assert.equal(els.get("machine").textContent, "The machine is ready.");
+  assert.equal(els.get("recipes-message").hidden, false);
+  assert.equal(els.get("recipes-message").textContent,
+    "Finjan couldn't read your recipes just now.");
 });

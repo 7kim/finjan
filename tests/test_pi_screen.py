@@ -114,6 +114,7 @@ def test_the_screen_only_calls_api_v1() -> None:
     called = set(re.findall(r'call\(\s*[`"](/[a-z/?=0-9]+)', script))
     assert called == {
         "/recipes",
+        "/recipes?sort=",  # followed by a sort the hub knows (#46)
         "/recipes/sync",
         "/machine",
         "/queue",

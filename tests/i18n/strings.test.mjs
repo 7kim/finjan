@@ -33,6 +33,7 @@ const SCRIPTS = [
   "pi_screen/logic.js",
   "iphone_app/app.js",
   "iphone_app/logic.js",
+  "iphone_app/recipes.js",
 ];
 
 const placeholders = (text) =>

@@ -135,6 +135,22 @@ def _recipe_list(body: dict[str, Any]) -> None:
     assert body["last_sync"]["ok"] is True
 
 
+def _most_used_list(body: dict[str, Any]) -> None:
+    # Nothing has brewed yet when this case runs, so the list says so and keeps name order.
+    assert body["sort"] == "most_used"
+    assert body["sort_note"] == "No brews yet, so this list is in name order."
+    assert [r["name"] for r in body["recipes"]] == ["House omni", "Odd one"]
+    assert [r["brews"] for r in body["recipes"]] == [0, 0]
+
+
+def _sorted_by(sort: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["sort"] == sort
+        assert {r["name"] for r in body["recipes"]} == {"House omni", "Odd one"}
+
+    return check
+
+
 def _brewable(body: dict[str, Any]) -> None:
     assert body["id"] == "r-1"
     assert body["settings"]["pours"][1]["temperature"] == "boiling point"
@@ -457,7 +473,7 @@ def _usual_brewed_for_hakim(body: dict[str, Any]) -> None:
 
 
 def _no_recipes_yet(body: dict[str, Any]) -> None:
-    assert body == {"recipes": [], "last_sync": None}
+    assert body == {"recipes": [], "last_sync": None, "sort": "name", "sort_note": None}
 
 
 def _brothers_failed_sync(body: dict[str, Any]) -> None:
@@ -571,6 +587,22 @@ CASES = [
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
     Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
     Case("list recipes", "get", f"{API_PREFIX}/recipes", 200, check=_recipe_list),
+    Case(
+        "list recipes most used first",
+        "get",
+        f"{API_PREFIX}/recipes",
+        200,
+        query={"sort": "most_used"},
+        check=_most_used_list,
+    ),
+    Case(
+        "list recipes in an order there isn't",
+        "get",
+        f"{API_PREFIX}/recipes",
+        422,
+        query={"sort": "colour"},
+        check=_error("invalid_request"),
+    ),
     Case("read the live brew before any brew", "get", LIVE, 200, check=_live_idle),
     Case(
         "stream the live brew before any brew",
@@ -1202,6 +1234,15 @@ CASES = [
     # Each profile's own recipes and sync (#41), after the brother's history.
     Case("sync Hakim's recipes", "post", PROFILE_SYNC, 200, HAKIM, before=_online, check=_synced),
     Case("list Hakim's recipes", "get", PROFILE_RECIPES, 200, HAKIM, check=_recipe_list),
+    Case(
+        "list Hakim's recipes favourites first",
+        "get",
+        PROFILE_RECIPES,
+        200,
+        HAKIM,
+        query={"sort": "favourite"},
+        check=_sorted_by("favourite"),
+    ),
     Case(
         "list the brother's recipes before his first sync",
         "get",
