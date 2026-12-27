@@ -94,6 +94,8 @@ class ActivityAction(StrEnum):
     CUP_RATED = "cup_rated"
     """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
     A skip writes nothing."""
+    RECIPE_VERSION_RESTORED = "recipe_version_restored"
+    """A person made an earlier version of a recipe the newest again, or tried to (#43)."""
 
 
 DONE = "done"

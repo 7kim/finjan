@@ -23,6 +23,8 @@ class ErrorCode(StrEnum):
     """The local copy failed the limits check when it was synced (NFR-14)."""
     RECIPE_NOT_FOUND = "recipe_not_found"
     """There is no local copy of that recipe."""
+    RECIPE_VERSION_NOT_FOUND = "recipe_version_not_found"
+    """The recipe made in Finjan has no version with that number (#43)."""
     NOT_ON_STANDBY = "not_on_standby"
     """The machine refused because it isn't on its standby screen (NFR-22)."""
     MACHINE_HELD = "machine_held"

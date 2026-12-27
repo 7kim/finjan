@@ -35,7 +35,7 @@ from finjan.core.machine import NoMachineDriver
 from finjan.core.profiles import BROTHER, GUEST, HAKIM
 from finjan.core.ratings import get_rating, profile_ratings, rate_brew
 from finjan.core.recipes.sort import NO_RATINGS_NOTE, RecipeSort
-from finjan.core.storage import BrewRow, current_revision, head_revision, migrate
+from finjan.core.storage import BrewRow, current_revision, migrate
 from finjan.core.storage.database import alembic_config
 from finjan.core.sync import SyncResult, SyncTrigger
 from tests.fake_hub import FROM_PI, PI, READY_BODY, FakeSync, SeededHub, seeded_hub
@@ -91,8 +91,8 @@ def hub(db: Engine) -> Hub:
 
 
 def test_migration_0020_adds_and_removes_the_table(engine: Engine) -> None:
-    migrate(engine)
-    assert current_revision(engine) == head_revision() == "0020"
+    migrate(engine, "0020")
+    assert current_revision(engine) == "0020"
     assert "cup_ratings" in inspect(engine).get_table_names()
     config = alembic_config(engine)
     command.downgrade(config, "0019")
