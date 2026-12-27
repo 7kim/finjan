@@ -350,6 +350,35 @@ h3 {
   font-weight: 600;
 }
 
+/* The shared beans (#51). The low warning is in the warning colour, and says so in
+ * words too, so it isn't told by colour alone. */
+.note.warning {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.bag {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px var(--gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.bag .name {
+  font-weight: 600;
+}
+
+.bag .detail {
+  color: var(--muted);
+}
+
+.bag .badge {
+  color: var(--good);
+  font-weight: 600;
+}
+
 /* Adding a friend's recipe (#45): the preview's lines, and lines that follow Finjan's own. */
 #shared-message,
 #shared-note {

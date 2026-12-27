@@ -37,6 +37,10 @@ from finjan.api.models import (
     ActivityEntry,
     ActivityLog,
     BackupState,
+    BeanBag,
+    BeanBagChoice,
+    BeanBagDraft,
+    BeanStockState,
     Brew,
     BrewHistory,
     BrewQueueState,
@@ -50,6 +54,7 @@ from finjan.api.models import (
     LanguageChoice,
     ListedRecipe,
     LiveBrewStatus,
+    LowBeansLevel,
     MachineState,
     MadeRecipe,
     MadeRecipeList,
@@ -205,9 +210,9 @@ async def get_machine_status(hub: HubDep) -> MachineState:
     tags=["hub"],
     summary="The Pi's idle screen: the next scheduled brew and the beans left",
     description="What the Pi shows when nobody is brewing, besides its own clock (FR-05, "
-    "#37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while "
-    "Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) "
-    "arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+    "#37). `next_brew` is `null` when nothing is scheduled; until the morning schedule "
+    "(#65) arrives it always is. `beans` is the bag in use (#51), and `null` before the "
+    "first bag is added. Reading it changes nothing and isn't logged.",
     responses=documented(),
 )
 def get_idle_screen(hub: HubDep) -> IdleScreenState:
@@ -737,6 +742,84 @@ def change_made_recipe(  # noqa: PLR0913, PLR0917 - each is a separate input Fas
     made = hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
     background.add_task(hub.write_to_xbloom, profile_id)
     return MadeRecipe.from_core(made)
+
+
+# --- Bean bags (#51) ---------------------------------------------------------
+
+BeanBagId = Annotated[int, Path(ge=1, description="The bag's id in Finjan.")]
+_BEAN_WRITE_ERRORS = (
+    ErrorCode.PROFILE_NOT_FOUND,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.get(
+    "/beans",
+    operation_id="getBeanStock",
+    tags=["beans"],
+    summary="The shared bean stock: every bag, the one in use and the low level",
+    description="Beans are shared between the profiles. Each brew the machine starts takes "
+    "its recipe's dose from the bag in use (an xPod or tea recipe takes none), so its "
+    "`grams_left` goes down with each cup. A bag with fewer grams left than `low_below_g` "
+    "is `low`. Reading it changes nothing and isn't logged.",
+    responses=documented(),
+)
+def get_bean_stock(hub: HubDep) -> BeanStockState:
+    return BeanStockState.from_core(hub.bean_stock())
+
+
+@router.post(
+    "/beans/bags",
+    operation_id="addBeanBag",
+    tags=["beans"],
+    summary="Add a bag of beans by typing it in",
+    description="Name and weight are needed; origin, roast date and price may be left out. "
+    "The first bag becomes the bag in use. A field that can't be right is refused with "
+    "`bean_bag_invalid`, and `fields` names each one; nothing is saved then. Needs no "
+    "internet.",
+    status_code=201,
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_INVALID),
+)
+def add_bean_bag(hub: HubDep, source: SourceDep, body: BeanBagDraft) -> BeanBag:
+    return BeanBag.from_core(hub.add_bean_bag(body.to_core(), body.profile_id, source=source))
+
+
+@router.get(
+    "/beans/bags/{bag_id}",
+    operation_id="getBeanBag",
+    tags=["beans"],
+    summary="Read one bag of beans",
+    responses=documented(ErrorCode.BEAN_BAG_NOT_FOUND, ErrorCode.INVALID_REQUEST),
+)
+def get_bean_bag(hub: HubDep, bag_id: BeanBagId) -> BeanBag:
+    return BeanBag.from_core(hub.bean_bag(bag_id))
+
+
+@router.put(
+    "/beans/in-use",
+    operation_id="chooseBeanBag",
+    tags=["beans"],
+    summary="Choose the bag every brew takes its dose from",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_NOT_FOUND),
+)
+def choose_bean_bag(hub: HubDep, source: SourceDep, body: BeanBagChoice) -> BeanStockState:
+    return BeanStockState.from_core(hub.use_bean_bag(body.bag_id, body.profile_id, source=source))
+
+
+@router.put(
+    "/beans/low-level",
+    operation_id="setLowBeansLevel",
+    tags=["beans"],
+    summary="Change the grams below which a bag is low",
+    description="From 0 to 5000 g; it starts at 50 g. Outside that is `bean_bag_invalid`, "
+    "with `fields` naming `grams`.",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_INVALID),
+)
+def set_low_beans_level(hub: HubDep, source: SourceDep, body: LowBeansLevel) -> BeanStockState:
+    return BeanStockState.from_core(
+        hub.set_low_beans_level(body.grams, body.profile_id, source=source)
+    )
 
 
 # --- Recipe versions (#43) --------------------------------------------------

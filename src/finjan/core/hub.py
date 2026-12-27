@@ -34,6 +34,9 @@ brews its profile's usual in one tap (#34, decision 0030): the profile comes
 from the phone, never from the request, so the brew counts for that phone's
 person.
 
+Beans (#51, decision 0043) are shared: every profile sees the same bags, and
+each brew the machine starts takes its dose from the bag in use.
+
 Recipes made in Finjan (#42, decision 0033) belong to the profile that made
 them, and every save runs the limits check first (NFR-01). A recipe can also come
 from a friend's xBloom share link or its QR code (#45, decision 0042): the hub
@@ -80,6 +83,17 @@ from finjan.core.backup import (
     backup_status,
     restore_status,
 )
+from finjan.core.beans import (
+    BagDraft,
+    BeanBag,
+    BeanStock,
+    BeanStockSource,
+    add_bag,
+    bean_stock,
+    choose_bag,
+    get_bag,
+    set_low_level,
+)
 from finjan.core.brewing import (
     Brewer,
     BrewFailure,
@@ -124,7 +138,6 @@ from finjan.core.guest import (
     remove_from_guest_menu,
 )
 from finjan.core.idle import (
-    NO_BEAN_STOCK,
     NO_SCHEDULE,
     BeansLeftSource,
     IdleScreen,
@@ -380,7 +393,7 @@ class Hub:
         shares: SharedRecipes | None = None,
         clock: Callable[[], datetime] = _now,
         schedule: NextBrewSource = NO_SCHEDULE,
-        beans: BeansLeftSource = NO_BEAN_STOCK,
+        beans: BeansLeftSource | None = None,
     ) -> None:
         self._engine = engine
         self._sync = sync
@@ -406,8 +419,9 @@ class Hub:
         """The ready check the queue's brew action runs (#28). None with no machine."""
         self._schedule = schedule
         """The next scheduled brew, for the idle screen (#37). Nothing until #65."""
-        self._beans = beans
-        """The beans left, for the idle screen (#37). Not counted until #51."""
+        self._beans = BeanStockSource(engine) if beans is None else beans
+        """The beans left, for the idle screen (#37): the bag in use (#51) unless a
+        test passes its own."""
 
     def info(self) -> HubInfo:
         """The hub's version and the xbloom-py version it runs on."""
@@ -734,6 +748,56 @@ class Hub:
                     recipe_name=scheduled.recipe_name,
                 )
         return IdleScreen(next_brew=next_brew, beans=self._beans.beans_left())
+
+    # --- Bean bags (#51) ----------------------------------------------------
+
+    def bean_stock(self) -> BeanStock:
+        """Every bag of beans, the one in use and the low level. Shared by every profile."""
+        return bean_stock(self._engine)
+
+    def bean_bag(self, bag_id: int) -> BeanBag:
+        """One bag. Raises :class:`~finjan.core.beans.BeanBagNotFoundError`."""
+        return get_bag(self._engine, bag_id)
+
+    def add_bean_bag(
+        self, draft: BagDraft, profile_id: str | None = None, *, source: ActivitySource
+    ) -> BeanBag:
+        """Add a bag a person typed in. Hakim's by default, for the log; the bag is everyone's.
+
+        The first bag becomes the bag in use. Raises the profile's not found,
+        then :class:`~finjan.core.beans.BeanBagInvalidError` naming each field
+        that can't be right; nothing is saved then. Either way, one log entry.
+        """
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.BEAN_BAG_ADDED, source, profile, _Logged(detail=draft.name)
+        ) as logged:
+            bag = add_bag(self._engine, draft, profile, clock=self._clock)
+            logged.detail = f"#{bag.id} {bag.name}, {bag.weight_g:g} g"
+            return bag
+
+    def use_bean_bag(
+        self, bag_id: int, profile_id: str | None = None, *, source: ActivitySource
+    ) -> BeanStock:
+        """Make one bag the bag every brew takes its dose from."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.BEAN_BAG_CHOSEN, source, profile, _Logged(detail=f"#{bag_id}")
+        ) as logged:
+            stock = choose_bag(self._engine, bag_id, profile)
+            if stock.in_use is not None:
+                logged.detail = f"#{bag_id} {stock.in_use.name}"
+            return stock
+
+    def set_low_beans_level(
+        self, grams: float, profile_id: str | None = None, *, source: ActivitySource
+    ) -> BeanStock:
+        """Change the grams below which a bag is low. Raises ``BeanBagInvalidError``."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.LOW_BEANS_LEVEL_SET, source, profile, _Logged(detail=f"{grams:g} g")
+        ):
+            return set_low_level(self._engine, grams, profile)
 
     # --- Profiles (#26) -----------------------------------------------------
 

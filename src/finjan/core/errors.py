@@ -88,6 +88,11 @@ class ErrorCode(StrEnum):
     NO_USUAL = "no_usual"
     """The profile hasn't picked a usual yet, so there is nothing for "brew my usual" to
     brew (#34, FR-49)."""
+    BEAN_BAG_NOT_FOUND = "bean_bag_not_found"
+    """Finjan has no bag of beans with that id (#51)."""
+    BEAN_BAG_INVALID = "bean_bag_invalid"
+    """A bag of beans, or the low level, has a field that can't be right, such as a
+    weight of 0 g; ``fields`` names each one (#51)."""
     BREW_NOT_RATEABLE = "brew_not_rateable"
     """The brew can't be rated: it never started on the machine, or it hasn't ended yet
     (#55, FR-29)."""

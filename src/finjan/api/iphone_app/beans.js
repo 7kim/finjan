@@ -1,0 +1,196 @@
+// The shared beans on the iPhone (#51): the bag in use, every bag, and adding one by typing.
+//
+// Every phone sees the same bags, since beans are shared (decision 0017). The
+// panel on the home screen says what the bag in use has left, and warns when
+// it is below the low level. A tap of "Use this bag" makes another bag the one
+// each brew takes its dose from. "Add a bag" opens a form; the hub checks each
+// field and names any that can't be right, and the form shows that there.
+// Adding a bag needs no internet: the hub keeps the bags on the Pi.
+
+import { BAG_FIELDS, bagDraftFromForm, bagLine, bagSaveProblem, newBagForm, stockLine } from "./beans_logic.js";
+import { localProblems, parseNumber } from "./editor_logic.js";
+import { formatGrams, t } from "../i18n/strings.js";
+
+function element(tag, props = {}) {
+  const made = document.createElement(tag);
+  Object.assign(made, props);
+  return made;
+}
+
+/**
+ * Show the beans panel on the home screen, and run the add-a-bag form. ``call``
+ * is the app's call to the hub, ``$`` finds an element by id, ``profileId`` is
+ * this phone's person (for the log), ``lang`` gives the app's language now,
+ * ``show`` shows one of the app's views and ``home`` goes back to the home
+ * screen. The answer's ``redraw`` shows the panel, or the form, again in a new
+ * language.
+ */
+export function showBeans({ call, $, profileId, lang, show, home }) {
+  let stock = null; // the hub's last answer
+  let unread = false;
+  let lowNote = null; // a function of the language, for the line under the level
+  let lowProblem = null; // the same, for the level's field
+  let adding = null; // the form's values while it is open
+  let problemsFor = () => new Map();
+  let message = null;
+  let saving = false;
+
+  // --- The panel ----------------------------------------------------------------
+
+  function renderPanel() {
+    $("beans-message").textContent = unread ? t(lang(), "beans.unread") : "";
+    $("beans-message").hidden = !unread;
+    $("low-note").textContent = lowNote ? lowNote(lang()) : "";
+    $("low-note").hidden = lowNote === null;
+    $("error-low_grams").textContent = lowProblem ? lowProblem(lang()) : "";
+    $("error-low_grams").hidden = lowProblem === null;
+    if (!stock) return;
+    const line = stockLine(stock, lang());
+    $("beans-line").textContent = line.text;
+    $("beans-line").className = line.low ? "note warning" : "note";
+    const items = stock.bags.map((bag) => {
+      const item = element("li", { className: "bag" });
+      const name = element("span", { className: "name", dir: "auto", textContent: bag.name });
+      const detail = element("span", { className: "detail", textContent: bagLine(bag, lang()) });
+      item.append(name, detail);
+      if (bag.in_use) {
+        item.append(element("span", { className: "badge", textContent: t(lang(), "beans.in_use_badge") }));
+      } else {
+        const use = element("button", {
+          type: "button",
+          className: "button secondary",
+          textContent: t(lang(), "beans.use"),
+        });
+        use.addEventListener("click", () => useBag(bag.id));
+        item.append(use);
+      }
+      return item;
+    });
+    $("bags").replaceChildren(...items);
+    if (document.activeElement !== $("field-low_grams")) {
+      $("field-low_grams").value = String(stock.low_below_g);
+    }
+  }
+
+  async function ask(path, options) {
+    try {
+      return await call(path, options);
+    } catch {
+      return null;
+    }
+  }
+
+  async function load() {
+    const answer = await ask("/beans");
+    if (answer?.ok && answer.data) {
+      stock = answer.data;
+      unread = false;
+    } else unread = true;
+    renderPanel();
+  }
+
+  async function useBag(bagId) {
+    const answer = await ask("/beans/in-use", {
+      method: "PUT",
+      body: { bag_id: bagId, profile_id: profileId },
+    });
+    if (answer?.ok && answer.data) {
+      stock = answer.data;
+      unread = false;
+    } else unread = true;
+    renderPanel();
+  }
+
+  async function saveLevel() {
+    const grams = parseNumber($("field-low_grams").value);
+    lowNote = null;
+    if (grams === null) {
+      lowProblem = (now) => t(now, "beans.bad_grams");
+      return renderPanel();
+    }
+    lowProblem = null;
+    const answer = await ask("/beans/low-level", {
+      method: "PUT",
+      body: { grams, profile_id: profileId },
+    });
+    if (answer?.ok && answer.data) {
+      stock = answer.data;
+      lowNote = (now) => t(now, "beans.low_saved", { grams: formatGrams(stock.low_below_g, now) });
+    } else if (answer?.data?.error?.fields?.length) {
+      lowProblem = (now) => t(now, "beans.bad_grams");
+    } else {
+      lowNote = (now) => t(now, "beans.not_saved");
+    }
+    $("field-low_grams").blur?.();
+    renderPanel();
+  }
+
+  // --- The add-a-bag form -----------------------------------------------------
+
+  function readForm() {
+    for (const field of BAG_FIELDS) adding[field] = $(`bag-field-${field}`).value;
+  }
+
+  function renderForm() {
+    $("bag-title").textContent = t(lang(), "beans.new_title");
+    for (const field of BAG_FIELDS) $(`bag-field-${field}`).value = adding[field];
+    const problems = problemsFor(lang());
+    for (const field of BAG_FIELDS) {
+      const words = problems.get(field) ?? "";
+      $(`bag-error-${field}`).textContent = words;
+      $(`bag-error-${field}`).hidden = !words;
+    }
+    $("bag-message").textContent = message ? message(lang()) : "";
+    $("bag-message").hidden = message === null;
+    $("bag-save").disabled = saving;
+  }
+
+  function openForm() {
+    adding = newBagForm();
+    problemsFor = () => new Map();
+    message = null;
+    renderForm();
+    show("bag");
+  }
+
+  async function save() {
+    if (saving) return;
+    readForm();
+    const { draft, problems } = bagDraftFromForm(adding, profileId);
+    if (problems.length > 0) {
+      problemsFor = (now) => localProblems(problems, now);
+      message = (now) => t(now, "editor.fix_fields");
+      return renderForm();
+    }
+    saving = true;
+    message = null;
+    problemsFor = () => new Map();
+    renderForm();
+    const answer = await ask("/beans/bags", { method: "POST", body: draft });
+    saving = false;
+    if (answer?.ok) {
+      adding = null;
+      return home();
+    }
+    problemsFor = (now) => bagSaveProblem(answer, now).fields;
+    message = (now) => bagSaveProblem(answer, now).message;
+    renderForm();
+  }
+
+  $("add-bag").onclick = openForm;
+  $("low-save").onclick = saveLevel;
+  $("bag-save").onclick = save;
+  $("bag-cancel").onclick = () => {
+    adding = null;
+    home();
+  };
+
+  function redraw() {
+    if (adding) {
+      readForm();
+      renderForm();
+    } else renderPanel();
+  }
+
+  return { loaded: load(), redraw, openForm, save, useBag, saveLevel };
+}
