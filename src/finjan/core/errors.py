@@ -83,6 +83,13 @@ class ErrorCode(StrEnum):
     NO_USUAL = "no_usual"
     """The profile hasn't picked a usual yet, so there is nothing for "brew my usual" to
     brew (#34, FR-49)."""
+    BREW_NOT_RATEABLE = "brew_not_rateable"
+    """The brew can't be rated: it never started on the machine, or it hasn't ended yet
+    (#55, FR-29)."""
+    NOT_YOUR_BREW = "not_your_brew"
+    """A phone can rate only its own profile's brews (#55, FR-49)."""
+    RATING_OUT_OF_RANGE = "rating_out_of_range"
+    """A cup's score is a whole number from 1 to 5 (#55, FR-29)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -388,3 +395,37 @@ class NotOverTailscaleError(CoreError):
             "Finjan on the iPhone works over Tailscale only. Turn on Tailscale on this phone, "
             "then open Finjan again from the Home Screen."
         )
+
+
+class BrewNotRateableError(CoreError):
+    """The brew can't be rated yet, or ever: no cup came of it (#55, FR-29)."""
+
+    code = ErrorCode.BREW_NOT_RATEABLE
+
+    def __init__(self, brew_id: int, *, started: bool) -> None:
+        self.brew_id = brew_id
+        if started:
+            message = f"Brew {brew_id} hasn't ended yet. Rate the cup once it has brewed."
+        else:
+            message = f"Brew {brew_id} never started on the machine, so there is no cup to rate."
+        super().__init__(message)
+
+
+class NotYourBrewError(CoreError):
+    """A phone tried to rate a brew that belongs to another profile (#55, FR-49)."""
+
+    code = ErrorCode.NOT_YOUR_BREW
+
+    def __init__(self, brew_id: int) -> None:
+        self.brew_id = brew_id
+        super().__init__(f"Brew {brew_id} is someone else's, so it can't be rated from this phone.")
+
+
+class RatingOutOfRangeError(CoreError):
+    """A cup's score isn't a whole number from 1 to 5 (#55, FR-29)."""
+
+    code = ErrorCode.RATING_OUT_OF_RANGE
+
+    def __init__(self, score: object, lowest: int, highest: int) -> None:
+        self.score = score
+        super().__init__(f"A cup's score is a whole number from {lowest} to {highest}.")

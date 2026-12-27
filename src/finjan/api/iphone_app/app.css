@@ -317,3 +317,46 @@ h3 {
 .pour legend {
   font-weight: 600;
 }
+
+/* Rate the cup after it brews (#55): five scores in a row, the tapped one filled in. */
+.rating {
+  display: grid;
+  gap: 12px;
+  padding: var(--gap);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.rating[hidden] {
+  display: none;
+}
+
+.rating-ask {
+  margin: 0;
+  font-weight: 600;
+}
+
+.scores {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(var(--touch-target), 1fr));
+  gap: 8px;
+}
+
+.scores .button {
+  padding: 0;
+  font-size: 1.2rem;
+}
+
+.scores .button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}

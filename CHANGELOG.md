@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Cup ratings (FR-29, #55): after a finished brew, the Pi touchscreen and the iPhone app show five scores, 1 to 5, and Skip. One tap saves the score for the brew's own profile; a second tap changes it. Skip sends nothing, and the next brew never waits on a rating.
+- `PUT /api/v1/brews/{brew_id}/rating` and, over the tailnet, `PUT /api/v1/phone/brews/{brew_id}/rating`, which rates only the phone's own profile's brews. Each writes one `cup_rated` activity log entry. New error codes `brew_not_rateable`, `not_your_brew` and `rating_out_of_range` (#55).
+- The rating sort now uses each profile's own ratings: the mean score of its rated cups of each recipe, to one decimal place, shown as `rating` in each recipe list (#46, #55).
+- Migration 0020 (the `cup_ratings` table), decision 0034, and the English and Arabic words for the rating panel (#55).
 - Pi idle screen (FR-05, NFR-17, #37): "Who's brewing?" now shows a large clock that reads from about a metre, the day, the next scheduled brew and the grams of beans left, above the names. One tap of a name leaves it, so the usual is still three taps away. Until the morning schedule (#65) arrives it says **Nothing scheduled**, and until bean bags (#51) arrive it leaves the beans out.
 - `GET /api/v1/idle` (`getIdleScreen`): the next scheduled brew and the beans left, read from two sources in core (`finjan.core.idle`) that #65 and #51 plug in. Every new word is in English and Arabic. Decision 0037 (#37).
 
