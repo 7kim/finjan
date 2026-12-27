@@ -9,7 +9,7 @@
 // comes from the one catalog in ../i18n/strings.js; in Arabic a hub message
 // shows as Finjan's Arabic text for its code (decision 0029).
 
-import { formatGrams, formatMl, formatSeconds, hubText, t } from "../i18n/strings.js";
+import { formatGrams, formatMl, formatSeconds, hubText, pickLanguage, t } from "../i18n/strings.js";
 
 export { formatGrams, formatSeconds };
 
@@ -34,6 +34,80 @@ export const IDLE_MS = 90000;
  */
 export function people(profiles) {
   return (profiles ?? []).filter((profile) => profile.keeps_data && profile.role !== "guest");
+}
+
+// --- The idle screen (#37, FR-05): clock, next scheduled brew, beans left ----
+
+/** How often the idle screen's clock is redrawn, in ms. */
+export const CLOCK_MS = 1000;
+
+/** How often the idle screen reads the next brew and the beans left from the hub, in ms. */
+export const IDLE_READ_MS = 60000;
+
+// Western digits in both languages, as everywhere on Finjan's screens (decision 0029).
+const DATE_LOCALES = { en: "en-GB", ar: "ar-AE-u-nu-latn" };
+
+const pad = (value) => String(value).padStart(2, "0");
+
+/** The clock, in the Pi's own time zone, 24 hours: 07:05, the same in both languages. */
+export function formatClock(when) {
+  const date = new Date(when);
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The day under the clock, such as Sunday 27 December, or الأحد 27 ديسمبر. */
+export function formatToday(when, lang = "en") {
+  return new Date(when).toLocaleDateString(DATE_LOCALES[pickLanguage(lang)], {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+/** Whole local days from `now` to `then`: 0 today, 1 tomorrow. */
+function daysAhead(now, then) {
+  const start = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((start(then) - start(now)) / 86400000);
+}
+
+/**
+ * When the next brew starts, in words: today, tomorrow, a weekday in the next week,
+ * or else its date. The time is the clock's own form.
+ */
+export function brewWhen(at, now, lang = "en") {
+  const then = new Date(at);
+  const time = formatClock(then);
+  const days = daysAhead(new Date(now), then);
+  if (days <= 0) return t(lang, "pi.idle_today", { time });
+  if (days === 1) return t(lang, "pi.idle_tomorrow", { time });
+  const locale = DATE_LOCALES[pickLanguage(lang)];
+  const day =
+    days < 7
+      ? then.toLocaleDateString(locale, { weekday: "long" })
+      : then.toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return t(lang, "pi.idle_on_day", { day, time });
+}
+
+/**
+ * The next brew line: when, and what for whom. "Nothing scheduled" when the hub
+ * has none, which is always so until the morning schedule (#65) arrives.
+ */
+export function nextBrewLine(idle, now, lang = "en") {
+  const next = idle ? idle.next_brew : null;
+  if (!next) return t(lang, "pi.idle_nothing");
+  const what = t(lang, "pi.idle_brew", { recipe: next.recipe_name, name: next.profile_name });
+  return `${brewWhen(next.at, now, lang)} · ${what}`;
+}
+
+/**
+ * The beans left, or null to leave the beans out: the hub counts no beans until
+ * bean bags (#51) arrive, and the ticket asks to leave them out until then.
+ */
+export function beansLine(idle, lang = "en") {
+  const beans = idle ? idle.beans : null;
+  if (!beans || typeof beans.grams !== "number") return null;
+  const grams = formatGrams(Math.max(0, beans.grams), lang);
+  return { text: beans.low ? t(lang, "pi.idle_beans_low", { grams }) : grams, low: Boolean(beans.low) };
 }
 
 /** The person's usual, from their own recipes, or null when there is none to show. */
