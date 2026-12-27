@@ -78,7 +78,7 @@ The hub keeps a local copy of every recipe in Hakim's xBloom account, in the `sy
 
 Every route is under `/api/v1`, takes and returns typed models in `src/finjan/api/models.py`, and calls only `finjan.core.hub.Hub`. Every error has one shape, `{"error": {"code", "message", "details"}}`, with a stable code from `finjan.core.errors`.
 
-After changing a route or a model, run `make openapi` to update [docs/api/openapi.json](api/openapi.json). The contract tests in `tests/test_api_contract.py` start the API on a local port and check every answer against that document, and fail if the file is out of date or a new operation has no case. See [decision 0011](decisions/0011-hub-api-v1.md).
+After changing a route or a model, run `make openapi` to update [docs/api/openapi.json](api/openapi.json). The contract tests in `tests/test_api_contract.py` start the API on a local port and check every answer against that document, and fail if the file is out of date or a new operation has no case. See [decision 0013](decisions/0013-hub-api-v1.md).
 
 ## Updating xbloom-py
 

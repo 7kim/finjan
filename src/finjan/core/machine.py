@@ -3,7 +3,7 @@
 Core reads the machine's state through :class:`MachineStatusSource`. Until the
 machine driver (#9) and the brew queue (#17) are wired in, the hub uses
 :class:`NoMachineDriver`, which reports the machine as not connected and not
-busy. See ``docs/decisions/0011-hub-api-v1.md``.
+busy. See ``docs/decisions/0013-hub-api-v1.md``.
 """
 
 from dataclasses import dataclass

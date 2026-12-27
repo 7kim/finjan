@@ -25,6 +25,27 @@ All notable changes to Finjan are recorded here. The format follows
 - Each synced recipe goes through the limits check; one that fails is kept, marked as not brewable with the reason (#14).
 - A failed sync is logged and leaves the local copies as they were. Brewing reads only the local copy and checks it again before sending (NFR-14, #14).
 - xbloom-py now installs with its `cloud` extra, still pinned at 0.8.0 (#14).
+- Machine driver interface shared by the real machine and the simulator: connect, disconnect, status, load recipe, start, stop and events (#9).
+- xBloom Studio driver that owns the one Bluetooth link, opens it only while something needs the machine and lets it go afterwards (#9).
+- Firmware check on every connect: the version is logged, with a warning when it isn't V12.0D.500 (#9).
+- A clear "held by another device" error when the xBloom app or another client holds the link (#9).
+- Layer check: bleak stays in the driver, and inside the driver only the link module imports xbloom-py's Bluetooth code (#9).
+- xbloom-py now also installs with its `ble` extra (bleak, bleak-retry-connector), still pinned at 0.8.0, so the driver can reach the machine over Bluetooth (#9).
+- Simulated xBloom Studio behind the driver interface, so hub actions can be tested with no machine: standby, busy, off the standby screen, held by another device and low water (#10).
+- The simulator refuses commands with the machine's own refusal codes and ends brews with the machine's own faults (#10).
+- Brew events in the driver interface: grinder started and ran, watering started, pour number, weight, time left, finished, stopped, and error with a reason (#10).
+- Scriptable simulator scenarios: settable firmware, scripted refusals, faults and actions at a pour, and the whole-bean path where water starts before the grinder runs (#10).
+- A simulated link, so the real driver's connect, firmware check and held-link error run against the simulator (#10).
+- The xBloom Studio driver loads a recipe and starts it as two separate steps, each returning once the machine has acknowledged it, and stops a running brew (#11).
+- Refusals are read bit by bit and every reason is shown: off the standby screen asks to go back to standby (NFR-22), and short of water gives the water the recipe needs (NFR-23) (#11).
+- The driver never sends a command twice by itself: a refusal or a missing answer is reported, and an unanswered start keeps no recipe for a second start (NFR-04) (#11).
+- Brew events from the machine's own notifications: grinder ran, watering started, pour number with the recipe's target temperature, weight, an estimated time left, finished, stopped and error with the machine's reason (#11).
+- Recipes reach the driver in Finjan's field names from #12; a recipe with bypass water is refused until the driver can send it (#11).
+- The simulated link carries load, start and stop, and sends the machine's notifications, so the real driver's brew runs end to end against the simulator; the simulator can leave a command unanswered (#11).
+- Brew a synced recipe (FR-01): one brew action runs the limits check on the local copy, then the ready check's place (empty until #28), then the standby check, then loads and starts through the driver (#15).
+- Brew history: every brew is saved as requested, started, finished, stopped or failed, with the plain message, the machine's reasons and the water needed (#15).
+- Off the standby screen asks the person to go back to the machine's home screen; low water shows the machine's refusal with the water needed; a machine problem stops the brew and is never retried (NFR-04, NFR-22, NFR-23) (#15).
+- Brewing works with the internet unplugged (NFR-06) (#15).
 - Hub API v1 (FR-48, NFR-25): FastAPI under `/api/v1` with typed models for every request and response, and the OpenAPI document kept in `docs/api/openapi.json` (`make openapi` writes it) (#18).
 - First endpoints: health, machine status (connected, firmware, busy), list and read recipes, and sync now (#18). Machine status reports not connected until the driver is wired in (#9).
 - One error format for every error, with a stable code and a plain message, mapped from core errors: outside the limits, not brewable, not found, not on standby, held connection, low water and sync failed (#18).

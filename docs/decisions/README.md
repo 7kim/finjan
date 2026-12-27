@@ -11,5 +11,9 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0005](0005-reused-code-notes.md) | Copied code carries a one-line note of where it came from | Accepted |
 | [0006](0006-recipe-limits-check.md) | One limits check, with the limits in a config file | Accepted; limits wait on #7 |
 | [0007](0007-secrets-file.md) | Secrets live in one TOML file on the Pi that only the hub's user can read | Accepted |
+| [0008](0008-machine-driver-link.md) | The driver opens the Bluetooth link only when needed and reads a held link from the connect error | Accepted, to check on the machine |
+| [0009](0009-simulated-studio.md) | A simulated xBloom Studio stands in for the machine behind the driver interface | Accepted, to check against the machine |
 | [0010](0010-recipe-sync.md) | Recipe sync keeps a local copy of every recipe, every 30 minutes and on demand | Accepted; interval is a working default |
-| [0011](0011-hub-api-v1.md) | Hub API v1 is FastAPI under /api/v1, with one error format and the OpenAPI document in the repo | Accepted; port and machine status before #9 are working defaults |
+| [0011](0011-brew-commands.md) | Load and start are separate steps, each sent once and acknowledged; brew events come from the machine's own notifications | Accepted, to check on the machine |
+| [0012](0012-brew-action.md) | One brew action checks, loads, starts and saves every brew to history | Accepted; standby check to confirm on the machine |
+| [0013](0013-hub-api-v1.md) | Hub API v1 is FastAPI under /api/v1, with one error format and the OpenAPI document in the repo | Accepted; port and machine status before #9 are working defaults |

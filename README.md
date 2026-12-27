@@ -28,7 +28,7 @@ make check     # lint, format check, type check, layer check and tests
 
 ## The hub API
 
-Every surface uses one API, under `/api/v1` (FR-48, NFR-25). Its OpenAPI document is [docs/api/openapi.json](docs/api/openapi.json); run `make openapi` after changing a route or a model. See [decision 0011](docs/decisions/0011-hub-api-v1.md).
+Every surface uses one API, under `/api/v1` (FR-48, NFR-25). Its OpenAPI document is [docs/api/openapi.json](docs/api/openapi.json); run `make openapi` after changing a route or a model. See [decision 0013](docs/decisions/0013-hub-api-v1.md).
 
 ## More
 

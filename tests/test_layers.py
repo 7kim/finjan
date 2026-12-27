@@ -52,6 +52,8 @@ def test_layer_check_passes_on_the_code(package_copy: Path) -> None:
         ("driver", "import finjan.core"),
         ("core", "import xbloom"),
         ("api", "import xbloom.spec"),
+        ("core", "import bleak"),
+        ("api", "from bleak_retry_connector import establish_connection"),
         ("api", "import finjan.core.secrets"),
         ("mcp", "from finjan.core.secrets import load_secrets"),
         ("api", "from finjan.core.secrets.secret import Secret"),
@@ -68,3 +70,24 @@ def test_layer_check_fails_on_bad_import(package_copy: Path, layer: str, bad_imp
     result = run_layer_check(package_copy)
     assert result.returncode != 0, result.stdout
     assert "BROKEN" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("module", "bad_import"),
+    [
+        ("xbloom_driver.py", "import xbloom.ble"),
+        ("interface.py", "import bleak"),
+        ("firmware.py", "from xbloom import spec"),
+        ("refusals.py", "from xbloom import spec"),
+        ("simulator/studio.py", "import xbloom.ble"),
+        ("simulator/driver.py", "import bleak"),
+    ],
+)
+def test_only_the_link_module_touches_bluetooth(
+    package_copy: Path, module: str, bad_import: str
+) -> None:
+    target = package_copy / "finjan" / "driver" / module
+    target.write_text(f"{bad_import}\n{target.read_text()}")
+    result = run_layer_check(package_copy)
+    assert result.returncode != 0, result.stdout
+    assert "Only the driver's link module touches Bluetooth BROKEN" in result.stdout

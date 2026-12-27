@@ -1,4 +1,4 @@
-# 0011: Hub API v1 is FastAPI under /api/v1, with one error format and the OpenAPI document in the repo
+# 0013: Hub API v1 is FastAPI under /api/v1, with one error format and the OpenAPI document in the repo
 
 - Status: Accepted. The port, the machine status before #9, and the entry point's place are working defaults
 - Date: 27 Dec 2026

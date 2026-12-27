@@ -3,7 +3,7 @@
 Each core error carries a stable :class:`ErrorCode` and a plain message for a
 person. The API (and later the MCP server) turns any :class:`CoreError` into
 its one error format with that code and message, so the same problem reads
-the same everywhere. See ``docs/decisions/0011-hub-api-v1.md``.
+the same everywhere. See ``docs/decisions/0013-hub-api-v1.md``.
 
 A code never changes once it is released: a surface or a script may act on
 it. Add a new code rather than reuse one for something else.

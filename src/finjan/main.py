@@ -3,7 +3,7 @@
 This is the one place that puts the hub together. It sits above the four
 layers: it loads the secrets, builds the real xBloom account from the driver,
 hands it to core, and serves the API on top. It holds no rules of its own.
-See ``docs/decisions/0011-hub-api-v1.md``.
+See ``docs/decisions/0013-hub-api-v1.md``.
 
 Order matters. The secrets are loaded and log redaction is on before anything
 else runs, so no log line, from Finjan or any library, can print a secret

@@ -9,10 +9,10 @@ classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     # Pinned on purpose (Q-14, R-12). Update only after a test on the machine.
     # See docs/decisions/0003-xbloom-py-pinned-library.md.
-    "xbloom-py[cloud]==0.8.0",
+    "xbloom-py[ble,cloud]==0.8.0",
     "sqlalchemy>=2.0,<3",
     "alembic>=1.13,<2",
-    # The hub API (#18, decision 0011).
+    # The hub API (#18, decision 0013).
     "fastapi>=0.168,<0.169",
     "uvicorn>=0.58,<0.59",
 ]
@@ -87,6 +87,7 @@ addopts = [
     "-ra",
     "--strict-markers",
     "--cov=finjan.core",
+    "--cov=finjan.driver",
     "--cov-report=term-missing",
     "--cov-fail-under=80",
 ]
@@ -98,7 +99,7 @@ branch = true
 # Only core may import the driver. The API and the MCP server may import
 # only core. All xBloom code, including the xbloom-py library, stays in the
 # driver. ``finjan.main`` is the entry point above the layers: it only puts
-# them together (decision 0011), and nothing imports it.
+# them together (decision 0013), and nothing imports it.
 
 [tool.importlinter]
 root_package = "finjan"
@@ -124,10 +125,26 @@ forbidden_modules = ["finjan.driver"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "xBloom code lives only in the driver"
+name = "xBloom and Bluetooth code live only in the driver"
 type = "forbidden"
 source_modules = ["finjan.core", "finjan.api", "finjan.mcp"]
-forbidden_modules = ["xbloom"]
+forbidden_modules = ["xbloom", "bleak", "bleak_retry_connector"]
+
+# Inside the driver, only the link module imports xbloom-py and Bluetooth code (NFR-05,
+# NFR-07), so a firmware change touches one place.
+[[tool.importlinter.contracts]]
+name = "Only the driver's link module touches Bluetooth"
+type = "forbidden"
+source_modules = [
+    "finjan.driver.interface",
+    "finjan.driver.events",
+    "finjan.driver.firmware",
+    "finjan.driver.xbloom_driver",
+    "finjan.driver.refusals",
+    "finjan.driver.simulator",
+]
+forbidden_modules = ["xbloom", "bleak", "bleak_retry_connector"]
+allow_indirect_imports = true
 
 # The web framework stays out of core and the driver, so core stays the same for
 # every surface.
