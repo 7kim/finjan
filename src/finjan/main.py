@@ -16,14 +16,16 @@ import sys
 from dataclasses import dataclass
 
 import uvicorn
+from sqlalchemy import Engine
 
 from finjan.api.app import create_app
 from finjan.core.brewing.live import LiveBrew
 from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
+from finjan.core.profiles import BROTHER, ProfileSyncs, get_profile, rename_profile
+from finjan.core.profiles.store import PROFILE_NAME_LENGTH
 from finjan.core.secrets import EXIT_CONFIG, install_log_redaction, load_secrets_or_exit
 from finjan.core.storage import create_db_engine, migrate
-from finjan.core.sync import RecipeSyncer
 from finjan.driver.interface import MachineDriver
 from finjan.driver.simulator import SimulatedDriver
 from finjan.driver.xbloom_account import XBloomAccount
@@ -31,6 +33,8 @@ from finjan.driver.xbloom_account import XBloomAccount
 MACHINE_ENV = "FINJAN_MACHINE"
 HOST_ENV = "FINJAN_HOST"
 PORT_ENV = "FINJAN_PORT"
+BROTHER_NAME_ENV = "FINJAN_BROTHER_NAME"
+"""The name the brother's profile shows. Until it is set, the profile shows "Brother"."""
 DEFAULT_HOST = "127.0.0.1"
 """Only the Pi itself until Tailscale is set up in stage 2 (#29)."""
 DEFAULT_PORT = 8000
@@ -92,6 +96,32 @@ def status_source(driver: MachineDriver | None) -> MachineStatusSource:
     return NoMachineDriver() if driver is None else DriverMachineStatus(driver)
 
 
+def brother_name(environ: dict[str, str] | None = None) -> str | None:
+    """The brother's name from ``FINJAN_BROTHER_NAME``, or None to keep the one he has.
+
+    A name longer than :data:`PROFILE_NAME_LENGTH` characters stops the hub with exit code 78.
+    """
+    env = os.environ if environ is None else environ
+    name = (env.get(BROTHER_NAME_ENV) or "").strip()
+    if not name:
+        return None
+    if len(name) > PROFILE_NAME_LENGTH:
+        print(
+            f"Finjan can't start: {BROTHER_NAME_ENV} must be "
+            f"{PROFILE_NAME_LENGTH} characters or fewer.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CONFIG)
+    return name
+
+
+def name_the_brother(engine: Engine, environ: dict[str, str] | None = None) -> None:
+    """Give the brother's profile the name in ``FINJAN_BROTHER_NAME``, when it is set."""
+    name = brother_name(environ)
+    if name is not None and get_profile(engine, BROTHER).name != name:
+        rename_profile(engine, BROTHER, name)
+
+
 def main() -> None:
     """Start the hub: secrets first, then the database, the sync and the API."""
     secrets = load_secrets_or_exit()
@@ -102,9 +132,11 @@ def main() -> None:
     driver = machine_driver()
     engine = create_db_engine()
     migrate(engine)
+    name_the_brother(engine)
     hub = Hub(
         engine=engine,
-        sync=RecipeSyncer(engine, secrets, XBloomAccount()),
+        # Each profile with its own xBloom account syncs on its own (#41).
+        sync=ProfileSyncs(engine, secrets, XBloomAccount()),
         machine=status_source(driver),
         # The brew action and the status read the same driver (decision 0016).
         queue=None if driver is None else brew_queue(engine, driver),

@@ -315,8 +315,8 @@ def test_missing_login_fails_with_a_clear_message(db: Engine) -> None:
     result = asyncio.run(syncer(db, account, secrets=Secrets()).sync_now())
     assert not result.ok
     assert result.error == (
-        "The secrets file has no xBloom login for hakim. "
-        "Add an [xbloom.hakim] table with the email and password."
+        "The secrets file has no xBloom login hakim for hakim. "
+        "Add an [xbloom.hakim] table with the email and password, then restart the hub."
     )
     assert account.logins == []
 
