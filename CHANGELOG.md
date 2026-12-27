@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipe sorting per profile (FR-15, #46): `GET /api/v1/recipes` and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` (`name`, `favourite`, `rating`, `recent`, `most_used`), worked out in core from that profile's own favourites and brews only. Each listed recipe now has `favourite`, `brews`, `last_brewed_at` and `rating`, and each list has `sort` and `sort_note`.
+- Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
+- Sort buttons on the Pi touchscreen's recipe list, and a "Your recipes" panel with the same buttons in the iPhone app, listing only the phone's own profile's recipes. Each surface keeps its last sort, and every new word is in English and Arabic (#46).
+- Decision 0031 (#46).
 - Brew my usual from the iPhone (FR-49, #34): the app's home shows the profile's usual with a Brew button. A tap opens the ready check first (FR-03): beans, filter, water and cup, or "Skip the check this once". A queued brew asks again at its turn.
 - `POST /api/v1/phone/usual/brews`: brews the usual of the profile the phone is signed in to, so the brew, its history and its log entry are that person's. It takes only the ready check answer and an `Idempotency-Key`, over the tailnet only (#34).
 - `usual` on `GET /api/v1/phone`, the new error code `no_usual`, and decision 0030 (#34).

@@ -25,7 +25,14 @@ from finjan.api.app import IPHONE_APP_DIR, IPHONE_APP_PATH, create_app, openapi_
 from tests.fake_hub import seeded_hub
 from tests.test_pi_screen import _contrast, _rule, _variables
 
-APP_FILES = ("index.html", "app.css", "app.js", "logic.js", "manifest.webmanifest")
+APP_FILES = (
+    "index.html",
+    "app.css",
+    "app.js",
+    "logic.js",
+    "recipes.js",
+    "manifest.webmanifest",
+)
 ICONS = {"icon-180.png": 180, "icon-192.png": 192, "icon-512.png": 512}
 
 
@@ -91,6 +98,7 @@ def test_every_file_the_app_needs_is_served(client: TestClient) -> None:
         head.links["icon"]: "image/png",
         "app.js": "text/javascript",
         "logic.js": "text/javascript",
+        "recipes.js": "text/javascript",
     }
     for name, kind in expected.items():
         response = client.get(f"{IPHONE_APP_PATH}/{name}")
@@ -213,6 +221,16 @@ def test_there_is_no_profile_picker() -> None:
     # The app never lists profiles. It names only its own, to save its language (#31).
     uses = re.findall(r"/profiles[^`\"]*", script)
     assert uses == ["/profiles/${state.phone.profile.id}/language"]
+
+
+def test_the_recipe_list_is_only_ever_the_phones_own_profiles() -> None:
+    # The profile id is the one the hub named for this phone (#46): never a picker.
+    assert "showRecipes({ call, $, profileId: thisPhone.profile.id," in app_file("app.js")
+    script = app_file("recipes.js")
+    paths = re.findall(r"`(/[^`]*)`", script)
+    assert paths == ["/profiles/${encodeURIComponent(profileId)}/recipes?sort=${knownSort(sort)}"]
+    assert "call(recipesPath(profileId, asked))" in script
+    assert "method" not in script, "the recipe list only reads"
 
 
 def test_every_control_is_big_enough_to_tap() -> None:

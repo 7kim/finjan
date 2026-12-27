@@ -36,7 +36,7 @@ surface and the AI are never guessed.
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import NoReturn, Protocol
@@ -116,6 +116,12 @@ from finjan.core.profiles import (
     set_usual,
 )
 from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
+from finjan.core.recipes.sort import (
+    RecipeSort,
+    RecipeStats,
+    profile_recipe_stats,
+    sort_recipes,
+)
 from finjan.core.sync import (
     DEFAULT_PROFILE,
     LocalRecipe,
@@ -248,11 +254,18 @@ class RecipeSync(Protocol):
 
 @dataclass(frozen=True)
 class RecipeList:
-    """Every local recipe, and the newest sync run."""
+    """One profile's local recipes in the order asked for, and its newest sync run."""
 
     recipes: list[LocalRecipe]
     last_sync: SyncRun | None
     """``None`` before the first sync."""
+    sort: RecipeSort = RecipeSort.NAME
+    stats: Mapping[str, RecipeStats] = field(default_factory=dict)
+    """The profile's own favourites, brews and ratings, by recipe id (#46). A recipe
+    not in it has none."""
+    sort_note: str | None = None
+    """A plain line when the profile has nothing yet for the sort, so the list is in
+    name order (decision 0031)."""
 
 
 class Hub:
@@ -302,27 +315,38 @@ class Hub:
         """
         return await self._machine.machine_status()
 
-    def recipes(self) -> RecipeList:
-        """Every local recipe, brewable or not, by name, with the newest sync run."""
+    def recipes(self, sort: RecipeSort = RecipeSort.NAME) -> RecipeList:
+        """Every local recipe, brewable or not, in ``sort`` order, with the newest sync run.
+
+        The stage 1 list: the hub's own profile, Hakim's. Each sort uses only that
+        profile's favourites and brews (#46, decision 0031).
+        """
+        return self._sorted_recipes(self._profile, sort)
+
+    def _sorted_recipes(self, profile_id: str, sort: RecipeSort) -> RecipeList:
+        profile = get_profile(self._engine, profile_id)
+        stats = profile_recipe_stats(self._engine, profile_id, profile.favourite_recipe_ids)
+        ordered = sort_recipes(list_local_recipes(self._engine, profile_id), sort, stats)
         return RecipeList(
-            recipes=list_local_recipes(self._engine, self._profile),
-            last_sync=last_sync_run(self._engine, self._profile),
+            recipes=ordered.recipes,
+            last_sync=last_sync_run(self._engine, profile_id),
+            sort=sort,
+            stats=ordered.stats,
+            sort_note=ordered.note,
         )
 
     def recipe(self, recipe_id: str) -> LocalRecipe:
         """One local recipe. Raises :class:`~finjan.core.sync.LocalRecipeNotFoundError`."""
         return get_local_recipe(self._engine, recipe_id, self._profile)
 
-    def profile_recipes(self, profile_id: str) -> RecipeList:
+    def profile_recipes(self, profile_id: str, sort: RecipeSort = RecipeSort.NAME) -> RecipeList:
         """One profile's own synced recipes, brewable or not, and its newest sync run (#41).
 
+        In ``sort`` order, from this profile's own favourites and brews only (#46).
         Raises the profile's errors (not found, the guest), each with its code.
         """
         require_profile_with_data(self._engine, profile_id)
-        return RecipeList(
-            recipes=list_local_recipes(self._engine, profile_id),
-            last_sync=last_sync_run(self._engine, profile_id),
-        )
+        return self._sorted_recipes(profile_id, sort)
 
     async def sync_now(
         self, profile_id: str | None = None, *, source: ActivitySource

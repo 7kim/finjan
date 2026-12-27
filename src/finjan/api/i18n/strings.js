@@ -153,6 +153,26 @@ export const STRINGS = {
     "app.brew_unreachable":
       "Check that Tailscale is on, then try again. Finjan never brews the same tap twice.",
 
+    // --- Sorting recipe lists (#46), on both surfaces ------------------------
+    "sort.label": "Sort recipes",
+    "sort.name": "Name",
+    "sort.favourite": "Favourites",
+    "sort.rating": "Rating",
+    "sort.recent": "Recent",
+    "sort.most_used": "Most used",
+    "sort.note.favourite": "No favourites yet, so this list is in name order.",
+    "sort.note.rating": "No cup ratings yet, so this list is in name order.",
+    "sort.note.recent": "No brews yet, so this list is in name order.",
+    "sort.note.most_used": "No brews yet, so this list is in name order.",
+    "recipe.favourite": "Favourite",
+    "recipe.not_brewed": "Not brewed yet",
+    "recipe.brewed": { one: "Brewed once", other: "Brewed {count} times" },
+    "recipe.rated": "Rated {rating}",
+    "recipe.cant_brew": "Can't brew",
+    "app.recipes_title": "Your recipes",
+    "app.no_recipes": "No recipes yet. They show here once your xBloom recipes are synced.",
+    "app.recipes_unread": "Finjan couldn't read your recipes just now.",
+
     // --- The hub's messages, by code ----------------------------------------
     // English shows the hub's own message; these are only for an answer with none.
     "hub.recipe_outside_limits": "This recipe is outside the machine's limits, so it can't brew.",
@@ -346,6 +366,32 @@ export const STRINGS = {
     "app.no_usual_note": "اختر إحدى وصفاتك لتكون قهوتك المعتادة على الـPi، ثم حضّرها من هنا.",
     "app.asking_usual": "جارٍ طلب قهوتك المعتادة من فنجان.",
     "app.brew_unreachable": "تأكد من تشغيل Tailscale، ثم حاول مرة أخرى. لا يحضّر فنجان الضغطة نفسها مرتين.",
+
+    // --- ترتيب قوائم الوصفات (#46) ------------------------------------------
+    "sort.label": "ترتيب الوصفات",
+    "sort.name": "الاسم",
+    "sort.favourite": "المفضّلة",
+    "sort.rating": "التقييم",
+    "sort.recent": "الأحدث",
+    "sort.most_used": "الأكثر استخدامًا",
+    "sort.note.favourite": "لا توجد وصفات مفضّلة بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.rating": "لا توجد تقييمات للأكواب بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.recent": "لا توجد تحضيرات بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "sort.note.most_used": "لا توجد تحضيرات بعد، لذلك القائمة مرتّبة حسب الاسم.",
+    "recipe.favourite": "مفضّلة",
+    "recipe.not_brewed": "لم تُحضَّر بعد",
+    "recipe.brewed": {
+      one: "حُضّرت مرة واحدة",
+      two: "حُضّرت مرتين",
+      few: "حُضّرت {count} مرات",
+      many: "حُضّرت {count} مرة",
+      other: "حُضّرت {count} مرة",
+    },
+    "recipe.rated": "التقييم {rating}",
+    "recipe.cant_brew": "لا يمكن تحضيرها",
+    "app.recipes_title": "وصفاتك",
+    "app.no_recipes": "لا توجد وصفات بعد. ستظهر هنا بعد مزامنة وصفاتك من xBloom.",
+    "app.recipes_unread": "تعذّر على فنجان قراءة وصفاتك الآن.",
 
     // --- The hub's messages, by code ----------------------------------------
     "hub.recipe_outside_limits": "هذه الوصفة خارج حدود الآلة، لذلك لا يمكن تحضيرها.",

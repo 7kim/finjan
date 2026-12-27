@@ -21,8 +21,13 @@ import {
   errorView,
   firmwareWarning,
   isOver,
+  knownSort,
   newIdempotencyKey,
+  RECIPE_SORTS,
+  recipeDetail,
   requestView,
+  sortLabel,
+  sortNote,
   sortRecipes,
   unreachableView,
 } from "./logic.js";
@@ -35,10 +40,31 @@ const $ = (id) => document.getElementById(id);
 // name on the Pi (#32), every Pi brew is Hakim's (decisions 0016 and 0017).
 const PI_PROFILE = "hakim";
 
+// The list's sort is kept on this screen between visits (#46, decision 0031).
+const SORT_KEY = "finjan.recipeSort";
+
+function keptSort() {
+  try {
+    return knownSort(globalThis.localStorage?.getItem(SORT_KEY));
+  } catch {
+    return "name";
+  }
+}
+
+function keepSort(sort) {
+  try {
+    globalThis.localStorage?.setItem(SORT_KEY, sort);
+  } catch {
+    // A screen that can't keep it starts on the name sort next time.
+  }
+}
+
 const state = {
   lang: "en",
   redraw: null, // shows the progress view again, in a new language
   recipes: [],
+  sort: keptSort(),
+  list: null, // the hub's last answer for the list, for its sort note
   busy: false,
   selected: null,
   brew: null, // { recipe, key, requestId, ready }
@@ -94,9 +120,7 @@ function recipeButton(recipe) {
   name.textContent = recipe.name;
   const detail = document.createElement("span");
   detail.className = "detail";
-  detail.textContent = recipe.brewable
-    ? dripperLabel(recipe.dripper, state.lang)
-    : t(state.lang, "pi.cant_brew_tap");
+  detail.textContent = recipeDetail(recipe, state.sort, state.lang);
   button.append(name, detail);
   button.addEventListener("click", () => openRecipe(recipe));
   const item = document.createElement("li");
@@ -104,17 +128,44 @@ function recipeButton(recipe) {
   return item;
 }
 
+function renderSorts() {
+  const buttons = RECIPE_SORTS.map((sort) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button secondary";
+    button.textContent = sortLabel(sort, state.lang);
+    button.setAttribute("aria-pressed", String(sort === state.sort));
+    button.addEventListener("click", () => pickSort(sort));
+    return button;
+  });
+  $("sort").replaceChildren(...buttons);
+}
+
 function renderRecipes() {
   const list = $("recipes");
-  list.replaceChildren(...sortRecipes(state.recipes).map(recipeButton));
+  list.replaceChildren(...sortRecipes(state.recipes, state.sort).map(recipeButton));
   $("no-recipes").hidden = state.recipes.length > 0;
+  const note = sortNote(state.list, state.lang);
+  $("sort-note").textContent = note ?? "";
+  $("sort-note").hidden = note === null;
+}
+
+// The chosen button shows at once (NFR-19), and the hub's order when it answers.
+function pickSort(sort) {
+  state.sort = knownSort(sort);
+  keepSort(state.sort);
+  renderSorts();
+  loadRecipes();
 }
 
 async function loadRecipes() {
+  const sort = state.sort;
   try {
-    const answer = await call("/recipes");
-    if (answer.ok && answer.data) {
+    const answer = await (sort === "name" ? call("/recipes") : call(`/recipes?sort=${sort}`));
+    // A slower answer for an order that was changed since is dropped.
+    if (answer.ok && answer.data && sort === state.sort) {
       state.recipes = answer.data.recipes;
+      state.list = answer.data;
       renderRecipes();
     }
   } catch {
@@ -399,6 +450,7 @@ function showLanguage(lang) {
   // The switch names the other language, in that language.
   $("language").lang = otherLanguage(state.lang);
   $("busy").textContent = t(state.lang, "machine.checking");
+  renderSorts();
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   if (!$("turn").hidden) $("turn-note").hidden = true;
