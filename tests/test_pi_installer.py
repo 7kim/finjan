@@ -1,4 +1,4 @@
-"""The stage 1 installer's files (#21).
+"""The installer's files (#21, and the Tailscale stage, #29).
 
 These read the systemd units and the scripts in ``deploy/pi``. The full dry
 run in a Debian container is ``make installer`` (tests/installer/dry_run.sh),
@@ -20,6 +20,7 @@ SCRIPTS = [
     DEPLOY / "finjan-screen",
     ROOT / "tests" / "installer" / "dry_run.sh",
     ROOT / "tests" / "installer" / "run_in_container.sh",
+    ROOT / "tests" / "installer" / "mock-tailscale",
 ]
 
 
@@ -139,3 +140,88 @@ def test_installer_refuses_an_unknown_option() -> None:
     )
     assert result.returncode == 1
     assert "unknown option --bogus" in result.stderr
+
+
+# --- Stage 2: Tailscale (#29) ---------------------------------------------------
+
+
+def test_installer_has_a_no_tailscale_option() -> None:
+    result = subprocess.run(
+        ["/bin/bash", str(DEPLOY / "install.sh"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "--no-tailscale" in result.stdout
+
+
+def test_the_auth_key_never_goes_on_a_command_line() -> None:
+    installer = (DEPLOY / "install.sh").read_text(encoding="utf-8")
+    assert "finjan-tailscale-key" in installer
+    assert "--auth-key=file:/dev/stdin" in installer
+    # The only --auth-key is the one that reads a file.
+    assert installer.count("--auth-key") == 1
+    assert "--ask-tailscale-key" in installer
+
+
+def test_the_pi_joins_with_its_own_name_and_keeps_its_dns() -> None:
+    installer = (DEPLOY / "install.sh").read_text(encoding="utf-8")
+    assert "readonly TAILNET_HOSTNAME=finjan" in installer
+    assert "--accept-dns=false" in installer
+
+
+def test_hub_opens_only_with_the_firewall() -> None:
+    unit = read_unit("finjan-hub-tailnet.conf")
+    assert unit["Unit"]["Requires"] == ["finjan-firewall.service"]
+    assert unit["Unit"]["After"] == ["finjan-firewall.service"]
+    assert unit["Service"]["Environment"] == ["FINJAN_HOST=0.0.0.0"]
+
+
+def test_firewall_loads_before_the_network_and_the_hub() -> None:
+    unit = read_unit("finjan-firewall.service")
+    assert unit["Unit"]["DefaultDependencies"] == ["no"]
+    before = unit["Unit"]["Before"][0].split()
+    assert "network-pre.target" in before
+    assert "finjan-hub.service" in before
+    service = unit["Service"]
+    assert service["Type"] == ["oneshot"]
+    assert service["RemainAfterExit"] == ["yes"]
+    assert service["ExecStart"] == ["/usr/sbin/nft -f /etc/finjan/firewall.nft"]
+    assert service["ExecStop"] == ["/usr/sbin/nft delete table inet finjan"]
+    assert unit["Install"]["WantedBy"] == ["sysinit.target"]
+
+
+def firewall_rules() -> list[str]:
+    text = (DEPLOY / "finjan-firewall.nft").read_text(encoding="utf-8")
+    return [line.strip() for line in text.splitlines() if line.strip().startswith("tcp dport")]
+
+
+def test_firewall_lets_in_only_the_pi_the_tailnet_and_the_home_network() -> None:
+    assert firewall_rules() == [
+        'tcp dport @PORT@ iifname { "lo", "tailscale0" } accept',
+        "tcp dport @PORT@ ip saddr @local_network_v4 accept",
+        "tcp dport @PORT@ ip6 saddr @local_network_v6 accept",
+        "tcp dport @PORT@ counter drop",
+    ]
+
+
+def test_firewall_home_network_is_private_addresses_only() -> None:
+    text = (DEPLOY / "finjan-firewall.nft").read_text(encoding="utf-8")
+    assert "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16" in text
+    assert "fc00::/7, fe80::/10" in text
+    # Tailscale's own range comes in on tailscale0 only, never by address.
+    assert "100.64.0.0/10" not in text
+
+
+def test_firewall_replaces_itself_and_touches_nothing_else() -> None:
+    text = (DEPLOY / "finjan-firewall.nft").read_text(encoding="utf-8")
+    assert "flush ruleset" not in text
+    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    assert lines[:2] == ["table inet finjan", "delete table inet finjan"]
+    assert "policy accept;" in text
+
+
+def test_firewall_follows_the_hubs_port() -> None:
+    installer = (DEPLOY / "install.sh").read_text(encoding="utf-8")
+    assert "s/@PORT@/$hub_port/g" in installer
+    assert "FINJAN_PORT" in installer

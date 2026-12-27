@@ -148,6 +148,13 @@ export function brewView(brew) {
         brew.message ?? "The brew was stopped before it finished.",
         { warning },
       );
+    case "interrupted":
+      return view(
+        "failed",
+        "Interrupted",
+        brew.message ?? "Finjan restarted before this brew ended. Check the machine.",
+        { warning },
+      );
     default: {
       const title = FAILURE_TITLES[brew.failure] ?? "The brew failed";
       const reasons = Array.isArray(brew.machine_reasons) ? brew.machine_reasons : [];

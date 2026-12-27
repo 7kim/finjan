@@ -21,6 +21,7 @@ from finjan.core.brewing.history import (
     get_brew,
     list_brews,
 )
+from finjan.core.brewing.restart import interrupt_unfinished_brews
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 
 __all__ = [
@@ -37,6 +38,7 @@ __all__ = [
     "StopReason",
     "WholeBeanCheck",
     "get_brew",
+    "interrupt_unfinished_brews",
     "list_brews",
     "no_ready_check",
 ]

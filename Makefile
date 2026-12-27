@@ -28,9 +28,9 @@ screen:
 	node --check src/finjan/api/pi_screen/logic.js
 	node --test 'tests/screen/*.test.mjs'
 
-# The Pi installer (#21): shellcheck, then a dry run in a Debian container. Needs Docker.
+# The Pi installer (#21, #29): shellcheck, then a dry run in a Debian container. Needs Docker.
 installer:
-	shellcheck deploy/pi/install.sh deploy/pi/finjan-screen tests/installer/*.sh
+	shellcheck deploy/pi/install.sh deploy/pi/finjan-screen tests/installer/*.sh tests/installer/mock-tailscale
 	tests/installer/run_in_container.sh
 
 format:

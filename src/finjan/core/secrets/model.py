@@ -28,18 +28,39 @@ class AiKeys:
 
 
 @dataclass(frozen=True)
+class TailscaleKeys:
+    """The key the installer adds the Pi to the tailnet with (stage 2, #29). Optional.
+
+    Only the installer reads it, once, to run ``tailscale up``. The hub never
+    uses it. See ``docs/decisions/0023-installer-tailscale.md``.
+    """
+
+    auth_key: Secret | None = None
+
+    def names_set(self) -> list[str]:
+        """Return the names of the keys that are set, never their values."""
+        return [name for name, value in vars(self).items() if value is not None]
+
+
+@dataclass(frozen=True)
 class Secrets:
     """Everything in the secrets file."""
 
     xbloom: dict[str, XBloomLogin] = field(default_factory=dict)
     ai: AiKeys = field(default_factory=AiKeys)
+    tailscale: TailscaleKeys = field(default_factory=TailscaleKeys)
 
     def all_secrets(self) -> list[Secret]:
         """Return every secret, for the log redaction."""
         found = [login.password for login in self.xbloom.values()]
         found.extend(value for value in vars(self.ai).values() if value is not None)
+        found.extend(value for value in vars(self.tailscale).values() if value is not None)
         return found
 
     def summary(self) -> dict[str, list[str]]:
         """Say what is set, by name only. Safe to log or show on a settings page."""
-        return {"xbloom_logins": sorted(self.xbloom), "ai_keys": self.ai.names_set()}
+        return {
+            "xbloom_logins": sorted(self.xbloom),
+            "ai_keys": self.ai.names_set(),
+            "tailscale_keys": self.tailscale.names_set(),
+        }

@@ -77,6 +77,15 @@ test("a failure the screen has no title for still shows its message", () => {
   assert.equal(shown.message, "Plain words.");
 });
 
+test("a brew a restart interrupted shows the hub's message and is over (#40)", () => {
+  const message = "Finjan restarted while this brew was running, perhaps after a power cut.";
+  const shown = brewView(brew({ status: "interrupted", message }));
+  assert.equal(shown.kind, "failed");
+  assert.equal(shown.title, "Interrupted");
+  assert.equal(shown.message, message);
+  assert.equal(shown.over, true);
+});
+
 test("a stopped brew shows its message", () => {
   const shown = brewView(brew({ status: "stopped", message: "Stopped at the first pour." }));
   assert.equal(shown.kind, "stopped");
