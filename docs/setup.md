@@ -8,6 +8,7 @@ How to get a working copy of the Finjan hub on a development machine (Fedora or 
 - `make`
 - Go, or nothing: pre-commit builds the gitleaks secret scan with Go and downloads Go itself if it isn't installed.
 - git
+- Node 22 or later, for the Pi touchscreen's script tests (`make screen`)
 
 ## First time
 
@@ -34,6 +35,7 @@ This runs, in order:
 | Types | `uv run mypy` | strict static types on `src` and `tests` |
 | Layers | `uv run lint-imports` | the four-layer rules (NFR-24) |
 | Tests | `uv run pytest` | the test suite, with core coverage at 80% or more (NFR-27) |
+| Screen | `make screen` | the Pi touchscreen's scripts, with Node 22 or later (#20) |
 
 CI runs the same steps on every push, on Python 3.12 and 3.13, plus a gitleaks scan of the whole history. A red run means don't merge. This is a convention, because the free plan has no branch protection.
 
@@ -99,3 +101,22 @@ Code copied from a project in section 10 of the spec carries a one-line note abo
 ```
 
 No credits or license files are needed, because Finjan stays private (R-11). See [decision 0005](decisions/0005-reused-code-notes.md).
+
+## The Pi touchscreen
+
+`uv run finjan-hub` also serves the basic touchscreen (#20) at `http://127.0.0.1:8000/`, which opens `/screen/`. To try it with no machine:
+
+```sh
+FINJAN_MACHINE=simulator uv run finjan-hub
+```
+
+Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk mode opens the same address on the 5-inch Touch Display 2 (the installer sets that up, #21). The screen is touch only and loads nothing from the internet. Its files are in `src/finjan/api/pi_screen/`, with no build step; it calls only API v1.
+
+Its scripts have their own tests, run with Node 22 or later:
+
+```sh
+make screen   # node --check and node --test 'tests/screen/*.test.mjs'
+```
+
+`make check` runs them too, and CI runs them in the `Pi touchscreen scripts` job. See [decision 0020](decisions/0020-basic-pi-touchscreen.md).
+

@@ -54,6 +54,6 @@
 
 ## What follows
 
-- Every surface sends `Finjan-Surface` on each change: the Pi touchscreen (#20, PR 127) sends `pi`, the iPhone app (#30) `iphone`, Gahwaji (#70) `gahwaji` with its AI, the MCP server (#79) `mcp` with `claude` or `codex`.
+- Every surface sends `Finjan-Surface` on each change. The Pi touchscreen (#20) sends `pi` on every change from this PR on; the iPhone app (#30) `iphone`, Gahwaji (#70) `gahwaji` with its AI, the MCP server (#79) `mcp` with `claude` or `codex`.
 - #28 adds the override action. #56 (insights) can check a week of brews against this log.
 - Migration 0007 revises 0005. PR 121 (#16) keeps 0006 for its brew stop reason; whichever merges second changes its `down_revision` to the other.
