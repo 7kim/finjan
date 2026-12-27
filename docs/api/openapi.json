@@ -6023,7 +6023,7 @@
                 "type": "null"
               }
             ],
-            "description": "The request whose turn it is."
+            "description": "The request whose turn it is, with `who` it is for (#33)."
           },
           "waiting": {
             "items": {
@@ -6031,7 +6031,7 @@
             },
             "type": "array",
             "title": "Waiting",
-            "description": "The requests behind it, first come first."
+            "description": "The requests behind it, first come first, each with its `position` (1 is next) and `who` it is for (#33)."
           }
         },
         "additionalProperties": false,
@@ -6118,6 +6118,21 @@
             ],
             "title": "Ready Check Answer By",
             "description": "Set while the request's turn has come and it asks for its ready check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the brew doesn't start. `null` otherwise."
+          },
+          "who": {
+            "$ref": "#/components/schemas/QueuePerson",
+            "description": "Who asked, as the queue shows them (#33)."
+          },
+          "brewing_now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueuePerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the request waits: whose brew has the machine now (#33). `null` otherwise, and while the machine is busy with a brew started at the machine."
           }
         },
         "additionalProperties": false,
@@ -6131,7 +6146,9 @@
           "position",
           "message",
           "brew",
-          "ready_check_answer_by"
+          "ready_check_answer_by",
+          "who",
+          "brewing_now"
         ],
         "title": "BrewRequest",
         "description": "One brew request in the queue, and its brew once its turn came."
@@ -7491,6 +7508,34 @@
         ],
         "title": "QrCodeText",
         "description": "What a picture's QR code holds."
+      },
+      "QueuePerson": {
+        "properties": {
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "description": "The profile's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The profile's name, or `Guest` for the guest: a guest's brew never shows a person's name."
+          },
+          "guest": {
+            "type": "boolean",
+            "title": "Guest",
+            "description": "True for the guest, so a screen can say Guest in its own language."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile",
+          "name",
+          "guest"
+        ],
+        "title": "QueuePerson",
+        "description": "Who a brew request is for, as every surface shows it in the queue (#33, FR-02)."
       },
       "ReadyAnswer": {
         "properties": {

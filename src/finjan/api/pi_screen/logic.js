@@ -9,7 +9,16 @@
 // comes from the one catalog in ../i18n/strings.js; in Arabic a hub message
 // shows as Finjan's Arabic text for its code (decision 0029).
 
-import { formatGrams, formatMl, formatSeconds, hubText, pickLanguage, t } from "../i18n/strings.js";
+import {
+  formatGrams,
+  formatMl,
+  formatSeconds,
+  hubText,
+  pickLanguage,
+  queueLine,
+  queueName,
+  t,
+} from "../i18n/strings.js";
 
 export { formatGrams, formatSeconds };
 
@@ -348,6 +357,7 @@ export function requestView(request, lang = "en") {
       return view("waiting", t(lang, "view.waiting"), place, {
         over: false,
         cancellable: true,
+        lines: brewingNow(request, lang),
       });
     }
     case "running":
@@ -382,10 +392,21 @@ export function requestView(request, lang = "en") {
   }
 }
 
-/** The busy line for the top of the screen, from the machine and the queue. */
+/** Whose brew has the machine while this request waits (#33), as a line. */
+function brewingNow(request, lang) {
+  const name = queueName(request.brewing_now, lang);
+  return name ? [t(lang, "busy.brewing_for", { name })] : [];
+}
+
+/**
+ * The busy line for the top of the screen, from the machine and the queue:
+ * whose brew is running and each waiting request's place (#33, FR-02).
+ */
 export function busyView(machine, queue, lang = "en") {
   const busy = Boolean((machine && machine.busy) || (queue && queue.busy));
   if (!busy) return { busy: false, text: t(lang, "busy.free") };
+  const line = queueLine(queue, lang);
+  if (line) return { busy: true, text: line };
   const waiting = queue && Array.isArray(queue.waiting) ? queue.waiting.length : 0;
   if (waiting === 0) return { busy: true, text: t(lang, "busy.brewing") };
   return { busy: true, text: t(lang, "busy.waiting", { count: waiting }) };

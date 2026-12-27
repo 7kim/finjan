@@ -172,6 +172,7 @@ from finjan.core.profiles import (
     GUEST,
     Language,
     Profile,
+    ProfileRole,
     add_favourite,
     clear_usual,
     get_profile,
@@ -258,6 +259,35 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+GUEST_SHOWN_AS = "Guest"
+"""How every surface names a guest's brew in the queue (#33): never a person's name."""
+
+
+@dataclass(frozen=True)
+class QueuePerson:
+    """Who a brew request is for, as every surface shows it in the queue (#33, FR-02)."""
+
+    profile_id: str
+    name: str
+    """The profile's name, or :data:`GUEST_SHOWN_AS` for the guest."""
+    guest: bool
+    """True for the guest, so a screen can say Guest in its own language."""
+
+
+def queue_person(profile_id: str, profiles: Mapping[str, Profile]) -> QueuePerson:
+    """How the queue names ``profile_id``: the guest as Guest, anyone else by name.
+
+    A profile Finjan no longer has shows by its id, so the queue never fails to
+    name a request.
+    """
+    profile = profiles.get(profile_id)
+    if profile is None:
+        return QueuePerson(profile_id=profile_id, name=profile_id, guest=False)
+    if profile.role is ProfileRole.GUEST:
+        return QueuePerson(profile_id=profile_id, name=GUEST_SHOWN_AS, guest=True)
+    return QueuePerson(profile_id=profile_id, name=profile.name, guest=False)
+
+
 @dataclass(frozen=True)
 class BrewRequestView:
     """One brew request as a surface reads it, with its brew once it has one."""
@@ -265,9 +295,14 @@ class BrewRequestView:
     request: QueuedBrew
     brew: BrewRecord | None
     """The brew in history, once the request's turn came."""
+    who: QueuePerson
+    """Who asked, as the queue shows them (#33)."""
     ready_check_answer_by: datetime | None = None
     """Set while the request's turn has come and it asks for its ready check (#28):
     when it stops waiting for a person's answer and doesn't start."""
+    brewing_now: QueuePerson | None = None
+    """While the request waits: whose brew has the machine now (#33). None
+    otherwise, and while the machine is busy with a brew started at the machine."""
 
 
 @dataclass(frozen=True)
@@ -528,9 +563,10 @@ class Hub:
         if self._queue is None:
             return QueueView(running=None, waiting=())
         state: QueueState = self._queue.state()
+        names = self._queue_names()
         return QueueView(
-            running=None if state.running is None else self._view(state.running),
-            waiting=tuple(self._view(request) for request in state.waiting),
+            running=None if state.running is None else self._view(state.running, names),
+            waiting=tuple(self._view(request, names) for request in state.waiting),
         )
 
     def brew_request(self, request_id: int) -> BrewRequestView:
@@ -1218,10 +1254,28 @@ class Hub:
             raise NoMachineError()
         return self._queue
 
-    def _view(self, request: QueuedBrew) -> BrewRequestView:
+    def _queue_names(self) -> dict[str, Profile]:
+        """Every profile by id, to name the queue's requests (#33)."""
+        return {profile.id: profile for profile in list_profiles(self._engine)}
+
+    def _view(
+        self, request: QueuedBrew, names: Mapping[str, Profile] | None = None
+    ) -> BrewRequestView:
+        profiles = self._queue_names() if names is None else names
         brew = None if request.brew_id is None else get_brew(self._engine, request.brew_id)
         answer_by = None if self._ready is None else self._ready.answer_by(request.request_id)
-        return BrewRequestView(request=request, brew=brew, ready_check_answer_by=answer_by)
+        brewing_now = None
+        if request.status is RequestStatus.WAITING and self._queue is not None:
+            running = self._queue.state().running
+            if running is not None:
+                brewing_now = queue_person(running.profile, profiles)
+        return BrewRequestView(
+            request=request,
+            brew=brew,
+            who=queue_person(request.profile, profiles),
+            ready_check_answer_by=answer_by,
+            brewing_now=brewing_now,
+        )
 
     # --- The ready check (#28) --------------------------------------------
 

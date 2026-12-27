@@ -147,3 +147,34 @@ test("an error shows the hub's own message under a short title", () => {
   assert.equal(brewErrorView(500, null).title, "Something went wrong");
   assert.ok(brewUnreachableView().retry);
 });
+
+// --- Who is brewing and each place in the queue (#33) -----------------------
+
+test("the machine line names who is brewing and who waits, the guest as Guest", () => {
+  const queue = {
+    busy: true,
+    running: { position: 0, who: { profile: "guest", name: "Guest", guest: true } },
+    waiting: [{ position: 1, who: { profile: "hakim", name: "Hakim", guest: false } }],
+  };
+  const machine = { connected: true, busy: true };
+  assert.equal(machineLine(machine, "en", queue), "The machine is brewing for Guest. Waiting: 1. Hakim.");
+  assert.equal(machineLine(machine, "ar", queue), "الآلة تحضّر الآن لـ ضيف. في الانتظار: الدور 1: Hakim.");
+  // Busy with a brew started at the machine: no name to give.
+  assert.equal(machineLine(machine, "en", { busy: false, running: null, waiting: [] }),
+    "The machine is busy brewing.");
+  assert.equal(machineLine(machine, "en"), "The machine is busy brewing.");
+  // The queue's busy state counts while the machine hasn't caught up yet.
+  assert.match(machineLine({ connected: true, busy: false }, "en", queue), /brewing for Guest/);
+});
+
+test("a waiting request says whose brew is running now", () => {
+  const request = {
+    status: "waiting",
+    position: 2,
+    brewing_now: { profile: "brother", name: "Omar", guest: false },
+  };
+  assert.deepEqual(requestView(request).lines, ["The machine is brewing for Omar."]);
+  assert.deepEqual(requestView({ ...request, brewing_now: null }).lines, []);
+  const guest = { ...request, brewing_now: { profile: "guest", name: "Guest", guest: true } };
+  assert.deepEqual(requestView(guest, "ar").lines, ["الآلة تحضّر الآن لـ ضيف."]);
+});
