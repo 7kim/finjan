@@ -241,6 +241,10 @@ def test_recipes_made_in_finjan_are_only_ever_the_phones_own_profiles() -> None:
     assert "/profiles" not in script
     assert "call(madePath(profileId))" in script
     assert "call(madePath(profileId, recipeId)" in script
+    # A recipe's history and restoring a version (#43) use the same profile's paths.
+    assert "call(versionsPath(profileId, editing.recipeId))" in script
+    assert "call(restorePath(profileId, editing.recipeId, number)" in script
+    assert "export function versionsPath(profileId, recipeId) {\n  return `${madePath(" in logic
 
 
 def test_the_hub_serves_the_editors_scripts(client: TestClient) -> None:

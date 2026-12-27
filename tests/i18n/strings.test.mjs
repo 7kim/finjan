@@ -31,6 +31,7 @@ const PAGES = ["pi_screen/index.html", "iphone_app/index.html"];
 const SCRIPTS = [
   "pi_screen/screen.js",
   "pi_screen/logic.js",
+  "pi_screen/rating.js",
   "iphone_app/app.js",
   "iphone_app/logic.js",
   "iphone_app/recipes.js",
@@ -38,6 +39,7 @@ const SCRIPTS = [
   "iphone_app/editor_logic.js",
   "iphone_app/beans.js",
   "iphone_app/beans_logic.js",
+  "iphone_app/rating.js",
 ];
 
 const placeholders = (text) =>

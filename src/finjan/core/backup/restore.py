@@ -77,7 +77,15 @@ HISTORY_CHECKED = 200
 KEPT_RUNS = 30
 """How many runs the status shows."""
 GROWING_TABLES = frozenset(
-    {"brews", "activity_log", "recipe_sync_runs", "backup_runs", "restore_runs", "bean_draws"}
+    {
+        "brews",
+        "activity_log",
+        "recipe_sync_runs",
+        "backup_runs",
+        "restore_runs",
+        "made_recipe_versions",
+        "bean_draws",
+    }
 )
 """Tables the hub only ever adds to: the live database must never have fewer rows."""
 HUB_COMMAND: tuple[str, ...] = (sys.executable, "-m", "finjan.main")

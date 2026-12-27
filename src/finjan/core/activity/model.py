@@ -97,6 +97,11 @@ class ActivityAction(StrEnum):
     """A person chose the bag every brew takes its dose from (#51)."""
     LOW_BEANS_LEVEL_SET = "low_beans_level_set"
     """A person changed the grams below which a bag is low (#51)."""
+    CUP_RATED = "cup_rated"
+    """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
+    A skip writes nothing."""
+    RECIPE_VERSION_RESTORED = "recipe_version_restored"
+    """A person made an earlier version of a recipe the newest again, or tried to (#43)."""
 
 
 DONE = "done"

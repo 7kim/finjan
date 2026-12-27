@@ -38,11 +38,14 @@ from finjan.core.idle import IdleScreen as CoreIdleScreen
 from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
+from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
 from finjan.core.profiles import Language, ProfileRole
 from finjan.core.profiles import Profile as CoreProfile
+from finjan.core.ratings import HIGHEST_SCORE, LOWEST_SCORE
+from finjan.core.ratings import CupRating as CoreCupRating
 from finjan.core.ready import ReadyAnswer as CoreReadyAnswer
 from finjan.core.ready import ReadyItem, SaidBy
 from finjan.core.recipes import (
@@ -255,7 +258,8 @@ class ListedRecipe(RecipeSummary):
         description="When the newest of those brews started (UTC); `null` if never."
     )
     rating: float | None = Field(
-        description="This profile's rating of it; `null` until cup ratings arrive (stage 3)."
+        description="This profile's rating of it: the mean score, from 1 to 5 to one decimal "
+        "place, of the cups of it this profile rated; `null` when it has rated none."
     )
 
     @classmethod
@@ -475,6 +479,36 @@ class Brew(ApiModel):
 
 def _optional_number(value: float | None) -> float | None:
     return None if value is None else _number(value)
+
+
+class CupScore(ApiModel):
+    """A score for the cup a brew made (#55, FR-29)."""
+
+    score: int = Field(
+        ge=LOWEST_SCORE,
+        le=HIGHEST_SCORE,
+        description=f"From {LOWEST_SCORE} (didn't like it) to {HIGHEST_SCORE} (loved it).",
+    )
+
+
+class CupRating(ApiModel):
+    """One person's score for the cup one of their brews made (#55, FR-29)."""
+
+    brew_id: int = Field(description="The brew's id in history.")
+    profile: str = Field(description="The brew's own profile: the person who brewed the cup.")
+    recipe_id: str = Field(description="The brew's recipe, by its id in the xBloom account.")
+    score: int = Field(description=f"From {LOWEST_SCORE} to {HIGHEST_SCORE}.")
+    rated_at: datetime = Field(description="When the score was given, or last changed (UTC).")
+
+    @classmethod
+    def from_core(cls, rating: CoreCupRating) -> Self:
+        return cls(
+            brew_id=rating.brew_id,
+            profile=rating.profile,
+            recipe_id=rating.account_recipe_id,
+            score=rating.score,
+            rated_at=_utc(rating.rated_at),
+        )
 
 
 class BrewHistory(ApiModel):
@@ -1158,6 +1192,11 @@ class MadeRecipe(ApiModel):
     settings: RecipeSettings
     made_at: datetime = Field(description="UTC.")
     changed_at: datetime = Field(description="UTC. The last save.")
+    version: int = Field(
+        ge=1,
+        description="The number of the newest version, which is what this holds (#43). "
+        "1 when the recipe is made, then one more for each change or restore.",
+    )
 
     @classmethod
     def from_core(cls, made: CoreMadeRecipe) -> Self:
@@ -1168,7 +1207,49 @@ class MadeRecipe(ApiModel):
             settings=RecipeSettings.from_core(made.recipe),
             made_at=_utc(made.made_at),
             changed_at=_utc(made.changed_at),
+            version=made.version,
         )
+
+
+class MadeRecipeVersion(ApiModel):
+    """One saved version of a recipe made in Finjan (#43, FR-16). A version never changes."""
+
+    recipe_id: int = Field(description="The recipe's id in Finjan.")
+    number: int = Field(
+        ge=1, description="1 for the recipe as it was made, then one more for each save."
+    )
+    name: str = Field(description="The recipe's name in this version.")
+    settings: RecipeSettings
+    saved_at: datetime = Field(description="UTC.")
+    saved_by: str = Field(description="The profile that saved it.")
+    surface: Surface | None = Field(
+        description="Where it was saved from, as the request said. None for a recipe made "
+        "before Finjan kept versions."
+    )
+    ai: AiName | None = Field(description="The AI involved, where one was.")
+    restored_from: int | None = Field(
+        description="The earlier version this one restored, or none when it was made or changed."
+    )
+
+    @classmethod
+    def from_core(cls, version: CoreMadeRecipeVersion) -> Self:
+        return cls(
+            recipe_id=version.recipe_id,
+            number=version.number,
+            name=version.name,
+            settings=RecipeSettings.from_core(version.recipe),
+            saved_at=_utc(version.saved_at),
+            saved_by=version.saved_by,
+            surface=version.surface,
+            ai=version.ai,
+            restored_from=version.restored_from,
+        )
+
+
+class MadeRecipeVersionList(ApiModel):
+    """Every version of one recipe made in Finjan, newest first. The first is the recipe now."""
+
+    versions: list[MadeRecipeVersion]
 
 
 class MadeRecipeList(ApiModel):

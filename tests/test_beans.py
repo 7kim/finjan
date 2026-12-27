@@ -352,7 +352,7 @@ def test_migration_0029_adds_and_removes_the_tables(engine: Engine) -> None:
     assert {"bean_bags", "bean_draws", "bean_stock"} <= tables
     assert bean_stock(engine).low_below_g == 50.0
     config = alembic_config(engine)
-    command.downgrade(config, "0019")
+    command.downgrade(config, "0026")
     assert not {"bean_bags", "bean_draws", "bean_stock"} & set(inspect(engine).get_table_names())
     command.upgrade(config, "head")
     assert bean_stock(engine).bags == ()

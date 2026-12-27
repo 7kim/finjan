@@ -4,12 +4,13 @@ Three tables: ``bean_bags`` (one row per bag, with the grams it has left),
 ``bean_draws`` (the dose each brew took, and from which bag) and
 ``bean_stock`` (one row: the bag in use and the low level, 50 g to start).
 
-It follows 0019, the recipes made in Finjan (#42), the newest migration on
-main when this was written. Numbers 0020 to 0028 are held by other open
-tickets; the reviewer re-points ``down_revision`` at merge if one lands first.
+It follows 0026, the versions of recipes made in Finjan (#43), the newest
+migration on main when this was written. Other numbers up to 0028 are held by
+other open tickets; the reviewer re-points ``down_revision`` at merge if one
+lands first.
 
 Revision ID: 0029
-Revises: 0019
+Revises: 0026
 Create Date: 2026-12-27
 """
 
@@ -19,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0029"
-down_revision: str | None = "0019"
+down_revision: str | None = "0026"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
