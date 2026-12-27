@@ -18,7 +18,7 @@
   - The recipe must be one of Hakim's own synced recipes and brewable (`recipe_not_found`, `recipe_not_brewable`). Adding one already on the menu, or taking off one that isn't, is harmless.
 - **A short menu holds at most 6 recipes.** A seventh is the new code `guest_menu_full` (409).
 - **The guest's language.** As decision 0029 said, guest mode shows the language the Pi was in. The language switch still changes the screen, and saves nothing for the guest.
-- **Migration 0024** adds `guest_menu`: whose recipe it is (`recipe_profile`, a foreign key to `profiles.id`), its id in that account, and when it was added. It revises 0026 (the recipe versions, #43), the newest migration on main when this was written. The menu starts empty.
+- **Migration 0024** adds `guest_menu`: whose recipe it is (`recipe_profile`, a foreign key to `profiles.id`), its id in that account, and when it was added. It revises 0027 (the xBloom writes, #44), the newest migration on main when this was written. The menu starts empty.
 - **Every new word is in the catalog** in English and Arabic (`pi.guest`, `pi.guest_title`, `pi.guest_settings` and the rest, `title.not_on_guest_menu`, and the three new `hub.` codes).
 
 ## Working defaults (spec gaps and open decisions)
@@ -39,7 +39,7 @@
 
 ## Tests
 
-- `tests/test_guest_mode.py`, on the simulated xBloom Studio through core and the API: the menu starts empty; Hakim adds and removes his recipes, in order, harmlessly twice, each logged; only a brewable recipe of his own goes on; only the owner, only on the Pi, never from a phone, MCP or the iPhone; a full menu; a guest brew passes the ready check, is the guest's in history and the log, and counts in nobody's history or sort; no ready check means no brew; the override for one brew; a recipe off the menu is refused before the queue; the menu shows nothing personal; migration 0024 up from 0026 and back down.
+- `tests/test_guest_mode.py`, on the simulated xBloom Studio through core and the API: the menu starts empty; Hakim adds and removes his recipes, in order, harmlessly twice, each logged; only a brewable recipe of his own goes on; only the owner, only on the Pi, never from a phone, MCP or the iPhone; a full menu; a guest brew passes the ready check, is the guest's in history and the log, and counts in nobody's history or sort; no ready check means no brew; the override for one brew; a recipe off the menu is refused before the queue; the menu shows nothing personal; migration 0024 up from 0027 and back down.
 - `tests/test_api_contract.py`: the three new operations, the guest's brew and every status they document, against the running API.
 - `tests/screen/screen.test.mjs`: no Guest button with nothing on the menu; the guest sees only brewable menu recipes, with no names, usual, Phones link or call for any profile's data; a guest brew in three taps names the guest and ends on the names; a refusal goes back to the guest menu; the guest's language switch saves nothing; 90 seconds with no tap goes back to the names; only Hakim sees **Guest menu**, and one tap puts a recipe on or takes it off.
 - `tests/test_restore.py`: the older-backup case now takes a copy of the live database back down to 0013 with the migrations, so it holds as more migrations land.

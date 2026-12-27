@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, inspect
 
 from finjan.api.app import API_PREFIX, create_app
+from finjan.api.models import RecipeSummary
 from finjan.core.activity import (
     DONE,
     ActivityAction,
@@ -313,16 +314,10 @@ def test_the_guest_menu_shows_no_profile_history_or_setting(client: TestClient) 
     client.put(menu_item("r-1"))
     body = client.get(MENU).json()
     assert set(body) == {"recipes", "most"}
-    assert set(body["recipes"][0]) == {
-        "id",
-        "name",
-        "dripper",
-        "brewable",
-        "not_brewable_reason",
-        "in_account",
-        "last_seen_at",
-        "changed_at",
-    }
+    # Each recipe is a plain summary: none of a profile's own favourites, brews or ratings.
+    (recipe,) = body["recipes"]
+    assert set(recipe) == set(RecipeSummary.model_fields)
+    assert not set(recipe) & {"profile", "favourite", "brews", "last_brewed_at", "rating"}
 
 
 # --- The table and migration 0024 --------------------------------------------------
