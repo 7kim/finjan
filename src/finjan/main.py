@@ -1,0 +1,99 @@
+"""The hub's entry point: the ``finjan-hub`` command.
+
+This is the one place that puts the hub together. It sits above the four
+layers: it loads the secrets, builds the real xBloom account from the driver,
+hands it to core, and serves the API on top. It holds no rules of its own.
+See ``docs/decisions/0013-hub-api-v1.md``.
+
+Order matters. The secrets are loaded and log redaction is on before anything
+else runs, so no log line, from Finjan or any library, can print a secret
+(NFR-10, decision 0007). A bad secrets file stops the hub with exit code 78.
+"""
+
+import logging
+import os
+import sys
+from dataclasses import dataclass
+
+import uvicorn
+
+from finjan.api.app import create_app
+from finjan.core.hub import Hub
+from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
+from finjan.core.secrets import EXIT_CONFIG, install_log_redaction, load_secrets_or_exit
+from finjan.core.storage import create_db_engine, migrate
+from finjan.core.sync import RecipeSyncer
+from finjan.driver.simulator import SimulatedDriver
+from finjan.driver.xbloom_account import XBloomAccount
+
+MACHINE_ENV = "FINJAN_MACHINE"
+HOST_ENV = "FINJAN_HOST"
+PORT_ENV = "FINJAN_PORT"
+DEFAULT_HOST = "127.0.0.1"
+"""Only the Pi itself until Tailscale is set up in stage 2 (#29)."""
+DEFAULT_PORT = 8000
+
+log = logging.getLogger("finjan")
+
+
+@dataclass(frozen=True)
+class Address:
+    """Where the API listens."""
+
+    host: str
+    port: int
+
+
+def listen_address(environ: dict[str, str] | None = None) -> Address:
+    """The host and port from ``FINJAN_HOST`` and ``FINJAN_PORT``, or the defaults.
+
+    A port that isn't a number from 1 to 65535 stops the hub with exit code 78.
+    """
+    env = os.environ if environ is None else environ
+    host = env.get(HOST_ENV) or DEFAULT_HOST
+    raw_port = env.get(PORT_ENV) or str(DEFAULT_PORT)
+    try:
+        port = int(raw_port)
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535:
+        print(f"Finjan can't start: {PORT_ENV} must be a port from 1 to 65535.", file=sys.stderr)
+        raise SystemExit(EXIT_CONFIG)
+    return Address(host=host, port=port)
+
+
+def machine_source(environ: dict[str, str] | None = None) -> MachineStatusSource:
+    """The machine the hub reports on, from ``FINJAN_MACHINE``.
+
+    ``simulator`` serves a simulated xBloom Studio, for trying the API with no
+    machine. Unset or ``none`` reports no machine until the hub is set up to
+    reach the real one over Bluetooth. Anything else stops the hub with exit
+    code 78.
+    """
+    env = os.environ if environ is None else environ
+    choice = (env.get(MACHINE_ENV) or "none").strip().lower()
+    if choice == "none":
+        return NoMachineDriver()
+    if choice == "simulator":
+        return DriverMachineStatus(SimulatedDriver())
+    print(f"Finjan can't start: {MACHINE_ENV} must be none or simulator.", file=sys.stderr)
+    raise SystemExit(EXIT_CONFIG)
+
+
+def main() -> None:
+    """Start the hub: secrets first, then the database, the sync and the API."""
+    secrets = load_secrets_or_exit()
+    install_log_redaction(secrets)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    address = listen_address()
+    machine = machine_source()
+    engine = create_db_engine()
+    migrate(engine)
+    hub = Hub(
+        engine=engine,
+        sync=RecipeSyncer(engine, secrets, XBloomAccount()),
+        machine=machine,
+    )
+    log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
+    uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)
