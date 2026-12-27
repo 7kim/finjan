@@ -1895,6 +1895,17 @@
             "title": "Message",
             "description": "What the person was shown for a failure or a stop; `null` for a good brew."
           },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Finjan itself stopped the brew, or tried to: `whole_beans` when water started before the grinder had run. `null` when Finjan didn't stop it."
+          },
           "machine_reasons": {
             "items": {
               "type": "string"
@@ -2007,6 +2018,7 @@
           "ok",
           "failure",
           "message",
+          "stop_reason",
           "machine_reasons",
           "water_needed_ml",
           "grams",
@@ -2037,7 +2049,8 @@
           "recipe_not_supported",
           "machine_error",
           "link_lost",
-          "driver_error"
+          "driver_error",
+          "stop_failed"
         ],
         "title": "BrewFailure",
         "description": "Why a brew failed. The person always sees a plain message with it."
@@ -3137,6 +3150,14 @@
         ],
         "title": "SpecialTemperature",
         "description": "The two pour temperatures that are settings rather than degrees."
+      },
+      "StopReason": {
+        "type": "string",
+        "enum": [
+          "whole_beans"
+        ],
+        "title": "StopReason",
+        "description": "Why Finjan itself stopped a brew, or tried to."
       },
       "Surface": {
         "type": "string",

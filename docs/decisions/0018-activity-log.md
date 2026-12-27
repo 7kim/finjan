@@ -48,7 +48,7 @@
 
 ## Tests
 
-- `tests/test_activity.py`: each hub action through the API writes exactly one entry with the right fields; a retry with a kept key and an unknown profile write nothing; failures keep their code; a waiting request gets its brew once its turn comes; the guest's brews are logged; the surface and AI rules; the read endpoint's filters; the log page; the migration up from 0005 and back down.
+- `tests/test_activity.py`: each hub action through the API writes exactly one entry with the right fields; a retry with a kept key and an unknown profile write nothing; failures keep their code; a waiting request gets its brew once its turn comes; the guest's brews are logged; the surface and AI rules; the read endpoint's filters; the log page; the migration up from 0006 and back down.
 - `tests/test_api_contract.py`: `GET /activity` and the new 422 answers against the running API, and every change now sends `Finjan-Surface: pi`.
 - All values are fake. Nothing reaches xBloom or a machine.
 
@@ -56,4 +56,4 @@
 
 - Every surface sends `Finjan-Surface` on each change. The Pi touchscreen (#20) sends `pi` on every change from this PR on; the iPhone app (#30) `iphone`, Gahwaji (#70) `gahwaji` with its AI, the MCP server (#79) `mcp` with `claude` or `codex`.
 - #28 adds the override action. #56 (insights) can check a week of brews against this log.
-- Migration 0007 revises 0005. PR 121 (#16) keeps 0006 for its brew stop reason; whichever merges second changes its `down_revision` to the other.
+- Migration 0007 revises 0006, PR 121's brew stop reason (#16).

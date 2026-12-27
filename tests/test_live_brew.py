@@ -275,6 +275,7 @@ def _record(
         "recipe_name": "House omni",
         "status": status,
         "failure": None,
+        "stop_reason": None,
         "message": None,
         "machine_reasons": (),
         "water_needed_ml": None,

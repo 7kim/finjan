@@ -115,8 +115,9 @@ START_FAILURES: dict[BrewFailure, ErrorCode] = {
 }
 """The error code for each way a brew can fail before the machine starts it.
 
-A machine fault and a dropped link only happen once a brew has started, so a
-brew that failed with them was started, and is no error to the request.
+A machine fault, a dropped link and a whole-bean stop the machine didn't take
+only happen once a brew has started, so a brew that failed with them was
+started, and is no error to the request.
 """
 
 

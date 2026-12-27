@@ -490,8 +490,8 @@ def test_every_entry_points_at_a_real_profile_and_brew(engine: Engine) -> None:
     assert foreign == {"profile": "profiles", "brew_id": "brews"}
 
 
-def test_the_migration_goes_up_from_profiles_and_back_down(engine: Engine) -> None:
-    migrate(engine, "0005")
+def test_the_migration_goes_up_from_the_stop_reason_and_back_down(engine: Engine) -> None:
+    migrate(engine, "0006")
     assert "activity_log" not in inspect(engine).get_table_names()
     migrate(engine)
     assert current_revision(engine) == "0007"
@@ -501,6 +501,6 @@ def test_the_migration_goes_up_from_profiles_and_back_down(engine: Engine) -> No
         "ix_activity_log_profile",
         "ix_activity_log_surface",
     }
-    command.downgrade(alembic_config(engine), "0005")
-    assert current_revision(engine) == "0005"
+    command.downgrade(alembic_config(engine), "0006")
+    assert current_revision(engine) == "0006"
     assert "activity_log" not in inspect(engine).get_table_names()
