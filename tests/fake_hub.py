@@ -14,9 +14,10 @@ from sqlalchemy import Engine
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivitySource, Surface
 from finjan.core.brewing.live import STALE_AFTER_S, LiveBrew
-from finjan.core.hub import Hub, brew_queue
+from finjan.core.hub import BrewRequestView, Hub, brew_queue
 from finjan.core.machine import MachineStatus
 from finjan.core.profiles import ProfileSyncs
+from finjan.core.ready import ReadyAnswer, ReadyGate, ReadyItem, SaidBy
 from finjan.core.secrets import Secret, Secrets, XBloomLogin
 from finjan.core.storage import migrate
 from finjan.core.sync import SyncResult
@@ -31,6 +32,10 @@ PI = ActivitySource(Surface.PI)
 """Where the tests' actions come from, unless a test says otherwise: the Pi touchscreen."""
 FROM_PI = {"Finjan-Surface": "pi"}
 """The header a request from the Pi sends, so the activity log knows where it came from."""
+READY = ReadyAnswer(SaidBy.PERSON, frozenset(ReadyItem))
+"""A person's ready check answer: beans, filter, water and cup all in place (#28)."""
+READY_BODY = {"said_by": "person", "in_place": ["beans", "filter", "water", "cup"]}
+"""The same answer as a request body sends it."""
 
 POUR = AccountPour(
     water_ml=240.0,
@@ -133,7 +138,9 @@ class SeededHub:
         return self.driver.studio
 
 
-def seeded_hub(engine: Engine, *, stale_after_s: float = STALE_AFTER_S) -> SeededHub:
+def seeded_hub(
+    engine: Engine, *, stale_after_s: float = STALE_AFTER_S, ready: ReadyGate | None = None
+) -> SeededHub:
     """A hub whose database holds one brewable and one not-brewable recipe."""
     migrate(engine)
     account = FakeAccount()
@@ -148,7 +155,25 @@ def seeded_hub(engine: Engine, *, stale_after_s: float = STALE_AFTER_S) -> Seede
         sync=syncer,
         machine=machine,
         about=lambda: FAKE_INFO,
-        queue=brew_queue(engine, driver),
+        queue=brew_queue(engine, driver, ready=ready),
         live=live,
     )
     return SeededHub(hub=hub, account=account, machine=machine, driver=driver, live=live)
+
+
+async def until_asked(hub: Hub, request_id: int, within_s: float = 10) -> None:
+    """Wait until a queued brew request's turn has come and it asks for its ready check."""
+    async with asyncio.timeout(within_s):
+        while hub.brew_request(request_id).ready_check_answer_by is None:
+            await asyncio.sleep(0.005)
+
+
+async def answer_when_asked(
+    hub: Hub,
+    request_id: int,
+    answer: ReadyAnswer = READY,
+    source: ActivitySource = PI,
+) -> BrewRequestView:
+    """Answer a queued brew's ready check once its turn comes, as a person would."""
+    await until_asked(hub, request_id)
+    return await hub.answer_ready_check(request_id, answer, source=source)

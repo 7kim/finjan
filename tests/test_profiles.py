@@ -38,7 +38,7 @@ from finjan.core.storage import Base, BrewRow, SyncedRecipeRow, current_revision
 from finjan.core.storage.database import alembic_config
 from finjan.core.sync import LocalRecipeNotFoundError, RecipeNotBrewableError
 from finjan.core.sync.local import recipe_to_json
-from tests.fake_hub import PI, SeededHub, seeded_hub
+from tests.fake_hub import PI, READY, SeededHub, seeded_hub
 from tests.test_brew import NOW, USUAL, keep_local_copy
 
 HAKIMS = "acct-hakim"
@@ -263,10 +263,10 @@ def test_each_profiles_brews_are_its_own(seeded: SeededHub, engine: Engine) -> N
     hub = seeded.hub
 
     async def run() -> None:
-        await hub.start_brew("r-1", "hakims-key", source=PI)
+        await hub.start_brew("r-1", "hakims-key", source=PI, ready=READY)
         await seeded.studio.wait_until_idle()
         await until_idle(hub)
-        await hub.start_brew("r-1", "brothers-key", BROTHER, source=PI)
+        await hub.start_brew("r-1", "brothers-key", BROTHER, source=PI, ready=READY)
         await seeded.studio.wait_until_idle()
         await until_idle(hub)
 
@@ -296,7 +296,7 @@ def test_the_guest_keeps_no_history_but_its_brews_are_recorded(
 def test_a_brew_for_an_unknown_profile_is_refused_before_it_queues(seeded: SeededHub) -> None:
     async def run() -> None:
         with pytest.raises(ProfileNotFoundError):
-            await seeded.hub.start_brew("r-1", "a-key", "cousin", source=PI)
+            await seeded.hub.start_brew("r-1", "a-key", "cousin", source=PI, ready=READY)
 
     asyncio.run(run())
     assert seeded.hub.brew_queue().waiting == ()
