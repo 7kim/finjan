@@ -26,6 +26,9 @@
 //
 // From home a person can also add a friend's recipe (#45): paste its xBloom share
 // link or photograph its QR code, see the recipe, then tap Add.
+//
+// Home also shows the shared beans (#51): the bag in use and what it has left,
+// a warning when it is low, every bag, and a form to add one by typing.
 
 import {
   POLL_MS,
@@ -52,6 +55,7 @@ import {
   unreachableView,
   usualView,
 } from "./logic.js";
+import { showBeans } from "./beans.js";
 import { showMadeRecipes } from "./made.js";
 import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
@@ -60,7 +64,18 @@ import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["loading", "signin", "home", "check", "progress", "editor", "history", "shared", "problem"];
+const VIEWS = [
+  "loading",
+  "signin",
+  "home",
+  "check",
+  "progress",
+  "editor",
+  "history",
+  "shared",
+  "bag",
+  "problem",
+];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
 const FROM_IPHONE = { "Finjan-Surface": "iphone" };
@@ -167,6 +182,15 @@ async function showHome(thisPhone) {
     show,
     home: start,
   });
+  // The shared beans: the bag in use, every bag, and adding one (#51).
+  const beans = showBeans({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+  });
   // A friend's recipe, from an xBloom share link or its QR code (#45).
   const shared = showSharedRecipes({
     call,
@@ -190,6 +214,7 @@ async function showHome(thisPhone) {
         : machineLine(machine, state.lang, queue);
     recipes.redraw();
     made.redraw();
+    beans.redraw();
     shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;

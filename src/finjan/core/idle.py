@@ -8,9 +8,10 @@ does:
 - :class:`NextBrewSource` gives the next scheduled brew. The morning schedule
   (#65, stage 4) plugs in here. Until then the hub uses :data:`NO_SCHEDULE`,
   and the screen says "Nothing scheduled".
-- :class:`BeansLeftSource` gives the grams of beans left. Bean bags (#51,
-  stage 3) plug in here. Until then the hub uses :data:`NO_BEAN_STOCK`, and the
-  screen leaves the beans out, as the ticket asks.
+- :class:`BeansLeftSource` gives the grams of beans left. Bean bags (#51)
+  plug in here: the hub uses :class:`~finjan.core.beans.BeanStockSource`, the
+  bag in use and whether it is low (decision 0043). Before the first bag it
+  gives None, and the screen leaves the beans out.
 
 A source is asked only to read; it never changes anything, so the idle screen
 writes nothing to the activity log. See decision 0037.
@@ -49,9 +50,9 @@ class BeansLeft:
     """The beans left in stock, as bean bags (#51) count them down."""
 
     grams: float
-    """Grams left across the bags in use. Never below zero."""
+    """Grams left in the bag in use. Never below zero."""
     low: bool
-    """True when bean bags say stock is low (#51 sets the line)."""
+    """True when the bag in use has fewer grams left than the low level (#51)."""
 
 
 class NextBrewSource(Protocol):
@@ -78,7 +79,7 @@ class _NoSchedule:
 
 
 class _NoBeanStock:
-    """Before bean bags (#51): Finjan doesn't count beans yet."""
+    """Counts no beans: for a test, or a hub that keeps no stock."""
 
     def beans_left(self) -> BeansLeft | None:
         return None
@@ -88,7 +89,8 @@ NO_SCHEDULE: NextBrewSource = _NoSchedule()
 """The hub's schedule until #65: nothing scheduled."""
 
 NO_BEAN_STOCK: BeansLeftSource = _NoBeanStock()
-"""The hub's bean stock until #51: not counted, so the screen leaves it out."""
+"""A bean stock that counts nothing, so the screen leaves the beans out. The hub
+itself counts the bags since #51."""
 
 
 @dataclass(frozen=True)
