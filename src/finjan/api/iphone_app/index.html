@@ -45,6 +45,12 @@
       <section id="home" class="view" hidden>
         <h2 id="hello"></h2>
         <p id="machine" class="note" role="status" aria-live="polite">Checking the machine…</p>
+        <div class="panel usual">
+          <h3>Your usual</h3>
+          <p id="usual-name" class="usual-name"></p>
+          <p id="usual-note" class="note"></p>
+          <button id="brew" class="button primary" type="button">Brew</button>
+        </div>
         <div class="panel">
           <h3>This phone</h3>
           <p id="phone-note" class="note"></p>
@@ -55,6 +61,42 @@
             <button id="signout-no" class="button secondary" type="button">Keep me signed in</button>
           </div>
         </div>
+      </section>
+
+      <section id="check" class="view" hidden>
+        <h2 id="check-title">Ready check</h2>
+        <p id="check-recipe" class="usual-name"></p>
+        <p id="check-ask" class="note">
+          Put in fresh beans, a filter, water and a cup, then tick each one.
+        </p>
+        <fieldset class="ticks">
+          <legend class="label">In place</legend>
+          <label class="tick" for="ready-beans">
+            <input id="ready-beans" type="checkbox" value="beans"> Beans
+          </label>
+          <label class="tick" for="ready-filter">
+            <input id="ready-filter" type="checkbox" value="filter"> Filter
+          </label>
+          <label class="tick" for="ready-water">
+            <input id="ready-water" type="checkbox" value="water"> Water
+          </label>
+          <label class="tick" for="ready-cup">
+            <input id="ready-cup" type="checkbox" value="cup"> Cup
+          </label>
+        </fieldset>
+        <p id="check-note" class="note" role="status" aria-live="polite" hidden></p>
+        <button id="check-brew" class="button primary" type="button" disabled>Brew</button>
+        <button id="check-skip" class="button secondary" type="button">Skip the check this once</button>
+        <button id="check-back" class="button secondary" type="button">Back</button>
+      </section>
+
+      <section id="progress" class="view" hidden>
+        <h2 id="result-title"></h2>
+        <p id="result-recipe" class="usual-name"></p>
+        <p id="result-message" role="status" aria-live="polite"></p>
+        <p id="result-detail" class="note" hidden></p>
+        <button id="brew-retry" class="button primary" type="button" hidden>Try again</button>
+        <button id="done" class="button secondary" type="button" hidden>Back</button>
       </section>
 
       <section id="problem" class="view" hidden>

@@ -48,6 +48,7 @@ from finjan.api.models import (
     SyncOutcome,
     SyncRunSummary,
     ThisPhone,
+    UsualBrewStart,
     UsualChoice,
 )
 from finjan.api.phone_view import install_phone_view
@@ -695,8 +696,13 @@ def _keep_phone_cookie(request: Request, response: Response, secret: str) -> Non
     )
 
 
-def _this_phone(phone: CorePhone, profile: CoreProfile) -> ThisPhone:
-    return ThisPhone(phone=Phone.from_core(phone), profile=Profile.from_core(profile))
+def _this_phone(hub: Hub, phone: CorePhone, profile: CoreProfile) -> ThisPhone:
+    usual = hub.usual_recipe(profile.id)
+    return ThisPhone(
+        phone=Phone.from_core(phone),
+        profile=Profile.from_core(profile),
+        usual=None if usual is None else RecipeSummary.from_core(usual),
+    )
 
 
 @router.post(
@@ -778,7 +784,7 @@ def sign_in_phone(
 ) -> ThisPhone:
     signed = hub.sign_in_phone(body.code, source=source)
     _keep_phone_cookie(request, response, signed.secret)
-    return _this_phone(signed.phone, hub.profile(signed.phone.profile))
+    return _this_phone(hub, signed.phone, hub.profile(signed.phone.profile))
 
 
 @router.get(
@@ -802,7 +808,59 @@ def get_this_phone(
     phone, profile = hub.this_phone(secret)
     if secret is not None:
         _keep_phone_cookie(request, response, secret)
-    return _this_phone(phone, profile)
+    return _this_phone(hub, phone, profile)
+
+
+def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:
+    codes = {
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NO_USUAL,
+        *_START_ERRORS,
+    } - {ErrorCode.RECIPE_NOT_FOUND}  # A usual always has its local copy: copies are kept.
+    responses = documented(*sorted(codes))
+    responses[202] = _start_responses()[202]
+    return responses
+
+
+@router.post(
+    "/phone/usual/brews",
+    operation_id="brewUsualFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Brew this phone's usual",
+    description="Over the tailnet only. Asks for a brew of the usual of the profile the "
+    "`finjan_phone` cookie belongs to, so the brew counts for that person; the request "
+    "names no recipe or profile. Otherwise it is `POST /brews`: the ready check runs at "
+    "the brew's turn, the body's `ready` answer counts when the turn comes at once, a "
+    "queued brew asks again at its turn, and a retry with the same `Idempotency-Key` gets "
+    "the same request back and never brews twice.",
+    status_code=202,
+    responses=_usual_brew_responses(),
+    dependencies=OVER_TAILNET,
+)
+async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    body: UsualBrewStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this brew. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> BrewRequest:
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.brew_usual(secret, idempotency_key, source=source, ready=ready)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
 
 
 @router.delete(

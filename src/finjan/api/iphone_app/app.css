@@ -176,3 +176,46 @@ h3 {
 .button:disabled {
   opacity: 0.6;
 }
+
+/* Brew my usual (#34): the usual's name, the ready check's four ticks. */
+
+.usual-name {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.ticks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch-target);
+  padding: 0 var(--gap);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.tick input {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.result.finished #result-title {
+  color: var(--good);
+}
+
+.result.failed #result-title {
+  color: var(--bad);
+}

@@ -79,6 +79,9 @@ class ErrorCode(StrEnum):
     NOT_OVER_TAILSCALE = "not_over_tailscale"
     """The phone reached the hub without Tailscale; the iPhone app works over the
     tailnet only (#30, NFR-08)."""
+    NO_USUAL = "no_usual"
+    """The profile hasn't picked a usual yet, so there is nothing for "brew my usual" to
+    brew (#34, FR-49)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -279,6 +282,19 @@ class ReadyCheckNotAskedError(CoreError):
         super().__init__(
             f"Brew request {request_id} isn't waiting for its ready check, so there is "
             "nothing to answer."
+        )
+
+
+class NoUsualError(CoreError):
+    """The profile has no usual for "brew my usual" to brew (#34, FR-49)."""
+
+    code = ErrorCode.NO_USUAL
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        super().__init__(
+            f"{name} hasn't picked a usual yet. Pick one of your recipes as your usual, "
+            "then brew it from here."
         )
 
 

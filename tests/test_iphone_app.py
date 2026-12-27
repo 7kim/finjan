@@ -174,7 +174,10 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
     script = app_file("app.js")
     assert 'const API = "/api/v1";' in script
     called = set(re.findall(r'call\(\s*"(/[a-z/-]+)"', script))
-    assert called == {"/phone", "/phone/sign-in", "/machine"}
+    assert called == {"/phone", "/phone/sign-in", "/machine", "/phone/usual/brews"}
+    # The brew request and its ready check answer, by the request's id (#34).
+    templated = set(re.findall(r"call\(\s*`(/[a-z/${}.A-Za-z-]+)`", script))
+    assert templated == {"/queue/${state.brew.requestId}", "/queue/${state.brew.requestId}/ready"}
     assert 'credentials: "same-origin"' in script
 
 
@@ -189,7 +192,7 @@ def test_every_change_says_it_comes_from_the_iphone() -> None:
 
 
 def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
-    [field] = parsed().fields
+    [field] = [field for field in parsed().fields if field.get("type") == "text"]
     assert field["inputmode"] == "numeric"
     assert field["autocomplete"] == "one-time-code"
     assert field["maxlength"] == "6"
@@ -208,6 +211,8 @@ def test_every_control_is_big_enough_to_tap() -> None:
     button = _rule(css, ".button")
     assert "min-height: var(--touch-target);" in button
     assert "min-height: 56px;" in _rule(css, ".code")
+    # The ready check's ticks (#34): the whole row is the target, not the small box.
+    assert "min-height: var(--touch-target);" in _rule(css, ".tick")
     assert all(classes.startswith("button ") for classes in parsed().button_classes)
     assert ":hover" not in css
 
@@ -228,3 +233,36 @@ def test_every_control_is_big_enough_to_tap() -> None:
 def test_text_meets_4_5_to_1_contrast(text: str, background: str) -> None:
     colours = _variables(app_file("app.css"))
     assert _contrast(colours[text], colours[background]) >= 4.5
+
+
+# --- Brew my usual (#34) ----------------------------------------------------
+
+
+def test_the_home_shows_the_usual_with_a_brew_button() -> None:
+    page = app_file("index.html")
+    home = page[page.index('<section id="home"') : page.index('<section id="check"')]
+    assert 'id="usual-name"' in home
+    assert '<button id="brew" class="button primary"' in home
+
+
+def test_the_ready_check_asks_for_the_four_things_with_a_tick_each() -> None:
+    boxes = [field for field in parsed().fields if field.get("type") == "checkbox"]
+    assert [box["id"] for box in boxes] == [
+        "ready-beans",
+        "ready-filter",
+        "ready-water",
+        "ready-cup",
+    ]
+    page = app_file("index.html")
+    for box in boxes:
+        # Each tick sits in its own label, so a tap anywhere on the row ticks it.
+        assert f'<label class="tick" for="{box["id"]}">' in page
+    assert 'id="check-skip"' in page
+    assert "Skip the check this once" in page
+
+
+def test_the_brew_names_no_profile_or_recipe() -> None:
+    # The hub takes both from the phone's cookie, so a brew counts for this phone's person.
+    script = app_file("app.js")
+    assert "body: { ready: state.brew.ready }" in script
+    assert "recipe_id" not in script

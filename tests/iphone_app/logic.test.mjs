@@ -5,12 +5,21 @@ import { test } from "node:test";
 
 import {
   CODE_DIGITS,
+  READY_ITEMS,
+  allInPlace,
+  brewErrorView,
+  brewView,
   cleanCode,
   codeIsComplete,
+  isOver,
   machineLine,
+  newIdempotencyKey,
   phoneNote,
   problemView,
+  readyAnswer,
+  requestView,
   unreachableView,
+  usualView,
 } from "../../src/finjan/api/iphone_app/logic.js";
 
 test("a code is six digits, typed with spaces or not", () => {
@@ -54,4 +63,61 @@ test("the phone note names whose phone it is", () => {
     profile: { id: "hakim", name: "Hakim" },
   });
   assert.equal(note, "This is Hakim's phone, signed in on 27 Dec 2026.");
+});
+
+// --- Brew my usual (#34) ------------------------------------------------------
+
+test("the ready check asks for the same four things as the hub", () => {
+  assert.deepEqual(READY_ITEMS, ["beans", "filter", "water", "cup"]);
+  assert.ok(allInPlace(["cup", "water", "filter", "beans"]));
+  assert.ok(!allInPlace(["beans", "filter", "water"]));
+});
+
+test("every answer is a person's, and an override is for this one brew", () => {
+  assert.deepEqual(readyAnswer(["cup", "beans"]), { said_by: "person", in_place: ["beans", "cup"] });
+  assert.deepEqual(readyAnswer([], true), { said_by: "person", in_place: [], override: true });
+});
+
+test("a key is made without randomUUID, which Safari keeps from plain HTTP", () => {
+  const fill = (bytes) => bytes.fill(171);
+  const key = newIdempotencyKey({ getRandomValues: fill });
+  assert.equal(key, `iphone-${"ab".repeat(16)}`);
+  assert.match(key, /^[!-~]{1,128}$/);
+  assert.equal(newIdempotencyKey({ randomUUID: () => "a-uuid" }), "a-uuid");
+  assert.notEqual(newIdempotencyKey(), newIdempotencyKey());
+});
+
+test("the usual shows its name, or what is missing", () => {
+  const usual = { id: "r-1", name: "House omni", brewable: true, not_brewable_reason: null };
+  assert.deepEqual(usualView({ usual }), {
+    name: "House omni",
+    note: "Tap Brew, then tick the ready check.",
+    canBrew: true,
+  });
+  assert.equal(usualView({ usual: null }).canBrew, false);
+  const broken = usualView({ usual: { ...usual, brewable: false, not_brewable_reason: "grind" } });
+  assert.equal(broken.canBrew, false);
+  assert.equal(broken.note, "This recipe can't brew. grind");
+});
+
+test("a brew request shows where it stands", () => {
+  const request = { request_id: 4, status: "waiting", position: 2, brew: null };
+  assert.equal(requestView(request).title, "Waiting its turn");
+  assert.match(requestView(request).message, /number 2/);
+  const asking = { ...request, status: "running", ready_check_answer_by: "2026-12-27T08:05:00Z" };
+  assert.ok(requestView(asking).asking);
+  assert.ok(!isOver(asking));
+  const done = { ...request, status: "done", brew: { status: "finished", grams: 240, seconds: 61 } };
+  assert.ok(isOver(done));
+  assert.deepEqual(
+    [requestView(done).title, requestView(done).detail, requestView(done).over],
+    ["Finished", "240 g, 1:01", true],
+  );
+  assert.equal(brewView({ status: "failed", failure: "low_water", message: "Fill it." }).title, "Water needed");
+});
+
+test("an error shows the hub's own message under a short title", () => {
+  const shown = brewErrorView(409, { error: { code: "no_usual", message: "Pick one.", details: [] } });
+  assert.deepEqual([shown.title, shown.message], ["No usual yet", "Pick one."]);
+  assert.equal(brewErrorView(500, null).title, "Something went wrong");
 });

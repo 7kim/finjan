@@ -7,6 +7,9 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Brew my usual from the iPhone (FR-49, #34): the app's home shows the profile's usual with a Brew button. A tap opens the ready check first (FR-03): beans, filter, water and cup, or "Skip the check this once". A queued brew asks again at its turn.
+- `POST /api/v1/phone/usual/brews`: brews the usual of the profile the phone is signed in to, so the brew, its history and its log entry are that person's. It takes only the ready check answer and an `Idempotency-Key`, over the tailnet only (#34).
+- `usual` on `GET /api/v1/phone`, the new error code `no_usual`, and decision 0030 (#34).
 - Ready check in the hub (FR-03, #28): before any brew a person says the beans, filter, water and cup are in place, or skips the check for that one brew. A brew asked for with no answer doesn't start (`not_ready`). Every answer says who said it; one an AI decided alone is refused (`ready_check_needs_a_person`).
 - The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).
 - A queued brew asks the ready check again when its turn comes: `ready_check_answer_by` on the request, answered at `POST /api/v1/queue/{request_id}/ready` (FR-02, #28).
