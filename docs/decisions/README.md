@@ -21,6 +21,7 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0015](0015-whole-bean-check.md) | The hub stops a brew at the first pour when water starts before the grinder has run | Accepted; notifications to check on the machine |
 | [0016](0016-brew-queue-history-api.md) | Brew, queue and history endpoints, with idempotency keys kept in the database | Accepted; key lifetime and 202 answer are working defaults |
 | [0017](0017-profiles.md) | Three profiles in core, each keeping its own data, with shared beans, machine and schedule | Accepted; guest rules (Q-03) and default language are working defaults |
+| [0019](0019-brother-xbloom-login.md) | The brother's xBloom login is linked to his profile, and each profile's account syncs on its own | Accepted; login name, placeholder name and missing-login rule are working defaults |
 | [0020](0020-basic-pi-touchscreen.md) | The basic Pi touchscreen is one plain page the hub serves, calling API v1 like any surface | Accepted; layout and URL are working defaults until Q-04 |
 | [0021](0021-stage-1-installer.md) | The stage 1 installer is one script, run from a clone on the Pi | Accepted; follows the working default for #6, to check on a real Pi |
 | [0022](0022-live-brew-status-stream.md) | The live brew status streams as server-sent events, and goes stale instead of showing old numbers | Accepted; stale time is a working default |

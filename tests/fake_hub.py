@@ -15,9 +15,10 @@ from finjan.core.about import HubInfo
 from finjan.core.brewing.live import STALE_AFTER_S, LiveBrew
 from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import MachineStatus
+from finjan.core.profiles import ProfileSyncs
 from finjan.core.secrets import Secret, Secrets, XBloomLogin
 from finjan.core.storage import migrate
-from finjan.core.sync import RecipeSyncer, SyncResult
+from finjan.core.sync import SyncResult
 from finjan.driver.account import AccountPour, AccountRecipe, AccountUnavailableError
 from finjan.driver.simulator import SimulatedDriver, SimulatedStudio
 
@@ -92,10 +93,12 @@ class FakeSync:
 
     def __init__(self, result: SyncResult) -> None:
         self.result = result
+        self.asked: list[str] = []
         self.timer_started = asyncio.Event()
         self.timer_cancelled = False
 
-    async def sync_now(self) -> SyncResult:
+    async def sync_now(self, profile: str = "hakim") -> SyncResult:
+        self.asked.append(profile)
         return self.result
 
     async def run_on_timer(self) -> NoReturn:
@@ -129,7 +132,7 @@ def seeded_hub(engine: Engine, *, stale_after_s: float = STALE_AFTER_S) -> Seede
     """A hub whose database holds one brewable and one not-brewable recipe."""
     migrate(engine)
     account = FakeAccount()
-    syncer = RecipeSyncer(engine, SECRETS, account)
+    syncer = ProfileSyncs(engine, SECRETS, account)
     result = asyncio.run(syncer.sync_now())
     assert result.ok, result.error
     machine = FakeMachine()
