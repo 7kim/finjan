@@ -32,6 +32,7 @@ from finjan.api.models import (
     BrewRequest,
     BrewStart,
     Health,
+    IdleScreenState,
     LanguageChoice,
     ListedRecipe,
     LiveBrewStatus,
@@ -175,6 +176,21 @@ def get_health(hub: HubDep) -> Health:
 )
 async def get_machine_status(hub: HubDep) -> MachineState:
     return MachineState.from_core(await hub.machine_status())
+
+
+@router.get(
+    "/idle",
+    operation_id="getIdleScreen",
+    tags=["hub"],
+    summary="The Pi's idle screen: the next scheduled brew and the beans left",
+    description="What the Pi shows when nobody is brewing, besides its own clock (FR-05, "
+    "#37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while "
+    "Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) "
+    "arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+    responses=documented(),
+)
+def get_idle_screen(hub: HubDep) -> IdleScreenState:
+    return IdleScreenState.from_core(hub.idle_screen())
 
 
 SortDep = Annotated[

@@ -30,6 +30,9 @@ from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
+from finjan.core.idle import BeansLeft as CoreBeansLeft
+from finjan.core.idle import IdleScreen as CoreIdleScreen
+from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
 from finjan.core.phones import CODE_DIGITS
@@ -616,6 +619,60 @@ class LiveBrewStatus(ApiModel):
 
 def _live_temperature(value: float | str) -> float | str | None:
     return str(value) if isinstance(value, str) else _number(value)
+
+
+# --- The Pi's idle screen (#37) ----------------------------------------------
+
+
+class NextBrew(ApiModel):
+    """The next brew a schedule will start."""
+
+    at: datetime = Field(description="When it starts, with its time zone.")
+    profile_id: str = Field(description="Whose brew it is: the cup counts for this profile.")
+    profile_name: str = Field(description="That profile's name, as the screens show it.")
+    recipe_id: str = Field(description="The recipe's id in the xBloom account.")
+    recipe_name: str = Field(description="The recipe's name.")
+
+    @classmethod
+    def from_core(cls, brew: CoreNextBrew) -> Self:
+        return cls(
+            at=brew.at,
+            profile_id=brew.profile_id,
+            profile_name=brew.profile_name,
+            recipe_id=brew.recipe_id,
+            recipe_name=brew.recipe_name,
+        )
+
+
+class BeansLeft(ApiModel):
+    """The beans left in stock."""
+
+    grams: float = Field(description="Grams of beans left, never below zero.", ge=0)
+    low: bool = Field(description="True when the stock is low.")
+
+    @classmethod
+    def from_core(cls, beans: CoreBeansLeft) -> Self:
+        return cls(grams=max(0.0, float(beans.grams)), low=beans.low)
+
+
+class IdleScreenState(ApiModel):
+    """What the Pi's idle screen shows besides its own clock (FR-05)."""
+
+    next_brew: NextBrew | None = Field(
+        description="The next scheduled brew; `null` when nothing is scheduled. Always "
+        "`null` until the morning schedule (#65) arrives."
+    )
+    beans: BeansLeft | None = Field(
+        description="The beans left; `null` while Finjan doesn't count beans, and the "
+        "screen then leaves them out. Always `null` until bean bags (#51) arrive."
+    )
+
+    @classmethod
+    def from_core(cls, idle: CoreIdleScreen) -> Self:
+        return cls(
+            next_brew=None if idle.next_brew is None else NextBrew.from_core(idle.next_brew),
+            beans=None if idle.beans is None else BeansLeft.from_core(idle.beans),
+        )
 
 
 # --- Errors -----------------------------------------------------------------
