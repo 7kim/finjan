@@ -18,6 +18,7 @@ import {
   localProblems,
   madeLine,
   madePath,
+  madeXBloomLine,
   newForm,
   newPour,
   saveProblem,
@@ -74,7 +75,12 @@ export function showMadeRecipes({ call, $, profileId, lang, show, home }) {
       const button = element("button", { type: "button", className: "recipe made" });
       const name = element("span", { className: "name", dir: "auto", textContent: made.name });
       const line = element("span", { className: "detail", textContent: madeLine(made, lang()) });
-      button.append(name, line);
+      const xbloom = element("span", {
+        className: `detail xbloom ${made.xbloom?.state ?? ""}`.trim(),
+        textContent: madeXBloomLine(made, lang()),
+      });
+      xbloom.hidden = !xbloom.textContent;
+      button.append(name, line, xbloom);
       button.addEventListener("click", () => openEditor(made));
       const item = element("li");
       item.append(button);

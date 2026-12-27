@@ -208,6 +208,17 @@ export function madePath(profileId, recipeId = null) {
 }
 
 /** The line under a made recipe's name in the list. */
+const XBLOOM_STATES = ["written", "waiting", "failed", "no_account"];
+
+/**
+ * Where a recipe made in Finjan stands in the person's own xBloom app (#44), from
+ * the hub's ``xbloom.state``. Empty when the hub didn't say.
+ */
+export function madeXBloomLine(made, lang = "en") {
+  const state = made.xbloom?.state;
+  return XBLOOM_STATES.includes(state) ? t(lang, `app.made_xbloom_${state}`) : "";
+}
+
 export function madeLine(made, lang = "en") {
   const dripper = DRIPPERS.includes(made.settings?.dripper) ? made.settings.dripper : "unknown";
   return t(lang, `dripper.${dripper}`);

@@ -380,7 +380,7 @@ def test_times_come_from_the_hubs_clock(engine: Engine) -> None:
 
 
 def test_migration_0019_adds_and_removes_the_table(engine: Engine) -> None:
-    migrate(engine)
+    migrate(engine, "0019")
     assert current_revision(engine) == "0019"
     assert "made_recipes" in inspect(engine).get_table_names()
     config = alembic_config(engine)

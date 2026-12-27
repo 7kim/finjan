@@ -672,6 +672,24 @@ class Hub:
             logged.detail = _made_detail(made)
             return made
 
+    async def write_to_xbloom(self, profile_id: str) -> SyncResult | None:
+        """Write the profile's new and changed recipes to its xBloom account now (#44).
+
+        The surfaces call this right after a save, so the recipe reaches the
+        maker's xBloom app, and the brew list, without waiting for the timer.
+        It is one sync run of that profile: the writes, then the pull. Never
+        raises: a profile with no account, and the guest, have nothing to
+        write to, and a failed write is logged, kept on the recipe and tried
+        again at the next run.
+        """
+        try:
+            return await self._sync.sync_now(profile_id)
+        except CoreError as error:
+            log.info("Recipes of %s aren't written to xBloom: %s", profile_id, error)
+        except Exception:
+            log.exception("Writing the recipes of %s to xBloom failed", profile_id)
+        return None
+
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""
         require_profile_with_data(self._engine, profile_id)

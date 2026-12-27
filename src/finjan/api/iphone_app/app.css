@@ -265,6 +265,15 @@ h3 {
   color: var(--muted);
 }
 
+/* Where a recipe made in Finjan stands in the person's xBloom app (#44). */
+.recipe .detail.xbloom.written {
+  color: var(--good);
+}
+
+.recipe .detail.xbloom.failed {
+  color: var(--bad);
+}
+
 /* The recipe editor (#42). */
 .recipe.made {
   width: 100%;

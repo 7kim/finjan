@@ -7,6 +7,11 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipes made in Finjan go to the maker's own xBloom account (FR-13, US-11, #44): a new recipe is added there and a change is written over the same recipe, so it shows in that person's xBloom app. Each profile's sync writes its waiting recipes first, then reads the account, so the recipe is on that profile's brew list in the same run. A save starts that sync at once.
+- A write that fails leaves the recipe in Finjan, is logged, is shown on the recipe and is tried again at the next sync (#44).
+- `xbloom` on each made recipe (`written`, `waiting`, `failed`, `no_account`, with the recipe's id in the account and the last failure), `written` and `write_failed` on the sync answer and on each sync run, and migration 0027 (#44).
+- A line under each of "Recipes you made" on the iPhone saying whether it is in the person's xBloom app, in English and Arabic. Decision 0041 (#44).
+
 - Make and edit recipes in Finjan on the iPhone (FR-13, NFR-01, #42): a "Recipes you made" panel and an editor with every setting, from dose, ratio, grind and grinder speed to each pour's water, temperature, pattern, flow, pause and agitation, and bypass water. Every save runs the limits check, and a failing value is shown next to its field, in English and Arabic.
 - `made_recipes` (migration 0019), and `GET`, `POST /api/v1/profiles/{profile_id}/made-recipes` and `GET`, `PUT /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}`. Each recipe belongs to the profile that made it; the guest keeps none. Two activity log actions, `recipe_made` and `recipe_changed` (#42).
 - Errors now name the field each problem is in, in `fields`, for a recipe outside the limits and for a request that doesn't match the models. It is left out when no field is named. Decision 0033 (#42).

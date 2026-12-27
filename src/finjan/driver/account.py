@@ -1,11 +1,13 @@
-"""What the driver gives core about an xBloom account (FR-12).
+"""What the driver gives core about an xBloom account (FR-12, FR-13).
 
 Plain Python only, under Finjan's own names: no xBloom field names or codes,
 and no import of xbloom-py, so core can use these types. The real account is
-:class:`finjan.driver.xbloom_account.XBloomAccount`; tests use a fake.
+:class:`finjan.driver.xbloom_account.XBloomAccount`; tests use a fake. It reads
+recipes (:class:`RecipeAccount`) and writes the ones made in Finjan back
+(:class:`RecipeWriter`, #44).
 """
 
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -73,5 +75,48 @@ class RecipeAccount(Protocol):
         """Sign in and return every recipe in the account.
 
         Raises :class:`AccountSignInError` or :class:`AccountUnavailableError`.
+        """
+        ...
+
+
+@dataclass(frozen=True)
+class RecipeToWrite:
+    """One recipe made in Finjan, to write to its maker's account (FR-13, #44)."""
+
+    key: Hashable
+    """What the caller knows the recipe by. It comes back on the :class:`WriteOutcome`."""
+    recipe: AccountRecipe
+    """The recipe under Finjan's names. Its ``account_id`` is ignored: see ``account_id``."""
+    account_id: str | None = None
+    """The recipe's id in the account to change, or ``None`` to add it as a new one."""
+
+
+@dataclass(frozen=True)
+class WriteOutcome:
+    """What became of one :class:`RecipeToWrite`."""
+
+    key: Hashable
+    account_id: str | None
+    """The recipe's id in the account once written. ``None`` when a new one failed."""
+    error: str | None = None
+    """Why it wasn't written, for a person. ``None`` when it was."""
+
+    @property
+    def ok(self) -> bool:
+        """True when the recipe was written."""
+        return self.error is None
+
+
+class RecipeWriter(Protocol):
+    """Where recipes made in Finjan are written to: the real account, or a fake in tests."""
+
+    async def write_recipes(
+        self, email: str, password: str, writes: Sequence[RecipeToWrite]
+    ) -> Sequence[WriteOutcome]:
+        """Sign in once, then add or change each recipe, one :class:`WriteOutcome` each.
+
+        One recipe failing doesn't stop the others: its outcome says why.
+        Raises :class:`AccountSignInError` or :class:`AccountUnavailableError`
+        when nothing could be written, such as a refused sign-in.
         """
         ...
