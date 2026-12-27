@@ -26,7 +26,7 @@ from finjan.core.errors import (
     SyncFailedError,
 )
 from finjan.core.hub import Hub
-from finjan.core.machine import MachineStatus, NoMachineDriver
+from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
 from finjan.core.recipes import (
     CheckPoint,
     DripperType,
@@ -45,6 +45,8 @@ from finjan.core.sync import (
     SyncRun,
     SyncTrigger,
 )
+from finjan.driver.firmware import TESTED_FIRMWARE
+from finjan.driver.simulator import SimulatedDriver
 from tests.fake_hub import FAKE_INFO, FAKE_PASSWORD, FakeSync, seeded_hub
 
 RECIPE = Recipe(
@@ -271,3 +273,19 @@ def test_the_timer_can_be_left_off(engine: Engine) -> None:
         assert test_client.portal is not None
         test_client.portal.call(asyncio.sleep, 0)
     assert not sync.timer_started.is_set()
+
+
+def test_machine_status_from_the_simulator(engine: Engine) -> None:
+    driver = SimulatedDriver()
+    sync = FakeSync(SyncResult("hakim", SyncTrigger.ON_DEMAND, ok=True))
+    hub = Hub(engine, sync, DriverMachineStatus(driver), about=lambda: FAKE_INFO)
+    with TestClient(create_app(hub, run_background=False)) as test_client:
+        assert test_client.get(f"{API_PREFIX}/machine").json()["connected"] is False
+        assert test_client.portal is not None
+        test_client.portal.call(driver.connect)
+        assert test_client.get(f"{API_PREFIX}/machine").json() == {
+            "connected": True,
+            "firmware": TESTED_FIRMWARE,
+            "busy": False,
+        }
+        test_client.portal.call(driver.disconnect)
