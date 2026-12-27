@@ -37,7 +37,7 @@ from finjan.core.secrets.loader import SECRETS_PATH_ENV
 from finjan.core.storage import create_db_engine, migrate
 from finjan.core.storage.database import DATABASE_PATH_ENV
 from finjan.driver.simulator import BrewTiming, SimulatedDriver
-from tests.fake_hub import FROM_PI, PI, seeded_hub
+from tests.fake_hub import FROM_PI, PI, READY, seeded_hub
 from tests.test_brew import NOW
 from tests.test_main import write_secrets
 
@@ -66,7 +66,7 @@ def test_a_brew_cut_short_by_a_restart_is_interrupted_and_never_resumed(
     seeded.studio.timing = BrewTiming(wall_s_per_s=5.0)
 
     async def until_the_power_cut() -> int:
-        started = await seeded.hub.start_brew("r-1", KEY, source=PI)
+        started = await seeded.hub.start_brew("r-1", KEY, source=PI, ready=READY)
         assert started.view.brew is not None
         assert started.view.brew.status is BrewStatus.STARTED
         await asyncio.sleep(0.05)  # let the hub note the brew id for the key
@@ -101,7 +101,7 @@ def test_a_brew_cut_short_by_a_restart_is_interrupted_and_never_resumed(
 
     async def retry() -> None:
         restarted._clock = lambda: LATER
-        again = await restarted.start_brew("r-1", KEY, source=PI)
+        again = await restarted.start_brew("r-1", KEY, source=PI, ready=READY)
         assert again.replayed
         assert again.view.request.status is RequestStatus.DONE
         assert again.view.brew is not None
