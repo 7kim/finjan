@@ -33,6 +33,8 @@ from finjan.core.errors import (
     MachineHeldError,
     NoMachineError,
     NotOnStandbyError,
+    ProfileKeepsNothingError,
+    ProfileNotFoundError,
     SyncFailedError,
 )
 from finjan.core.hub import Hub
@@ -99,6 +101,8 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NoMachineError(), ErrorCode.MACHINE_UNAVAILABLE, 503),
     (IdempotencyKeyReusedError("r-2"), ErrorCode.IDEMPOTENCY_KEY_REUSED, 422),
     (BrewNotFoundError(9), ErrorCode.BREW_NOT_FOUND, 404),
+    (ProfileNotFoundError("cousin"), ErrorCode.PROFILE_NOT_FOUND, 404),
+    (ProfileKeepsNothingError("Guest"), ErrorCode.PROFILE_KEEPS_NOTHING, 409),
 ]
 
 

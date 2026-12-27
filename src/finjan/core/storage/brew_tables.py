@@ -6,7 +6,7 @@ Times are stored in UTC.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from finjan.core.storage.database import Base
@@ -23,7 +23,8 @@ class BrewRow(Base):
     __tablename__ = "brews"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    profile: Mapped[str] = mapped_column(String(32))
+    profile: Mapped[str] = mapped_column(String(32), ForeignKey("profiles.id"))
+    """The profile the brew belongs to (FR-49): the person who asked, or the guest."""
     account_recipe_id: Mapped[str] = mapped_column(String(64))
     recipe_name: Mapped[str | None] = mapped_column(String(200))
     """None when there was no local copy to read the name from."""
