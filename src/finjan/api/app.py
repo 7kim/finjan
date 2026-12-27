@@ -44,6 +44,7 @@ from finjan.api.models import (
     ReadyAnswer,
     RecipeDetail,
     RecipeList,
+    RecipeSummary,
     SignInCode,
     SignInCodeAsk,
     SyncOutcome,

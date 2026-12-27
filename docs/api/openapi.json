@@ -4667,6 +4667,79 @@
         "title": "RecipeSort",
         "description": "How a recipe list is ordered."
       },
+      "RecipeSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The recipe's id in the xBloom account."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dripper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DripperType"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Dripper",
+            "description": "`omni`, `other`, `xpod` or `tea`, or a cup type Finjan can't read."
+          },
+          "brewable": {
+            "type": "boolean",
+            "title": "Brewable",
+            "description": "False when the recipe failed the limits check at sync."
+          },
+          "not_brewable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Brewable Reason",
+            "description": "Which settings failed the limits check, and why; `null` when brewable."
+          },
+          "in_account": {
+            "type": "boolean",
+            "title": "In Account",
+            "description": "False once the recipe has left the xBloom account. The copy still brews."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "description": "The last sync that found it in the account (UTC)."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "The last sync that changed the local copy (UTC)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dripper",
+          "brewable",
+          "not_brewable_reason",
+          "in_account",
+          "last_seen_at",
+          "changed_at"
+        ],
+        "title": "RecipeSummary",
+        "description": "One local recipe, without its settings."
+      },
       "RequestStatus": {
         "type": "string",
         "enum": [
