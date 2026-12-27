@@ -495,6 +495,11 @@ def _live_idle(body: dict[str, Any]) -> None:
     assert (body["pour"], body["grams"], body["seconds_left"]) == (None, None, None)
 
 
+def _no_backup_yet(body: dict[str, Any]) -> None:
+    # The contract hub has no backup runner, so no run is recorded (#48).
+    assert body == {"failing": False, "last_ok_at": None, "runs": []}
+
+
 def _live_idle_stream(body: dict[str, Any]) -> None:
     (first,) = body["events"]
     _live_idle(first)
@@ -544,6 +549,7 @@ LIVE_STREAM = f"{API_PREFIX}/live-brew/stream"
 CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
+    Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
     Case("list recipes", "get", f"{API_PREFIX}/recipes", 200, check=_recipe_list),
     Case("read the live brew before any brew", "get", LIVE, 200, check=_live_idle),
     Case(

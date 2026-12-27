@@ -7,6 +7,12 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Daily backup (FR-50, NFR-11): once a day the hub exports its database as SQL text and a manifest, data only, and pushes one new commit to the private repo `7kim/finjan-backup`. It only ever adds commits: every git command goes through one gate that refuses force, delete, mirror and prune, and a rewritten history is never built on (#48).
+- A secret scan before every backup: the secrets file's values and anything shaped like a key or token stop the backup before anything is committed (#48).
+- `[backup] deploy_key` in the secrets file. The installer makes it once with `finjan-backup-key` and prints its public half, to add to the backup repo as a deploy key with write access, so it reaches only that repo (#48).
+- `backup_runs` (migration 0013), `GET /api/v1/backup`, and a warning on the Pi's log page when the newest backup failed; `finjan-backup` runs one by hand (#48).
+- Decision 0027 (#48).
+
 - Ready check in the hub (FR-03, #28): before any brew a person says the beans, filter, water and cup are in place, or skips the check for that one brew. A brew asked for with no answer doesn't start (`not_ready`). Every answer says who said it; one an AI decided alone is refused (`ready_check_needs_a_person`).
 - The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).
 - A queued brew asks the ready check again when its turn comes: `ready_check_answer_by` on the request, answered at `POST /api/v1/queue/{request_id}/ready` (FR-02, #28).

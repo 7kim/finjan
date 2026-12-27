@@ -2585,6 +2585,38 @@
           }
         }
       }
+    },
+    "/api/v1/backup": {
+      "get": {
+        "tags": [
+          "hub"
+        ],
+        "summary": "The daily backup: failing or not, last good backup, newest runs",
+        "description": "The hub backs up its data once a day to the private backup repo (#48). `failing` is true when the newest run failed; each run says why, as a stable code and a message for a person.",
+        "operationId": "getBackupStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupState"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2753,6 +2785,154 @@
         ],
         "title": "AiName",
         "description": "The AI involved in an action, as the surface names it."
+      },
+      "BackupErrorCode": {
+        "type": "string",
+        "enum": [
+          "backup_no_key",
+          "backup_secret_found",
+          "backup_export_failed",
+          "backup_unreachable",
+          "backup_history_changed",
+          "backup_push_rejected",
+          "backup_busy",
+          "backup_unexpected"
+        ],
+        "title": "BackupErrorCode",
+        "description": "Why a backup failed. Stable, like the API's error codes."
+      },
+      "BackupRunSummary": {
+        "properties": {
+          "trigger": {
+            "$ref": "#/components/schemas/BackupTrigger",
+            "description": "`daily`, or `by hand` from `finjan-backup`."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At",
+            "description": "UTC."
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At",
+            "description": "UTC."
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run failed, as a stable code; `null` when it worked."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the run failed, for a person; `null` when it worked."
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit",
+            "description": "The commit pushed to the backup repo, when it worked."
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes",
+            "description": "How big the exported data was."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trigger",
+          "started_at",
+          "finished_at",
+          "ok",
+          "error_code",
+          "error",
+          "commit",
+          "size_bytes"
+        ],
+        "title": "BackupRunSummary",
+        "description": "One run of the daily backup to the backup repo (#48)."
+      },
+      "BackupState": {
+        "properties": {
+          "failing": {
+            "type": "boolean",
+            "title": "Failing",
+            "description": "True when the newest run failed."
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok At",
+            "description": "UTC. `null` before the first good backup."
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/BackupRunSummary"
+            },
+            "type": "array",
+            "title": "Runs",
+            "description": "Newest first, up to 30."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "failing",
+          "last_ok_at",
+          "runs"
+        ],
+        "title": "BackupState",
+        "description": "The daily backup: whether it is failing, when it last worked, and its newest runs."
+      },
+      "BackupTrigger": {
+        "type": "string",
+        "enum": [
+          "daily",
+          "by hand"
+        ],
+        "title": "BackupTrigger",
+        "description": "Why a backup ran."
       },
       "Brew": {
         "properties": {
