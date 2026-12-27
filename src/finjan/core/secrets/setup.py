@@ -7,16 +7,28 @@ the login never passes through the repo, a ticket or a chat (NFR-10).
 It never replaces a file that is already there: running the installer again
 keeps the login as it is. A file that is there but can't be used is reported,
 with exit code 78, and left alone for a person to fix.
+
+With ``--ask-tailscale-key`` it also asks for a Tailscale auth key, for the
+installer's stage 2 (#29), when the file has none. Pressing Enter skips it. A
+key typed for a file that is already there is added to the end of that file,
+and nothing else in it changes. See ``docs/decisions/0023-installer-tailscale.md``.
 """
 
 import getpass
 import os
+import stat
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
-from finjan.core.secrets.loader import SecretsError, default_secrets_path, load_secrets
+from finjan.core.secrets.loader import (
+    SecretsError,
+    SecretsFileInvalidError,
+    SecretsFileUnsafeError,
+    default_secrets_path,
+    load_secrets,
+)
 from finjan.core.secrets.startup import EXIT_CONFIG
 
 PROFILE = "hakim"
@@ -24,6 +36,10 @@ PROFILE = "hakim"
 
 EXIT_USAGE = 64
 """EX_USAGE from sysexits.h: nothing usable was typed."""
+
+ASK_TAILSCALE_KEY = "--ask-tailscale-key"
+TAILSCALE_KEY_PREFIX = "tskey-"
+"""Every Tailscale auth key starts with this, so a paste of something else is caught."""
 
 Prompt = Callable[[str], str]
 
@@ -48,9 +64,9 @@ def toml_string(value: str) -> str:
     return "".join(out)
 
 
-def secrets_text(email: str, password: str) -> str:
-    """The secrets file for one xBloom login."""
-    return (
+def secrets_text(email: str, password: str, tailscale_key: str | None = None) -> str:
+    """The secrets file for one xBloom login, and the Tailscale auth key if given."""
+    text = (
         "# Finjan secrets file (NFR-10), written by finjan-secrets-setup.\n"
         "# Only the hub's user may read it. Never copy it into the repo.\n"
         "# See docs/secrets.example.toml for the other keys.\n"
@@ -59,6 +75,54 @@ def secrets_text(email: str, password: str) -> str:
         f"email = {toml_string(email)}\n"
         f"password = {toml_string(password)}\n"
     )
+    if tailscale_key is not None:
+        text += tailscale_text(tailscale_key)
+    return text
+
+
+def tailscale_text(key: str) -> str:
+    """The ``[tailscale]`` table holding the auth key, with a blank line before it."""
+    return (
+        "\n"
+        "# Adds this Pi to the tailnet once, in the installer (#29). Spent after that.\n"
+        "[tailscale]\n"
+        f"auth_key = {toml_string(key)}\n"
+    )
+
+
+def add_tailscale_key(path: Path, key: str) -> None:
+    """Add the ``[tailscale]`` table to the end of the secrets file at ``path``.
+
+    The file is opened without following links and checked like the loader
+    checks it (a regular file of this user, mode 600 or 400) before anything is
+    written. If the file doesn't load afterwards, for example because it already
+    has a ``[tailscale]`` table, it is cut back to what it was and a
+    :class:`SecretsError` says why.
+    """
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(fd, "r+b") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            msg = f"The secrets file {path} isn't a private file of this user. Nothing was added."
+            raise SecretsFileUnsafeError(msg)
+        size = info.st_size
+        handle.seek(size)
+        ending = b""
+        if size:
+            handle.seek(size - 1)
+            if handle.read(1) != b"\n":
+                ending = b"\n"
+        handle.write(ending + tailscale_text(key).encode("utf-8"))
+        handle.flush()
+        os.fsync(handle.fileno())
+        try:
+            load_secrets(path)
+        except SecretsError as error:
+            handle.truncate(size)
+            handle.flush()
+            os.fsync(handle.fileno())
+            msg = f"The Tailscale key wasn't added, and the file was left as it was. {error}"
+            raise SecretsFileInvalidError(msg) from None
 
 
 def write_new_secrets_file(path: Path, text: str) -> None:
@@ -103,6 +167,19 @@ def _line_from(stream: TextIO) -> Prompt:
     return read
 
 
+def _ask_tailscale_key(prompt: Prompt, stream: TextIO) -> str | None:
+    """Ask for the Tailscale auth key. None when it was skipped; raises on a bad paste."""
+    print("Tailscale auth key, to add this Pi to the tailnet (docs/setup.md).", file=stream)
+    key = _ask(prompt, "Tailscale auth key (not shown, Enter to skip): ").strip()
+    if not key:
+        print("No Tailscale key typed. The Pi stays off the tailnet for now.", file=stream)
+        return None
+    if not key.startswith(TAILSCALE_KEY_PREFIX):
+        msg = f"That isn't a Tailscale auth key: they start with {TAILSCALE_KEY_PREFIX}."
+        raise ValueError(msg)
+    return key
+
+
 def main(
     argv: list[str] | None = None,
     ask_text: Prompt | None = None,
@@ -111,25 +188,16 @@ def main(
 ) -> int:
     """Make the secrets file if it is missing, asking for the xBloom login.
 
-    Usage: ``finjan-secrets-setup [PATH]``. Exits 0 when the file is there and
-    good (made now or before), 78 when a file is there but can't be used, and
-    64 when no email or password was typed.
+    Usage: ``finjan-secrets-setup [--ask-tailscale-key] [PATH]``. Exits 0 when
+    the file is there and good (made now or before), 78 when a file is there but
+    can't be used, and 64 when no email or password was typed, or what was typed
+    as the Tailscale key isn't one.
     """
-    args = sys.argv[1:] if argv is None else argv
+    args = list(sys.argv[1:] if argv is None else argv)
+    want_tailscale = ASK_TAILSCALE_KEY in args
+    args = [arg for arg in args if arg != ASK_TAILSCALE_KEY]
     stream = out if out is not None else sys.stdout
     path = Path(args[0]) if args else default_secrets_path()
-
-    if path.exists() or path.is_symlink():
-        try:
-            secrets = load_secrets(path)
-        except SecretsError as error:
-            print(f"Secrets file problem: {error}", file=sys.stderr)
-            print("The file was left as it is. Fix it, then run this again.", file=sys.stderr)
-            return EXIT_CONFIG
-        logins = ", ".join(secrets.summary()["xbloom_logins"]) or "none"
-        print(f"Secrets file already there, kept as it is: {path}", file=stream)
-        print(f"xBloom logins: {logins}", file=stream)
-        return 0
 
     if ask_text is None or ask_secret is None:
         if sys.stdin.isatty():
@@ -140,6 +208,42 @@ def main(
             ask_text = ask_text or piped
             ask_secret = ask_secret or piped
 
+    if path.exists() or path.is_symlink():
+        return _keep_file(path, want_tailscale, ask_secret, stream)
+    return _make_file(path, want_tailscale, ask_text, ask_secret, stream)
+
+
+def _keep_file(path: Path, want_tailscale: bool, ask_secret: Prompt, stream: TextIO) -> int:
+    """Check the file that is there, and add the Tailscale key to it if asked and missing."""
+    try:
+        secrets = load_secrets(path)
+    except SecretsError as error:
+        print(f"Secrets file problem: {error}", file=sys.stderr)
+        print("The file was left as it is. Fix it, then run this again.", file=sys.stderr)
+        return EXIT_CONFIG
+    logins = ", ".join(secrets.summary()["xbloom_logins"]) or "none"
+    print(f"Secrets file already there, kept as it is: {path}", file=stream)
+    print(f"xBloom logins: {logins}", file=stream)
+    if not want_tailscale or secrets.tailscale.auth_key is not None:
+        return 0
+    try:
+        key = _ask_tailscale_key(ask_secret, stream)
+        if key is not None:
+            add_tailscale_key(path, key)
+            print(f"Tailscale auth key added to {path}", file=stream)
+    except ValueError as error:
+        print(f"{error} Nothing was added. Run the installer again.", file=sys.stderr)
+        return EXIT_USAGE
+    except SecretsError as error:
+        print(f"Secrets file problem: {error}", file=sys.stderr)
+        return EXIT_CONFIG
+    return 0
+
+
+def _make_file(
+    path: Path, want_tailscale: bool, ask_text: Prompt, ask_secret: Prompt, stream: TextIO
+) -> int:
+    """Ask for the xBloom login, and the Tailscale key if asked, and write a new file."""
     print(f"Hakim's xBloom login, kept only on this Pi in {path}", file=stream)
     email = _ask(ask_text, "xBloom email: ").strip()
     if "@" not in email:
@@ -149,8 +253,13 @@ def main(
     if not password.strip():
         print("No password typed. Nothing was written. Run the installer again.", file=sys.stderr)
         return EXIT_USAGE
+    try:
+        key = _ask_tailscale_key(ask_secret, stream) if want_tailscale else None
+    except ValueError as error:
+        print(f"{error} Nothing was written. Run the installer again.", file=sys.stderr)
+        return EXIT_USAGE
 
-    write_new_secrets_file(path, secrets_text(email, password))
+    write_new_secrets_file(path, secrets_text(email, password, key))
     try:
         load_secrets(path)
     except SecretsError as error:  # pragma: no cover - the text above always loads

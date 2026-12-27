@@ -1,0 +1,71 @@
+#!/bin/bash
+# A stand-in for the tailscale command in the installer's dry run (#29). It
+# never reaches Tailscale: it keeps a pretend state in /var/lib/mock-tailscale.
+#
+#   state      NeedsLogin (the default), Stopped or Running
+#   calls      every command it was given, one per line
+#   key.sha256 the SHA-256 of the auth key `up` read from its --auth-key file
+#   forbidden  text that must never be on a command line (the fake key); if it
+#              is, the mock writes `leaked` and fails
+#   refuse     if this file is there, `up` fails as if the key were spent
+set -euo pipefail
+
+readonly dir=/var/lib/mock-tailscale
+mkdir -p "$dir"
+state="$(cat "$dir/state" 2>/dev/null || echo NeedsLogin)"
+
+if [ -s "$dir/forbidden" ]; then
+    forbidden="$(cat "$dir/forbidden")"
+    for arg in "$@"; do
+        case "$arg" in
+            *"$forbidden"*)
+                echo "mock tailscale: the auth key was on the command line" >&2
+                touch "$dir/leaked"
+                exit 1
+                ;;
+        esac
+    done
+fi
+printf '%s\n' "$*" >>"$dir/calls"
+
+case "${1:-}" in
+    status)
+        if [ "$state" = Running ]; then
+            printf '%s\n' '{"BackendState":"Running","Self":{"HostName":"finjan",' \
+                '"DNSName":"finjan.example-tailnet.ts.net.","TailscaleIPs":["100.64.0.7","fd7a:115c:a1e0::7"]}}'
+        else
+            printf '{"BackendState":"%s","Self":{"DNSName":"","TailscaleIPs":[]}}\n' "$state"
+        fi
+        ;;
+    up)
+        shift
+        key_file=""
+        for arg in "$@"; do
+            case "$arg" in
+                --auth-key=file:*) key_file="${arg#--auth-key=file:}" ;;
+                --auth-key=* | --authkey=*)
+                    echo "mock tailscale: the auth key must come from a file" >&2
+                    exit 1
+                    ;;
+            esac
+        done
+        if [ -n "$key_file" ]; then
+            key="$(cat "$key_file")"
+            printf '%s' "$key" | sha256sum | cut -d' ' -f1 >"$dir/key.sha256"
+        fi
+        if [ -e "$dir/refuse" ]; then
+            echo "mock tailscale: invalid key: this key is no longer valid" >&2
+            exit 1
+        fi
+        if [ -z "$key_file" ] && [ "$state" != Stopped ] && [ "$state" != Running ]; then
+            echo "mock tailscale: this Pi needs to log in" >&2
+            exit 1
+        fi
+        echo Running >"$dir/state"
+        ;;
+    version) echo "1.0.0-mock" ;;
+    *)
+        echo "mock tailscale: '${1:-}' isn't mocked" >&2
+        exit 1
+        ;;
+esac

@@ -64,9 +64,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shellcheck
-        run: shellcheck deploy/pi/install.sh deploy/pi/finjan-screen tests/installer/*.sh
-      # Runs the stage 1 installer twice in a fresh Debian container with a fake
-      # login, then checks the hub, the units and the secrets file (#21).
+        run: shellcheck deploy/pi/install.sh deploy/pi/finjan-screen tests/installer/*.sh tests/installer/mock-tailscale
+      # Runs the installer several times in a fresh Debian container with a fake
+      # login and a mock tailscale, then checks the hub, the units, the secrets
+      # file, the tailnet step and the firewall (#21, #29).
       - name: Dry run in a Debian container
         run: tests/installer/run_in_container.sh
 
