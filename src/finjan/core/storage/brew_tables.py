@@ -1,0 +1,50 @@
+"""The brew history table (FR-01): one row for every brew Finjan was asked for.
+
+Times are stored in UTC.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, DateTime, Float, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from finjan.core.storage.database import Base
+
+
+class BrewRow(Base):
+    """One brew: what was asked for, how far it got and how it ended.
+
+    A row is written when the brew is asked for and updated as it moves on, so
+    a brew that failed before reaching the machine is in history too, with the
+    reason.
+    """
+
+    __tablename__ = "brews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile: Mapped[str] = mapped_column(String(32))
+    account_recipe_id: Mapped[str] = mapped_column(String(64))
+    recipe_name: Mapped[str | None] = mapped_column(String(200))
+    """None when there was no local copy to read the name from."""
+    recipe: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """The recipe as it was sent, in Finjan's own shape. None if it was never sent."""
+    status: Mapped[str] = mapped_column(String(16))
+    """A ``finjan.core.brewing.BrewStatus`` value."""
+    failure: Mapped[str | None] = mapped_column(String(32))
+    """A ``finjan.core.brewing.BrewFailure`` value when the brew failed."""
+    message: Mapped[str | None] = mapped_column(Text)
+    """The plain message the person was shown for a failure or a stop."""
+    machine_reasons: Mapped[list[str] | None] = mapped_column(JSON)
+    """The machine's own reasons: refusal reasons, or the fault that ended the brew."""
+    water_needed_ml: Mapped[float | None] = mapped_column(Float)
+    grams: Mapped[float | None] = mapped_column(Float)
+    """The weight at the end, as the machine reported it."""
+    seconds: Mapped[float | None] = mapped_column(Float)
+    """How long the brew ran, as the machine reported it."""
+    firmware_version: Mapped[str | None] = mapped_column(String(32))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the machine acknowledged the start. None if it never started."""
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the brew finished, stopped or failed. None while it runs."""

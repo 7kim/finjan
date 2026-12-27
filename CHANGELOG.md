@@ -42,3 +42,7 @@ All notable changes to Finjan are recorded here. The format follows
 - Brew events from the machine's own notifications: grinder ran, watering started, pour number with the recipe's target temperature, weight, an estimated time left, finished, stopped and error with the machine's reason (#11).
 - Recipes reach the driver in Finjan's field names from #12; a recipe with bypass water is refused until the driver can send it (#11).
 - The simulated link carries load, start and stop, and sends the machine's notifications, so the real driver's brew runs end to end against the simulator; the simulator can leave a command unanswered (#11).
+- Brew a synced recipe (FR-01): one brew action runs the limits check on the local copy, then the ready check's place (empty until #28), then the standby check, then loads and starts through the driver (#15).
+- Brew history: every brew is saved as requested, started, finished, stopped or failed, with the plain message, the machine's reasons and the water needed (#15).
+- Off the standby screen asks the person to go back to the machine's home screen; low water shows the machine's refusal with the water needed; a machine problem stops the brew and is never retried (NFR-04, NFR-22, NFR-23) (#15).
+- Brewing works with the internet unplugged (NFR-06) (#15).
