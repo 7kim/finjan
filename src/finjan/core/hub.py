@@ -30,7 +30,9 @@ from the phone, never from the request, so the brew counts for that phone's
 person.
 
 Recipes made in Finjan (#42, decision 0033) belong to the profile that made
-them, and every save runs the limits check first (NFR-01).
+them, and every save runs the limits check first (NFR-01). A recipe can also come
+from a friend's xBloom share link or its QR code (#45, decision 0042): the hub
+shows it first, and adds it to the person's own recipes only when they save it.
 
 Every action that changes something writes exactly one entry to the activity
 log (#27, decision 0018): what, when, for which profile, from which surface and
@@ -100,6 +102,7 @@ from finjan.core.errors import (
     NoUsualError,
     ProfileNotFoundError,
     ReadyCheckNotAskedError,
+    SharedRecipeUnreadableError,
     SignInCodeWrongError,
     SyncFailedError,
 )
@@ -144,6 +147,7 @@ from finjan.core.recipes.sort import (
     profile_recipe_stats,
     sort_recipes,
 )
+from finjan.core.shared_recipes import SharedRecipePreview, read_qr_code, read_shared_recipe
 from finjan.core.sync import (
     DEFAULT_PROFILE,
     LocalRecipe,
@@ -155,6 +159,7 @@ from finjan.core.sync import (
     list_local_recipes,
 )
 from finjan.driver.interface import MachineDriver
+from finjan.driver.shared import SharedRecipes
 
 log = logging.getLogger(__name__)
 
@@ -305,6 +310,7 @@ class Hub:
         live: LiveBrew | None = None,
         backup: BackupRunner | None = None,
         restore: RestoreTester | None = None,
+        shares: SharedRecipes | None = None,
         clock: Callable[[], datetime] = _now,
     ) -> None:
         self._engine = engine
@@ -322,6 +328,8 @@ class Hub:
         """The daily backup (#48). None in tests and on a hub that doesn't back up."""
         self._restore = restore
         """The weekly restore test (#49). None in tests and on a hub that doesn't run it."""
+        self._shares = shares
+        """Where shared recipes are read (#45). None reads as xBloom being unavailable."""
         self._noting: set[asyncio.Task[None]] = set()
         self._waiting_entries: dict[int, int] = {}
         """Log entry ids of brew requests still waiting for their brew, by request id."""
@@ -671,6 +679,46 @@ class Hub:
             made = change_recipe(self._engine, profile_id, recipe_id, checked, clock=self._clock)
             logged.detail = _made_detail(made)
             return made
+
+    # --- Recipes from a share link or its QR code (#45) ---------------------
+
+    async def preview_shared_recipe(self, profile_id: str, link: str) -> SharedRecipePreview:
+        """The recipe a share link names, checked against the limits. Nothing is saved.
+
+        Raises the profile's errors (not found, the guest) first, then the
+        link's: not a share link, no such recipe, or xBloom unavailable.
+        """
+        require_profile_with_data(self._engine, profile_id)
+        return await read_shared_recipe(self._shares, link)
+
+    async def add_shared_recipe(
+        self, profile_id: str, link: str, *, source: ActivitySource
+    ) -> MadeRecipe:
+        """Add the recipe a share link names to the profile's own recipes made in Finjan.
+
+        Reads the link again, so what is saved is xBloom's copy now, then runs
+        the limits check (NFR-01). Raises the profile's errors, the link's,
+        ``SharedRecipeUnreadableError`` and then ``RecipeRefusedError`` naming
+        each field outside the limits. Nothing is saved then. Either way, the
+        log gets one entry.
+        """
+        with self._logged(ActivityAction.RECIPE_ADDED_FROM_LINK, source, profile_id) as logged:
+            require_profile_with_data(self._engine, profile_id)
+            preview = await read_shared_recipe(self._shares, link)
+            logged.detail = f"share {preview.share_id} {preview.recipe.name}"
+            if preview.unreadable:
+                raise SharedRecipeUnreadableError(preview.unreadable)
+            checked = check_before_save(preview.recipe, _recipe_source(source))
+            made = make_recipe(self._engine, profile_id, checked, clock=self._clock)
+            logged.detail = f"{_made_detail(made)} from share {preview.share_id}"
+            return made
+
+    def read_qr_code(self, pixels: bytes, width: int, height: int) -> str:
+        """The text in a picture's QR code: one grey level per pixel, row by row.
+
+        Raises :class:`~finjan.core.errors.QrCodeUnreadableError`.
+        """
+        return read_qr_code(pixels, width, height)
 
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""

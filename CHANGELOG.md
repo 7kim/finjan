@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Add a friend's recipe from an xBloom share link or its QR code (FR-14, #45). On the iPhone, **Add from a QR code or link** takes a photo of the code or a pasted link, shows the recipe and whether it is inside the machine's limits, and adds it to **Recipes you made** only when you tap **Add to my recipes**. One outside the limits can be opened in the editor first. A link or code that can't be read says why and adds nothing.
+- `POST /api/v1/profiles/{profile_id}/shared-recipes/preview`, `POST /api/v1/profiles/{profile_id}/shared-recipes` and `POST /api/v1/shared-recipes/read-qr` (grey levels in, the code's text out). Five error codes: `share_link_invalid`, `shared_recipe_not_found`, `xbloom_unavailable`, `qr_code_unreadable` and `shared_recipe_unreadable`, and the activity log action `recipe_added_from_link` (#45).
+- The hub now depends on zxing-cpp, to read QR codes. Decision 0042 (#45).
+
 - Make and edit recipes in Finjan on the iPhone (FR-13, NFR-01, #42): a "Recipes you made" panel and an editor with every setting, from dose, ratio, grind and grinder speed to each pour's water, temperature, pattern, flow, pause and agitation, and bypass water. Every save runs the limits check, and a failing value is shown next to its field, in English and Arabic.
 - `made_recipes` (migration 0019), and `GET`, `POST /api/v1/profiles/{profile_id}/made-recipes` and `GET`, `PUT /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}`. Each recipe belongs to the profile that made it; the guest keeps none. Two activity log actions, `recipe_made` and `recipe_changed` (#42).
 - Errors now name the field each problem is in, in `fields`, for a recipe outside the limits and for a request that doesn't match the models. It is left out when no field is named. Decision 0033 (#42).

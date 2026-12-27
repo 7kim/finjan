@@ -91,6 +91,9 @@ class ActivityAction(StrEnum):
     """A person made a new recipe in Finjan, or tried one the limits check refused (#42)."""
     RECIPE_CHANGED = "recipe_changed"
     """A person changed a recipe they made in Finjan, or tried a change the check refused (#42)."""
+    RECIPE_ADDED_FROM_LINK = "recipe_added_from_link"
+    """A person added a recipe from an xBloom share link or its QR code, after a preview, or
+    tried one that couldn't be added (#45)."""
 
 
 DONE = "done"

@@ -43,12 +43,15 @@ from finjan.api.models import (
     PhoneSignInAsk,
     Profile,
     ProfileList,
+    QrCodeText,
     ReadyAnswer,
     RecipeDetail,
     RecipeDraft,
     RecipeList,
     RecipeSummary,
     RestoreTestState,
+    SharedLink,
+    SharedRecipePreview,
     SignInCode,
     SignInCodeAsk,
     SyncOutcome,
@@ -59,13 +62,14 @@ from finjan.api.models import (
 )
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
-from finjan.core.errors import ErrorCode
+from finjan.core.errors import ErrorCode, QrCodeUnreadableError
 from finjan.core.hub import Hub
 from finjan.core.hub import RecipeList as CoreRecipeList
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import require_phone_network, require_the_pi
 from finjan.core.profiles import Profile as CoreProfile
 from finjan.core.recipes.sort import NO_STATS, RecipeSort
+from finjan.core.shared_recipes import MAX_SIDE as QR_MAX_SIDE
 
 API_PREFIX = "/api/v1"
 OPENAPI_PATH = f"{API_PREFIX}/openapi.json"
@@ -660,6 +664,90 @@ def change_made_recipe(
     return MadeRecipe.from_core(
         hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
     )
+
+
+# --- Recipes from a share link or its QR code (#45) -------------------------
+
+_SHARE_ERRORS = (
+    ErrorCode.SHARE_LINK_INVALID,
+    ErrorCode.SHARED_RECIPE_NOT_FOUND,
+    ErrorCode.XBLOOM_UNAVAILABLE,
+)
+QR_MEDIA_TYPE = "application/octet-stream"
+
+
+@router.post(
+    "/profiles/{profile_id}/shared-recipes/preview",
+    operation_id="previewSharedRecipe",
+    tags=["recipes"],
+    summary="Show the recipe an xBloom share link names, before adding it",
+    description="Reads the recipe from xBloom's share page and checks it against the machine's "
+    "limits. Nothing is saved, and nothing is logged. `can_save` says whether saving would add "
+    "it as it is; `problems` names each setting outside the limits. A text that isn't a share "
+    "link is `share_link_invalid`, a link xBloom has no recipe for is "
+    "`shared_recipe_not_found`, and xBloom out of reach is `xbloom_unavailable`. The guest "
+    "keeps no recipes.",
+    responses=documented(*_PROFILE_READ_ERRORS, *_SHARE_ERRORS),
+)
+async def preview_shared_recipe(
+    hub: HubDep, profile_id: ProfileId, body: SharedLink
+) -> SharedRecipePreview:
+    return SharedRecipePreview.from_core(await hub.preview_shared_recipe(profile_id, body.link))
+
+
+@router.post(
+    "/profiles/{profile_id}/shared-recipes",
+    operation_id="addSharedRecipe",
+    tags=["recipes"],
+    summary="Add the recipe an xBloom share link names to this profile's recipes",
+    description="Reads the link again, checks the recipe against the machine's limits, then "
+    "saves it as one of this profile's recipes made in Finjan (NFR-01). One outside the limits "
+    "is `recipe_outside_limits`, naming each field in `fields`; one with settings Finjan can't "
+    "read is `shared_recipe_unreadable`. Nothing is saved then. The guest keeps no recipes.",
+    status_code=201,
+    responses=documented(
+        *_MADE_RECIPE_SAVE_ERRORS, *_SHARE_ERRORS, ErrorCode.SHARED_RECIPE_UNREADABLE
+    ),
+)
+async def add_shared_recipe(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: SharedLink
+) -> MadeRecipe:
+    return MadeRecipe.from_core(await hub.add_shared_recipe(profile_id, body.link, source=source))
+
+
+PictureSide = Annotated[
+    int, Query(ge=1, le=QR_MAX_SIDE, description="The picture's size in pixels.")
+]
+
+
+@router.post(
+    "/shared-recipes/read-qr",
+    operation_id="readQrCode",
+    tags=["recipes"],
+    summary="Read the share link in a picture of a QR code",
+    description="The body is the picture as one grey level per pixel (0 to 255), row by row, "
+    f"`width` times `height` bytes, sent as `{QR_MEDIA_TYPE}`. The iPhone makes it from a "
+    "photo, so the hub needs no image library. Nothing is saved. A picture with no code Finjan "
+    "can read, or whose size doesn't match its bytes, is `qr_code_unreadable`.",
+    responses=documented(ErrorCode.QR_CODE_UNREADABLE, ErrorCode.INVALID_REQUEST),
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {QR_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+)
+async def read_qr_code(
+    hub: HubDep, request: Request, width: PictureSide, height: PictureSide
+) -> QrCodeText:
+    # Read no more than the picture's size says, so a wrong or huge body stops early.
+    pixels = bytearray()
+    async for chunk in request.stream():
+        pixels += chunk
+        if len(pixels) > width * height:
+            msg = f"The picture is {width} by {height} pixels, but more bytes were sent."
+            raise QrCodeUnreadableError(msg)
+    return QrCodeText(link=hub.read_qr_code(bytes(pixels), width, height))
 
 
 # --- The live brew (#35) ----------------------------------------------------

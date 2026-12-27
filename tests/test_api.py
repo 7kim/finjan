@@ -43,10 +43,15 @@ from finjan.core.errors import (
     PiOnlyError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
+    QrCodeUnreadableError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
+    SharedRecipeNotFoundError,
+    SharedRecipeUnreadableError,
+    ShareLinkInvalidError,
     SignInCodeWrongError,
     SyncFailedError,
+    XBloomUnavailableError,
 )
 from finjan.core.hub import Hub
 from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
@@ -131,6 +136,11 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NameTapOnlyOnThePiError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
+    (ShareLinkInvalidError("Not a share link."), ErrorCode.SHARE_LINK_INVALID, 422),
+    (SharedRecipeNotFoundError("No recipe there."), ErrorCode.SHARED_RECIPE_NOT_FOUND, 404),
+    (XBloomUnavailableError("xBloom is down."), ErrorCode.XBLOOM_UNAVAILABLE, 502),
+    (QrCodeUnreadableError(), ErrorCode.QR_CODE_UNREADABLE, 422),
+    (SharedRecipeUnreadableError(("pour 1",)), ErrorCode.SHARED_RECIPE_UNREADABLE, 422),
 ]
 
 
