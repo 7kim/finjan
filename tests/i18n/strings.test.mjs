@@ -40,6 +40,8 @@ const SCRIPTS = [
   "iphone_app/beans.js",
   "iphone_app/beans_logic.js",
   "iphone_app/rating.js",
+  "iphone_app/shared.js",
+  "iphone_app/shared_logic.js",
 ];
 
 const placeholders = (text) =>

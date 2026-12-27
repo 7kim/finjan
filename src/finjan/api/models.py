@@ -60,6 +60,7 @@ from finjan.core.recipes import (
     Temperature,
 )
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
+from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
 
 
@@ -1299,6 +1300,58 @@ class MadeRecipeList(ApiModel):
     """Every recipe one profile made in Finjan, by name."""
 
     recipes: list[MadeRecipe]
+
+
+# --- Recipes from a share link or its QR code (#45) --------------------------
+
+
+class SharedLink(ApiModel):
+    """What a person pasted, or what a QR code held: an xBloom share link or a share message."""
+
+    link: str = Field(
+        min_length=1,
+        max_length=2000,
+        description="An xBloom share link, a share message with one in it, or a bare share id.",
+        examples=["https://share-h5.xbloom.com/?id=7G6KCNhtht2+zWbf9U7Vnw=="],
+    )
+
+
+class SharedRecipePreview(ApiModel):
+    """A shared recipe as saving would add it. Nothing is saved yet."""
+
+    share_id: str = Field(description="The recipe's id in its share link.")
+    name: str
+    settings: RecipeSettings
+    can_save: bool = Field(
+        description="True when saving would add it as it is. False while a setting is outside "
+        "the machine's limits or can't be read: saving refuses it then."
+    )
+    problems: list[ErrorField] = Field(
+        description="Each setting outside the machine's limits, named by field as an error's "
+        "`fields` are. Empty when it is inside them."
+    )
+    unreadable: list[str] = Field(
+        description="What Finjan couldn't read in xBloom's copy, in plain words. Usually empty."
+    )
+
+    @classmethod
+    def from_core(cls, preview: CoreSharedPreview) -> Self:
+        return cls(
+            share_id=preview.share_id,
+            name=preview.recipe.name,
+            settings=RecipeSettings.from_core(preview.recipe),
+            can_save=preview.can_save,
+            problems=[ErrorField(field=v.field, message=str(v)) for v in preview.violations],
+            unreadable=list(preview.unreadable),
+        )
+
+
+class QrCodeText(ApiModel):
+    """What a picture's QR code holds."""
+
+    link: str = Field(
+        description="The code's text. Preview it as a share link: the hub doesn't check it here."
+    )
 
 
 class RestoreTableCount(ApiModel):

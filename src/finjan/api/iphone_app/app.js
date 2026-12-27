@@ -21,6 +21,9 @@
 // recipe editor (#42) to make one or change one. The hub checks each save against
 // the machine's limits and names each field that failed.
 //
+// From home a person can also add a friend's recipe (#45): paste its xBloom share
+// link or photograph its QR code, see the recipe, then tap Add.
+//
 // Home also shows the shared beans (#51): the bag in use and what it has left,
 // a warning when it is low, every bag, and a form to add one by typing.
 
@@ -51,6 +54,7 @@ import { showBeans } from "./beans.js";
 import { showMadeRecipes } from "./made.js";
 import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
+import { showSharedRecipes } from "./shared.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
@@ -63,6 +67,7 @@ const VIEWS = [
   "progress",
   "editor",
   "history",
+  "shared",
   "bag",
   "problem",
 ];
@@ -84,7 +89,9 @@ const state = {
 
 async function call(path, { method = "GET", body, headers: extra = {}, timeoutMs = 10000 } = {}) {
   const headers = method === "GET" ? { ...extra } : { ...FROM_IPHONE, ...extra };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // A picture's grey levels go as they are (#45); every other body is JSON.
+  const raw = body instanceof Uint8Array;
+  if (body !== undefined) headers["Content-Type"] = raw ? "application/octet-stream" : "application/json";
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   let response;
@@ -92,7 +99,7 @@ async function call(path, { method = "GET", body, headers: extra = {}, timeoutMs
     response = await fetch(`${API}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || raw ? body : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
       signal: controller?.signal,
@@ -175,6 +182,16 @@ async function showHome(thisPhone) {
     show,
     home: start,
   });
+  // A friend's recipe, from an xBloom share link or its QR code (#45).
+  const shared = showSharedRecipes({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+    openEditor: made.openEditor,
+  });
   state.redraw = () => {
     $("hello").textContent = hello(thisPhone, state.lang);
     const usual = usualView(thisPhone, state.lang);
@@ -187,6 +204,7 @@ async function showHome(thisPhone) {
     recipes.redraw();
     made.redraw();
     beans.redraw();
+    shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;
   $("who").hidden = false;
