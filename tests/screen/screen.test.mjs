@@ -162,11 +162,18 @@ function hub(
     saves = true,
     onCancel = () => assert.fail("must not cancel"),
     idle = { next_brew: null, beans: null },
+    guestMenu = [],
     ...who
   } = {},
 ) {
   const calls = [];
   const profiles = makeProfiles(who);
+  // The guest menu (#38): Hakim's recipes by id, in the order he added them.
+  const menu = [...guestMenu];
+  const menuBody = () => ({
+    recipes: menu.map((id) => RECIPES.recipes.find((recipe) => recipe.id === id)),
+    most: 6,
+  });
   const fetch = async (url, options = {}) => {
     calls.push({ url, ...options });
     const method = options.method ?? "GET";
@@ -175,6 +182,7 @@ function hub(
     if (url === "/api/v1/brews?limit=1") return jsonAnswer(200, { brews: [] });
     if (url === "/api/v1/profiles") return jsonAnswer(200, { profiles: Object.values(profiles) });
     if (url === "/api/v1/idle") return jsonAnswer(200, typeof idle === "function" ? idle() : idle);
+    if (url === "/api/v1/guest/menu") return jsonAnswer(200, menuBody());
     const mine = url.match(/^\/api\/v1\/profiles\/(\w+)(\/.*)?$/);
     if (mine) {
       const [, id, rest = ""] = mine;
@@ -183,6 +191,14 @@ function hub(
       if (rest === "" && method === "GET") return jsonAnswer(200, profile);
       if (rest === "/recipes") return jsonAnswer(200, id === "brother" ? BROTHERS_RECIPES : RECIPES);
       if (rest === "/brews" && method === "POST") return onBrew(options, id);
+      const onMenu = rest.match(/^\/guest-menu\/([\w-]+)$/);
+      if (onMenu && (method === "PUT" || method === "DELETE")) {
+        if (id !== "hakim") return jsonAnswer(403, { error: { code: "owner_only", message: "No." } });
+        const at = menu.indexOf(onMenu[1]);
+        if (method === "PUT" && at === -1) menu.push(onMenu[1]);
+        if (method === "DELETE" && at !== -1) menu.splice(at, 1);
+        return jsonAnswer(200, menuBody());
+      }
       if (rest.startsWith("/queue/") && method === "DELETE") return onCancel(url, options);
       if (rest === "/language" && method === "PUT") {
         if (!saves) return jsonAnswer(500, { error: { code: "internal_error", message: "No." } });
@@ -198,7 +214,7 @@ function hub(
     if (url.startsWith("/api/v1/queue/")) return onRead(url, options);
     throw new Error(`unexpected call ${method} ${url}`);
   };
-  return { calls, fetch, profiles };
+  return { calls, fetch, profiles, menu };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -945,4 +961,180 @@ test("in Arabic, the sort buttons, each line and the note read in Arabic", async
   await settle();
   const detail = $("recipes").children[0].children[0].children[1].textContent;
   assert.equal(detail, "مقطّر Omni · مفضّلة · حُضّرت 4 مرات");
+});
+
+
+// --- Guest mode (#38, FR-06) ------------------------------------------------------
+
+test("with nothing on the guest menu, Who's brewing? has no Guest button", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+  assert.equal(page.elements.get("guest").hidden, true);
+});
+
+test("a guest picks from the short menu Hakim chose, with nothing personal shown", async () => {
+  // r-2 is on the menu but can't brew now, so a guest doesn't see it.
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, {
+    guestMenu: ["r-1", "r-2"],
+    hakimsUsual: "r-1",
+  });
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.equal($("guest").hidden, false);
+  assert.equal($("guest").textContent, "Guest");
+
+  $("guest").tap();
+  // The tap shows the guest menu before the hub answers (NFR-19).
+  assert.equal($("guest-home").hidden, false);
+  await settle();
+  await settle();
+  const shown = $("guest-menu").children.map((item) => item.children[0].children[0].textContent);
+  assert.deepEqual(shown, ["House omni"]);
+  assert.equal($("guest-empty").hidden, true);
+  // No names, history or settings (FR-06): no hello, usual, sync, sort or Phones.
+  assert.equal($("home").hidden, true);
+  assert.equal($("phones").hidden, true);
+  assert.equal(markedText(page, "pi.guest_title"), "Welcome");
+  // The guest's own profile, recipes and history are never asked for.
+  const asked = fake.calls.map((call) => call.url);
+  assert.ok(!asked.some((url) => url.startsWith("/api/v1/profiles/guest")), asked.join(", "));
+
+  recipeButton(page, "House omni", "guest-menu").tap();
+  assert.equal($("confirm").hidden, false);
+  assert.equal($("make-usual").hidden, true, "the guest keeps no usual");
+  assert.equal($("skip-check").hidden, false, "the ready check still shows");
+});
+
+test("a guest brew passes the ready check, counts as the guest's and ends on the names", async () => {
+  let taps = 0;
+  const fake = hub(async () => jsonAnswer(202, FINISHED), undefined, undefined, {
+    guestMenu: ["r-1"],
+  });
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  const tap = (button) => {
+    taps += 1;
+    button.tap();
+  };
+  tap($("guest"));
+  await settle();
+  tap(recipeButton(page, "House omni", "guest-menu"));
+  tickAll(page);
+  tap($("brew"));
+  await settle();
+  await settle();
+
+  const sent = posts(fake);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "/api/v1/profiles/guest/brews");
+  assert.deepEqual(JSON.parse(sent[0].body), { recipe_id: "r-1", ready: ALL_IN_PLACE });
+  assert.equal(sent[0].headers["Finjan-Surface"], "pi");
+  assert.ok(sent[0].headers["Idempotency-Key"]);
+  assert.equal(taps, 3);
+  assert.equal($("result-title").textContent, "Finished");
+
+  $("done").tap();
+  assert.equal($("who").hidden, false);
+  assert.equal($("phones").hidden, false);
+});
+
+test("a refused guest brew goes back to the guest menu, not anyone's recipes", async () => {
+  const refusal = { error: { code: "not_on_guest_menu", message: "That recipe isn't on the guest menu." } };
+  const fake = hub(async () => jsonAnswer(404, refusal), undefined, undefined, {
+    guestMenu: ["r-1"],
+  });
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  $("guest").tap();
+  await settle();
+  recipeButton(page, "House omni", "guest-menu").tap();
+  $("skip-check").tap();
+  await settle();
+  await settle();
+  assert.equal($("result-title").textContent, "Not on the guest menu");
+  $("done").tap();
+  assert.equal($("guest-home").hidden, false);
+  assert.equal($("home").hidden, true);
+});
+
+test("a guest's language switch changes only the screen", async () => {
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, {
+    guestMenu: ["r-1"],
+    language: "ar",
+  });
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  // The Pi starts in Hakim's language, and guest mode keeps it (decision 0029).
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  $("guest").tap();
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal($("guest").textContent, "ضيف");
+  $("language").tap();
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "en", dir: "ltr" });
+  assert.equal(fake.calls.filter((call) => call.method === "PUT").length, 0);
+});
+
+test("the guest's screens go back to Who's brewing? after a while with no tap", async () => {
+  const intervals = [];
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, { guestMenu: ["r-1"] });
+  const page = await loadScreen(fake.fetch, { intervals });
+  const $ = (id) => page.elements.get(id);
+  $("guest").tap();
+  await settle();
+  const idle = intervals.find((interval) => interval.ms === 5000).fn;
+  const realNow = Date.now;
+  Date.now = () => realNow() + 90000;
+  try {
+    idle();
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal($("who").hidden, false);
+  assert.equal($("phones").hidden, false);
+});
+
+test("Hakim picks the guest menu from his own screen; his brother can't", async () => {
+  const fake = hub(() => assert.fail("must not brew"));
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Brother");
+  assert.equal($("open-guest-settings").hidden, true);
+  $("not-me").tap();
+
+  await tapName(page, "Hakim");
+  assert.equal($("open-guest-settings").hidden, false);
+  $("open-guest-settings").tap();
+  assert.equal($("guest-settings").hidden, false);
+  await settle();
+  // Only his brewable recipes can go on the menu.
+  const choices = $("guest-choices").children.map((item) => item.children[0]);
+  assert.deepEqual(
+    choices.map((button) => button.children[0].textContent),
+    ["House omni"],
+  );
+  assert.equal(choices[0].getAttribute("aria-pressed"), "false");
+  assert.equal($("guest-count").textContent, "0 of 6 on the guest menu");
+
+  choices[0].tap();
+  await settle();
+  const put = fake.calls.find((call) => call.method === "PUT");
+  assert.equal(put.url, "/api/v1/profiles/hakim/guest-menu/r-1");
+  assert.equal(put.headers["Finjan-Surface"], "pi");
+  assert.deepEqual(fake.menu, ["r-1"]);
+  const on = $("guest-choices").children[0].children[0];
+  assert.equal(on.getAttribute("aria-pressed"), "true");
+  assert.equal(on.children[1].textContent, "On the guest menu");
+  assert.equal($("guest-count").textContent, "1 of 6 on the guest menu");
+  assert.equal($("guest").hidden, false, "the Guest button shows once a recipe is on the menu");
+
+  on.tap();
+  await settle();
+  const removed = fake.calls.find((call) => call.method === "DELETE");
+  assert.equal(removed.url, "/api/v1/profiles/hakim/guest-menu/r-1");
+  assert.deepEqual(fake.menu, []);
+  assert.equal($("guest").hidden, true);
+
+  $("guest-settings-back").tap();
+  assert.equal($("home").hidden, false);
 });
