@@ -311,7 +311,7 @@ def test_a_held_link_is_reported(db: Engine) -> None:
 
     run, _ = brew_to_the_end(db, SimulatedDriver(studio))
 
-    assert run.started.failure is BrewFailure.MACHINE_UNAVAILABLE
+    assert run.started.failure is BrewFailure.MACHINE_HELD
     assert run.started.message is not None
     assert "held by another device" in run.started.message
     assert studio.received == []
