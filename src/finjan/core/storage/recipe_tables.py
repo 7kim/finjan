@@ -57,3 +57,23 @@ class RecipeSyncRunRow(Base):
     unchanged: Mapped[int]
     not_brewable: Mapped[int]
     gone_from_account: Mapped[int]
+
+
+class MadeRecipeRow(Base):
+    """One recipe a person made in Finjan (#42, FR-13).
+
+    It belongs to the profile that made it, and only that profile can change
+    it. It passed the limits check before it was saved (NFR-01). Writing it to
+    the maker's xBloom account is #44; keeping each earlier version is #43.
+    """
+
+    __tablename__ = "made_recipes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile: Mapped[str] = mapped_column(String(32), ForeignKey("profiles.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    recipe: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """The recipe in Finjan's own shape (see ``finjan.core.sync.local``)."""
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    """The last save. The same as ``made_at`` until the recipe is first changed."""

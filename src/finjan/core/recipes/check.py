@@ -13,7 +13,7 @@ which names each setting and the value that failed.
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from finjan.core.errors import CoreError, ErrorCode
+from finjan.core.errors import CoreError, ErrorCode, FieldProblem
 from finjan.core.recipes.limits import Limit, MachineLimits, machine_limits
 from finjan.core.recipes.model import (
     NO_GRINDING,
@@ -52,9 +52,17 @@ class LimitViolation:
     """The value that failed, with its unit."""
     allowed: str
     """What the machine allows, in words."""
+    field: str = ""
+    """The recipe field it is in, as the API names it: ``dose_g``, ``pours`` (how many),
+    ``pours.0.water_ml`` (pours count from 0), ``bypass.temperature``. A screen shows the
+    problem next to that field (#42)."""
 
     def __str__(self) -> str:
         return f"{self.setting} is {self.value}; allowed {self.allowed}"
+
+    def problem(self) -> FieldProblem:
+        """This violation as a problem in one field, for a screen to show there."""
+        return FieldProblem(field=self.field, message=str(self))
 
 
 class RecipeRefusedError(CoreError, ValueError):
@@ -77,6 +85,7 @@ class RecipeRefusedError(CoreError, ValueError):
         super().__init__(
             f"Recipe {recipe.name!r} from {source} was refused at {checkpoint}: {reasons}",
             details=tuple(str(violation) for violation in violations),
+            fields=tuple(violation.problem() for violation in violations if violation.field),
         )
 
 
@@ -111,38 +120,44 @@ def _shown(value: object, unit: str = "") -> str:
     return repr(value)
 
 
-def _within(setting: str, value: object, limit: Limit) -> list[LimitViolation]:
+def _within(setting: str, value: object, limit: Limit, field: str) -> list[LimitViolation]:
     if limit.allows(value):
         return []
-    return [LimitViolation(setting, _shown(value, limit.unit), limit.describe())]
+    return [LimitViolation(setting, _shown(value, limit.unit), limit.describe(), field)]
 
 
-def _temperature(setting: str, value: Temperature, limit: Limit) -> list[LimitViolation]:
+def _temperature(
+    setting: str, value: Temperature, limit: Limit, field: str
+) -> list[LimitViolation]:
     if isinstance(value, SpecialTemperature):
         return []
     if limit.allows(value):
         return []
     allowed = f"{limit.describe()}, {SpecialTemperature.ROOM} or {SpecialTemperature.BOILING}"
-    return [LimitViolation(setting, _shown(value, limit.unit), allowed)]
+    return [LimitViolation(setting, _shown(value, limit.unit), allowed, field)]
 
 
 def _pour(number: int, pour: Pour, limits: MachineLimits) -> list[LimitViolation]:
     name = f"pour {number}"
-    found = _within(f"{name} water", pour.water_ml, limits.pour_water)
-    found += _temperature(f"{name} temperature", pour.temperature, limits.temperature)
-    found += _within(f"{name} flow", pour.flow_ml_s, limits.flow)
-    found += _within(f"{name} pause", pour.pause_s, limits.pause)
+    at = f"pours.{number - 1}"
+    found = _within(f"{name} water", pour.water_ml, limits.pour_water, f"{at}.water_ml")
+    found += _temperature(
+        f"{name} temperature", pour.temperature, limits.temperature, f"{at}.temperature"
+    )
+    found += _within(f"{name} flow", pour.flow_ml_s, limits.flow, f"{at}.flow_ml_s")
+    found += _within(f"{name} pause", pour.pause_s, limits.pause, f"{at}.pause_s")
     # A recipe from a sync or an AI may carry a pattern Finjan doesn't know.
     pattern: object = pour.pattern
     if not isinstance(pattern, PourPattern):
         allowed = ", ".join(known.value for known in PourPattern)
-        found.append(LimitViolation(f"{name} pattern", _shown(pattern), allowed))
+        found.append(LimitViolation(f"{name} pattern", _shown(pattern), allowed, f"{at}.pattern"))
     elif pour.agitates and pour.pattern is not PourPattern.SPIRAL:
         found.append(
             LimitViolation(
                 f"{name} agitation",
                 f"on with the {pour.pattern} pattern",
                 f"only with the {PourPattern.SPIRAL} pattern",
+                f"{at}.agitate",
             )
         )
     return found
@@ -159,30 +174,45 @@ def check_recipe(recipe: Recipe, limits: MachineLimits | None = None) -> tuple[L
     dose_limit = limits.dose.get(recipe.dripper)
     if dose_limit is None:
         allowed = ", ".join(dripper.value for dripper in limits.dose)
-        found.append(LimitViolation("dripper", _shown(recipe.dripper), allowed))
+        found.append(LimitViolation("dripper", _shown(recipe.dripper), allowed, "dripper"))
     else:
-        found += _within(f"dose for the {recipe.dripper} dripper", recipe.dose_g, dose_limit)
+        found += _within(
+            f"dose for the {recipe.dripper} dripper", recipe.dose_g, dose_limit, "dose_g"
+        )
 
     if not limits.ratio.allows(recipe.ratio):
         found.append(
-            LimitViolation("ratio", f"1:{_shown(recipe.ratio)}", f"1:{limits.ratio.describe()}")
+            LimitViolation(
+                "ratio", f"1:{_shown(recipe.ratio)}", f"1:{limits.ratio.describe()}", "ratio"
+            )
         )
 
     if recipe.grind != NO_GRINDING or isinstance(recipe.grind, bool):
-        for violation in _within("grind", recipe.grind, limits.grind):
+        for violation in _within("grind", recipe.grind, limits.grind, "grind"):
             found.append(
-                LimitViolation(violation.setting, violation.value, f"{violation.allowed}, or 0")
+                LimitViolation(
+                    violation.setting, violation.value, f"{violation.allowed}, or 0", "grind"
+                )
             )
 
-    found += _within("grinder speed", recipe.grinder_speed_rpm, limits.grinder_speed)
-    found += _within("number of pours", len(recipe.pours), limits.pours)
+    found += _within(
+        "grinder speed", recipe.grinder_speed_rpm, limits.grinder_speed, "grinder_speed_rpm"
+    )
+    found += _within("number of pours", len(recipe.pours), limits.pours, "pours")
 
     for number, pour in enumerate(recipe.pours, start=1):
         found += _pour(number, pour, limits)
 
     if recipe.bypass is not None:
-        found += _within("bypass water", recipe.bypass.water_ml, limits.bypass_water)
-        found += _temperature("bypass temperature", recipe.bypass.temperature, limits.temperature)
+        found += _within(
+            "bypass water", recipe.bypass.water_ml, limits.bypass_water, "bypass.water_ml"
+        )
+        found += _temperature(
+            "bypass temperature",
+            recipe.bypass.temperature,
+            limits.temperature,
+            "bypass.temperature",
+        )
 
     return tuple(found)
 

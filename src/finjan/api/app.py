@@ -36,6 +36,8 @@ from finjan.api.models import (
     ListedRecipe,
     LiveBrewStatus,
     MachineState,
+    MadeRecipe,
+    MadeRecipeList,
     Phone,
     PhoneList,
     PhoneSignInAsk,
@@ -43,6 +45,7 @@ from finjan.api.models import (
     ProfileList,
     ReadyAnswer,
     RecipeDetail,
+    RecipeDraft,
     RecipeList,
     RecipeSummary,
     RestoreTestState,
@@ -583,6 +586,80 @@ async def sync_profile_recipes_now(
     hub: HubDep, source: SourceDep, profile_id: ProfileId
 ) -> SyncOutcome:
     return SyncOutcome.from_core(await hub.sync_now(profile_id, source=source))
+
+
+# --- Recipes made in Finjan (#42) -------------------------------------------
+
+MadeRecipeId = Annotated[int, Path(ge=1, description="The recipe's id in Finjan.")]
+_MADE_RECIPE_SAVE_ERRORS = (*_PROFILE_WRITE_ERRORS, ErrorCode.RECIPE_OUTSIDE_LIMITS)
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes",
+    operation_id="listMadeRecipes",
+    tags=["recipes"],
+    summary="One profile's recipes made in Finjan",
+    description="Every recipe this profile made in Finjan, by name. Each belongs to the "
+    "profile that made it. The guest keeps none.",
+    responses=documented(*_PROFILE_READ_ERRORS),
+)
+def list_made_recipes(hub: HubDep, profile_id: ProfileId) -> MadeRecipeList:
+    return MadeRecipeList(
+        recipes=[MadeRecipe.from_core(made) for made in hub.made_recipes(profile_id)]
+    )
+
+
+@router.post(
+    "/profiles/{profile_id}/made-recipes",
+    operation_id="makeRecipe",
+    tags=["recipes"],
+    summary="Make a recipe in Finjan",
+    description="Checks the recipe against the machine's limits, then saves it for this "
+    "profile (NFR-01). One outside the limits is refused with `recipe_outside_limits`, "
+    "and `fields` names each field that failed, so the screen can show it there. Nothing "
+    "is saved then. The guest keeps no recipes.",
+    status_code=201,
+    responses=documented(*_MADE_RECIPE_SAVE_ERRORS),
+)
+def make_recipe(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: RecipeDraft
+) -> MadeRecipe:
+    return MadeRecipe.from_core(hub.make_recipe(profile_id, body.to_core(), source=source))
+
+
+@router.get(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}",
+    operation_id="getMadeRecipe",
+    tags=["recipes"],
+    summary="Read one recipe made in Finjan",
+    description="Only a recipe this profile made: another profile's is `recipe_not_found`.",
+    responses=documented(*_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
+)
+def get_made_recipe(hub: HubDep, profile_id: ProfileId, recipe_id: MadeRecipeId) -> MadeRecipe:
+    return MadeRecipe.from_core(hub.made_recipe(profile_id, recipe_id))
+
+
+@router.put(
+    "/profiles/{profile_id}/made-recipes/{recipe_id}",
+    operation_id="changeMadeRecipe",
+    tags=["recipes"],
+    summary="Change a recipe made in Finjan",
+    description="Replaces the whole recipe, after the same limits check as making one. "
+    "One outside the limits is refused, naming each field in `fields`, and the saved "
+    "recipe is unchanged. Only the profile that made it can change it: another "
+    "profile's is `recipe_not_found`.",
+    responses=documented(*_MADE_RECIPE_SAVE_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
+)
+def change_made_recipe(
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    recipe_id: MadeRecipeId,
+    body: RecipeDraft,
+) -> MadeRecipe:
+    return MadeRecipe.from_core(
+        hub.change_recipe(profile_id, recipe_id, body.to_core(), source=source)
+    )
 
 
 # --- The live brew (#35) ----------------------------------------------------

@@ -34,6 +34,8 @@ const SCRIPTS = [
   "iphone_app/app.js",
   "iphone_app/logic.js",
   "iphone_app/recipes.js",
+  "iphone_app/made.js",
+  "iphone_app/editor_logic.js",
 ];
 
 const placeholders = (text) =>
