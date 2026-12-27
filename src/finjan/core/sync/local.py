@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.recipes import (
     Bypass,
     CheckedRecipe,
@@ -31,17 +32,21 @@ DEFAULT_PROFILE = "hakim"
 """Stage 1 syncs Hakim's account only. The brother's comes in stage 2 (#41)."""
 
 
-class LocalRecipeNotFoundError(LookupError):
+class LocalRecipeNotFoundError(CoreError, LookupError):
     """There is no local copy of that recipe."""
 
+    code = ErrorCode.RECIPE_NOT_FOUND
 
-class RecipeNotBrewableError(ValueError):
+
+class RecipeNotBrewableError(CoreError, ValueError):
     """The local copy failed the limits check when it was synced, so it can't be brewed."""
+
+    code = ErrorCode.RECIPE_NOT_BREWABLE
 
     def __init__(self, name: str, reason: str) -> None:
         self.name = name
         self.reason = reason
-        super().__init__(f"Recipe {name!r} can't be brewed: {reason}")
+        super().__init__(f"Recipe {name!r} can't be brewed: {reason}", details=(reason,))
 
 
 @dataclass(frozen=True)

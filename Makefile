@@ -1,5 +1,5 @@
 # One command runs every check that CI runs: `make check`.
-.PHONY: install check lint format-check types layers test format
+.PHONY: install check lint format-check types layers test format openapi
 
 install:
 	uv sync --locked
@@ -25,3 +25,7 @@ test:
 format:
 	uv run ruff format .
 	uv run ruff check --fix .
+
+# Write the OpenAPI document kept in the repo, after a change to a route or a model.
+openapi:
+	uv run python -m finjan.api.openapi docs/api/openapi.json

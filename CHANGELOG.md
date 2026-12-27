@@ -46,3 +46,10 @@ All notable changes to Finjan are recorded here. The format follows
 - Brew history: every brew is saved as requested, started, finished, stopped or failed, with the plain message, the machine's reasons and the water needed (#15).
 - Off the standby screen asks the person to go back to the machine's home screen; low water shows the machine's refusal with the water needed; a machine problem stops the brew and is never retried (NFR-04, NFR-22, NFR-23) (#15).
 - Brewing works with the internet unplugged (NFR-06) (#15).
+- Hub API v1 (FR-48, NFR-25): FastAPI under `/api/v1` with typed models for every request and response, and the OpenAPI document kept in `docs/api/openapi.json` (`make openapi` writes it) (#18).
+- First endpoints: health, machine status (connected, firmware, busy), list and read recipes, and sync now (#18). Machine status reports not connected until the driver is wired in (#9).
+- One error format for every error, with a stable code and a plain message, mapped from core errors: outside the limits, not brewable, not found, not on standby, held connection, low water and sync failed (#18).
+- Contract tests check the running API against the OpenAPI document in CI (#18).
+- `Hub`: the one set of core actions every surface calls (#18).
+- `finjan-hub` command: loads the secrets and turns on log redaction first, then the database, the 30-minute recipe sync and the API on 127.0.0.1:8000 (`FINJAN_HOST`, `FINJAN_PORT`) (#18).
+- Layer check: the entry point sits above the four layers, and the web framework stays out of core and the driver (#18).
