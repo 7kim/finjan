@@ -25,11 +25,14 @@ from finjan.core.brewing.queue import (
     BrewQueue,
     BrewTicket,
     NotYourRequestError,
+    QueueMachineStatus,
     QueueState,
     RequestNotFoundError,
     RequestNotWaitingError,
     RequestStatus,
 )
+from finjan.core.errors import ErrorCode
+from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
 from finjan.core.storage import SyncedRecipeRow, migrate
 from finjan.core.sync.local import DEFAULT_PROFILE, recipe_to_json
 from finjan.driver.interface import BrewErrorReason, CommandRefusal, MachineDriver
@@ -453,3 +456,39 @@ def test_a_broken_brew_action_is_reported_and_holds_back_the_rest(db: Engine) ->
 
     play(db, SimulatedDriver(studio), scenario, ready_check=broken_check)
     assert studio.received == []
+
+
+# --- The busy state in the machine status ---------------------------------------------
+
+
+def test_the_machine_status_is_busy_while_the_queue_runs_a_brew(db: Engine) -> None:
+    studio = SimulatedStudio()
+    driver = SimulatedDriver(studio)
+    seen: list[MachineStatus] = []
+
+    async def scenario(queue: BrewQueue) -> None:
+        status = QueueMachineStatus(queue, NoMachineDriver())
+        assert not (await status.machine_status()).busy
+
+        ticket = queue.request("acct-1")
+        # Busy during the checks, before the machine has been sent anything.
+        busy = await status.machine_status()
+        assert busy == MachineStatus(connected=False, firmware=None, busy=True)
+        await ticket.ended()
+        seen.append(await status.machine_status())
+
+        # A brew started at the machine counts as busy too.
+        studio.busy_elsewhere = True
+        with_driver = QueueMachineStatus(queue, DriverMachineStatus(driver))
+        await driver.connect()
+        assert (await with_driver.machine_status()).busy
+        await driver.disconnect()
+
+    play(db, driver, scenario)
+    assert not seen[0].busy
+
+
+def test_queue_errors_carry_stable_codes() -> None:
+    assert RequestNotFoundError(1).code is ErrorCode.BREW_REQUEST_NOT_FOUND
+    assert NotYourRequestError(1).code is ErrorCode.NOT_YOUR_BREW_REQUEST
+    assert RequestNotWaitingError(1, RequestStatus.DONE).code is ErrorCode.BREW_REQUEST_NOT_WAITING

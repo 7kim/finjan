@@ -41,6 +41,8 @@ from enum import StrEnum
 
 from finjan.core.brewing.brew import Brewer, BrewRun
 from finjan.core.brewing.history import BrewFailure, BrewRecord
+from finjan.core.errors import CoreError, ErrorCode
+from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.sync.local import DEFAULT_PROFILE
 
 log = logging.getLogger(__name__)
@@ -116,28 +118,30 @@ class QueueState:
         return self.running is not None
 
 
-class BrewQueueError(Exception):
-    """A queue action that can't be done. Its message is shown to the person."""
-
-
-class RequestNotFoundError(BrewQueueError):
+class RequestNotFoundError(CoreError):
     """No request has that id."""
+
+    code = ErrorCode.BREW_REQUEST_NOT_FOUND
 
     def __init__(self, request_id: int) -> None:
         self.request_id = request_id
         super().__init__(f"Finjan has no brew request {request_id}.")
 
 
-class NotYourRequestError(BrewQueueError):
+class NotYourRequestError(CoreError):
     """Someone other than its maker tried to cancel a request."""
+
+    code = ErrorCode.NOT_YOUR_BREW_REQUEST
 
     def __init__(self, request_id: int) -> None:
         self.request_id = request_id
         super().__init__("Only the person who asked for this brew can cancel it.")
 
 
-class RequestNotWaitingError(BrewQueueError):
+class RequestNotWaitingError(CoreError):
     """The request has left the queue, so it can't be cancelled."""
+
+    code = ErrorCode.BREW_REQUEST_NOT_WAITING
 
     def __init__(self, request_id: int, status: RequestStatus) -> None:
         self.request_id = request_id
@@ -360,3 +364,24 @@ class BrewQueue:
             log.warning(
                 "Brew request %s was not started after a machine problem", ticket.request_id
             )
+
+
+class QueueMachineStatus:
+    """The machine status with the queue's busy state added (decision 0013).
+
+    Busy while the queue has a brew running, from its checks until it ends, or
+    while the machine itself says it is busy, such as a brew started at the
+    machine. Connected and firmware come from ``machine`` as they are.
+    """
+
+    def __init__(self, queue: BrewQueue, machine: MachineStatusSource) -> None:
+        self._queue = queue
+        self._machine = machine
+
+    async def machine_status(self) -> MachineStatus:
+        status = await self._machine.machine_status()
+        return MachineStatus(
+            connected=status.connected,
+            firmware=status.firmware,
+            busy=status.busy or self._queue.state().busy,
+        )
