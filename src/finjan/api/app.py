@@ -25,6 +25,7 @@ from finjan.api.log_view import install_log_view
 from finjan.api.models import (
     ActivityEntry,
     ActivityLog,
+    BackupState,
     Brew,
     BrewHistory,
     BrewQueueState,
@@ -848,6 +849,20 @@ def sign_out_this_phone(
     phone = hub.sign_out_phone(secret, source=source)
     response.delete_cookie(PHONE_COOKIE, path="/", httponly=True, samesite="lax")
     return Phone.from_core(phone)
+
+
+@router.get(
+    "/backup",
+    operation_id="getBackupStatus",
+    tags=["hub"],
+    summary="The daily backup: failing or not, last good backup, newest runs",
+    description="The hub backs up its data once a day to the private backup repo (#48). "
+    "`failing` is true when the newest run failed; each run says why, as a stable code "
+    "and a message for a person.",
+    responses=documented(),
+)
+def get_backup_status(hub: HubDep) -> BackupState:
+    return BackupState.from_core(hub.backup_status())
 
 
 def _build(*, run_background: bool) -> FastAPI:

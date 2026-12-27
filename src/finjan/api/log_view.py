@@ -5,6 +5,9 @@ profile and by surface. It is one server-made page with no scripts, so it
 works in the Pi's browser offline. It reads the same core action as
 ``GET /api/v1/activity`` and is no part of the API, so it stays out of the
 OpenAPI document. Times show in UTC until the screens are designed (#24).
+
+When the newest daily backup failed (#48), the page opens with a warning that
+says when, why, and when the last good backup was.
 """
 
 from html import escape
@@ -15,6 +18,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse
 
 from finjan.core.activity import ActivityEntry, Surface
+from finjan.core.backup import BackupStatus
 from finjan.core.hub import Hub
 
 LOG_PATH = "/log"
@@ -32,7 +36,23 @@ nav a.on { background: #111; color: #fff; }
 table { border-collapse: collapse; width: 100%; font-size: 16px; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ccc; vertical-align: top; }
 td.failed { color: #8b0000; font-weight: 600; }
+p.backup { margin: 0 0 12px; padding: 12px; border: 2px solid #8b0000; border-radius: 6px;
+  color: #8b0000; font-weight: 600; font-size: 18px; }
 """
+_WHEN = "%Y-%m-%d %H:%M UTC"
+
+
+def backup_warning(status: BackupStatus | None) -> str:
+    """A warning when the newest backup failed, or nothing when it worked or none ran yet."""
+    run = None if status is None else status.last_run
+    if status is None or run is None or run.ok:
+        return ""
+    last_ok = "never" if status.last_ok_at is None else status.last_ok_at.strftime(_WHEN)
+    text = (
+        f"The daily backup failed at {run.finished_at.strftime(_WHEN)}: {run.error} "
+        f"Last good backup: {last_ok}."
+    )
+    return f'<p class="backup" role="alert">{escape(text)}</p>'
 
 
 def _link(label: str, query: dict[str, str], *, on: bool) -> str:
@@ -68,8 +88,9 @@ def render_log(
     profiles: list[str],
     profile: str | None,
     surface: Surface | None,
+    backup: BackupStatus | None = None,
 ) -> str:
-    """The page for these entries, with the filters as they are set."""
+    """The page for these entries, with the filters as they are set, and any backup warning."""
     keep_surface = {} if surface is None else {"surface": surface.value}
     keep_profile = {} if profile is None else {"profile": profile}
     by_profile = [_link("Everyone", keep_surface, on=profile is None)] + [
@@ -88,6 +109,7 @@ def render_log(
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>Finjan activity log</title><style>{_STYLE}</style></head><body>"
         "<h1>Activity log</h1>"
+        f"{backup_warning(backup)}"
         f'<nav aria-label="Profile">{"".join(by_profile)}</nav>'
         f'<nav aria-label="Surface">{"".join(by_surface)}</nav>'
         "<table><thead><tr><th>When</th><th>What</th><th>Profile</th><th>Surface</th>"
@@ -108,4 +130,5 @@ def install_log_view(app: FastAPI) -> None:
         hub: Hub = request.app.state.hub
         entries = hub.activity(profile=profile, surface=surface, limit=SHOWN)
         profiles = [each.id for each in hub.profiles()]
-        return HTMLResponse(render_log(entries, profiles, profile, surface))
+        backup = hub.backup_status()
+        return HTMLResponse(render_log(entries, profiles, profile, surface, backup))

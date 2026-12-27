@@ -14,9 +14,12 @@
 # the hub listens on the local network and the tailnet, and a firewall keeps
 # everyone else out. With no key the hub stays on the Pi only.
 #
+# For the daily backup (#48) it makes the Pi's backup key once, keeps it in the
+# secrets file, and prints its public half to add to the backup repo on GitHub.
+#
 # Running it again is safe: it updates the code, keeps the secrets file and
 # hub.env as they are, keeps the Pi on the tailnet without using the key again,
-# and restarts the hub. See docs/setup.md, docs/decisions/0021-stage-1-installer.md
+# keeps the backup key, and restarts the hub. See docs/setup.md, docs/decisions/0021-stage-1-installer.md
 # and docs/decisions/0023-installer-tailscale.md.
 #
 # Options:
@@ -26,7 +29,7 @@
 #                    if an earlier run opened it to the tailnet
 #   --help           show this text
 #
-# The daily backup and the weekly restore test are not done here (#48, #49).
+# The weekly restore test is not done here (#49).
 set -euo pipefail
 
 readonly HUB_USER=finjan
@@ -95,7 +98,8 @@ esac
 
 # --- Packages -----------------------------------------------------------------
 
-packages=(python3 python3-venv rsync curl ca-certificates bluez)
+# git and openssh-client: the daily backup pushes to the backup repo over SSH (#48).
+packages=(python3 python3-venv rsync curl ca-certificates bluez git openssh-client)
 if [ "$with_tailscale" -eq 1 ]; then
     # nft: the firewall that keeps all but the local network and the tailnet out.
     packages+=(nftables)
@@ -297,6 +301,27 @@ if [ "$secrets_status" -ne 0 ]; then
     warn "Run the installer again to type the xBloom login, or fix the file it named."
 fi
 
+# --- The backup key (#48) -------------------------------------------------------
+
+# Made once, by the hub's user, and kept in the secrets file. Only its public
+# half is printed: Hakim adds it to the backup repo as a deploy key with write
+# access, so it reaches that one repo and nothing else.
+backup_public_key=""
+if [ "$secrets_status" -eq 0 ]; then
+    say "Checking the backup key"
+    backup_status=0
+    backup_public_key="$(
+        cd /
+        runuser -u "$HUB_USER" -- env -i HOME="$HUB_HOME" LANG=C.UTF-8 PATH=/usr/bin:/bin \
+            "$VENV_DIR/bin/finjan-backup-key"
+    )" || backup_status=$?
+    if [ "$backup_status" -ne 0 ]; then
+        backup_public_key=""
+        warn "the backup key couldn't be made (code $backup_status), so the daily backup will fail"
+        warn "and say so on the log page. Run the installer again."
+    fi
+fi
+
 # --- Join the tailnet (stage 2) -------------------------------------------------
 
 # Bring Tailscale up as $TAILNET_HOSTNAME. The auth key goes from the secrets
@@ -443,5 +468,10 @@ if [ "$hub_open" -eq 1 ] && [ "$tailscale_ready" -eq 1 ]; then
 fi
 if [ "$with_tailscale" -eq 0 ] && command -v tailscale >/dev/null 2>&1; then
     say "Tailscale is still installed. To take the Pi off the tailnet: sudo tailscale logout"
+fi
+if [ -n "$backup_public_key" ]; then
+    say "Daily backup: add this key to github.com/7kim/finjan-backup, under Settings, Deploy"
+    say "keys, Add deploy key, with Allow write access ticked (docs/setup.md). It is public:"
+    printf '%s\n' "$backup_public_key"
 fi
 say "Check it with: systemctl status finjan-hub   and   journalctl -u finjan-hub"
