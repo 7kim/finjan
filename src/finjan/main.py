@@ -36,7 +36,8 @@ PORT_ENV = "FINJAN_PORT"
 BROTHER_NAME_ENV = "FINJAN_BROTHER_NAME"
 """The name the brother's profile shows. Until it is set, the profile shows "Brother"."""
 DEFAULT_HOST = "127.0.0.1"
-"""Only the Pi itself until Tailscale is set up in stage 2 (#29)."""
+"""Only the Pi itself. The installer sets 0.0.0.0, behind its firewall, once the Pi is on
+the tailnet (#29, decision 0023)."""
 DEFAULT_PORT = 8000
 
 log = logging.getLogger("finjan")

@@ -7,6 +7,11 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Installer stage 2 (FR-47, NFR-08): `sudo ./deploy/pi/install.sh` installs Tailscale, adds the Pi to the tailnet as `finjan` and opens the hub to the tailnet and the home network only, behind its own nftables firewall. `--no-tailscale` leaves it out (#29).
+- `[tailscale] auth_key` in the secrets file. The installer asks for it once, on the Pi, and `finjan-tailscale-key` pipes it into `tailscale up`, so it is never on a command line or in a log (#29).
+- iPhone setup steps for Tailscale in docs/setup.md, and decision 0023 (#29).
+- The installer's dry run uses a mock `tailscale` and loads the firewall in the container (#29).
+
 - Basic Pi touchscreen at `/screen/` (`/` opens it): lists the synced recipes, brews one on a tap of Brew, and shows starting, waiting, brewing, finished, stopped or failed with the machine's reason (#20).
 - The touchscreen says when the machine is busy, shows a waiting brew's place and lets it be cancelled, and shows the hub's plain messages for the home screen, a held link and low water (#20).
 - `firmware_warning` on the machine status and on each brew in the API: a plain warning when the firmware isn't V12.0D.500, written once in core (NFR-07, #20).
