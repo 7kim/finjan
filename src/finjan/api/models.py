@@ -20,6 +20,9 @@ from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.machine import MachineStatus, firmware_warning
+from finjan.core.phones import CODE_DIGITS
+from finjan.core.phones import Phone as CorePhone
+from finjan.core.phones import SignInCode as CoreSignInCode
 from finjan.core.profiles import Language, ProfileRole
 from finjan.core.profiles import Profile as CoreProfile
 from finjan.core.ready import ReadyAnswer as CoreReadyAnswer
@@ -698,3 +701,66 @@ class ActivityLog(ApiModel):
     """The activity log, newest first."""
 
     entries: list[ActivityEntry]
+
+
+# --- Phones (#30) -------------------------------------------------------------
+
+
+class SignInCodeAsk(ApiModel):
+    """Which profile the next phone signs in to."""
+
+    profile: str = Field(
+        min_length=1, max_length=32, description="The profile's id, such as `hakim`."
+    )
+
+
+class SignInCode(ApiModel):
+    """A one-time code for one phone to sign in, shown once on the Pi."""
+
+    code: str = Field(description=f"{CODE_DIGITS} digits, typed once on the phone.")
+    profile: str = Field(description="The profile the phone signs in to.")
+    expires_at: datetime = Field(description="When the code stops working, in UTC.")
+
+    @classmethod
+    def from_core(cls, made: CoreSignInCode) -> Self:
+        return cls(code=made.code, profile=made.profile, expires_at=_utc(made.expires_at))
+
+
+class PhoneSignInAsk(ApiModel):
+    """The code from the Pi, typed on the phone."""
+
+    code: str = Field(
+        pattern=rf"^[0-9]{{{CODE_DIGITS}}}$",
+        description=f"The {CODE_DIGITS}-digit code the Pi showed.",
+    )
+
+
+class Phone(ApiModel):
+    """One phone signed in to a profile. Its secret is never shown."""
+
+    id: int = Field(description="The hub's id for the phone.")
+    profile: str = Field(description="The profile the phone belongs to.")
+    signed_in_at: datetime = Field(description="When the phone signed in, in UTC.")
+    last_seen_at: datetime = Field(description="When the phone last opened Finjan, in UTC.")
+
+    @classmethod
+    def from_core(cls, phone: CorePhone) -> Self:
+        return cls(
+            id=phone.id,
+            profile=phone.profile,
+            signed_in_at=_utc(phone.signed_in_at),
+            last_seen_at=_utc(phone.last_seen_at),
+        )
+
+
+class ThisPhone(ApiModel):
+    """The phone asking, and the profile it belongs to."""
+
+    phone: Phone
+    profile: Profile
+
+
+class PhoneList(ApiModel):
+    """Every signed-in phone, in the Pi's profile order."""
+
+    phones: list[Phone]

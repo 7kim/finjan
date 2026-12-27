@@ -34,11 +34,16 @@ from finjan.core.errors import (
     MachineHeldError,
     NoMachineError,
     NotOnStandbyError,
+    NotOverTailscaleError,
     NoXBloomAccountError,
+    PhoneNotFoundError,
+    PhoneNotSignedInError,
+    PiOnlyError,
     ProfileKeepsNothingError,
     ProfileNotFoundError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
+    SignInCodeWrongError,
     SyncFailedError,
 )
 from finjan.core.hub import Hub
@@ -115,6 +120,11 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
         403,
     ),
     (ReadyCheckNotAskedError(4), ErrorCode.READY_CHECK_NOT_ASKED, 409),
+    (PhoneNotSignedInError(), ErrorCode.PHONE_NOT_SIGNED_IN, 401),
+    (SignInCodeWrongError("hakim"), ErrorCode.SIGN_IN_CODE_WRONG, 403),
+    (PhoneNotFoundError(7), ErrorCode.PHONE_NOT_FOUND, 404),
+    (PiOnlyError(), ErrorCode.PI_ONLY, 403),
+    (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
 ]
 
 

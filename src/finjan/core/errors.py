@@ -68,6 +68,17 @@ class ErrorCode(StrEnum):
     alone, or an override came through an AI or the schedule (#28, FR-03)."""
     READY_CHECK_NOT_ASKED = "ready_check_not_asked"
     """The brew request isn't waiting for its ready check, so there is nothing to answer (#28)."""
+    PHONE_NOT_SIGNED_IN = "phone_not_signed_in"
+    """This phone isn't signed in to a profile, or was signed out (#30, Q-12)."""
+    SIGN_IN_CODE_WRONG = "sign_in_code_wrong"
+    """The phone sign-in code isn't one the Pi made, has run out, or was already used (#30)."""
+    PHONE_NOT_FOUND = "phone_not_found"
+    """No signed-in phone has that id (#30)."""
+    PI_ONLY = "pi_only"
+    """Only the Pi itself may do this, such as making a phone sign-in code (#30)."""
+    NOT_OVER_TAILSCALE = "not_over_tailscale"
+    """The phone reached the hub without Tailscale; the iPhone app works over the
+    tailnet only (#30, NFR-08)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -268,4 +279,66 @@ class ReadyCheckNotAskedError(CoreError):
         super().__init__(
             f"Brew request {request_id} isn't waiting for its ready check, so there is "
             "nothing to answer."
+        )
+
+
+class PhoneNotSignedInError(CoreError):
+    """This phone isn't signed in to a profile, or was signed out (#30, Q-12)."""
+
+    code = ErrorCode.PHONE_NOT_SIGNED_IN
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This phone isn't signed in to Finjan. On the Pi, open Phones, tap your name, "
+            "and type the code here."
+        )
+
+
+class SignInCodeWrongError(CoreError):
+    """The sign-in code isn't one the Pi made, has run out, or was already used (#30).
+
+    :attr:`profile` is the profile of the code that was open when a wrong one
+    was tried, so the activity log can show the try; ``None`` when no code was open.
+    """
+
+    code = ErrorCode.SIGN_IN_CODE_WRONG
+
+    def __init__(self, profile: str | None = None) -> None:
+        self.profile = profile
+        super().__init__(
+            "That code didn't work. It may be mistyped, more than 10 minutes old, or already "
+            "used. Make a new one on the Pi under Phones, then try again."
+        )
+
+
+class PhoneNotFoundError(CoreError, LookupError):
+    """No signed-in phone has that id (#30)."""
+
+    code = ErrorCode.PHONE_NOT_FOUND
+
+    def __init__(self, phone_id: int) -> None:
+        self.phone_id = phone_id
+        super().__init__(f"Finjan has no signed-in phone {phone_id}.")
+
+
+class PiOnlyError(CoreError):
+    """Only the Pi itself may do this (#30)."""
+
+    code = ErrorCode.PI_ONLY
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Only the Pi itself can do this. Use the Phones page on the Pi's touchscreen."
+        )
+
+
+class NotOverTailscaleError(CoreError):
+    """The phone reached the hub without Tailscale (#30, NFR-08)."""
+
+    code = ErrorCode.NOT_OVER_TAILSCALE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Finjan on the iPhone works over Tailscale only. Turn on Tailscale on this phone, "
+            "then open Finjan again from the Home Screen."
         )

@@ -503,7 +503,7 @@ def test_every_entry_points_at_a_real_profile_and_brew(engine: Engine) -> None:
 def test_the_migration_goes_up_from_the_brothers_login_and_back_down(engine: Engine) -> None:
     migrate(engine, "0008")
     assert "activity_log" not in inspect(engine).get_table_names()
-    migrate(engine)
+    migrate(engine, "0009")
     assert current_revision(engine) == "0009"
     tables = inspect(engine)
     assert "activity_log" in tables.get_table_names()
