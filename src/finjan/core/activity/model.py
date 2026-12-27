@@ -91,6 +91,12 @@ class ActivityAction(StrEnum):
     """A person made a new recipe in Finjan, or tried one the limits check refused (#42)."""
     RECIPE_CHANGED = "recipe_changed"
     """A person changed a recipe they made in Finjan, or tried a change the check refused (#42)."""
+    BEAN_BAG_ADDED = "bean_bag_added"
+    """A person typed in a new bag of beans, or tried one with a field that can't be right (#51)."""
+    BEAN_BAG_CHOSEN = "bean_bag_chosen"
+    """A person chose the bag every brew takes its dose from (#51)."""
+    LOW_BEANS_LEVEL_SET = "low_beans_level_set"
+    """A person changed the grams below which a bag is low (#51)."""
 
 
 DONE = "done"

@@ -13,6 +13,8 @@ The steps, in order, each run once:
    of the recipe says so, and gets the same message.
 4. Load the recipe, then start it, as two separate steps (decision 0011).
    The whole-bean check (NFR-21) arms between them, for a recipe that grinds.
+   Once the machine has started, the recipe's dose is taken from the bag of
+   beans in use (#51).
 5. Follow the brew's events until it finishes, stops or fails. If water starts
    before the grinder has run, send the machine one stop.
 
@@ -36,6 +38,7 @@ from typing import Any, NoReturn
 
 from sqlalchemy import Engine
 
+from finjan.core.beans import take_dose
 from finjan.core.brewing.history import (
     BrewFailure,
     BrewRecord,
@@ -290,10 +293,23 @@ class Brewer:
             await driver.disconnect()
             raise
         update_brew(self._engine, record.id, status=BrewStatus.STARTED, started_at=self._clock())
+        self._take_beans(record, checked)
         # The driver keeps the link while the brew runs, so its events are heard.
         await driver.disconnect()
         log.info("Brew %s of %r started", record.id, checked.recipe.name)
         return stream, check
+
+    def _take_beans(self, record: BrewRecord, checked: CheckedRecipe) -> None:
+        """Take the started brew's dose from the bag in use (#51, decision 0043).
+
+        The grinder runs once the machine has started, so the beans are used
+        whatever happens next. Counting beans never stops a brew: a problem
+        here is logged, and the brew goes on.
+        """
+        try:
+            take_dose(self._engine, record.id, checked.recipe, clock=self._clock)
+        except Exception:
+            log.exception("Brew %s started, but its beans couldn't be counted", record.id)
 
     def _check_screen(self, record: BrewRecord, state: MachineState | None) -> None:
         if state is MachineState.NOT_ON_STANDBY:
