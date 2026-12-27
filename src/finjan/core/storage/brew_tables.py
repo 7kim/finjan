@@ -39,6 +39,8 @@ class BrewRow(Base):
     machine_reasons: Mapped[list[str] | None] = mapped_column(JSON)
     """The machine's own reasons: refusal reasons, or the fault that ended the brew."""
     water_needed_ml: Mapped[float | None] = mapped_column(Float)
+    stop_reason: Mapped[str | None] = mapped_column(String(32))
+    """A ``finjan.core.brewing.StopReason`` value when Finjan stopped the brew itself."""
     grams: Mapped[float | None] = mapped_column(Float)
     """The weight at the end, as the machine reported it."""
     seconds: Mapped[float | None] = mapped_column(Float)

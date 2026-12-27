@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivityAction, AiName, Surface
 from finjan.core.activity import ActivityEntry as CoreActivityEntry
-from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus
+from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
@@ -330,6 +330,10 @@ class Brew(ApiModel):
         description="What the person was shown for a failure, a stop or an interruption; "
         "`null` for a good brew."
     )
+    stop_reason: StopReason | None = Field(
+        description="Why Finjan itself stopped the brew, or tried to: `whole_beans` when water "
+        "started before the grinder had run. `null` when Finjan didn't stop it."
+    )
     machine_reasons: list[str] = Field(
         description="The machine's own reasons: its refusal reasons, or the fault that "
         "ended the brew. Often empty."
@@ -364,6 +368,7 @@ class Brew(ApiModel):
             ok=record.ok,
             failure=record.failure,
             message=record.message,
+            stop_reason=record.stop_reason,
             machine_reasons=list(record.machine_reasons),
             water_needed_ml=_optional_number(record.water_needed_ml),
             grams=_optional_number(record.grams),

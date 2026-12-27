@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 import finjan.main as hub_main
 from finjan.api.app import API_PREFIX, REPLAYED, create_app
-from finjan.core.brewing import BrewFailure, BrewStatus, list_brews
+from finjan.core.brewing import WHOLE_BEANS_STOPPED, BrewFailure, BrewStatus, list_brews
 from finjan.core.brewing.keys import KEY_LIFETIME, find_key, next_request_id, save_key
 from finjan.core.brewing.queue import (
     NotYourRequestError,
@@ -145,6 +145,24 @@ def test_history_keeps_each_failure_with_its_reason(seeded: SeededHub, client: T
     assert brews[0]["message"] == refused.json()["error"]["message"]
     assert brews[0]["machine_reasons"] == ["no_water"]
     assert brews[0]["water_needed_ml"] is not None
+
+
+def test_history_shows_a_whole_bean_stop_with_its_reason(
+    seeded: SeededHub, client: TestClient
+) -> None:
+    seeded.studio.play_whole_bean_path()
+    client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": KEY})
+    wait_until_idle(client)
+    seeded.studio.play_whole_bean_path(False)
+    client.post(BREWS, json={"recipe_id": "r-1"}, headers={"Idempotency-Key": "a-normal-one"})
+    wait_until_idle(client)
+
+    normal, stopped = client.get(BREWS).json()["brews"]
+    assert (stopped["status"], stopped["failure"]) == ("stopped", None)
+    assert stopped["stop_reason"] == "whole_beans"
+    assert stopped["message"] == WHOLE_BEANS_STOPPED
+    assert (normal["status"], normal["stop_reason"]) == ("finished", None)
+    assert seeded.studio.received == ["load_recipe", "start", "stop", "load_recipe", "start"]
 
 
 def test_history_limit(seeded: SeededHub, client: TestClient) -> None:
@@ -281,7 +299,7 @@ def test_request_ids_start_above_every_kept_key(engine: Engine) -> None:
 
 
 def test_each_start_failure_has_its_own_code() -> None:
-    after_start = {BrewFailure.MACHINE_ERROR, BrewFailure.LINK_LOST}
+    after_start = {BrewFailure.MACHINE_ERROR, BrewFailure.LINK_LOST, BrewFailure.STOP_FAILED}
     assert set(START_FAILURES) == set(BrewFailure) - after_start
     assert ErrorCode.MACHINE_HELD in START_FAILURES.values()
 

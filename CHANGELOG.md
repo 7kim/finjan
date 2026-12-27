@@ -70,10 +70,22 @@ All notable changes to Finjan are recorded here. The format follows
 - Each profile keeps its own usual, favourites, language (`en` or `ar`, NFR-16), xBloom account link and brew history; the guest keeps nothing (#26).
 - Every brew in history now belongs to a profile that exists, and a brew for an unknown profile is refused before it queues (#26).
 - Profile endpoints: list and read profiles, set or clear the usual, mark and unmark favourites, set the language, and read one profile's brews, with the codes `profile_not_found` and `profile_keeps_nothing` (#26).
+- The brother's xBloom login: his profile names an `[xbloom.brother]` table in the Pi-only secrets file, and only that name is in the database (FR-13, #41).
+- Each profile with its own xBloom account syncs its recipes into its own list, side by side; one account's failure is logged and recorded on its own and never stops the other (R-05, #41).
+- `GET /api/v1/profiles/{profile_id}/recipes` and `POST /api/v1/profiles/{profile_id}/recipes/sync`, and the `no_xbloom_account` error code (#41).
+- `FINJAN_BROTHER_NAME` sets the name the brother's profile shows; it stays "Brother" until set (#41).
 - Live brew status (FR-04): `GET /api/v1/live-brew/stream` streams the running brew's pour, weight and time left as server-sent events, and `GET /api/v1/live-brew` gives it once (#35).
 - When the machine stops reporting mid-brew, the live status says it is stale and leaves the old numbers out, until the machine reports again (#35).
 - The live status carries each pour's temperature as the recipe's target, named as a target, because the machine never reports a measured one (#35).
 - The simulated xBloom Studio can fall silent mid-brew and start reporting again, for tests (#35).
+- Whole-bean check (NFR-21): for a recipe that grinds, water before the grinder has run stops the brew at the first pour, with one stop that is never sent again. The stop and its reason are saved in history with a plain message; grind 0 brews are never checked (#16).
+- Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0006), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
+- After a whole-bean stop, or a stop the machine didn't take, the requests waiting in the queue are not started (NFR-04) (#16).
+- The brew history API shows why Finjan stopped a brew, as `stop_reason` (#16).
+- Stage 1 installer (FR-47): `sudo ./deploy/pi/install.sh` on a fresh Raspberry Pi OS installs the hub in `/opt/finjan`, makes the `finjan` and `finjan-screen` users, and starts the hub and the full-screen touchscreen on boot (#21).
+- The hub's systemd unit restarts it after a crash and never gives up, but not on exit code 78 from a bad secrets file (NFR-13, #21).
+- `finjan-secrets-setup`: asks for the xBloom login on the Pi and writes the secrets file with mode 600, and never replaces one that is there, so running the installer again is safe (NFR-10, #21).
+- `make installer` and a CI job: shellcheck, then the installer run four times in a fresh Debian container with a fake login, checking the hub, the units and the secrets file (#21).
 - Activity log (FR-51): every core action that changes something writes exactly one entry, with what was done, when, for which profile, from which surface and, where an AI was involved, which AI, and whether it worked or the code it failed with (#27).
 - Every request that changes something sends a `Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved; the hub never guesses them, and refuses a change with no surface (`invalid_request`) or a surface and AI that don't fit (`invalid_activity_source`) (#27).
 - `GET /api/v1/activity`: the log, newest first, filtered by profile and by surface (#27).

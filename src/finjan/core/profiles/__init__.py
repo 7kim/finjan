@@ -20,14 +20,17 @@ from finjan.core.profiles.store import (
     add_favourite,
     clear_usual,
     get_profile,
+    linked_xbloom_logins,
     list_profiles,
     remove_favourite,
+    rename_profile,
     require_profile,
     require_profile_with_data,
     set_language,
     set_usual,
     set_xbloom_login,
 )
+from finjan.core.profiles.sync import ProfileSyncs
 
 __all__ = [
     "BROTHER",
@@ -36,11 +39,14 @@ __all__ = [
     "Language",
     "Profile",
     "ProfileRole",
+    "ProfileSyncs",
     "add_favourite",
     "clear_usual",
     "get_profile",
+    "linked_xbloom_logins",
     "list_profiles",
     "remove_favourite",
+    "rename_profile",
     "require_profile",
     "require_profile_with_data",
     "set_language",

@@ -18,9 +18,12 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0012](0012-brew-action.md) | One brew action checks, loads, starts and saves every brew to history | Accepted; standby check to confirm on the machine |
 | [0013](0013-hub-api-v1.md) | Hub API v1 is FastAPI under /api/v1, with one error format and the OpenAPI document in the repo | Accepted; port and entry point are working defaults |
 | [0014](0014-one-brew-queue.md) | One brew at a time, from a first-come queue in core | Accepted; queue defaults to confirm |
+| [0015](0015-whole-bean-check.md) | The hub stops a brew at the first pour when water starts before the grinder has run | Accepted; notifications to check on the machine |
 | [0016](0016-brew-queue-history-api.md) | Brew, queue and history endpoints, with idempotency keys kept in the database | Accepted; key lifetime and 202 answer are working defaults |
 | [0017](0017-profiles.md) | Three profiles in core, each keeping its own data, with shared beans, machine and schedule | Accepted; guest rules (Q-03) and default language are working defaults |
 | [0018](0018-activity-log.md) | Every core action writes one activity log entry; the surface and the AI come in headers with every change | Accepted; the surface and AI rules and the log page are working defaults |
+| [0019](0019-brother-xbloom-login.md) | The brother's xBloom login is linked to his profile, and each profile's account syncs on its own | Accepted; login name, placeholder name and missing-login rule are working defaults |
 | [0020](0020-basic-pi-touchscreen.md) | The basic Pi touchscreen is one plain page the hub serves, calling API v1 like any surface | Accepted; layout and URL are working defaults until Q-04 |
+| [0021](0021-stage-1-installer.md) | The stage 1 installer is one script, run from a clone on the Pi | Accepted; follows the working default for #6, to check on a real Pi |
 | [0022](0022-live-brew-status-stream.md) | The live brew status streams as server-sent events, and goes stale instead of showing old numbers | Accepted; stale time is a working default |
 | [0025](0025-brew-interrupted-by-a-restart.md) | A brew a hub restart cut short is recorded as interrupted on the next start, and never resumed | Accepted; the activity log entry and the not-yet-started case are working defaults |

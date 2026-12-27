@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 from alembic import command
-from sqlalchemy import Engine
+from sqlalchemy import Engine, delete, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -103,9 +103,9 @@ def test_only_the_guest_keeps_nothing(db: Engine) -> None:
     assert [p.id for p in list_profiles(db) if not p.keeps_data] == [GUEST]
 
 
-def test_hakim_keeps_his_stage_1_xbloom_login(db: Engine) -> None:
+def test_hakim_keeps_his_stage_1_xbloom_login_and_the_brother_has_his_own(db: Engine) -> None:
     assert get_profile(db, HAKIM).xbloom_login == "hakim"
-    assert get_profile(db, BROTHER).has_xbloom_account is False
+    assert get_profile(db, BROTHER).xbloom_login == "brother"  # #41, migration 0008
     assert get_profile(db, GUEST).has_xbloom_account is False
 
 
@@ -177,8 +177,8 @@ def test_the_language_is_kept_per_profile(db: Engine) -> None:
 
 
 def test_each_profile_can_hold_its_own_xbloom_account_link(db: Engine) -> None:
-    set_xbloom_login(db, BROTHER, "brother")
-    assert get_profile(db, BROTHER).xbloom_login == "brother"
+    set_xbloom_login(db, BROTHER, "brother-2")
+    assert get_profile(db, BROTHER).xbloom_login == "brother-2"
     assert get_profile(db, HAKIM).xbloom_login == "hakim"
     assert set_xbloom_login(db, BROTHER, None).has_xbloom_account is False
 
@@ -186,7 +186,7 @@ def test_each_profile_can_hold_its_own_xbloom_account_link(db: Engine) -> None:
 def test_an_xbloom_link_must_be_a_name_the_secrets_file_accepts(db: Engine) -> None:
     with pytest.raises(ValueError, match="isn't a login name"):
         set_xbloom_login(db, BROTHER, "Brother@example")
-    assert get_profile(db, BROTHER).xbloom_login is None
+    assert get_profile(db, BROTHER).xbloom_login == "brother"
 
 
 # --- The guest keeps nothing (Q-03) --------------------------------------------
@@ -242,13 +242,11 @@ def test_a_brew_belongs_to_a_profile_that_exists(db: Engine) -> None:
 def test_every_table_with_a_profile_column_points_at_profiles() -> None:
     """A table that keeps something per person ties it to a real profile.
 
-    The sync's and the keys' tables name the profile whose xBloom login and
-    surface they came from, and are tied to profiles when the brother's login
-    comes (#41). Any new table must point at ``profiles``.
+    The sync's and the keys' tables were tied to profiles with the brother's
+    login (#41, migration 0008). Any new table must point at ``profiles``.
     """
-    not_yet = {"synced_recipes", "recipe_sync_runs", "brew_request_keys"}
     for table in Base.metadata.sorted_tables:
-        if "profile" not in table.columns or table.name in not_yet:
+        if "profile" not in table.columns:
             continue
         targets = {fk.target_fullname for fk in table.columns["profile"].foreign_keys}
         assert targets == {"profiles.id"}, table.name
@@ -322,11 +320,13 @@ def test_the_hub_sets_and_clears_each_profiles_picks(seeded: SeededHub) -> None:
 
 def test_the_migration_keeps_stage_1_brews_as_hakims(engine: Engine) -> None:
     migrate(engine, "0004")
-    with Session(engine) as session:
-        session.add(
-            BrewRow(profile=HAKIM, account_recipe_id=HAKIMS, status="finished", requested_at=NOW)
+    # Core inserts name only the columns given, so later columns (#16) aren't needed yet.
+    with engine.begin() as connection:
+        connection.execute(
+            insert(BrewRow).values(
+                profile=HAKIM, account_recipe_id=HAKIMS, status="finished", requested_at=NOW
+            )
         )
-        session.commit()
     migrate(engine)
     assert [b.profile for b in list_brews(engine)] == [HAKIM]
     with pytest.raises(IntegrityError):
@@ -337,9 +337,12 @@ def test_the_migration_goes_back_down(engine: Engine) -> None:
     migrate(engine)
     command.downgrade(alembic_config(engine), "0004")
     assert current_revision(engine) == "0004"
-    stray = add_brew(engine, "anyone", HAKIMS, NOW)  # no profiles to point at any more
-    with Session(engine) as session:
-        session.delete(session.get_one(BrewRow, stray.id))
-        session.commit()
+    with engine.begin() as connection:  # no profiles to point at any more
+        connection.execute(
+            insert(BrewRow).values(
+                profile="anyone", account_recipe_id=HAKIMS, status="requested", requested_at=NOW
+            )
+        )
+        connection.execute(delete(BrewRow).where(BrewRow.profile == "anyone"))
     migrate(engine)
     assert len(list_profiles(engine)) == 3

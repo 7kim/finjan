@@ -3,12 +3,11 @@
 One row for every core action: what was done, when, for which profile, from
 which surface and, where an AI was involved, which AI.
 
-Numbered 0007 because 0006 is kept for PR 121 (#16, the brew stop reason).
-It revises 0005, the newest on main; whichever of the two merges second
-changes its ``down_revision`` to the other, so the migrations stay one line.
+It follows 0008, PR 130's link of the brother's xBloom login (#41), so the
+migrations stay one line.
 
-Revision ID: 0007
-Revises: 0005
+Revision ID: 0009
+Revises: 0008
 Create Date: 2026-12-27
 """
 
@@ -17,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0007"
-down_revision: str | None = "0005"
+revision: str = "0009"
+down_revision: str | None = "0008"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

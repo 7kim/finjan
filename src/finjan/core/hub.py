@@ -123,8 +123,9 @@ START_FAILURES: dict[BrewFailure, ErrorCode] = {
 }
 """The error code for each way a brew can fail before the machine starts it.
 
-A machine fault and a dropped link only happen once a brew has started, so a
-brew that failed with them was started, and is no error to the request.
+A machine fault, a dropped link and a whole-bean stop the machine didn't take
+only happen once a brew has started, so a brew that failed with them was
+started, and is no error to the request.
 """
 
 
@@ -182,14 +183,21 @@ class _Logged:
 
 
 class RecipeSync(Protocol):
-    """The recipe sync, as the hub drives it: :class:`~finjan.core.sync.RecipeSyncer`."""
+    """The recipe sync, as the hub drives it: :class:`~finjan.core.profiles.ProfileSyncs`.
 
-    async def sync_now(self) -> SyncResult:
-        """Sync now, after any run already going. Never raises: a failure is returned."""
+    One sync for each profile with its own xBloom account (#41).
+    """
+
+    async def sync_now(self, profile: str = DEFAULT_PROFILE) -> SyncResult:
+        """Sync one profile now, after any run of its own already going.
+
+        A failed run is returned, not raised. A profile that can't sync (not
+        found, the guest, no account) raises its core error.
+        """
         ...
 
     async def run_on_timer(self) -> NoReturn:
-        """Sync at once, then on the timer, until cancelled."""
+        """Sync every profile at once, then on the timer, until cancelled."""
         ...
 
 
@@ -255,15 +263,31 @@ class Hub:
         """One local recipe. Raises :class:`~finjan.core.sync.LocalRecipeNotFoundError`."""
         return get_local_recipe(self._engine, recipe_id, self._profile)
 
-    async def sync_now(self, *, source: ActivitySource) -> SyncResult:
-        """Sync the recipes now, for a person who asked.
+    def profile_recipes(self, profile_id: str) -> RecipeList:
+        """One profile's own synced recipes, brewable or not, and its newest sync run (#41).
+
+        Raises the profile's errors (not found, the guest), each with its code.
+        """
+        require_profile_with_data(self._engine, profile_id)
+        return RecipeList(
+            recipes=list_local_recipes(self._engine, profile_id),
+            last_sync=last_sync_run(self._engine, profile_id),
+        )
+
+    async def sync_now(
+        self, profile_id: str | None = None, *, source: ActivitySource
+    ) -> SyncResult:
+        """Sync a profile's recipes now, for a person who asked. Hakim's by default.
 
         Raises :class:`~finjan.core.errors.SyncFailedError` with the reason when
         the run fails. The local copies are unchanged then, and still brew.
-        Either way, the log gets one entry.
+        Raises the profile's errors (not found, the guest, no xBloom account)
+        before any sync starts. Either way, the log gets one entry, for the
+        profile synced.
         """
-        with self._logged(ActivityAction.RECIPES_SYNCED, source, self._profile):
-            result = await self._sync.sync_now()
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(ActivityAction.RECIPES_SYNCED, source, profile):
+            result = await self._sync.sync_now(profile)
             if not result.ok:
                 raise SyncFailedError(result.error or "The reason wasn't recorded.")
             return result

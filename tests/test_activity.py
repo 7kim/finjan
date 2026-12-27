@@ -298,7 +298,7 @@ def test_a_failed_sync_is_logged_with_its_code(seeded: SeededHub) -> None:
 
 
 def test_an_unexpected_failure_is_logged_as_internal(seeded: SeededHub) -> None:
-    async def broken() -> None:
+    async def broken(_profile: str) -> None:
         raise RuntimeError("a made-up bug")
 
     seeded.hub._sync.sync_now = broken  # type: ignore[method-assign,assignment]
@@ -490,17 +490,32 @@ def test_every_entry_points_at_a_real_profile_and_brew(engine: Engine) -> None:
     assert foreign == {"profile": "profiles", "brew_id": "brews"}
 
 
-def test_the_migration_goes_up_from_profiles_and_back_down(engine: Engine) -> None:
-    migrate(engine, "0005")
+def test_the_migration_goes_up_from_the_brothers_login_and_back_down(engine: Engine) -> None:
+    migrate(engine, "0008")
     assert "activity_log" not in inspect(engine).get_table_names()
     migrate(engine)
-    assert current_revision(engine) == "0007"
+    assert current_revision(engine) == "0009"
     tables = inspect(engine)
     assert "activity_log" in tables.get_table_names()
     assert {ix["name"] for ix in tables.get_indexes("activity_log")} == {
         "ix_activity_log_profile",
         "ix_activity_log_surface",
     }
-    command.downgrade(alembic_config(engine), "0005")
-    assert current_revision(engine) == "0005"
+    command.downgrade(alembic_config(engine), "0008")
+    assert current_revision(engine) == "0008"
     assert "activity_log" not in inspect(engine).get_table_names()
+
+
+def test_a_profiles_own_sync_is_logged_for_that_profile(
+    seeded: SeededHub, client: TestClient
+) -> None:
+    sync = f"{API_PREFIX}/profiles/brother/recipes/sync"
+    assert client.post(sync).status_code == 422  # no surface: refused, nothing logged
+    assert rows(seeded.hub._engine) == 0
+    client.post(sync, headers=FROM_PI)
+    client.post(f"{API_PREFIX}/profiles/hakim/recipes/sync", headers=FROM_CLAUDE)
+    found = entries(seeded.hub._engine)
+    assert [(e.action, e.profile, e.source.surface, e.ok) for e in found] == [
+        (ActivityAction.RECIPES_SYNCED, BROTHER, Surface.PI, False),
+        (ActivityAction.RECIPES_SYNCED, HAKIM, Surface.MCP, True),
+    ]

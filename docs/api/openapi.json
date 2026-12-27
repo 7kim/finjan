@@ -1480,6 +1480,198 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/recipes": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "One profile's own synced recipes",
+        "description": "The local copies synced from this profile's own xBloom account, by name, brewable or not, and its newest sync run. The guest keeps none.",
+        "operationId": "listProfileRecipes",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/recipes/sync": {
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Sync one profile's recipes now",
+        "description": "Signs in to this profile's own xBloom account and syncs its recipes into its own list. Waits for a run of this profile's already going. When it fails, this profile's local recipes are unchanged and still brew, and no other profile's sync is touched.",
+        "operationId": "syncProfileRecipesNow",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncOutcome"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`, `no_xbloom_account`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `sync_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/live-brew": {
       "get": {
         "tags": [
@@ -1895,6 +2087,17 @@
             "title": "Message",
             "description": "What the person was shown for a failure, a stop or an interruption; `null` for a good brew."
           },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Finjan itself stopped the brew, or tried to: `whole_beans` when water started before the grinder had run. `null` when Finjan didn't stop it."
+          },
           "machine_reasons": {
             "items": {
               "type": "string"
@@ -2007,6 +2210,7 @@
           "ok",
           "failure",
           "message",
+          "stop_reason",
           "machine_reasons",
           "water_needed_ml",
           "grams",
@@ -2037,7 +2241,8 @@
           "recipe_not_supported",
           "machine_error",
           "link_lost",
-          "driver_error"
+          "driver_error",
+          "stop_failed"
         ],
         "title": "BrewFailure",
         "description": "Why a brew failed. The person always sees a plain message with it."
@@ -2272,6 +2477,7 @@
           "profile_not_found",
           "profile_keeps_nothing",
           "invalid_activity_source",
+          "no_xbloom_account",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -3138,6 +3344,14 @@
         ],
         "title": "SpecialTemperature",
         "description": "The two pour temperatures that are settings rather than degrees."
+      },
+      "StopReason": {
+        "type": "string",
+        "enum": [
+          "whole_beans"
+        ],
+        "title": "StopReason",
+        "description": "Why Finjan itself stopped a brew, or tried to."
       },
       "Surface": {
         "type": "string",
