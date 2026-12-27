@@ -169,3 +169,7 @@ All notable changes to Finjan are recorded here. The format follows
 - `/log`: a simple activity log page for Hakim in the Pi's browser, with filters by profile and surface (#27).
 - A brew cut short by a hub restart, as after a power cut, is recorded as `interrupted` when the hub starts again, before it serves anything, with a plain message; it is never resumed or retried, and stays in its owner's history (NFR-15, #40).
 - The Pi touchscreen shows an interrupted brew as "Interrupted" with the hub's message (#40).
+
+### Changed
+
+- README: what Finjan does today, its status (simulator only until the real machine is wired in), and how to try it.
