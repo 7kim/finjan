@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Arabic and English on every screen (NFR-16, #31): the Pi touchscreen, the Phones page and the iPhone app show each profile's language, and Arabic runs right to left. One tap on the Pi or the iPhone switches it and saves it to the profile.
+- `/i18n/strings.js`: one catalog of every word both surfaces show, in English and Arabic. A CI test fails when a word is missing in one language, and when a page shows a word that isn't marked for translation (#31).
+- In Arabic the screens show the hub's messages in Arabic by their code; weights, times and numbers keep Western digits in both languages. Decision 0029 (#31).
+
 - Daily backup (FR-50, NFR-11): once a day the hub exports its database as SQL text and a manifest, data only, and pushes one new commit to the private repo `7kim/finjan-backup`. It only ever adds commits: every git command goes through one gate that refuses force, delete, mirror and prune, and a rewritten history is never built on (#48).
 - A secret scan before every backup: the secrets file's values and anything shaped like a key or token stop the backup before anything is committed (#48).
 - `[backup] deploy_key` in the secrets file. The installer makes it once with `finjan-backup-key` and prints its public half, to add to the backup repo as a deploy key with write access, so it reaches only that repo (#48).

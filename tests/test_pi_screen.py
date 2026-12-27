@@ -120,6 +120,7 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/queue/",  # followed by the request id
         "/brews",
         "/brews?limit=1",
+        "/profiles/",  # the Pi's profile, and its language (#31)
     }
 
 

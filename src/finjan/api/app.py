@@ -94,6 +94,10 @@ IPHONE_APP_PATH = "/app"
 """Where the hub serves the iPhone web app (#30), to add to the Home Screen from Safari."""
 IPHONE_APP_DIR = FilePath(__file__).with_name("iphone_app")
 """The web app's files: one page, its style, its scripts, its manifest and icons."""
+STRINGS_PATH = "/i18n"
+"""Where the hub serves the words of the touchscreen and the iPhone app (#31)."""
+STRINGS_DIR = FilePath(__file__).with_name("i18n")
+"""``strings.js``: every word both surfaces show, in English and Arabic."""
 
 # Python before 3.13 may not know the web app manifest's type, and Safari reads the
 # manifest only with it.
@@ -870,6 +874,7 @@ def _build(*, run_background: bool) -> FastAPI:
     app.include_router(router)
     _serve_screen(app)
     _serve_iphone_app(app)
+    _serve_strings(app)
     install_log_view(app)
     install_phone_view(app)
     return app
@@ -900,6 +905,15 @@ def _serve_iphone_app(app: FastAPI) -> None:
         StaticFiles(directory=IPHONE_APP_DIR, html=True),
         name="iphone_app",
     )
+
+
+def _serve_strings(app: FastAPI) -> None:
+    """Serve the English and Arabic words at :data:`STRINGS_PATH` (#31).
+
+    The touchscreen and the iPhone app both load ``strings.js`` from here, so
+    each word is written once. It stays out of the OpenAPI document.
+    """
+    app.mount(STRINGS_PATH, StaticFiles(directory=STRINGS_DIR), name="strings")
 
 
 def create_app(hub: Hub, *, run_background: bool = True) -> FastAPI:

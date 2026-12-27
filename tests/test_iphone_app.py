@@ -173,8 +173,9 @@ def test_it_fits_every_width_from_the_se_to_the_pro_max() -> None:
 def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
     script = app_file("app.js")
     assert 'const API = "/api/v1";' in script
-    called = set(re.findall(r'call\(\s*"(/[a-z/-]+)"', script))
-    assert called == {"/phone", "/phone/sign-in", "/machine"}
+    called = set(re.findall(r'call\(\s*[`"](/[a-z/-]+)', script))
+    # "/profiles/" is followed by the phone's own profile, to save its language (#31).
+    assert called == {"/phone", "/phone/sign-in", "/machine", "/profiles/"}
     assert 'credentials: "same-origin"' in script
 
 
@@ -198,7 +199,10 @@ def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
 def test_there_is_no_profile_picker() -> None:
     page = app_file("index.html").lower()
     assert "<select" not in page
-    assert "/profiles" not in app_file("app.js")
+    script = app_file("app.js")
+    # The app never lists profiles. It names only its own, to save its language (#31).
+    uses = re.findall(r"/profiles[^`\"]*", script)
+    assert uses == ["/profiles/${state.phone.profile.id}/language"]
 
 
 def test_every_control_is_big_enough_to_tap() -> None:
