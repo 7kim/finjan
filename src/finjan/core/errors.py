@@ -31,6 +31,12 @@ class ErrorCode(StrEnum):
     """The machine refused because the tank's low-water switch tripped (NFR-23)."""
     SYNC_FAILED = "sync_failed"
     """The recipe sync didn't work; the local copies are unchanged (FR-12)."""
+    BREW_REQUEST_NOT_FOUND = "brew_request_not_found"
+    """No brew request in the queue has that id (FR-02)."""
+    NOT_YOUR_BREW_REQUEST = "not_your_brew_request"
+    """Only the profile that made a queued brew request may cancel it (FR-02)."""
+    BREW_REQUEST_NOT_WAITING = "brew_request_not_waiting"
+    """The brew request has started or left the queue, so it can't be cancelled (FR-02)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"

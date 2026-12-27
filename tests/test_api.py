@@ -17,6 +17,12 @@ from sqlalchemy import Engine
 from finjan.api.app import API_PREFIX, create_app
 from finjan.api.errors import HTTP_STATUS, documented, install_error_handlers
 from finjan.api.models import RecipeSummary, SyncRunSummary
+from finjan.core.brewing.queue import (
+    NotYourRequestError,
+    RequestNotFoundError,
+    RequestNotWaitingError,
+    RequestStatus,
+)
 from finjan.core.errors import (
     CoreError,
     ErrorCode,
@@ -74,6 +80,13 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (MachineHeldError(), ErrorCode.MACHINE_HELD, 409),
     (LowWaterError(320.0), ErrorCode.LOW_WATER, 409),
     (SyncFailedError("xBloom couldn't be reached."), ErrorCode.SYNC_FAILED, 502),
+    (RequestNotFoundError(7), ErrorCode.BREW_REQUEST_NOT_FOUND, 404),
+    (NotYourRequestError(7), ErrorCode.NOT_YOUR_BREW_REQUEST, 403),
+    (
+        RequestNotWaitingError(7, RequestStatus.RUNNING),
+        ErrorCode.BREW_REQUEST_NOT_WAITING,
+        409,
+    ),
 ]
 
 
