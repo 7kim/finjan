@@ -472,7 +472,7 @@ def test_both_tables_point_at_real_profiles(migrated: Engine) -> None:
 def test_the_migration_goes_up_from_the_activity_log_and_back_down(engine: Engine) -> None:
     migrate(engine, "0009")
     assert "phones" not in inspect(engine).get_table_names()
-    migrate(engine)
+    migrate(engine, "0012")
     assert current_revision(engine) == "0012"
     tables = set(inspect(engine).get_table_names())
     assert {"phones", "phone_sign_in_codes"} <= tables

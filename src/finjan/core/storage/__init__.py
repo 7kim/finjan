@@ -3,10 +3,11 @@
 See ``docs/decisions/0004-local-database-sqlite.md`` for the choice.
 """
 
-# Every table module (activity_tables, brew_tables, phone_tables, profile_tables,
-# recipe_tables and request_tables) is imported here, so Base.metadata is complete for
-# the migrations and their check.
+# Every table module (activity_tables, backup_tables, brew_tables, phone_tables,
+# profile_tables, recipe_tables and request_tables) is imported here, so Base.metadata is
+# complete for the migrations and their check.
 from finjan.core.storage.activity_tables import ActivityRow
+from finjan.core.storage.backup_tables import BackupRunRow
 from finjan.core.storage.brew_tables import BrewRow
 from finjan.core.storage.database import (
     Base,
@@ -23,6 +24,7 @@ from finjan.core.storage.request_tables import BrewRequestKeyRow
 
 __all__ = [
     "ActivityRow",
+    "BackupRunRow",
     "Base",
     "BrewRequestKeyRow",
     "BrewRow",
