@@ -379,9 +379,9 @@ def test_a_brew_emits_every_brew_event_in_order() -> None:
         EventKind.BREW_FINISHED,
     ]
     assert details(events, EventKind.POUR) == [
-        {"pour": 1, "pours": 3},
-        {"pour": 2, "pours": 3},
-        {"pour": 3, "pours": 3},
+        {"pour": 1, "pours": 3, "target_temperature": 93.0},
+        {"pour": 2, "pours": 3, "target_temperature": 93.0},
+        {"pour": 3, "pours": 3, "target_temperature": 93.0},
     ]
     assert details(events, EventKind.GRINDER_RAN) == [{"seconds": 7.5}]
     assert details(events, EventKind.BREW_FINISHED) == [{"grams": 225.0, "seconds": 122.5}]
@@ -552,9 +552,9 @@ def test_parse_recipe_reads_finjans_recipe_shape() -> None:
         dose_g=15.0,
         grind=30,
         pours=(
-            SimulatedPour(45.0, 3.0, 30.0),
-            SimulatedPour(90.0, 3.0, 10.0),
-            SimulatedPour(90.0, 3.0, 0.0),
+            SimulatedPour(45.0, 3.0, 30.0, 93.0),
+            SimulatedPour(90.0, 3.0, 10.0, 93.0),
+            SimulatedPour(90.0, 3.0, 0.0, 93.0),
         ),
     )
 

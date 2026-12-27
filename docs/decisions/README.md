@@ -14,3 +14,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0008](0008-machine-driver-link.md) | The driver opens the Bluetooth link only when needed and reads a held link from the connect error | Accepted, to check on the machine |
 | [0009](0009-simulated-studio.md) | A simulated xBloom Studio stands in for the machine behind the driver interface | Accepted, to check against the machine |
 | [0010](0010-recipe-sync.md) | Recipe sync keeps a local copy of every recipe, every 30 minutes and on demand | Accepted; interval is a working default |
+| [0011](0011-brew-commands.md) | Load and start are separate steps, each sent once and acknowledged; brew events come from the machine's own notifications | Accepted, to check on the machine |
