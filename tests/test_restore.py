@@ -46,7 +46,7 @@ from finjan.core.backup import (
     restore_status,
 )
 from finjan.core.secrets import BackupKeys, Secret, Secrets
-from finjan.core.storage import current_revision, migrate
+from finjan.core.storage import create_db_engine, current_revision, migrate
 from finjan.core.storage.database import alembic_config
 from tests.fake_hub import FAKE_PASSWORD, PI, READY, SECRETS, FakeSync, seeded_hub
 from tests.test_backup import FAKE_SSH, GIT, NOW, PRE_RECEIVE, Clock, git
@@ -408,21 +408,19 @@ def test_a_migration_that_doesn_t_match_the_manifest_fails(
 def test_an_older_backup_is_brought_up_to_this_hub_s_migrations(
     make_tester: Callable[..., RestoreTester], live: Engine, remote: Path, tmp_path: Path
 ) -> None:
-    # A backup made before the restore test's own migration (0014): without the
-    # tables of 0014 and of every migration after it (0019, the made recipes, #42;
-    # 0020, the cup ratings, #55; 0026, their versions, #43; 0029, the bean stock, #51).
-    connection = sqlite3.connect(":memory:")
+    # A backup made before the restore test's own migration (0014): a copy of the
+    # live database taken down to 0013 by the migrations themselves, so every
+    # migration after it (0019, 0020, 0026, 0027 and any later) is undone.
+    older = tmp_path / "older.sqlite3"
     source = sqlite3.connect(live.url.database or "")
-    source.backup(connection)
+    target = sqlite3.connect(older)
+    source.backup(target)
     source.close()
-    connection.execute("DROP TABLE cup_ratings")
-    connection.execute("DROP TABLE restore_runs")
-    connection.execute("DROP TABLE made_recipe_versions")
-    connection.execute("DROP TABLE made_recipes")
-    for table in ("bean_stock", "bean_draws", "bean_bags"):
-        connection.execute(f"DROP TABLE {table}")
-    connection.execute("UPDATE alembic_version SET version_num = '0013'")
-    connection.commit()
+    target.close()
+    older_engine = create_db_engine(older)
+    command.downgrade(alembic_config(older_engine), "0013")
+    older_engine.dispose()
+    connection = sqlite3.connect(older)
     sql = ("\n".join(connection.iterdump()) + "\n").encode()
     from finjan.core.backup.export import row_counts
 
