@@ -47,10 +47,15 @@ def downgrade() -> None:
     with op.batch_alter_table("recipe_sync_runs") as table:
         table.drop_column("write_failed")
         table.drop_column("written")
-    with op.batch_alter_table("made_recipes") as table:
-        table.drop_column("xbloom_write_failed_at")
-        table.drop_column("xbloom_write_error")
-        table.drop_column("xbloom_written_at")
-        table.drop_column("xbloom_written_save")
-        table.drop_column("saves")
-        table.drop_column("xbloom_recipe_id")
+    # SQLite's own DROP COLUMN, not a rebuild of the table: made_recipe_versions
+    # (0026, #43) refers to made_recipes, so SQLite refuses to drop and rebuild it.
+    # These columns have no index or constraint, so dropping them in place works.
+    for column in (
+        "xbloom_write_failed_at",
+        "xbloom_write_error",
+        "xbloom_written_at",
+        "xbloom_written_save",
+        "saves",
+        "xbloom_recipe_id",
+    ):
+        op.execute(f"ALTER TABLE made_recipes DROP COLUMN {column}")
