@@ -6,7 +6,7 @@
 
 ## Decision
 
-- **Three profiles**, written by migration 0006 into a new `profiles` table, in the order the Pi lists them:
+- **Three profiles**, written by migration 0005 into a new `profiles` table, in the order the Pi lists them:
 
   | Id | Name | Role | xBloom account |
   | --- | --- | --- | --- |
@@ -52,4 +52,4 @@
 
 - #41 adds the brother's xBloom login, links it to his profile and syncs his recipes. The recipe sync's tables and the idempotency keys then point at `profiles` too.
 - #32 (tap your name on the Pi) and #34 (brew my usual from the iPhone) use these endpoints.
-- Migration 0006 revises 0004. PR 121 (#16) adds 0005; whichever merges second moves its `down_revision` to the other.
+- Migration 0005 revises 0004. PR 121 (#16) adds its brew stop reason as 0006, after this one.

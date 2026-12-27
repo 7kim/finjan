@@ -20,7 +20,7 @@ PROFILE_ID_LENGTH = 32
 class ProfileRow(Base):
     """One person, or the guest.
 
-    The three profiles are written by migration 0006. A table that keeps
+    The three profiles are written by migration 0005. A table that keeps
     something per person names its profile with a foreign key to ``profiles.id``.
     """
 

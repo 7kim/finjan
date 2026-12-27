@@ -3,11 +3,10 @@
 Writes the three profiles, adds each profile's favourites, and ties every brew
 in history to its profile.
 
-Revision 0005 is the brew stop reason in PR 121 (#16), still open when this
-was written. Whichever of the two merges second sets its ``down_revision`` to
-the other, so the migrations stay one line.
+PR 121 (#16) adds the brew stop reason as the next migration, after this
+one, so the migrations stay one line.
 
-Revision ID: 0006
+Revision ID: 0005
 Revises: 0004
 Create Date: 2026-12-27
 """
@@ -17,7 +16,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0006"
+revision: str = "0005"
 down_revision: str | None = "0004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
