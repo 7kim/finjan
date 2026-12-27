@@ -804,6 +804,23 @@ class LanguageChoice(ApiModel):
     language: Language = Field(description="`en` or `ar`.")
 
 
+# --- Guest mode (#38) -----------------------------------------------------------
+
+
+class GuestMenu(ApiModel):
+    """The guest menu: the short list of Hakim's recipes a guest brews from (FR-06)."""
+
+    recipes: list[RecipeSummary] = Field(
+        description="In the order Hakim added them, brewable or not. Each is Hakim's own "
+        "synced recipe; the guest screen shows only the brewable ones."
+    )
+    most: int = Field(description="The most recipes the guest menu holds.")
+
+    @classmethod
+    def from_core(cls, recipes: list[LocalRecipe], most: int) -> Self:
+        return cls(recipes=[RecipeSummary.from_core(local) for local in recipes], most=most)
+
+
 # --- The activity log (#27) ---------------------------------------------------
 
 

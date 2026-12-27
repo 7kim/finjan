@@ -16,6 +16,11 @@
 // "Who's brewing?" is also the idle screen (#37, FR-05): the clock, the next
 // scheduled brew and the beans left sit above the names, so one tap of a name
 // leaves it and the usual is still three taps away (decision 0037).
+//
+// Guest mode (#38, decision 0038): a Guest button on "Who's brewing?" opens a
+// short menu Hakim picked, with no names, history or settings. A guest brew
+// passes the same ready check and goes to the activity log as the guest's.
+// Hakim picks the menu from his own screen, under Guest menu.
 
 import {
   CLOCK_MS,
@@ -34,10 +39,14 @@ import {
   firmwareWarning,
   formatClock,
   formatToday,
+  guestMenuCount,
+  guestProfile,
+  guestRecipes,
   isOver,
   knownSort,
   newIdempotencyKey,
   nextBrewLine,
+  onGuestMenu,
   people,
   RECIPE_SORTS,
   recipeDetail,
@@ -60,7 +69,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "guest-home", "guest-settings"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -84,7 +93,9 @@ function keepSort(sort) {
 const state = {
   lang: "en",
   people: [],
-  person: null, // the profile that tapped its name, as the hub sent it
+  guest: null, // the guest profile, as the hub sent it (#38)
+  guestMenu: null, // the hub's last answer for the guest menu
+  person: null, // the profile that tapped its name, or the guest, as the hub sent it
   view: "who",
   lastTouch: Date.now(),
   doneGoesTo: "home", // where Done goes: "who" after a finished brew
@@ -134,7 +145,7 @@ async function call(path, { method = "GET", body, headers = {}, timeoutMs = 1000
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "confirm", "turn", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
 }
@@ -169,16 +180,122 @@ async function loadPeople() {
     const answer = await call("/profiles");
     if (answer.ok && answer.data) {
       state.people = people(answer.data.profiles);
+      state.guest = guestProfile(answer.data.profiles);
       renderPeople();
+    }
+  } catch {
+    // The busy line already says when the hub can't be reached.
+  }
+  await loadGuestMenu();
+}
+
+// --- Guest mode (#38, FR-06): a short menu Hakim picked ---------------------
+
+/** The Guest button shows once Hakim has put a recipe a guest can brew on the menu. */
+function renderGuestButton() {
+  $("guest").hidden = state.guest === null || guestRecipes(state.guestMenu).length === 0;
+}
+
+async function loadGuestMenu() {
+  try {
+    const answer = await call("/guest/menu");
+    if (answer.ok && answer.data) {
+      state.guestMenu = answer.data;
+      renderGuestButton();
+      if (!$("guest-home").hidden) renderGuestMenu();
+      if (!$("guest-settings").hidden) renderGuestChoices();
     }
   } catch {
     // The busy line already says when the hub can't be reached.
   }
 }
 
+function isGuest() {
+  return Boolean(state.person && state.person.role === "guest");
+}
+
+function renderGuestMenu() {
+  const shown = guestRecipes(state.guestMenu);
+  $("guest-menu").replaceChildren(...shown.map(recipeButton));
+  $("guest-empty").hidden = shown.length > 0;
+}
+
+function pickGuest() {
+  if (!state.guest) return;
+  // The guest keeps no language: the screen stays as it is (decision 0029).
+  state.person = state.guest;
+  state.recipes = [];
+  state.list = null;
+  // No names, history or settings while a guest uses the screen (FR-06).
+  $("phones").hidden = true;
+  renderGuestMenu();
+  show("guest-home");
+  loadGuestMenu();
+}
+
+// Hakim's guest menu settings: his own brewable recipes, each on or off the menu.
+
+function guestChoice(recipe) {
+  const on = onGuestMenu(state.guestMenu, recipe.id);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = on ? "recipe on-guest-menu" : "recipe";
+  button.setAttribute("aria-pressed", String(on));
+  const name = document.createElement("span");
+  name.className = "name";
+  name.dir = "auto";
+  name.textContent = recipe.name;
+  const detail = document.createElement("span");
+  detail.className = "detail";
+  detail.textContent = t(state.lang, on ? "pi.on_guest_menu" : "pi.off_guest_menu");
+  button.append(name, detail);
+  button.addEventListener("click", () => toggleGuestRecipe(recipe));
+  const item = document.createElement("li");
+  item.append(button);
+  return item;
+}
+
+function renderGuestChoices() {
+  const brewable = sortRecipes(state.recipes, "name").filter((recipe) => recipe.brewable);
+  $("guest-choices").replaceChildren(...brewable.map(guestChoice));
+  $("guest-no-recipes").hidden = brewable.length > 0;
+  $("guest-count").textContent = state.guestMenu ? guestMenuCount(state.guestMenu, state.lang) : "";
+}
+
+function openGuestSettings() {
+  if (!state.person || !state.person.admin) return;
+  $("guest-settings-note").hidden = true;
+  renderGuestChoices();
+  show("guest-settings");
+  loadGuestMenu();
+}
+
+async function toggleGuestRecipe(recipe) {
+  if (!state.person || !state.person.admin) return;
+  const method = onGuestMenu(state.guestMenu, recipe.id) ? "DELETE" : "PUT";
+  const note = $("guest-settings-note");
+  note.hidden = false;
+  note.textContent = t(state.lang, "pi.sending");
+  try {
+    const answer = await call(mine(`/guest-menu/${encodeURIComponent(recipe.id)}`), { method });
+    if (answer.ok && answer.data) {
+      state.guestMenu = answer.data;
+      note.hidden = true;
+      renderGuestButton();
+    } else {
+      note.textContent = errorView(answer.status, answer.data, state.lang).message;
+    }
+  } catch {
+    note.textContent = unreachableView(state.lang).message;
+  }
+  renderGuestChoices();
+}
+
 function greet() {
   $("hello").textContent = state.person ? t(state.lang, "pi.hello", { name: state.person.name }) : "";
   $("hello").dir = "auto";
+  // Only Hakim, the owner, picks the guest menu (#38).
+  $("open-guest-settings").hidden = !(state.person && state.person.admin);
 }
 
 function pickPerson(profile) {
@@ -223,6 +340,7 @@ function backToPeople() {
   state.recipes = [];
   state.list = null;
   $("language-note").hidden = true;
+  $("phones").hidden = false;
   show("who");
   refreshStatus();
   loadPeople();
@@ -429,7 +547,9 @@ function describeRecipe(recipe) {
 function showMakeUsual() {
   const recipe = state.selected;
   const isUsual = Boolean(recipe && state.person && state.person.usual_recipe_id === recipe.id);
-  $("make-usual").hidden = !recipe || !recipe.brewable || isUsual;
+  // The guest keeps no usual (Q-03).
+  const keeps = Boolean(state.person && state.person.keeps_data);
+  $("make-usual").hidden = !recipe || !recipe.brewable || isUsual || !keeps;
 }
 
 function openRecipe(recipe) {
@@ -641,6 +761,14 @@ function backHome() {
   state.redraw = null;
   state.brew = null;
   state.selected = null;
+  if (isGuest()) {
+    // A guest goes back to the guest menu, never to anyone's recipes.
+    renderGuestMenu();
+    show("guest-home");
+    refreshStatus();
+    loadGuestMenu();
+    return;
+  }
   show("home");
   refreshStatus();
   loadRecipes();
@@ -688,6 +816,7 @@ function showLanguage(lang) {
   renderSorts();
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
+  if (!$("guest-settings").hidden) renderGuestChoices();
   if (!$("turn").hidden) $("turn-note").hidden = true;
   if (!$("progress").hidden && state.redraw) state.redraw();
   state.rating?.redraw();
@@ -711,8 +840,9 @@ async function switchLanguage() {
   // The screen changes at once (NFR-19); the profile keeps it for next time.
   showLanguage(language);
   $("language-note").hidden = true;
-  // Before anyone taps their name, the switch changes only the screen.
-  if (!state.person) return;
+  // Before anyone taps their name, and for a guest (who keeps no language), the
+  // switch changes only the screen.
+  if (!state.person || !state.person.keeps_data) return;
   let saved = false;
   try {
     const answer = await call(mine("/language"), {
@@ -735,6 +865,10 @@ function start() {
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
   $("not-me").addEventListener("click", backToPeople);
+  $("guest").addEventListener("click", pickGuest);
+  $("guest-back").addEventListener("click", backToPeople);
+  $("open-guest-settings").addEventListener("click", openGuestSettings);
+  $("guest-settings-back").addEventListener("click", backHome);
   $("make-usual").addEventListener("click", makeUsual);
   $("done").addEventListener("click", tapDone);
   $("brew").addEventListener("click", () => tapBrew(false));

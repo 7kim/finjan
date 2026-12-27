@@ -110,6 +110,31 @@ export function beansLine(idle, lang = "en") {
   return { text: beans.low ? t(lang, "pi.idle_beans_low", { grams }) : grams, low: Boolean(beans.low) };
 }
 
+/** The guest profile (#38), or null when the hub has none. */
+export function guestProfile(profiles) {
+  return (profiles ?? []).find((profile) => profile.role === "guest") ?? null;
+}
+
+/**
+ * What a guest can pick from the guest menu (#38, FR-06): the brewable recipes
+ * Hakim put on it, in his order. A guest can't fix a recipe, so one that can't
+ * brew now isn't shown.
+ */
+export function guestRecipes(menu) {
+  return (menu?.recipes ?? []).filter((recipe) => recipe.brewable);
+}
+
+/** True when the recipe is on the guest menu. */
+export function onGuestMenu(menu, recipeId) {
+  return (menu?.recipes ?? []).some((recipe) => recipe.id === recipeId);
+}
+
+/** The line over Hakim's guest menu settings: how many are on it, of the most. */
+export function guestMenuCount(menu, lang = "en") {
+  const count = (menu?.recipes ?? []).length;
+  return t(lang, "pi.guest_settings_count", { count, most: menu?.most ?? count });
+}
+
 /** The person's usual, from their own recipes, or null when there is none to show. */
 export function usualRecipe(person, recipes) {
   if (!person || !person.usual_recipe_id) return null;
@@ -126,6 +151,7 @@ const START_ERROR_TITLES = {
   machine_no_reply: "title.no_reply",
   machine_refused: "title.machine_refused",
   recipe_not_found: "title.recipe_not_found",
+  not_on_guest_menu: "title.not_on_guest_menu",
   recipe_not_brewable: "title.recipe_not_brewable",
   recipe_outside_limits: "title.recipe_not_brewable",
   recipe_not_supported: "title.recipe_not_supported",

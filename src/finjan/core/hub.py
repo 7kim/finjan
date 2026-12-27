@@ -23,6 +23,11 @@ one brew is taken only from a person on the Pi or their iPhone.
 On the Pi (#32), a person taps their name before brewing, so the brew and its
 log entry count for them; only the Pi's touchscreen may name the profile.
 
+Guest mode (#38, decision 0038) is the guest's button on the same screen: a
+guest brews a recipe from the short menu Hakim picked, through the same queue
+and ready check. The brew is the guest's, so it goes to the activity log and
+counts in nobody's history.
+
 Phones (#30) sign in once to one profile, with a code made on the Pi, so the
 iPhone web app knows whose phone it is (decision 0026). A signed-in phone
 brews its profile's usual in one tap (#34, decision 0030): the profile comes
@@ -100,12 +105,20 @@ from finjan.core.errors import (
     IdempotencyKeyReusedError,
     NameTapOnlyOnThePiError,
     NoMachineError,
+    NotOnGuestMenuError,
     NotYourBrewError,
     NoUsualError,
     ProfileNotFoundError,
     ReadyCheckNotAskedError,
     SignInCodeWrongError,
     SyncFailedError,
+)
+from finjan.core.guest import (
+    add_to_guest_menu,
+    brewing_profile_for,
+    guest_menu,
+    is_on_guest_menu,
+    remove_from_guest_menu,
 )
 from finjan.core.idle import (
     NO_BEAN_STOCK,
@@ -140,6 +153,7 @@ from finjan.core.phones import (
     sign_out_phone,
 )
 from finjan.core.profiles import (
+    GUEST,
     Language,
     Profile,
     add_favourite,
@@ -543,8 +557,14 @@ class Hub:
         Only the Pi's touchscreen may name the profile like this, since the
         hub can't see who tapped. From any other surface it raises
         :class:`~finjan.core.errors.NameTapOnlyOnThePiError` and asks for nothing.
+
+        For the guest (#38), the recipe must be on the guest menu, or it raises
+        :class:`~finjan.core.errors.NotOnGuestMenuError` before anything is queued.
         """
         _require_the_pi_screen(source)
+        if profile == GUEST and not is_on_guest_menu(self._engine, recipe_id):
+            # A guest brews only from the menu Hakim picked (#38, FR-06).
+            raise NotOnGuestMenuError(recipe_id)
         return await self.start_brew(recipe_id, key, profile, source=source, ready=ready)
 
     def cancel_brew_request_at_the_pi(
@@ -807,6 +827,41 @@ class Hub:
             )
             logged.detail = f"{_made_detail(made)}, version {number} as version {made.version}"
             return made
+
+    # --- Guest mode (#38, FR-06) ---------------------------------------------
+
+    def guest_menu(self) -> list[LocalRecipe]:
+        """The recipes on the guest menu, in the order Hakim added them, brewable or not."""
+        return guest_menu(self._engine)
+
+    def add_to_guest_menu(
+        self, profile_id: str, recipe_id: str, *, source: ActivitySource
+    ) -> list[LocalRecipe]:
+        """Put one of the owner's own brewable recipes on the guest menu. Twice is harmless.
+
+        Only the owner, on the Pi's touchscreen. Raises
+        :class:`~finjan.core.errors.NameTapOnlyOnThePiError` from anywhere else,
+        before anything is logged, and the menu's own errors (not the owner, no
+        local copy, not brewable, full), each with its code.
+        """
+        _require_the_pi_screen(source)
+        with self._logged(
+            ActivityAction.GUEST_MENU_ADDED, source, profile_id, _Logged(recipe_id=recipe_id)
+        ):
+            return add_to_guest_menu(self._engine, profile_id, recipe_id, clock=self._clock)
+
+    def remove_from_guest_menu(
+        self, profile_id: str, recipe_id: str, *, source: ActivitySource
+    ) -> list[LocalRecipe]:
+        """Take a recipe off the guest menu. Harmless when it isn't on it.
+
+        Only the owner, on the Pi's touchscreen, as for :meth:`add_to_guest_menu`.
+        """
+        _require_the_pi_screen(source)
+        with self._logged(
+            ActivityAction.GUEST_MENU_REMOVED, source, profile_id, _Logged(recipe_id=recipe_id)
+        ):
+            return remove_from_guest_menu(self._engine, profile_id, recipe_id)
 
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""
@@ -1124,7 +1179,8 @@ class Hub:
     def _pour_targets(self, brew: BrewRecord) -> tuple[object, ...]:
         """Each pour's target temperature in the brew's recipe, for the live status."""
         try:
-            local = get_local_recipe(self._engine, brew.account_recipe_id, brew.profile)
+            owner = brewing_profile_for(self._engine, brew.profile, brew.account_recipe_id)
+            local = get_local_recipe(self._engine, brew.account_recipe_id, owner)
         except LocalRecipeNotFoundError:
             return ()
         return tuple(pour.temperature for pour in local.recipe.pours)

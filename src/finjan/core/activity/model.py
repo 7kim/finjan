@@ -96,6 +96,10 @@ class ActivityAction(StrEnum):
     A skip writes nothing."""
     RECIPE_VERSION_RESTORED = "recipe_version_restored"
     """A person made an earlier version of a recipe the newest again, or tried to (#43)."""
+    GUEST_MENU_ADDED = "guest_menu_added"
+    """The owner put one of his recipes on the guest menu (#38, FR-06)."""
+    GUEST_MENU_REMOVED = "guest_menu_removed"
+    """The owner took a recipe off the guest menu (#38, FR-06)."""
 
 
 DONE = "done"
