@@ -105,6 +105,10 @@ class ActivityAction(StrEnum):
     RECIPE_ADDED_FROM_LINK = "recipe_added_from_link"
     """A person added a recipe from an xBloom share link or its QR code, after a preview, or
     tried one that couldn't be added (#45)."""
+    GUEST_MENU_ADDED = "guest_menu_added"
+    """The owner put one of his recipes on the guest menu (#38, FR-06)."""
+    GUEST_MENU_REMOVED = "guest_menu_removed"
+    """The owner took a recipe off the guest menu (#38, FR-06)."""
 
 
 DONE = "done"

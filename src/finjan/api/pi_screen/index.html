@@ -12,7 +12,7 @@
       <h1 class="brand" data-i18n="brand">Finjan</h1>
       <p id="busy" class="busy" role="status" aria-live="polite" data-i18n="machine.checking">Checking the machine…</p>
       <button id="language" class="button secondary" type="button" lang="ar" data-i18n="language.switch" data-i18n-label="language.switch_label" aria-label="Show Finjan in Arabic">العربية</button>
-      <a class="button secondary link" href="/phones" data-i18n="pi.phones">Phones</a>
+      <a id="phones" class="button secondary link" href="/phones" data-i18n="pi.phones">Phones</a>
     </header>
 
     <p id="firmware" class="warning" role="alert" hidden></p>
@@ -40,11 +40,36 @@
         <p class="note" data-i18n="pi.who_note">Tap your name, so the cup counts for you.</p>
         <ul id="people" class="people" data-i18n-label="pi.people_label" aria-label="People"></ul>
         <p id="no-people" class="note" data-i18n="pi.no_people" hidden>Finjan can't find anyone to brew for yet.</p>
+        <button id="guest" class="button secondary" type="button" data-i18n="pi.guest" hidden>Guest</button>
+      </section>
+
+      <section id="guest-home" class="view" hidden>
+        <div class="row">
+          <h2 data-i18n="pi.guest_title">Welcome</h2>
+          <button id="guest-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+        </div>
+        <p class="note" data-i18n="pi.guest_note">Pick one, check the machine is ready, and brew. Nothing is kept for you.</p>
+        <h2 data-i18n="pi.guest_pick">Pick a coffee</h2>
+        <ul id="guest-menu" class="recipes" data-i18n-label="pi.guest_menu_label" aria-label="Guest menu"></ul>
+        <p id="guest-empty" class="note" data-i18n="pi.guest_empty" hidden>There's nothing on the guest menu right now.</p>
+      </section>
+
+      <section id="guest-settings" class="view" hidden>
+        <div class="row">
+          <h2 data-i18n="pi.guest_settings">Guest menu</h2>
+          <button id="guest-settings-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+        </div>
+        <p class="note" data-i18n="pi.guest_settings_note">Tap a recipe to put it on the guest menu or take it off. Guests see only these, with no names, history or settings.</p>
+        <p id="guest-count" class="label" role="status" aria-live="polite"></p>
+        <ul id="guest-choices" class="recipes" data-i18n-label="pi.guest_settings_label" aria-label="Your recipes for the guest menu"></ul>
+        <p id="guest-no-recipes" class="note" data-i18n="pi.guest_no_recipes" hidden>No brewable recipes yet. Sync your recipes first.</p>
+        <p id="guest-settings-note" class="note" role="status" aria-live="polite" hidden></p>
       </section>
 
       <section id="home" class="view" hidden>
         <div class="row">
           <h2 id="hello"></h2>
+          <button id="open-guest-settings" class="button secondary" type="button" data-i18n="pi.guest_settings" hidden>Guest menu</button>
           <button id="not-me" class="button secondary" type="button" data-i18n="pi.not_me">Not you?</button>
         </div>
         <div id="usual-panel" class="usual">

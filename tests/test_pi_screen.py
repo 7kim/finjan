@@ -120,6 +120,7 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/profiles",  # the names on "Who's brewing?" (#32)
         "/profiles/",  # the owner's language before anyone taps a name (#31)
         "/idle",  # the next scheduled brew and the beans left on the idle screen (#37)
+        "/guest/menu",  # the short menu Hakim picked for guests (#38)
     }
     # Everything else is the person who tapped their name (#32): their own recipes,
     # sync, usual, language, brews and cancels, all under /profiles/{id}.
@@ -132,6 +133,8 @@ def test_the_screen_only_calls_api_v1() -> None:
     # The person's own recipes, in the sort picked (#46).
     assert 'const path = sort === "name" ? "/recipes" : `/recipes?sort=${sort}`;' in script
     assert "await call(mine(path))" in script
+    # Hakim's guest menu settings (#38): his own path, one recipe at a time.
+    assert "call(mine(`/guest-menu/${encodeURIComponent(recipe.id)}`), { method })" in script
     assert "`/profiles/${encodeURIComponent(state.brew.profile)}/brews`" in script
     assert (
         "`/profiles/${encodeURIComponent(state.brew.profile)}/queue/${state.brew.requestId}`"

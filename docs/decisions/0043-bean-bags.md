@@ -8,7 +8,7 @@
 ## Decision
 
 - **A shared stock.** Beans belong to nobody's profile (decision 0017): every profile sees the same bags, and every profile's brews take from the same bag. A bag records who typed it in (`added_by`), only for the record.
-- **Three tables**, written by migration 0029 (after 0027):
+- **Three tables**, written by migration 0029 (after 0024):
   - `bean_bags`: name, origin, roast date, weight, price, the grams left, who added it and when.
   - `bean_draws`: one row per brew that took beans, with the bag and the grams. A brew takes at most once.
   - `bean_stock`: one row with the bag in use and the low level.

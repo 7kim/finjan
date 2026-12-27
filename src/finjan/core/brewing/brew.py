@@ -52,6 +52,7 @@ from finjan.core.brewing.history import (
 )
 from finjan.core.brewing.water import low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
+from finjan.core.guest.menu import brewing_profile_for
 from finjan.core.recipes import CheckedRecipe, RecipeRefusedError
 from finjan.core.sync.local import (
     DEFAULT_PROFILE,
@@ -239,8 +240,10 @@ class Brewer:
     # --- The steps --------------------------------------------------------
 
     def _checked_recipe(self, record: BrewRecord) -> CheckedRecipe:
+        # A guest brews the owner's copy of a recipe on the guest menu (#38).
+        owner = brewing_profile_for(self._engine, record.profile, record.account_recipe_id)
         try:
-            local = get_local_recipe(self._engine, record.account_recipe_id, record.profile)
+            local = get_local_recipe(self._engine, record.account_recipe_id, owner)
         except LocalRecipeNotFoundError:
             self._fail(
                 record,
@@ -249,7 +252,7 @@ class Brewer:
             )
         update_brew(self._engine, record.id, recipe_name=local.name)
         try:
-            return recipe_for_brewing(self._engine, record.account_recipe_id, record.profile)
+            return recipe_for_brewing(self._engine, record.account_recipe_id, owner)
         except RecipeNotBrewableError as err:
             self._fail(
                 record,

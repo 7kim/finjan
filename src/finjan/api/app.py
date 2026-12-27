@@ -48,6 +48,7 @@ from finjan.api.models import (
     BrewStart,
     CupRating,
     CupScore,
+    GuestMenu,
     Health,
     IdleScreenState,
     LanguageChoice,
@@ -84,6 +85,7 @@ from finjan.api.models import (
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
 from finjan.core.errors import ErrorCode, QrCodeUnreadableError
+from finjan.core.guest import GUEST_MENU_SIZE
 from finjan.core.hub import Hub
 from finjan.core.hub import RecipeList as CoreRecipeList
 from finjan.core.phones import Phone as CorePhone
@@ -1347,7 +1349,12 @@ def sign_out_this_phone(
 
 
 def _pi_start_responses() -> dict[int | str, dict[str, Any]]:
-    responses = documented(*_START_ERRORS, ErrorCode.PROFILE_NOT_FOUND, ErrorCode.PI_ONLY)
+    responses = documented(
+        *_START_ERRORS,
+        ErrorCode.PROFILE_NOT_FOUND,
+        ErrorCode.PI_ONLY,
+        ErrorCode.NOT_ON_GUEST_MENU,
+    )
     responses[202] = _start_responses()[202]
     return responses
 
@@ -1360,7 +1367,9 @@ def _pi_start_responses() -> dict[int | str, dict[str, Any]]:
     description="Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi "
     "itself). The same as `POST /brews`, with the queue, the ready check and the same "
     "`Idempotency-Key` rules, but the brew, its history and its activity log entry belong "
-    "to this profile, and the recipe is one of this profile's own synced recipes.",
+    "to this profile, and the recipe is one of this profile's own synced recipes. For the "
+    "guest (`/profiles/guest/brews`), the recipe is one on the guest menu instead: the "
+    "brew goes to the activity log and counts in nobody's history.",
     status_code=202,
     responses=_pi_start_responses(),
     dependencies=PI_ONLY,
@@ -1414,6 +1423,76 @@ def cancel_brew_request_for_profile(
 ) -> BrewRequest:
     view = hub.cancel_brew_request_at_the_pi(request_id, profile_id, source=source)
     return BrewRequest.from_core(view)
+
+
+# --- Guest mode (#38) -----------------------------------------------------------
+
+
+@router.get(
+    "/guest/menu",
+    operation_id="getGuestMenu",
+    tags=["guest"],
+    summary="The guest menu: the short list of recipes a guest brews from",
+    description="The recipes Hakim put on the guest menu, from his own synced recipes, in the "
+    "order he added them. A guest brews one on the Pi with `POST "
+    "/profiles/guest/brews`; the brew goes to the activity log and counts in nobody's "
+    "history. The menu shows no profile, history or setting.",
+    responses=documented(),
+)
+def get_guest_menu(hub: HubDep) -> GuestMenu:
+    return GuestMenu.from_core(hub.guest_menu(), GUEST_MENU_SIZE)
+
+
+_GUEST_MENU_ERRORS = (
+    ErrorCode.PROFILE_NOT_FOUND,
+    ErrorCode.OWNER_ONLY,
+    ErrorCode.PI_ONLY,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.put(
+    "/profiles/{profile_id}/guest-menu/{recipe_id}",
+    operation_id="addToGuestMenu",
+    tags=["guest"],
+    summary="Put one of the owner's recipes on the guest menu",
+    description="Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi itself), "
+    "and only for the owner, Hakim, after he tapped his name. The recipe must be one of his "
+    f"own synced recipes, and brewable. The menu holds at most {GUEST_MENU_SIZE}. Adding one "
+    "that is already on it is harmless. Answers with the menu as it now stands.",
+    responses=documented(
+        *_GUEST_MENU_ERRORS,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_NOT_BREWABLE,
+        ErrorCode.GUEST_MENU_FULL,
+    ),
+    dependencies=PI_ONLY,
+)
+def add_to_guest_menu(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId
+) -> GuestMenu:
+    return GuestMenu.from_core(
+        hub.add_to_guest_menu(profile_id, recipe_id, source=source), GUEST_MENU_SIZE
+    )
+
+
+@router.delete(
+    "/profiles/{profile_id}/guest-menu/{recipe_id}",
+    operation_id="removeFromGuestMenu",
+    tags=["guest"],
+    summary="Take a recipe off the guest menu",
+    description="Only from the Pi's own touchscreen, and only for the owner, as for adding "
+    "one. Harmless when the recipe isn't on the menu.",
+    responses=documented(*_GUEST_MENU_ERRORS),
+    dependencies=PI_ONLY,
+)
+def remove_from_guest_menu(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId
+) -> GuestMenu:
+    return GuestMenu.from_core(
+        hub.remove_from_guest_menu(profile_id, recipe_id, source=source), GUEST_MENU_SIZE
+    )
 
 
 @router.get(
