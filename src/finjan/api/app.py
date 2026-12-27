@@ -24,6 +24,7 @@ from finjan.api.log_view import install_log_view
 from finjan.api.models import (
     ActivityEntry,
     ActivityLog,
+    BackupState,
     Brew,
     BrewHistory,
     BrewQueueState,
@@ -575,6 +576,20 @@ def list_activity(
 ) -> ActivityLog:
     entries = hub.activity(profile=profile, surface=surface, limit=limit)
     return ActivityLog(entries=[ActivityEntry.from_core(entry) for entry in entries])
+
+
+@router.get(
+    "/backup",
+    operation_id="getBackupStatus",
+    tags=["hub"],
+    summary="The daily backup: failing or not, last good backup, newest runs",
+    description="The hub backs up its data once a day to the private backup repo (#48). "
+    "`failing` is true when the newest run failed; each run says why, as a stable code "
+    "and a message for a person.",
+    responses=documented(),
+)
+def get_backup_status(hub: HubDep) -> BackupState:
+    return BackupState.from_core(hub.backup_status())
 
 
 def _build(*, run_background: bool) -> FastAPI:

@@ -7,6 +7,12 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Daily backup (FR-50, NFR-11): once a day the hub exports its database as SQL text and a manifest, data only, and pushes one new commit to the private repo `7kim/finjan-backup`. It only ever adds commits: every git command goes through one gate that refuses force, delete, mirror and prune, and a rewritten history is never built on (#48).
+- A secret scan before every backup: the secrets file's values and anything shaped like a key or token stop the backup before anything is committed (#48).
+- `[backup] deploy_key` in the secrets file. The installer makes it once with `finjan-backup-key` and prints its public half, to add to the backup repo as a deploy key with write access, so it reaches only that repo (#48).
+- `backup_runs` (migration 0013), `GET /api/v1/backup`, and a warning on the Pi's log page when the newest backup failed; `finjan-backup` runs one by hand (#48).
+- Decision 0027 (#48).
+
 - Installer stage 2 (FR-47, NFR-08): `sudo ./deploy/pi/install.sh` installs Tailscale, adds the Pi to the tailnet as `finjan` and opens the hub to the tailnet and the home network only, behind its own nftables firewall. `--no-tailscale` leaves it out (#29).
 - `[tailscale] auth_key` in the secrets file. The installer asks for it once, on the Pi, and `finjan-tailscale-key` pipes it into `tailscale up`, so it is never on a command line or in a log (#29).
 - iPhone setup steps for Tailscale in docs/setup.md, and decision 0023 (#29).

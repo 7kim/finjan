@@ -1,4 +1,4 @@
-"""Secrets: xBloom logins, AI keys and the Tailscale auth key, kept in one file on the Pi (NFR-10).
+"""Secrets: xBloom logins, AI keys, the Tailscale auth key and the backup key, in one file (NFR-10).
 
 The file lives outside the code folder, belongs to the hub's own user and
 can be read by nobody else. See ``docs/decisions/0007-secrets-file.md``.
@@ -27,7 +27,7 @@ from finjan.core.secrets.loader import (
     default_secrets_path,
     load_secrets,
 )
-from finjan.core.secrets.model import AiKeys, Secrets, TailscaleKeys, XBloomLogin
+from finjan.core.secrets.model import AiKeys, BackupKeys, Secrets, TailscaleKeys, XBloomLogin
 from finjan.core.secrets.redaction import (
     install_log_redaction,
     redact,
@@ -42,6 +42,7 @@ __all__ = [
     "SECRETS_FILE_NAME",
     "SECRETS_PATH_ENV",
     "AiKeys",
+    "BackupKeys",
     "Secret",
     "Secrets",
     "SecretsError",

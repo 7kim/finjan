@@ -45,7 +45,7 @@ gitleaks runs before every commit and in CI. If it stops a commit, take the secr
 
 ## The secrets file
 
-xBloom passwords, AI keys and the Tailscale auth key live in one file, by default `~/.config/finjan/secrets.toml` (or `$XDG_CONFIG_HOME/finjan/secrets.toml`). Set `FINJAN_SECRETS_PATH` to use another file. [secrets.example.toml](secrets.example.toml) shows the layout. To make one:
+xBloom passwords, AI keys, the Tailscale auth key and the backup key live in one file, by default `~/.config/finjan/secrets.toml` (or `$XDG_CONFIG_HOME/finjan/secrets.toml`). Set `FINJAN_SECRETS_PATH` to use another file. [secrets.example.toml](secrets.example.toml) shows the layout. To make one:
 
 ```sh
 install -d -m 700 ~/.config/finjan
@@ -193,3 +193,16 @@ sudo nft list table inet finjan
 ```
 
 **Taking it out:** `sudo ./deploy/pi/install.sh --no-tailscale` puts the hub back on the Pi only and removes the firewall. Tailscale stays installed and logged in; `sudo tailscale logout` takes the Pi off the tailnet.
+
+### The daily backup
+
+Once a day the hub pushes its data to the private repo `7kim/finjan-backup` (FR-50, #48): the database as SQL text, `finjan.sql`, and a `manifest.json`. Never code or secrets: a secret scan runs first, and stops the backup if it finds anything. It only ever adds commits, and never force-pushes. A failed backup shows in red at the top of the log page (`/log`), in `GET /api/v1/backup`, and in `journalctl -u finjan-hub`. See [decision 0027](decisions/0027-daily-backup.md).
+
+**Once (Hakim):**
+
+1. On GitHub, create a new **private** repository named `finjan-backup` under `7kim`. It can be empty.
+2. Run the installer on the Pi. It makes the Pi's backup key and ends by printing a line that starts with `ssh-ed25519` and ends with `finjan-pi-backup`. That line is the public half and is safe to copy. The private half stays in the Pi's secrets file. To print the line again: `sudo -u finjan env HOME=/var/lib/finjan /opt/finjan/venv/bin/finjan-backup-key`.
+3. In the repo on GitHub, open **Settings > Deploy keys > Add deploy key**. Title it `Finjan Pi`, paste the line, tick **Allow write access**, and choose **Add key**. A deploy key reaches only this repo.
+4. Check it on the Pi, with a backup now: `sudo -u finjan env HOME=/var/lib/finjan /opt/finjan/venv/bin/finjan-backup`. It prints the commit it pushed; the repo on GitHub shows it.
+
+**Checking it** (the test in #48): run `finjan-backup` twice and see two commits on GitHub, each with only `finjan.sql` and `manifest.json`. GitHub's SSH host keys are pinned in `src/finjan/core/backup/github_known_hosts`; their fingerprints are in decision 0027, to compare with [GitHub's published list](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
