@@ -15,11 +15,12 @@ from fastapi import FastAPI
 
 import finjan.main as hub_main
 from finjan.core.hub import Hub
+from finjan.core.machine import DriverMachineStatus, NoMachineDriver
 from finjan.core.secrets import EXIT_CONFIG, uninstall_log_redaction
 from finjan.core.secrets.loader import SECRETS_PATH_ENV
 from finjan.core.storage import create_db_engine
 from finjan.core.storage.database import DATABASE_PATH_ENV
-from finjan.main import DEFAULT_HOST, DEFAULT_PORT, Address, listen_address
+from finjan.main import DEFAULT_HOST, DEFAULT_PORT, Address, listen_address, machine_source
 
 FAKE_PASSWORD = "fake-xbloom-pass-0001"
 GOOD_FILE = f"""
@@ -60,6 +61,22 @@ def test_bad_port_stops_with_exit_78(port: str, capsys: pytest.CaptureFixture[st
     assert "FINJAN_PORT" in capsys.readouterr().err
 
 
+def test_no_machine_by_default() -> None:
+    assert isinstance(machine_source({}), NoMachineDriver)
+    assert isinstance(machine_source({"FINJAN_MACHINE": "none"}), NoMachineDriver)
+
+
+def test_simulator_machine() -> None:
+    assert isinstance(machine_source({"FINJAN_MACHINE": "Simulator"}), DriverMachineStatus)
+
+
+def test_unknown_machine_stops_with_exit_78(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        machine_source({"FINJAN_MACHINE": "toaster"})
+    assert caught.value.code == EXIT_CONFIG
+    assert "FINJAN_MACHINE" in capsys.readouterr().err
+
+
 def test_bad_secrets_file_stops_the_hub_before_anything_else(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -82,6 +99,7 @@ def test_main_loads_secrets_and_redaction_first_then_serves_the_api(
     monkeypatch.setenv(DATABASE_PATH_ENV, str(tmp_path / "data" / "finjan.sqlite3"))
     monkeypatch.delenv("FINJAN_HOST", raising=False)
     monkeypatch.delenv("FINJAN_PORT", raising=False)
+    monkeypatch.delenv("FINJAN_MACHINE", raising=False)
     seen: dict[str, Any] = {}
 
     def engine_after_redaction(*args: Any) -> Any:  # noqa: ANN401 - passes through

@@ -8,9 +8,14 @@ from sqlalchemy import Engine
 import finjan
 from finjan.core.errors import ErrorCode, SyncFailedError
 from finjan.core.hub import Hub
-from finjan.core.machine import MachineStatus, NoMachineDriver
+from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
 from finjan.core.storage import migrate
 from finjan.core.sync import LocalRecipeNotFoundError, SyncResult, SyncTrigger
+from finjan.driver.firmware import TESTED_FIRMWARE
+from finjan.driver.interface import LinkState
+from finjan.driver.interface import MachineState as DriverMachineState
+from finjan.driver.interface import MachineStatus as DriverStatus
+from finjan.driver.simulator import SimulatedDriver
 from tests.fake_hub import FakeSync, seeded_hub
 
 
@@ -102,3 +107,42 @@ def test_run_background_runs_the_sync_timer(engine: Engine) -> None:
 
     asyncio.run(run_briefly())
     assert sync.timer_cancelled
+
+
+# --- Machine status from a driver -------------------------------------------
+
+
+class BusyDriver(SimulatedDriver):
+    """The simulator, reporting the machine busy with the link up."""
+
+    def status(self) -> DriverStatus:
+        return DriverStatus(
+            link=LinkState.CONNECTED,
+            firmware_version=TESTED_FIRMWARE,
+            machine_state=DriverMachineState.BUSY,
+        )
+
+
+def test_driver_status_before_any_connect() -> None:
+    status = asyncio.run(DriverMachineStatus(SimulatedDriver()).machine_status())
+    assert status == MachineStatus(connected=False, firmware=None, busy=False)
+
+
+def test_driver_status_while_connected_to_the_simulator() -> None:
+    driver = SimulatedDriver()
+
+    async def connect_and_read() -> MachineStatus:
+        await driver.connect()
+        try:
+            return await DriverMachineStatus(driver).machine_status()
+        finally:
+            await driver.disconnect()
+
+    status = asyncio.run(connect_and_read())
+    assert status == MachineStatus(connected=True, firmware=TESTED_FIRMWARE, busy=False)
+
+
+def test_driver_status_busy() -> None:
+    status = asyncio.run(DriverMachineStatus(BusyDriver()).machine_status())
+    assert status.busy
+    assert status.connected
