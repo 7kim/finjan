@@ -46,6 +46,12 @@
       <section id="home" class="view" hidden>
         <h2 id="hello" dir="auto"></h2>
         <p id="machine" class="note" role="status" aria-live="polite" data-i18n="machine.checking">Checking the machine…</p>
+        <div class="panel usual">
+          <h3 data-i18n="app.usual">Your usual</h3>
+          <p id="usual-name" class="usual-name" dir="auto"></p>
+          <p id="usual-note" class="note"></p>
+          <button id="brew" class="button primary" type="button" data-i18n="pi.brew">Brew</button>
+        </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
@@ -56,6 +62,31 @@
             <button id="signout-no" class="button secondary" type="button" data-i18n="app.signout_no">Keep me signed in</button>
           </div>
         </div>
+      </section>
+
+      <section id="check" class="view" hidden>
+        <h2 id="check-title"></h2>
+        <p id="check-recipe" class="usual-name" dir="auto"></p>
+        <p class="note" data-i18n="view.asking_message">Put in fresh beans, a filter, water and a cup, then tick each one.</p>
+        <fieldset class="ticks">
+          <label class="tick" for="ready-beans"><input id="ready-beans" type="checkbox" name="ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
+          <label class="tick" for="ready-filter"><input id="ready-filter" type="checkbox" name="ready" value="filter"> <span data-i18n="ready.filter">A filter in the dripper</span></label>
+          <label class="tick" for="ready-water"><input id="ready-water" type="checkbox" name="ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
+          <label class="tick" for="ready-cup"><input id="ready-cup" type="checkbox" name="ready" value="cup"> <span data-i18n="ready.cup">A cup under the dripper</span></label>
+        </fieldset>
+        <p id="check-note" class="note" role="status" aria-live="polite" hidden></p>
+        <button id="check-brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
+        <button id="check-skip" class="button secondary" type="button" data-i18n="pi.skip">Skip the check this once</button>
+        <button id="check-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+      </section>
+
+      <section id="progress" class="view" hidden>
+        <h2 id="result-title"></h2>
+        <p id="result-recipe" class="usual-name" dir="auto"></p>
+        <p id="result-message" role="status" aria-live="polite"></p>
+        <p id="result-detail" class="note" dir="auto" hidden></p>
+        <button id="brew-retry" class="button primary" type="button" data-i18n="action.try_again" hidden>Try again</button>
+        <button id="done" class="button secondary" type="button" hidden></button>
       </section>
 
       <section id="problem" class="view" hidden>
