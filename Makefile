@@ -1,5 +1,5 @@
 # One command runs every check that CI runs: `make check`.
-.PHONY: install check lint format-check types layers test screen format openapi
+.PHONY: install check lint format-check types layers test screen installer format openapi
 
 install:
 	uv sync --locked
@@ -27,6 +27,11 @@ screen:
 	node --check src/finjan/api/pi_screen/screen.js
 	node --check src/finjan/api/pi_screen/logic.js
 	node --test 'tests/screen/*.test.mjs'
+
+# The Pi installer (#21): shellcheck, then a dry run in a Debian container. Needs Docker.
+installer:
+	shellcheck deploy/pi/install.sh deploy/pi/finjan-screen tests/installer/*.sh
+	tests/installer/run_in_container.sh
 
 format:
 	uv run ruff format .
