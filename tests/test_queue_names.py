@@ -69,6 +69,8 @@ def wait_until_idle(client: TestClient) -> None:
 
 
 def test_two_people_and_a_guest_see_names_and_places(client: TestClient) -> None:
+    # A guest brews only from the menu Hakim picked (#38).
+    assert client.put(f"{API_PREFIX}/profiles/{HAKIM}/guest-menu/r-1").status_code == 200
     running = ask(client, HAKIM, "hakim-1")
     brother = ask(client, BROTHER, "brother-1")
     guest = ask(client, GUEST, "guest-1")
