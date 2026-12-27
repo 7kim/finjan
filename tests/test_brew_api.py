@@ -147,8 +147,10 @@ def test_the_machine_is_busy_while_the_queue_runs_a_brew(
 
 def test_history_keeps_each_failure_with_its_reason(seeded: SeededHub, client: TestClient) -> None:
     seeded.studio.water_low = True
+    # Brewed anyway past the low-water warning (#39), so the machine's refusal shows.
+    anyway = {**READY_BODY, "brew_on_low_water": True}
     refused = client.post(
-        BREWS, json={"recipe_id": "r-1", "ready": READY_BODY}, headers={"Idempotency-Key": KEY}
+        BREWS, json={"recipe_id": "r-1", "ready": anyway}, headers={"Idempotency-Key": KEY}
     )
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "low_water"
