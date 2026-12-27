@@ -1,6 +1,6 @@
 # Setup
 
-How to get a working copy of the Finjan hub on a development machine (Fedora or any Linux, macOS, or Windows with WSL). Installing on the Pi comes with the stage 1 installer (#21).
+How to get a working copy of the Finjan hub on a development machine (Fedora or any Linux, macOS, or Windows with WSL). Installing on the Pi is in [Installing on the Pi](#installing-on-the-pi).
 
 ## What you need
 
@@ -104,7 +104,7 @@ No credits or license files are needed, because Finjan stays private (R-11). See
 FINJAN_MACHINE=simulator uv run finjan-hub
 ```
 
-Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk mode opens the same address on the 5-inch Touch Display 2 (the installer sets that up, #21). The screen is touch only and loads nothing from the internet. Its files are in `src/finjan/api/pi_screen/`, with no build step; it calls only API v1.
+Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk mode opens the same address on the 5-inch Touch Display 2 (the installer sets that up, see [Installing on the Pi](#installing-on-the-pi)). The screen is touch only and loads nothing from the internet. Its files are in `src/finjan/api/pi_screen/`, with no build step; it calls only API v1.
 
 Its scripts have their own tests, run with Node 22 or later:
 
@@ -114,3 +114,40 @@ make screen   # node --check and node --test 'tests/screen/*.test.mjs'
 
 `make check` runs them too, and CI runs them in the `Pi touchscreen scripts` job. See [decision 0020](decisions/0020-basic-pi-touchscreen.md).
 
+## Installing on the Pi
+
+One command turns a freshly flashed Raspberry Pi into a running hub that starts on boot (#21). Flash **Raspberry Pi OS Lite (64-bit)**: the desktop's login screen can take the display from the touchscreen. Then, on the Pi:
+
+```sh
+sudo apt install -y git
+git clone https://github.com/7kim/finjan.git
+cd finjan
+sudo ./deploy/pi/install.sh
+```
+
+The repo is private, so git asks for your GitHub login or a token. The installer:
+
+1. installs the packages the hub needs (Python, BlueZ, and cage and Chromium for the screen),
+2. makes the `finjan` user, which runs the hub (home `/var/lib/finjan`, in the `bluetooth` group), and the `finjan-screen` user, which runs the screen and can't read the secrets,
+3. copies the hub to `/opt/finjan` and installs it from `uv.lock`, with no dev tools; the code belongs to root,
+4. asks for Hakim's xBloom email and password and writes them to `/var/lib/finjan/.config/finjan/secrets.toml` (mode 600). The password isn't shown, and the login stays on the Pi,
+5. writes `/etc/finjan/hub.env` for settings with no secrets (`FINJAN_MACHINE`, `FINJAN_PORT`, `FINJAN_HOST`),
+6. installs and starts `finjan-hub.service` and `finjan-screen.service`, both on boot.
+
+`sudo ./deploy/pi/install.sh --no-screen` sets up the hub alone. Stage 2 (Tailscale, the daily backup and the restore test) is not in it yet (#6).
+
+**Running it again is safe.** It updates the code and dependencies, keeps the secrets file and `hub.env` as they are, and restarts the hub. To update the hub: `git pull`, then run it again. To change the xBloom login, edit the secrets file as `finjan` (`sudo -u finjan nano /var/lib/finjan/.config/finjan/secrets.toml`), or move it away and run the installer again.
+
+**Checking it:**
+
+```sh
+systemctl status finjan-hub finjan-screen
+journalctl -u finjan-hub -f
+sudo -u finjan env HOME=/var/lib/finjan /opt/finjan/venv/bin/finjan-secrets-check
+```
+
+The hub restarts by itself 5 seconds after a crash, with no limit. A bad secrets file stops it with exit code 78 and one line in the journal saying how to fix it; it isn't restarted. Fix the file, then `sudo systemctl restart finjan-hub`.
+
+Until the real machine is wired in, the hub reports no machine. To try the whole flow with the simulated xBloom Studio, put `FINJAN_MACHINE=simulator` in `/etc/finjan/hub.env` and restart the hub.
+
+**Testing the installer without a Pi:** `make installer` runs shellcheck on the scripts, then runs the installer four times in a fresh Debian container with a fake login and checks the result. It needs Docker, and CI runs it in the `Pi installer dry run` job. The units and scripts are in `deploy/pi/`. See [decision 0021](decisions/0021-stage-1-installer.md).
