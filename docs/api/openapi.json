@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Finjan hub API",
-    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n\nA brew request carries an `Idempotency-Key` header. A retry with the same key\ngets the same request back and never brews twice.\n\nThe running brew's pour, weight and time left stream live from\n`/live-brew/stream` as server-sent events.\n",
+    "description": "The Finjan hub's API, version 1. Every surface (the Pi touchscreen, the iPhone\nweb app and later the MCP server) uses it, and it calls only the hub's core\nactions, never the machine driver.\n\nEvery error has the same shape: `{\"error\": {\"code\", \"message\", \"details\"}}`,\nwith a stable `code` and a plain `message`.\n\nA brew request carries an `Idempotency-Key` header. A retry with the same key\ngets the same request back and never brews twice.\n\nThe running brew's pour, weight and time left stream live from\n`/live-brew/stream` as server-sent events.\n\nEvery request that changes something says where it came from: a\n`Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved.\nEach such request writes one entry to the activity log, read at `/activity`.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -174,6 +174,36 @@
         "summary": "Sync the recipes now",
         "description": "Waits for a timed sync already running, then syncs. When it fails, the local recipes are unchanged and still brew.",
         "operationId": "syncRecipesNow",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -181,6 +211,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SyncOutcome"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -230,6 +270,34 @@
               "title": "Idempotency-Key"
             },
             "description": "A key the client makes up for this brew, such as a UUID. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "requestBody": {
@@ -285,7 +353,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `recipe_outside_limits`, `recipe_not_supported`, `idempotency_key_reused`, `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `recipe_outside_limits`, `recipe_not_supported`, `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`",
             "content": {
               "application/json": {
                 "schema": {
@@ -508,6 +576,34 @@
               "title": "Request Id"
             },
             "description": "The queue's id for the brew request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "responses": {
@@ -542,7 +638,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
             "content": {
               "application/json": {
                 "schema": {
@@ -748,6 +844,34 @@
               "title": "Profile Id"
             },
             "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "requestBody": {
@@ -792,7 +916,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
             "content": {
               "application/json": {
                 "schema": {
@@ -832,6 +956,34 @@
               "title": "Profile Id"
             },
             "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "responses": {
@@ -866,7 +1018,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
             "content": {
               "application/json": {
                 "schema": {
@@ -922,6 +1074,34 @@
               "title": "Recipe Id"
             },
             "description": "The recipe's id in the xBloom account."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "responses": {
@@ -956,7 +1136,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1010,6 +1190,34 @@
               "title": "Recipe Id"
             },
             "description": "The recipe's id in the xBloom account."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "responses": {
@@ -1044,7 +1252,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1087,6 +1295,34 @@
               "title": "Profile Id"
             },
             "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "requestBody": {
@@ -1131,7 +1367,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1342,6 +1578,34 @@
               "title": "Profile Id"
             },
             "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
           }
         ],
         "responses": {
@@ -1376,7 +1640,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1493,10 +1757,275 @@
           }
         }
       }
+    },
+    "/api/v1/activity": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "The activity log, newest first",
+        "description": "Every action that changed something: what, when, for which profile, from which surface and which AI, and whether it worked or the code it failed with. Filter by profile, by surface, or both. The guest's actions are here too.",
+        "operationId": "listActivity",
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this profile's entries.",
+              "title": "Profile"
+            },
+            "description": "Only this profile's entries."
+          },
+          {
+            "name": "surface",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Surface"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this surface's entries.",
+              "title": "Surface"
+            },
+            "description": "Only this surface's entries."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "How many entries to return.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "How many entries to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityLog"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ActivityAction": {
+        "type": "string",
+        "enum": [
+          "brew_requested",
+          "brew_request_cancelled",
+          "recipes_synced",
+          "usual_set",
+          "usual_cleared",
+          "favourite_added",
+          "favourite_removed",
+          "language_set"
+        ],
+        "title": "ActivityAction",
+        "description": "Every core action that writes an entry."
+      },
+      "ActivityEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The entry's id. Newer entries have higher ids."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When the action ended, in UTC."
+          },
+          "action": {
+            "$ref": "#/components/schemas/ActivityAction",
+            "description": "What was asked for."
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "description": "The profile the action was for, such as `hakim`."
+          },
+          "surface": {
+            "$ref": "#/components/schemas/Surface",
+            "description": "Where it was asked for, as the request said."
+          },
+          "ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiName"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI involved, as the request said; `null` where none was."
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "True when the action did what was asked."
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "description": "`done`, or the stable error code the action failed with, such as `not_on_standby`."
+          },
+          "recipe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Id",
+            "description": "The recipe the action was about, if any."
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "The brew queue's id for a brew request the action made or cancelled."
+          },
+          "brew_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brew Id",
+            "description": "The brew in history, once the request has one. A request that waited in the queue gets it when its turn comes."
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "One short value more, such as the language set."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "action",
+          "profile",
+          "surface",
+          "ai",
+          "ok",
+          "outcome",
+          "recipe_id",
+          "request_id",
+          "brew_id",
+          "detail"
+        ],
+        "title": "ActivityEntry",
+        "description": "One core action: what was done, when, for which profile, from which surface and,\nwhere an AI was involved, which AI."
+      },
+      "ActivityLog": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "ActivityLog",
+        "description": "The activity log, newest first."
+      },
+      "AiName": {
+        "type": "string",
+        "enum": [
+          "gemini",
+          "openai",
+          "claude",
+          "codex"
+        ],
+        "title": "AiName",
+        "description": "The AI involved in an action, as the surface names it."
+      },
       "Brew": {
         "properties": {
           "id": {
@@ -1528,7 +2057,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/BrewStatus",
-            "description": "`requested`, `started` (running), `finished`, `stopped` or `failed`."
+            "description": "`requested`, `started` (running), `finished`, `stopped`, `failed`, or `interrupted`: the hub restarted, as after a power cut, before the brew ended, so how it ended is unknown. An interrupted brew is never resumed or retried."
           },
           "ok": {
             "type": "boolean",
@@ -1556,7 +2085,7 @@
               }
             ],
             "title": "Message",
-            "description": "What the person was shown for a failure or a stop; `null` for a good brew."
+            "description": "What the person was shown for a failure, a stop or an interruption; `null` for a good brew."
           },
           "stop_reason": {
             "anyOf": [
@@ -1667,7 +2196,7 @@
               }
             ],
             "title": "Ended At",
-            "description": "When it finished, stopped or failed (UTC); `null` while it runs."
+            "description": "When it finished, stopped or failed, or when the hub found it interrupted on its next start (UTC); `null` while it runs."
           }
         },
         "additionalProperties": false,
@@ -1876,7 +2405,8 @@
           "started",
           "finished",
           "stopped",
-          "failed"
+          "failed",
+          "interrupted"
         ],
         "title": "BrewStatus",
         "description": "How far a brew got."
@@ -1946,6 +2476,7 @@
           "brew_not_found",
           "profile_not_found",
           "profile_keeps_nothing",
+          "invalid_activity_source",
           "no_xbloom_account",
           "invalid_request",
           "not_found",
@@ -2821,6 +3352,20 @@
         ],
         "title": "StopReason",
         "description": "Why Finjan itself stopped a brew, or tried to."
+      },
+      "Surface": {
+        "type": "string",
+        "enum": [
+          "pi",
+          "iphone",
+          "gahwaji",
+          "mcp",
+          "widget",
+          "alexa",
+          "schedule"
+        ],
+        "title": "Surface",
+        "description": "Where a person asked for an action. Every request names its own; none is guessed."
       },
       "SyncOutcome": {
         "properties": {

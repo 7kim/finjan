@@ -14,12 +14,19 @@ request back and never asks for a second brew (decision 0016).
 
 Profiles (#26) are Hakim, his brother and a guest (decision 0017). Each keeps
 its own favourites, usual, language and history; the guest keeps nothing.
+
+Every action that changes something writes exactly one entry to the activity
+log (#27, decision 0018): what, when, for which profile, from which surface and
+which AI, and whether it worked or the code it failed with. Each such action
+takes the request's :class:`~finjan.core.activity.ActivitySource`, so the
+surface and the AI are never guessed.
 """
 
 import asyncio
+import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import NoReturn, Protocol
 
@@ -27,6 +34,17 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import NoResultFound
 
 from finjan.core.about import HubInfo, hub_info
+from finjan.core.activity import (
+    DONE,
+    ActivityAction,
+    ActivityEntry,
+    ActivitySource,
+    NewEntry,
+    Surface,
+    list_activity,
+    note_brew,
+    record_activity,
+)
 from finjan.core.brewing import Brewer, BrewFailure, BrewRecord, BrewStatus, get_brew, list_brews
 from finjan.core.brewing.keys import BrewKey, find_key, next_request_id, save_brew_id, save_key
 from finjan.core.brewing.live import LiveBrew, LiveStatus
@@ -42,9 +60,11 @@ from finjan.core.brewing.queue import (
 from finjan.core.errors import (
     BrewNotFoundError,
     BrewNotStartedError,
+    CoreError,
     ErrorCode,
     IdempotencyKeyReusedError,
     NoMachineError,
+    ProfileNotFoundError,
     SyncFailedError,
 )
 from finjan.core.machine import MachineStatus, MachineStatusSource
@@ -75,8 +95,16 @@ from finjan.driver.interface import MachineDriver
 
 log = logging.getLogger(__name__)
 
-RESTARTED_MESSAGE = "Finjan restarted before this brew's turn came, so it didn't start. Ask again."
-"""What a retry gets for a keyed request that the queue lost in a hub restart."""
+RESTARTED_MESSAGE = (
+    "Finjan restarted before this brew started. If it had just reached the machine, "
+    "your history shows it as interrupted. Check the machine, then ask again."
+)
+"""What a retry gets for a keyed request that the queue lost in a hub restart.
+
+Usually the request was still waiting its turn. In the moment between its turn
+and the machine's answer, the brew may have reached the machine: that brew is
+in history as interrupted (#40), and is never resumed or retried.
+"""
 
 START_FAILURES: dict[BrewFailure, ErrorCode] = {
     BrewFailure.NO_LOCAL_COPY: ErrorCode.RECIPE_NOT_FOUND,
@@ -140,6 +168,20 @@ class QueueView:
         return self.running is not None
 
 
+@dataclass
+class _Logged:
+    """What an action fills in for its log entry while it runs."""
+
+    recipe_id: str | None = None
+    request_id: int | None = None
+    brew_id: int | None = None
+    detail: str | None = None
+    skip: bool = False
+    """True when the action turned out to do nothing new, such as a replayed key."""
+    entry: ActivityEntry | None = field(default=None, init=False)
+    """The entry once it is written."""
+
+
 class RecipeSync(Protocol):
     """The recipe sync, as the hub drives it: :class:`~finjan.core.profiles.ProfileSyncs`.
 
@@ -195,6 +237,8 @@ class Hub:
         self._live = live or LiveBrew(None)
         """The running brew's live status (#35). Idle for good with no machine."""
         self._noting: set[asyncio.Task[None]] = set()
+        self._waiting_entries: dict[int, int] = {}
+        """Log entry ids of brew requests still waiting for their brew, by request id."""
 
     def info(self) -> HubInfo:
         """The hub's version and the xbloom-py version it runs on."""
@@ -230,23 +274,33 @@ class Hub:
             last_sync=last_sync_run(self._engine, profile_id),
         )
 
-    async def sync_now(self, profile_id: str | None = None) -> SyncResult:
+    async def sync_now(
+        self, profile_id: str | None = None, *, source: ActivitySource
+    ) -> SyncResult:
         """Sync a profile's recipes now, for a person who asked. Hakim's by default.
 
         Raises :class:`~finjan.core.errors.SyncFailedError` with the reason when
         the run fails. The local copies are unchanged then, and still brew.
         Raises the profile's errors (not found, the guest, no xBloom account)
-        before any sync starts.
+        before any sync starts. Either way, the log gets one entry, for the
+        profile synced.
         """
-        result = await self._sync.sync_now(self._profile if profile_id is None else profile_id)
-        if not result.ok:
-            raise SyncFailedError(result.error or "The reason wasn't recorded.")
-        return result
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(ActivityAction.RECIPES_SYNCED, source, profile):
+            result = await self._sync.sync_now(profile)
+            if not result.ok:
+                raise SyncFailedError(result.error or "The reason wasn't recorded.")
+            return result
 
     # --- Brewing (#19) -----------------------------------------------------
 
     async def start_brew(
-        self, recipe_id: str, key: str, profile: str = DEFAULT_PROFILE
+        self,
+        recipe_id: str,
+        key: str,
+        profile: str = DEFAULT_PROFILE,
+        *,
+        source: ActivitySource,
     ) -> StartedBrewRequest:
         """Ask for a brew of a synced recipe, once for each idempotency key.
 
@@ -255,6 +309,9 @@ class Hub:
         for nothing. When the request's turn comes at once, this returns once
         the machine has started the brew.
 
+        A new request writes one log entry, whether it starts, waits or fails.
+        A retry with a kept key writes none: it asks for nothing new.
+
         Raises:
             ProfileNotFoundError: Finjan has no such profile.
             IdempotencyKeyReusedError: The key already asked for another recipe.
@@ -262,24 +319,30 @@ class Hub:
                 with the code for why. A retry with the key gets the same error.
             NoMachineError: The hub has no machine to brew on.
         """
-        queue = self._brewing()
         require_profile(self._engine, profile)
-        now = self._clock()
-        kept = find_key(self._engine, profile, key, now)
-        if kept is not None:
-            if kept.account_recipe_id != recipe_id:
-                raise IdempotencyKeyReusedError(kept.account_recipe_id)
-            view = await self._settled(self._kept_request(queue, kept))
-            return StartedBrewRequest(view=view, replayed=True)
-        # Hear the machine before the brew can start, so no reading is missed.
-        self._live.listen()
-        # Nothing awaits between the look-up and the save, so two requests with
-        # one key can't both get here.
-        ticket = queue.request(recipe_id, profile)
-        save_key(self._engine, profile, key, recipe_id, ticket.request_id, now)
-        self._note_brew_when_started(ticket)
-        view = await self._settled(queue.get(ticket.request_id))
-        return StartedBrewRequest(view=view, replayed=False)
+        with self._logged(
+            ActivityAction.BREW_REQUESTED, source, profile, _Logged(recipe_id=recipe_id)
+        ) as logged:
+            queue = self._brewing()
+            now = self._clock()
+            kept = find_key(self._engine, profile, key, now)
+            if kept is not None:
+                if kept.account_recipe_id != recipe_id:
+                    raise IdempotencyKeyReusedError(kept.account_recipe_id)
+                logged.skip = True
+                view = await self._settled(self._kept_request(queue, kept))
+                return StartedBrewRequest(view=view, replayed=True)
+            # Hear the machine before the brew can start, so no reading is missed.
+            self._live.listen()
+            # Nothing awaits between the look-up and the save, so two requests with
+            # one key can't both get here.
+            ticket = queue.request(recipe_id, profile)
+            logged.request_id = ticket.request_id
+            save_key(self._engine, profile, key, recipe_id, ticket.request_id, now)
+            self._note_brew_when_started(ticket)
+            view = await self._settled(queue.get(ticket.request_id))
+            logged.brew_id = None if view.brew is None else view.brew.id
+            return StartedBrewRequest(view=view, replayed=False)
 
     def brew_queue(self) -> QueueView:
         """The busy state and the queue, as they stand now. Empty with no machine."""
@@ -301,15 +364,24 @@ class Hub:
         return self._view(self._queue.get(request_id))
 
     def cancel_brew_request(
-        self, request_id: int, profile: str = DEFAULT_PROFILE
+        self,
+        request_id: int,
+        profile: str = DEFAULT_PROFILE,
+        *,
+        source: ActivitySource,
     ) -> BrewRequestView:
         """Take a waiting brew request out of the queue. Only its maker may.
 
         Raises the queue's errors, each with its code: not found, not yours, not waiting.
         """
-        if self._queue is None:
-            raise RequestNotFoundError(request_id)
-        return self._view(self._queue.cancel(request_id, profile))
+        with self._logged(
+            ActivityAction.BREW_REQUEST_CANCELLED, source, profile, _Logged(request_id=request_id)
+        ) as logged:
+            if self._queue is None:
+                raise RequestNotFoundError(request_id)
+            view = self._view(self._queue.cancel(request_id, profile))
+            logged.recipe_id = view.request.account_recipe_id
+            return view
 
     def brews(self, limit: int = 50) -> list[BrewRecord]:
         """Brew history, newest first, for everyone: each brew's result or reason."""
@@ -332,29 +404,46 @@ class Hub:
         """One profile. Raises :class:`~finjan.core.errors.ProfileNotFoundError`."""
         return get_profile(self._engine, profile_id)
 
-    def set_usual(self, profile_id: str, recipe_id: str) -> Profile:
+    def set_usual(self, profile_id: str, recipe_id: str, *, source: ActivitySource) -> Profile:
         """Make one of the profile's own brewable synced recipes its usual.
 
         Raises the profile's errors (not found, the guest) and the recipe's
         (no local copy for this profile, not brewable), each with its code.
         """
-        return set_usual(self._engine, profile_id, recipe_id)
+        with self._logged(
+            ActivityAction.USUAL_SET, source, profile_id, _Logged(recipe_id=recipe_id)
+        ):
+            return set_usual(self._engine, profile_id, recipe_id)
 
-    def clear_usual(self, profile_id: str) -> Profile:
+    def clear_usual(self, profile_id: str, *, source: ActivitySource) -> Profile:
         """Leave the profile with no usual."""
-        return clear_usual(self._engine, profile_id)
+        with self._logged(ActivityAction.USUAL_CLEARED, source, profile_id):
+            return clear_usual(self._engine, profile_id)
 
-    def add_favourite(self, profile_id: str, recipe_id: str) -> Profile:
+    def add_favourite(self, profile_id: str, recipe_id: str, *, source: ActivitySource) -> Profile:
         """Mark one of the profile's own synced recipes as a favourite. Twice is harmless."""
-        return add_favourite(self._engine, profile_id, recipe_id, clock=self._clock)
+        with self._logged(
+            ActivityAction.FAVOURITE_ADDED, source, profile_id, _Logged(recipe_id=recipe_id)
+        ):
+            return add_favourite(self._engine, profile_id, recipe_id, clock=self._clock)
 
-    def remove_favourite(self, profile_id: str, recipe_id: str) -> Profile:
+    def remove_favourite(
+        self, profile_id: str, recipe_id: str, *, source: ActivitySource
+    ) -> Profile:
         """Take a recipe off the profile's favourites. Harmless when it isn't one."""
-        return remove_favourite(self._engine, profile_id, recipe_id)
+        with self._logged(
+            ActivityAction.FAVOURITE_REMOVED, source, profile_id, _Logged(recipe_id=recipe_id)
+        ):
+            return remove_favourite(self._engine, profile_id, recipe_id)
 
-    def set_language(self, profile_id: str, language: Language) -> Profile:
+    def set_language(
+        self, profile_id: str, language: Language, *, source: ActivitySource
+    ) -> Profile:
         """Set the language of the profile's screens and messages (NFR-16)."""
-        return set_language(self._engine, profile_id, language)
+        with self._logged(
+            ActivityAction.LANGUAGE_SET, source, profile_id, _Logged(detail=language.value)
+        ):
+            return set_language(self._engine, profile_id, language)
 
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""
@@ -370,6 +459,85 @@ class Hub:
     def watch_live_status(self) -> AsyncIterator[LiveStatus]:
         """The live status now, then each change, for as long as the caller listens."""
         return self._live.watch()
+
+    # --- The activity log (#27) -------------------------------------------
+
+    def activity(
+        self,
+        *,
+        profile: str | None = None,
+        surface: Surface | None = None,
+        limit: int = 50,
+    ) -> list[ActivityEntry]:
+        """The activity log, newest first, for one profile or surface or both when given.
+
+        The guest's entries are in it too (FR-06). Raises
+        :class:`~finjan.core.errors.ProfileNotFoundError` for an unknown profile.
+        """
+        if profile is not None:
+            require_profile(self._engine, profile)
+        return list_activity(self._engine, profile=profile, surface=surface, limit=limit)
+
+    @contextlib.contextmanager
+    def _logged(
+        self,
+        action: ActivityAction,
+        source: ActivitySource,
+        profile: str,
+        logged: _Logged | None = None,
+    ) -> Iterator[_Logged]:
+        """Write the action's one log entry once it ends, done or with its error code.
+
+        An action for a profile Finjan doesn't have writes nothing: there is
+        no profile to tie the entry to, and nothing was done.
+        """
+        logged = logged or _Logged()
+        try:
+            yield logged
+        except BrewNotStartedError as err:
+            logged.brew_id = err.brew_id
+            self._write(action, source, profile, logged, err.code)
+            raise
+        except CoreError as err:
+            self._write(action, source, profile, logged, err.code)
+            raise
+        except Exception:
+            self._write(action, source, profile, logged, ErrorCode.INTERNAL_ERROR)
+            raise
+        else:
+            self._write(action, source, profile, logged, DONE)
+
+    def _write(
+        self,
+        action: ActivityAction,
+        source: ActivitySource,
+        profile: str,
+        logged: _Logged,
+        outcome: str,
+    ) -> None:
+        if logged.skip:
+            return
+        try:
+            require_profile(self._engine, profile)
+        except ProfileNotFoundError:
+            return
+        logged.entry = record_activity(
+            self._engine,
+            NewEntry(
+                at=self._clock(),
+                action=action,
+                profile=profile,
+                source=source,
+                outcome=outcome,
+                recipe_id=logged.recipe_id,
+                request_id=logged.request_id,
+                brew_id=logged.brew_id,
+                detail=logged.detail,
+            ),
+        )
+        waiting = outcome == DONE and logged.brew_id is None
+        if waiting and action is ActivityAction.BREW_REQUESTED and logged.request_id is not None:
+            self._waiting_entries[logged.request_id] = logged.entry.id
 
     # --- Brewing helpers --------------------------------------------------
 
@@ -429,10 +597,14 @@ class Hub:
             try:
                 run = await ticket.started()
             except Exception:  # the queue logged it; there is no brew to note
+                self._waiting_entries.pop(ticket.request_id, None)
                 return
+            entry_id = self._waiting_entries.pop(ticket.request_id, None)
             if run is None:
                 return
             save_brew_id(self._engine, ticket.request_id, run.brew_id)
+            if entry_id is not None:
+                note_brew(self._engine, entry_id, run.brew_id)
             if run.started.started_at is None:
                 return  # it failed before the machine started it
             self._live.begin(run.started, self._pour_targets(run.started))

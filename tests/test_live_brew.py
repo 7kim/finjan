@@ -27,7 +27,7 @@ from finjan.core.hub import Hub
 from finjan.core.machine import NoMachineDriver
 from finjan.driver.interface import EventKind, MachineEvent
 from finjan.driver.simulator import SimulatedDriver, SimulatedStudio
-from tests.fake_hub import FakeSync, SeededHub, seeded_hub
+from tests.fake_hub import FROM_PI, PI, FakeSync, SeededHub, seeded_hub
 
 STREAM = f"{API_PREFIX}/live-brew/stream"
 SLOW = 0.005
@@ -69,7 +69,7 @@ def test_a_whole_brew_streams_its_pours_weight_and_time_left(engine: Engine) -> 
         statuses = seeded.hub.watch_live_status()
         first = await anext(statuses)
         assert first.phase is LivePhase.IDLE
-        started = await seeded.hub.start_brew("r-1", "live-key")
+        started = await seeded.hub.start_brew("r-1", "live-key", source=PI)
         seen = await watch_until(statuses)
         assert started.view.brew is not None
         assert seen[-1].brew_id == started.view.brew.id
@@ -112,7 +112,7 @@ def test_reports_that_stop_mid_brew_turn_the_status_stale_not_old(engine: Engine
     async def run() -> tuple[list[LiveStatus], list[LiveStatus]]:
         statuses = seeded.hub.watch_live_status()
         await anext(statuses)
-        await seeded.hub.start_brew("r-1", "stale-key")
+        await seeded.hub.start_brew("r-1", "stale-key", source=PI)
         before = await watch_until(statuses, until_stale=True)
         assert studio.brewing, "the brew should still be running at the machine"
         studio.resume_reporting()
@@ -157,7 +157,7 @@ def test_a_brew_stopped_at_the_machine_ends_the_live_status_with_its_message(
     async def run() -> list[LiveStatus]:
         statuses = seeded.hub.watch_live_status()
         await anext(statuses)
-        await seeded.hub.start_brew("r-1", "stop-key")
+        await seeded.hub.start_brew("r-1", "stop-key", source=PI)
         seen = await watch_until(statuses)
         # The machine's own end comes first; history's message follows.
         async with asyncio.timeout(5):
@@ -237,7 +237,7 @@ def test_the_stream_says_when_the_machine_stops_reporting(
         started = httpx.post(
             f"{url}{API_PREFIX}/brews",
             json={"recipe_id": "r-1"},
-            headers={"Idempotency-Key": "sse-key"},
+            headers={**FROM_PI, "Idempotency-Key": "sse-key"},
             timeout=10,
         )
         assert started.status_code == 202

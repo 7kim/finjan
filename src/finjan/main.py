@@ -19,6 +19,7 @@ import uvicorn
 from sqlalchemy import Engine
 
 from finjan.api.app import create_app
+from finjan.core.brewing import interrupt_unfinished_brews
 from finjan.core.brewing.live import LiveBrew
 from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
@@ -124,7 +125,11 @@ def name_the_brother(engine: Engine, environ: dict[str, str] | None = None) -> N
 
 
 def main() -> None:
-    """Start the hub: secrets first, then the database, the sync and the API."""
+    """Start the hub: secrets first, then the database, the sync and the API.
+
+    Once the database is migrated, any brew the last run of the hub left
+    unfinished is recorded as interrupted, before the API serves anything.
+    """
     secrets = load_secrets_or_exit()
     install_log_redaction(secrets)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -133,6 +138,9 @@ def main() -> None:
     driver = machine_driver()
     engine = create_db_engine()
     migrate(engine)
+    # A brew the last run left unfinished, as after a power cut, is closed off
+    # before anything can brew, and never resumed (#40, decision 0025).
+    interrupt_unfinished_brews(engine)
     name_the_brother(engine)
     hub = Hub(
         engine=engine,

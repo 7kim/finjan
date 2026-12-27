@@ -16,7 +16,7 @@ from finjan.driver.interface import LinkState
 from finjan.driver.interface import MachineState as DriverMachineState
 from finjan.driver.interface import MachineStatus as DriverStatus
 from finjan.driver.simulator import SimulatedDriver
-from tests.fake_hub import FakeSync, seeded_hub
+from tests.fake_hub import PI, FakeSync, seeded_hub
 
 
 def test_recipes_lists_every_local_copy_with_the_last_sync(engine: Engine) -> None:
@@ -50,7 +50,7 @@ def test_missing_recipe_has_its_code(engine: Engine) -> None:
 
 
 def test_sync_now_returns_what_the_sync_did(engine: Engine) -> None:
-    result = asyncio.run(seeded_hub(engine).hub.sync_now())
+    result = asyncio.run(seeded_hub(engine).hub.sync_now(source=PI))
     assert (result.ok, result.trigger, result.unchanged) == (True, SyncTrigger.ON_DEMAND, 2)
 
 
@@ -58,7 +58,7 @@ def test_failed_sync_now_raises_sync_failed_with_the_reason(engine: Engine) -> N
     seeded = seeded_hub(engine)
     seeded.account.go_offline()
     with pytest.raises(SyncFailedError) as caught:
-        asyncio.run(seeded.hub.sync_now())
+        asyncio.run(seeded.hub.sync_now(source=PI))
     assert caught.value.code == ErrorCode.SYNC_FAILED
     assert caught.value.reason == "xBloom couldn't be reached. Check the internet."
     assert caught.value.details == (caught.value.reason,)
@@ -66,11 +66,12 @@ def test_failed_sync_now_raises_sync_failed_with_the_reason(engine: Engine) -> N
 
 
 def test_failed_sync_with_no_reason_still_says_so(engine: Engine) -> None:
+    migrate(engine)
     hub = Hub(
         engine, FakeSync(SyncResult("hakim", SyncTrigger.ON_DEMAND, ok=False)), NoMachineDriver()
     )
     with pytest.raises(SyncFailedError, match="unchanged"):
-        asyncio.run(hub.sync_now())
+        asyncio.run(hub.sync_now(source=PI))
 
 
 def test_machine_status_before_the_driver_is_wired(engine: Engine) -> None:
