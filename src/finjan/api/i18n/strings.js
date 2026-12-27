@@ -28,6 +28,7 @@ export const STRINGS = {
     "language.not_saved": "Finjan couldn't save the language, so it may change back next time.",
     "unit.grams": "{value} g",
     "unit.ml": "{value} ml",
+    "unit.celsius": "{value} °C",
     "machine.checking": "Checking the machine…",
     "action.try_again": "Try again",
 
@@ -183,6 +184,32 @@ export const STRINGS = {
     "app.no_recipes": "No recipes yet. They show here once your xBloom recipes are synced.",
     "app.recipes_unread": "Finjan couldn't read your recipes just now.",
 
+    // --- The live brew panel (#36, FR-04), on both surfaces ------------------
+    "live.label": "Brewing now",
+    "live.title": "Brewing now",
+    "live.pour": "Pour {pour} of {pours}",
+    "live.pour_only": "Pour {pour}",
+    "live.before_pour": "Before the first pour",
+    "live.weight": "Weight",
+    "live.time_left": "Time left",
+    "live.target": "Target temperature",
+    "live.about": "About {value}",
+    "live.not_reported": "Not reported yet",
+    "live.room_temperature": "Room temperature",
+    "live.boiling_point": "Boiling point",
+    "live.stale_title": "The machine stopped reporting",
+    "live.stale_message":
+      "Finjan shows no numbers until it reports again, so nothing old reads as now. The brew may still be running, so check the machine.",
+    "live.lost_title": "This screen lost the hub",
+    "live.lost_message": "It shows no numbers until it can reach the Finjan hub again.",
+    "live.stop": "Stop the brew",
+    "live.stopping": "Stopping…",
+    "live.stop_sent": "Stop sent. The machine is ending the brew.",
+    "live.stop_unreachable":
+      "The stop didn't reach the hub. Try again, or stop the brew at the machine.",
+    "live.not_yours": "Only the person whose brew this is can stop it.",
+    "live.tap_name_to_stop": "To stop your own brew, tap your name.",
+
     // --- The hub's messages, by code ----------------------------------------
     // English shows the hub's own message; these are only for an answer with none.
     "hub.recipe_outside_limits": "This recipe is outside the machine's limits, so it can't brew.",
@@ -223,6 +250,10 @@ export const STRINGS = {
     "hub.not_over_tailscale":
       "Finjan works on this phone over Tailscale only. Turn on Tailscale, then try again.",
     "hub.no_usual": "This profile hasn't picked a usual yet. Pick one, then brew it from here.",
+    "hub.brew_not_running": "This brew isn't running now, so there is nothing to stop.",
+    "hub.not_your_brew": "Only the person whose brew this is can stop it from Finjan.",
+    "hub.brew_not_stopped":
+      "Finjan sent the stop, but the machine didn't take it. Stop the brew at the machine now.",
     "hub.invalid_request": "The request doesn't match what the hub expects.",
     "hub.not_found": "There is nothing at that address.",
     "hub.method_not_allowed": "That address doesn't take this kind of request.",
@@ -248,6 +279,7 @@ export const STRINGS = {
       "Water started before the grinder had run, and Finjan couldn't stop the brew. Stop it at the machine now.",
     "hub.stopped_whole_beans":
       "Water started before the grinder had run, so it was pouring onto whole beans. Finjan stopped the brew.",
+    "hub.stopped_by_person": "The brew was stopped from Finjan, as asked.",
     "hub.firmware_warning":
       "The machine runs firmware {firmware}, but Finjan was tested on V12.0D.500. Brews may be refused or behave differently until it is updated.",
   },
@@ -260,6 +292,7 @@ export const STRINGS = {
     "language.not_saved": "لم يتمكّن فنجان من حفظ اللغة، لذلك قد تعود كما كانت في المرة القادمة.",
     "unit.grams": "{value} غ",
     "unit.ml": "{value} مل",
+    "unit.celsius": "{value} °م",
     "machine.checking": "جارٍ فحص الآلة…",
     "action.try_again": "حاول مرة أخرى",
 
@@ -413,6 +446,31 @@ export const STRINGS = {
     "app.no_recipes": "لا توجد وصفات بعد. ستظهر هنا بعد مزامنة وصفاتك من xBloom.",
     "app.recipes_unread": "تعذّر على فنجان قراءة وصفاتك الآن.",
 
+    // --- The live brew panel (#36, FR-04), on both surfaces ------------------
+    "live.label": "يُحضَّر الآن",
+    "live.title": "يُحضَّر الآن",
+    "live.pour": "الصبّة {pour} من {pours}",
+    "live.pour_only": "الصبّة {pour}",
+    "live.before_pour": "قبل الصبّة الأولى",
+    "live.weight": "الوزن",
+    "live.time_left": "الوقت المتبقي",
+    "live.target": "درجة الحرارة المستهدفة",
+    "live.about": "حوالي {value}",
+    "live.not_reported": "لم تُبلغ عنه الآلة بعد",
+    "live.room_temperature": "حرارة الغرفة",
+    "live.boiling_point": "درجة الغليان",
+    "live.stale_title": "توقّفت الآلة عن الإبلاغ",
+    "live.stale_message":
+      "لا يعرض فنجان أي أرقام حتى تُبلغ الآلة من جديد، كي لا تبدو أرقام قديمة كأنها الآن. قد يكون التحضير مستمرًا، فتفقّد الآلة.",
+    "live.lost_title": "فقدت هذه الشاشة الاتصال بالمركز",
+    "live.lost_message": "لن تعرض أي أرقام حتى تصل إلى مركز فنجان من جديد.",
+    "live.stop": "أوقف التحضير",
+    "live.stopping": "جارٍ الإيقاف…",
+    "live.stop_sent": "أُرسل أمر الإيقاف. الآلة تُنهي التحضير.",
+    "live.stop_unreachable": "لم يصل أمر الإيقاف إلى المركز. حاول مرة أخرى، أو أوقف التحضير من الآلة.",
+    "live.not_yours": "لا يوقف هذا التحضير إلا صاحبه.",
+    "live.tap_name_to_stop": "لإيقاف تحضيرك، اضغط اسمك.",
+
     // --- The hub's messages, by code ----------------------------------------
     "hub.recipe_outside_limits": "هذه الوصفة خارج حدود الآلة، لذلك لا يمكن تحضيرها.",
     "hub.recipe_not_brewable": "لم تجتز هذه الوصفة فحص حدود الآلة عند مزامنتها، لذلك لا يمكن تحضيرها.",
@@ -447,6 +505,9 @@ export const STRINGS = {
     "hub.pi_only": "لا يفعل هذا إلا جهاز Pi نفسه.",
     "hub.not_over_tailscale": "يعمل فنجان على هذا الهاتف عبر Tailscale فقط. شغّل Tailscale، ثم حاول مرة أخرى.",
     "hub.no_usual": "لم يختر هذا الملف الشخصي قهوة معتادة بعد. اختر واحدة، ثم حضّرها من هنا.",
+    "hub.brew_not_running": "هذا التحضير لا يعمل الآن، فلا شيء لإيقافه.",
+    "hub.not_your_brew": "لا يوقف هذا التحضير من فنجان إلا صاحبه.",
+    "hub.brew_not_stopped": "أرسل فنجان أمر الإيقاف، لكن الآلة لم تستجب له. أوقف التحضير من الآلة الآن.",
     "hub.invalid_request": "لا يطابق الطلب ما يتوقعه المركز.",
     "hub.not_found": "لا يوجد شيء على هذا العنوان.",
     "hub.method_not_allowed": "لا يقبل هذا العنوان هذا النوع من الطلبات.",
@@ -469,6 +530,7 @@ export const STRINGS = {
     "hub.failure.driver_error": "أبلغت الآلة عن مشكلة أخرى.",
     "hub.failure.stop_failed": "بدأ الماء قبل أن تعمل المطحنة، ولم يتمكّن فنجان من إيقاف التحضير. أوقفه من الآلة الآن.",
     "hub.stopped_whole_beans": "بدأ الماء قبل أن تعمل المطحنة، فكان يُصبّ على حبوب كاملة. أوقف فنجان التحضير.",
+    "hub.stopped_by_person": "أُوقف التحضير من فنجان، كما طُلب.",
     "hub.firmware_warning":
       "تعمل الآلة بالبرنامج الثابت {firmware}، لكن فنجان اختُبر على V12.0D.500. قد تُرفض التحضيرات أو تعمل بشكل مختلف حتى تُحدَّث الآلة.",
   },

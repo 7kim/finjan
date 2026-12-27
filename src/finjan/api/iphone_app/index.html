@@ -26,6 +26,18 @@
     <main>
       <p id="language-note" class="note" role="status" aria-live="polite" hidden></p>
 
+      <section id="live" class="live" role="region" data-i18n-label="live.label" aria-label="Brewing now" hidden>
+        <h2 class="label" data-i18n="live.title">Brewing now</h2>
+        <p id="live-recipe" class="usual-name" dir="auto"></p>
+        <p id="live-pour" class="live-pour" aria-live="polite"></p>
+        <dl id="live-readings" class="readings"></dl>
+        <p id="live-stale" class="warning" role="status" aria-live="polite" hidden></p>
+        <p id="live-hint" class="note" hidden></p>
+        <p id="live-note" class="note" role="status" aria-live="polite" hidden></p>
+        <button id="stop" class="button danger" type="button" data-i18n="live.stop" hidden>Stop the brew</button>
+      </section>
+
+
       <section id="loading" class="view">
         <p class="note" data-i18n="app.opening">Opening Finjan…</p>
       </section>

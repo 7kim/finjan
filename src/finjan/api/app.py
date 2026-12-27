@@ -892,6 +892,44 @@ async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a sepa
     return BrewRequest.from_core(started.view)
 
 
+StopBrewId = Annotated[int, Path(ge=1, description="The running brew's id in history.")]
+
+_STOP_ERRORS = (
+    ErrorCode.BREW_NOT_RUNNING,
+    ErrorCode.NOT_YOUR_BREW,
+    ErrorCode.BREW_NOT_STOPPED,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+_STOP_DESCRIPTION = (
+    "Sends the machine one stop for the brew that is running now, when it is this "
+    "person's own (FR-04). Answers once the stop was sent, with the brew still "
+    "`started`; the machine's report of the stop ends it as `stopped`, with "
+    "`stop_reason` `person`, on the live stream and in history. A stop the machine "
+    "didn't take is never retried (`brew_not_stopped`): stop it at the machine."
+)
+
+
+@router.post(
+    "/phone/brews/{brew_id}/stop",
+    operation_id="stopBrewFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Stop this phone's person's running brew",
+    description="Over the tailnet only. The person is the one the `finjan_phone` cookie "
+    f"belongs to; nobody else's brew can be stopped. {_STOP_DESCRIPTION}",
+    status_code=202,
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN, *_STOP_ERRORS
+    ),
+    dependencies=OVER_TAILNET,
+)
+async def stop_brew_from_this_phone(
+    hub: HubDep, source: SourceDep, brew_id: StopBrewId, secret: PhoneSecret = None
+) -> Brew:
+    record = await hub.stop_brew_from_this_phone(secret, brew_id, source=source)
+    return Brew.from_core(record)
+
+
 @router.delete(
     "/phone",
     operation_id="signOutThisPhone",
@@ -986,6 +1024,24 @@ def cancel_brew_request_for_profile(
 ) -> BrewRequest:
     view = hub.cancel_brew_request_at_the_pi(request_id, profile_id, source=source)
     return BrewRequest.from_core(view)
+
+
+@router.post(
+    "/profiles/{profile_id}/brews/{brew_id}/stop",
+    operation_id="stopBrewForProfile",
+    tags=["brews"],
+    summary="Stop the running brew of the person who tapped their name on the Pi",
+    description="Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi "
+    f"itself), and only this profile's own brew. {_STOP_DESCRIPTION}",
+    status_code=202,
+    responses=documented(ErrorCode.PROFILE_NOT_FOUND, ErrorCode.PI_ONLY, *_STOP_ERRORS),
+    dependencies=PI_ONLY,
+)
+async def stop_brew_for_profile(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, brew_id: StopBrewId
+) -> Brew:
+    record = await hub.stop_brew_at_the_pi(brew_id, profile_id, source=source)
+    return Brew.from_core(record)
 
 
 @router.get(

@@ -195,6 +195,7 @@ def test_every_control_is_at_least_48_px() -> None:
     assert set(re.findall(r'<button[^>]*class="([a-z ]+)"', screen_file("index.html"))) <= {
         "button primary",
         "button secondary",
+        "button danger",  # Stop the brew (#36)
     }
     assert 'button.className = recipe.brewable ? "recipe" : "recipe not-brewable";' in (
         screen_file("screen.js")

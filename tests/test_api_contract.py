@@ -111,6 +111,8 @@ class Case:
     """Builds the JSON body when the case runs, from what earlier cases got."""
     phone_cookie: bool = False
     """Send the signed-in phone's cookie (#30), kept in :data:`SEEN` as ``phone_secret``."""
+    phone_secret: str = "phone_secret"
+    """Which phone's secret in :data:`SEEN` the cookie holds, when ``phone_cookie`` is set."""
     stream_events: int = 0
     """For a server-sent events stream: how many events to read. Each event's data
     must match the document, and ``check`` gets ``{"events": [...]}``."""
@@ -1827,6 +1829,206 @@ CASES = [
 ]
 
 
+# --- Stop the running brew (#36) ----------------------------------------------
+
+STOP_FOR_PROFILE = f"{API_PREFIX}/profiles/{{profile_id}}/brews/{{brew_id}}/stop"
+STOP_FROM_PHONE = f"{API_PREFIX}/phone/brews/{{brew_id}}/stop"
+
+
+def _running(
+    profile_id: str = "hakim", *steps: Callable[[RunningHub], None]
+) -> Callable[[RunningHub], dict[str, str]]:
+    """Hakim's brew runs, slowly, from a name tap on the Pi. Then ``steps`` run.
+
+    The path names ``profile_id``, the person asking to stop it.
+    """
+
+    def before(running: RunningHub) -> dict[str, str]:
+        _slow(running)
+        url = f"{running.url}{API_PREFIX}/profiles/hakim/brews"
+        headers = {**FROM_PI, "Idempotency-Key": f"stop-{uuid.uuid4()}"}
+        started = httpx.post(url, json=R1, headers=headers, timeout=10)
+        assert started.status_code == 202, started.text
+        assert started.json()["brew"]["status"] == "started", started.text
+        for step in steps:
+            step(running)
+        return {"brew_id": str(started.json()["brew"]["id"]), "profile_id": profile_id}
+
+    return before
+
+
+def _break_the_stop_once(running: RunningHub) -> None:
+    driver = running.seeded.driver
+    real = driver.stop
+
+    async def broken() -> None:
+        driver.stop = real  # type: ignore[method-assign]
+        raise DriverError("A made-up driver problem.")
+
+    driver.stop = broken  # type: ignore[method-assign]
+
+
+def _phone_secret_for(profile: str) -> Callable[[RunningHub], None]:
+    """Sign a phone in to ``profile`` through core, for its secret, kept as ``<profile>_phone``."""
+
+    def step(running: RunningHub) -> None:
+        hub = running.seeded.hub
+        made = hub.make_phone_code(profile, source=PI_SOURCE)
+        SEEN[f"{profile}_phone"] = hub.sign_in_phone(made.code, source=IPHONE_SOURCE).secret
+
+    return step
+
+
+def _a_finished_brew_on_hakims_phone(running: RunningHub) -> dict[str, str]:
+    _phone_secret_for("hakim")(running)
+    return _a_finished_brew(running)
+
+
+def _stopping(body: dict[str, Any]) -> None:
+    # The stop was sent; the machine's report of it ends the brew.
+    assert (body["profile"], body["recipe_id"]) == ("hakim", "r-1")
+    assert body["status"] in ("started", "stopped")
+    assert body["stop_reason"] == "person"
+
+
+def _a_finished_brew(running: RunningHub) -> dict[str, str]:
+    _fresh(running)
+    newest = httpx.get(f"{running.url}{API_PREFIX}/brews?limit=1", timeout=10).json()
+    return {"brew_id": str(newest["brews"][0]["id"]), "profile_id": "hakim"}
+
+
+STOP_CASES = [
+    Case(
+        "stop your own running brew on the Pi",
+        "post",
+        STOP_FOR_PROFILE,
+        202,
+        before=_running(),
+        check=_stopping,
+    ),
+    Case(
+        "stop someone else's brew on the Pi",
+        "post",
+        STOP_FOR_PROFILE,
+        403,
+        before=_running("brother"),
+        check=_error("not_your_brew"),
+    ),
+    Case(
+        "stop a brew on the Pi for an unknown profile",
+        "post",
+        STOP_FOR_PROFILE,
+        404,
+        before=_running("cousin"),
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "stop a brew that has ended, on the Pi",
+        "post",
+        STOP_FOR_PROFILE,
+        409,
+        before=_a_finished_brew,
+        check=_error("brew_not_running"),
+    ),
+    Case(
+        "stop a brew on the Pi with a bad brew id",
+        "post",
+        STOP_FOR_PROFILE,
+        422,
+        {"profile_id": "hakim", "brew_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "stop a brew on the Pi when the machine doesn't take the stop",
+        "post",
+        STOP_FOR_PROFILE,
+        502,
+        before=_running("hakim", _break_the_stop_once),
+        check=_error("brew_not_stopped"),
+    ),
+    Case(
+        "stop a named person's brew from a phone",
+        "post",
+        STOP_FOR_PROFILE,
+        403,
+        before=_running(),
+        headers=OVER_TAILNET,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "stop this phone's person's running brew",
+        "post",
+        STOP_FROM_PHONE,
+        202,
+        before=_running("hakim", _phone_secret_for("hakim")),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="hakim_phone",
+        check=_stopping,
+    ),
+    Case(
+        "stop a brew from a phone that isn't signed in",
+        "post",
+        STOP_FROM_PHONE,
+        401,
+        before=_running(),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "stop someone else's brew from a phone",
+        "post",
+        STOP_FROM_PHONE,
+        403,
+        before=_running("hakim", _phone_secret_for("brother")),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="brother_phone",
+        check=_error("not_your_brew"),
+    ),
+    Case(
+        "stop a brew that has ended, from a phone",
+        "post",
+        STOP_FROM_PHONE,
+        409,
+        before=_a_finished_brew_on_hakims_phone,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="hakim_phone",
+        check=_error("brew_not_running"),
+    ),
+    Case(
+        "stop a brew from a phone with a bad brew id",
+        "post",
+        STOP_FROM_PHONE,
+        422,
+        {"brew_id": "0"},
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="hakim_phone",
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "stop a brew from a phone when the machine doesn't take the stop",
+        "post",
+        STOP_FROM_PHONE,
+        502,
+        before=_running("hakim", _phone_secret_for("hakim"), _break_the_stop_once),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="hakim_phone",
+        check=_error("brew_not_stopped"),
+    ),
+]
+CASES += STOP_CASES
+
+
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:
     operation = document["paths"][case.path][case.method]
     responses = operation["responses"]
@@ -1865,7 +2067,7 @@ def _call(running_hub: RunningHub, case: Case, url: str) -> tuple[httpx.Response
         source = {} if case.method == "get" else FROM_PI
     headers = {**source, **case.headers}
     if case.phone_cookie:
-        headers["Cookie"] = f"finjan_phone={SEEN['phone_secret']}"
+        headers["Cookie"] = f"finjan_phone={SEEN[case.phone_secret]}"
     if not case.stream_events:
         response = httpx.request(
             case.method.upper(),

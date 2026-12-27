@@ -87,6 +87,8 @@ class ActivityAction(StrEnum):
     """A phone signed itself out of this profile (#30)."""
     PHONE_REMOVED = "phone_removed"
     """The Pi signed one of this profile's phones out, as for a lost phone (#30)."""
+    BREW_STOPPED = "brew_stopped"
+    """The person whose brew was running stopped it from the Pi or their iPhone (#36)."""
 
 
 DONE = "done"

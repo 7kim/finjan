@@ -627,3 +627,117 @@ test("when the recipes can't be read, the rest of the home screen still shows", 
   assert.equal(els.get("recipes-message").textContent,
     "Finjan couldn't read your recipes just now.");
 });
+
+// --- The live brew panel (#36, FR-04) ------------------------------------------
+
+class FakeEventSource {
+  static last = null;
+  constructor(url) {
+    this.url = url;
+    FakeEventSource.last = this;
+  }
+  send(status) {
+    this.onmessage({ data: JSON.stringify(status) });
+  }
+}
+
+const LIVE = {
+  sequence: 9,
+  phase: "brewing",
+  brew_id: 7,
+  profile: "hakim",
+  recipe_id: "r-1",
+  recipe_name: "House omni",
+  pour: 1,
+  pours: 2,
+  target_temperature: 93,
+  grams: 80,
+  seconds_left: 125,
+  seconds_left_estimated: false,
+  stale: false,
+  last_report_at: "2026-12-27T07:00:05Z",
+  message: null,
+};
+
+async function withStream(run) {
+  globalThis.EventSource = FakeEventSource;
+  try {
+    await run();
+  } finally {
+    delete globalThis.EventSource;
+  }
+}
+
+const values = (els) => els.get("live-readings").children.map((child) => child.textContent);
+
+test("a running brew shows live, and Stop stops it for this phone's own person", async () => {
+  await withStream(async () => {
+    const { calls, fetch } = hub({
+      "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE),
+      ...MACHINE,
+      "POST /api/v1/phone/brews/7/stop": () =>
+        answer(202, { id: 7, status: "started", stop_reason: "person" }),
+    });
+    const els = await load(fetch);
+    assert.equal(FakeEventSource.last.url, "/api/v1/live-brew/stream");
+    FakeEventSource.last.send(LIVE);
+    assert.equal(els.get("live").hidden, false);
+    assert.equal(els.get("live-pour").textContent, "Pour 1 of 2");
+    assert.deepEqual(values(els), ["Weight", "80 g", "Time left", "2:05", "Target temperature", "93 °C"]);
+    assert.equal(els.get("stop").hidden, false);
+    els.get("stop").fire("click");
+    await settle();
+    await settle();
+    const [stop] = calls.filter((call) => call.method === "POST");
+    assert.equal(stop.url, "/api/v1/phone/brews/7/stop");
+    assert.equal(stop.headers["Finjan-Surface"], "iphone");
+    // The phone names no profile: the hub takes it from the phone's cookie.
+    assert.equal(stop.body, undefined);
+    assert.equal(els.get("live-note").textContent, "Stop sent. The machine is ending the brew.");
+  });
+});
+
+test("someone else's brew shows on the phone, with no Stop", async () => {
+  await withStream(async () => {
+    const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE), ...MACHINE });
+    const els = await load(fetch);
+    FakeEventSource.last.send({ ...LIVE, profile: "brother" });
+    assert.equal(els.get("live").hidden, false);
+    assert.equal(els.get("stop").hidden, true);
+    assert.equal(els.get("live-hint").textContent, "Only the person whose brew this is can stop it.");
+  });
+});
+
+test("when the machine stops reporting, the phone says so and shows no numbers", async () => {
+  await withStream(async () => {
+    const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE), ...MACHINE });
+    const els = await load(fetch);
+    FakeEventSource.last.send(LIVE);
+    FakeEventSource.last.send({ ...LIVE, sequence: 10, stale: true, pour: null, grams: null });
+    assert.equal(els.get("live-stale").hidden, false);
+    assert.match(els.get("live-stale").textContent, /The machine stopped reporting/);
+    assert.deepEqual(values(els), []);
+  });
+});
+
+test("a phone that isn't signed in sees no one's brew", async () => {
+  await withStream(async () => {
+    const { fetch } = hub({ "GET /api/v1/phone": () => answer(401, NOT_SIGNED_IN) });
+    const els = await load(fetch);
+    FakeEventSource.last.send(LIVE);
+    assert.equal(els.get("signin").hidden, false);
+    assert.equal(els.get("live").hidden, true);
+  });
+});
+
+test("in Arabic the phone's live panel reads in Arabic", async () => {
+  await withStream(async () => {
+    const arabic = { ...HAKIMS_PHONE, profile: { ...HAKIMS_PHONE.profile, language: "ar" } };
+    const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, arabic), ...MACHINE });
+    const els = await load(fetch);
+    FakeEventSource.last.send(LIVE);
+    assert.equal(lastPage.documentElement.dir, "rtl");
+    assert.equal(els.get("live-pour").textContent, "الصبّة 1 من 2");
+    assert.equal(els.get("stop").textContent, "أوقف التحضير");
+  });
+});

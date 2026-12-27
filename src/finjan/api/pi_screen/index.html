@@ -19,6 +19,17 @@
     <p id="language-note" class="warning" role="status" aria-live="polite" hidden></p>
 
     <main>
+      <section id="live" class="live" role="region" data-i18n-label="live.label" aria-label="Brewing now" hidden>
+        <h2 class="label" data-i18n="live.title">Brewing now</h2>
+        <p id="live-recipe" class="recipe-name"></p>
+        <p id="live-pour" class="live-pour" aria-live="polite"></p>
+        <dl id="live-readings" class="readings"></dl>
+        <p id="live-stale" class="warning" role="status" aria-live="polite" hidden></p>
+        <p id="live-hint" class="note" hidden></p>
+        <p id="live-note" class="note" role="status" aria-live="polite" hidden></p>
+        <button id="stop" class="button danger" type="button" data-i18n="live.stop" hidden>Stop the brew</button>
+      </section>
+
       <section id="who" class="view">
         <h2 data-i18n="pi.who">Who's brewing?</h2>
         <p class="note" data-i18n="pi.who_note">Tap your name, so the cup counts for you.</p>

@@ -158,7 +158,12 @@ function hub(
   onBrew,
   onReady = () => assert.fail("must not answer"),
   onRead = onReady,
-  { saves = true, onCancel = () => assert.fail("must not cancel"), ...who } = {},
+  {
+    saves = true,
+    onCancel = () => assert.fail("must not cancel"),
+    onStop = () => assert.fail("must not stop"),
+    ...who
+  } = {},
 ) {
   const calls = [];
   const profiles = makeProfiles(who);
@@ -178,6 +183,7 @@ function hub(
       if (rest === "/recipes") return jsonAnswer(200, id === "brother" ? BROTHERS_RECIPES : RECIPES);
       if (rest === "/brews" && method === "POST") return onBrew(options, id);
       if (rest.startsWith("/queue/") && method === "DELETE") return onCancel(url, options);
+      if (/^\/brews\/\d+\/stop$/.test(rest) && method === "POST") return onStop(url, options);
       if (rest === "/language" && method === "PUT") {
         if (!saves) return jsonAnswer(500, { error: { code: "internal_error", message: "No." } });
         profile.language = JSON.parse(options.body).language;
@@ -810,4 +816,190 @@ test("in Arabic, the sort buttons, each line and the note read in Arabic", async
   await settle();
   const detail = $("recipes").children[0].children[0].children[1].textContent;
   assert.equal(detail, "مقطّر Omni · مفضّلة · حُضّرت 4 مرات");
+});
+
+// --- The live brew panel (#36, FR-04) ------------------------------------------
+
+class FakeEventSource {
+  static last = null;
+  constructor(url) {
+    this.url = url;
+    FakeEventSource.last = this;
+  }
+  send(status) {
+    this.onmessage({ data: JSON.stringify(status) });
+  }
+}
+
+const LIVE = {
+  sequence: 5,
+  phase: "brewing",
+  brew_id: 7,
+  profile: "hakim",
+  recipe_id: "r-1",
+  recipe_name: "House omni",
+  pour: 2,
+  pours: 2,
+  target_temperature: "boiling point",
+  grams: 241.5,
+  seconds_left: 65,
+  seconds_left_estimated: true,
+  stale: false,
+  last_report_at: "2026-12-27T07:00:05Z",
+  message: null,
+};
+
+async function withStream(run) {
+  globalThis.EventSource = FakeEventSource;
+  try {
+    await run();
+  } finally {
+    delete globalThis.EventSource;
+  }
+}
+
+const liveValues = (page) =>
+  page.elements.get("live-readings").children.map((child) => child.textContent);
+
+test("a running brew shows live on every view, and only its person gets Stop", async () => {
+  await withStream(async () => {
+    const stops = [];
+    const fake = hub(() => assert.fail("must not brew"), undefined, undefined, {
+      onStop: async (url, options) => {
+        stops.push({ url, ...options });
+        return jsonAnswer(202, { id: 7, status: "started", stop_reason: "person" });
+      },
+    });
+    const page = await loadScreen(fake.fetch);
+    const $ = (id) => page.elements.get(id);
+    assert.equal(FakeEventSource.last.url, "/api/v1/live-brew/stream");
+    assert.equal($("live").hidden, true);
+
+    FakeEventSource.last.send(LIVE);
+    // On "Who's brewing?": the readings, and how to stop your own brew.
+    assert.equal($("live").hidden, false);
+    assert.equal($("live-recipe").textContent, "House omni");
+    assert.equal($("live-pour").textContent, "Pour 2 of 2");
+    assert.deepEqual(liveValues(page), [
+      "Weight",
+      "241.5 g",
+      "Time left",
+      "About 1:05",
+      "Target temperature",
+      "Boiling point",
+    ]);
+    assert.equal($("stop").hidden, true);
+    assert.equal($("live-hint").textContent, "To stop your own brew, tap your name.");
+
+    await tapName(page, "Brother");
+    assert.equal($("live").hidden, false, "the brew shows on his screen too");
+    assert.equal($("stop").hidden, true);
+    assert.equal($("live-hint").textContent, "Only the person whose brew this is can stop it.");
+
+    $("not-me").tap();
+    await tapName(page, "Hakim");
+    assert.equal($("stop").hidden, false);
+    assert.equal($("live-hint").hidden, true);
+    $("stop").tap();
+    assert.equal($("live-note").textContent, "Stopping…");
+    await settle();
+    await settle();
+    assert.equal(stops.length, 1);
+    assert.equal(stops[0].url, "/api/v1/profiles/hakim/brews/7/stop");
+    assert.equal(stops[0].headers["Finjan-Surface"], "pi");
+    assert.equal($("live-note").textContent, "Stop sent. The machine is ending the brew.");
+    assert.equal($("stop").hidden, true);
+
+    FakeEventSource.last.send({ ...LIVE, sequence: 6, phase: "stopped" });
+    assert.equal($("live").hidden, true);
+  });
+});
+
+test("when the machine stops reporting, the screen says so and shows no old numbers", async () => {
+  await withStream(async () => {
+    const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+    const $ = (id) => page.elements.get(id);
+    FakeEventSource.last.send(LIVE);
+    FakeEventSource.last.send({
+      ...LIVE,
+      sequence: 6,
+      stale: true,
+      pour: null,
+      grams: null,
+      seconds_left: null,
+      target_temperature: null,
+    });
+    assert.equal($("live-stale").hidden, false);
+    assert.match($("live-stale").textContent, /The machine stopped reporting/);
+    assert.deepEqual(liveValues(page), []);
+    assert.equal($("live-pour").hidden, true);
+  });
+});
+
+test("a brew the Pi started shows live, stops, and ends as stopped by you", async () => {
+  await withStream(async () => {
+    const running = {
+      ...FINISHED,
+      status: "running",
+      position: 0,
+      brew: { ...FINISHED.brew, id: 7, status: "started", grams: null, seconds: null },
+    };
+    const stopped = {
+      ...FINISHED,
+      brew: {
+        ...FINISHED.brew,
+        id: 7,
+        status: "stopped",
+        stop_reason: "person",
+        message: "The brew was stopped from Finjan, as asked.",
+      },
+    };
+    let read = running;
+    const fake = hub(async () => jsonAnswer(202, running), undefined, async () => jsonAnswer(200, read), {
+      onStop: async () => {
+        read = stopped;
+        return jsonAnswer(202, { id: 7, status: "started", stop_reason: "person" });
+      },
+    });
+    const page = await loadScreen(fake.fetch);
+    const $ = (id) => page.elements.get(id);
+    await tapName(page, "Hakim");
+    recipeButton(page, "House omni").tap();
+    $("skip-check").tap();
+    await settle();
+    await settle();
+    assert.equal($("result-title").textContent, "Brewing");
+    FakeEventSource.last.send(LIVE);
+    assert.equal($("live").hidden, false);
+    assert.equal($("stop").hidden, false);
+    $("stop").tap();
+    await settle();
+    await settle();
+    FakeEventSource.last.send({ ...LIVE, sequence: 6, phase: "stopped" });
+    // The next read of the request shows how it ended.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await settle();
+    assert.equal($("result-title").textContent, "Stopped");
+    assert.equal($("result-message").textContent, "The brew was stopped from Finjan, as asked.");
+    assert.equal($("live").hidden, true);
+  });
+});
+
+test("in Arabic the live panel reads in Arabic, right to left", async () => {
+  await withStream(async () => {
+    const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, {
+      language: "ar",
+    }).fetch);
+    FakeEventSource.last.send(LIVE);
+    assert.equal(page.documentElement.dir, "rtl");
+    assert.equal(page.elements.get("live-pour").textContent, "الصبّة 2 من 2");
+    assert.deepEqual(liveValues(page), [
+      "الوزن",
+      "241.5 غ",
+      "الوقت المتبقي",
+      "حوالي 1:05",
+      "درجة الحرارة المستهدفة",
+      "درجة الغليان",
+    ]);
+  });
 });

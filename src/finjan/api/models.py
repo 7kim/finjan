@@ -417,7 +417,8 @@ class Brew(ApiModel):
     )
     stop_reason: StopReason | None = Field(
         description="Why Finjan itself stopped the brew, or tried to: `whole_beans` when water "
-        "started before the grinder had run. `null` when Finjan didn't stop it."
+        "started before the grinder had run, `person` when the person whose brew it is "
+        "tapped Stop. `null` when Finjan didn't stop it."
     )
     machine_reasons: list[str] = Field(
         description="The machine's own reasons: its refusal reasons, or the fault that "

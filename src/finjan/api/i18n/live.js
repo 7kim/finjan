@@ -1,0 +1,213 @@
+// The live brew panel of the Pi touchscreen and the iPhone app (#36, FR-04).
+//
+// Both surfaces show the running brew the same way, so it is written once,
+// here, next to the words it uses: the current pour, the weight and the time
+// left as the machine reports them, and the temperature as the recipe's
+// target, named as a target, because the machine never reports a measured
+// one. The hub streams the status (decision 0022): when the machine stops
+// reporting, the status goes stale and its readings are null, and the panel
+// says so instead of showing old numbers. When the screen loses the hub
+// itself, the panel says that too, and shows no numbers until the stream is
+// back. See decision 0036.
+//
+// The person whose brew it is gets a Stop button. The hub checks it again: only
+// that person's Pi tap or phone can stop it, and a stop is sent once, never
+// retried (NFR-04).
+//
+// `liveView` is a plain function, so `node --test` checks it. `livePanel` draws
+// it into the page's `live*` elements and listens to the hub's stream with the
+// browser's own `EventSource`, which reconnects by itself.
+
+import { formatGrams, formatNumber, formatSeconds, hubText, t } from "./strings.js";
+
+/** The hub's live brew stream (decision 0022). */
+export const STREAM_PATH = "/api/v1/live-brew/stream";
+
+/** The recipe's target temperature for the pour, as words: never a measured one. */
+export function targetText(target, lang = "en") {
+  if (target === null || target === undefined) return t(lang, "live.not_reported");
+  if (target === "room temperature") return t(lang, "live.room_temperature");
+  if (target === "boiling point") return t(lang, "live.boiling_point");
+  if (typeof target === "number") return t(lang, "unit.celsius", { value: formatNumber(target) });
+  return String(target);
+}
+
+function pourText(status, lang) {
+  if (status.pour === null || status.pour === undefined) return t(lang, "live.before_pour");
+  if (status.pours) return t(lang, "live.pour", { pour: status.pour, pours: status.pours });
+  return t(lang, "live.pour_only", { pour: status.pour });
+}
+
+function timeLeftText(status, lang) {
+  if (status.seconds_left === null || status.seconds_left === undefined) {
+    return t(lang, "live.not_reported");
+  }
+  const value = formatSeconds(status.seconds_left);
+  return status.seconds_left_estimated ? t(lang, "live.about", { value }) : value;
+}
+
+/**
+ * What the panel shows for one live status, or null when no brew is running.
+ *
+ * ``viewer`` is the profile looking at the screen: the person who tapped their
+ * name on the Pi, or the phone's own person. Only they get a Stop button, and
+ * only for their own brew. ``lost`` is true while the screen can't hear the hub.
+ */
+export function liveView(status, lang = "en", { viewer = null, lost = false } = {}) {
+  if (!status || status.phase !== "brewing") return null;
+  const mine = viewer !== null && viewer !== undefined && status.profile === viewer;
+  const view = {
+    brewId: status.brew_id ?? null,
+    recipe: status.recipe_name ?? "",
+    canStop: mine && status.brew_id !== null && status.brew_id !== undefined,
+    stopHint: null,
+    stale: false,
+    staleTitle: null,
+    staleMessage: null,
+    pour: null,
+    rows: [],
+  };
+  if (!mine) view.stopHint = t(lang, viewer ? "live.not_yours" : "live.tap_name_to_stop");
+  if (lost || status.stale) {
+    // No numbers at all: old ones would read as current (FR-04).
+    view.stale = true;
+    view.staleTitle = t(lang, lost ? "live.lost_title" : "live.stale_title");
+    view.staleMessage = t(lang, lost ? "live.lost_message" : "live.stale_message");
+    return view;
+  }
+  view.pour = pourText(status, lang);
+  view.rows = [
+    {
+      label: t(lang, "live.weight"),
+      value:
+        typeof status.grams === "number" ? formatGrams(status.grams, lang) : t(lang, "live.not_reported"),
+    },
+    { label: t(lang, "live.time_left"), value: timeLeftText(status, lang) },
+    { label: t(lang, "live.target"), value: targetText(status.target_temperature, lang) },
+  ];
+  return view;
+}
+
+/** The line under Stop after a tap: sent, or why it wasn't, in the screen's language. */
+export function stopNote(answer, lang = "en") {
+  if (answer === null) return { text: t(lang, "live.stop_unreachable"), again: true };
+  if (answer.ok) return { text: t(lang, "live.stop_sent"), again: false };
+  const error = answer.data?.error;
+  if (!error) return { text: t(lang, "view.error_status", { status: answer.status }), again: true };
+  // A stop the machine didn't take can be tapped again by the person; nothing retries it.
+  return {
+    text: hubText(lang, `hub.${error.code}`, error.message),
+    again: error.code === "brew_not_stopped",
+  };
+}
+
+/**
+ * The live panel on a page with the elements `live`, `live-recipe`, `live-pour`,
+ * `live-readings`, `live-stale`, `live-hint`, `live-note` and `stop`.
+ *
+ * ``call(path, options)`` is the page's own call to the hub, which sends its
+ * surface; it resolves to ``{ok, status, data}`` and throws when the hub can't be
+ * reached. ``lang()`` and ``viewer()`` give the language and the profile looking
+ * now. ``stopPath(brewId, viewer)`` is the surface's own stop route. ``shown()``
+ * is false while the page shouldn't show a brew at all, such as before a phone
+ * has signed in.
+ */
+export function livePanel({
+  $,
+  doc,
+  call,
+  lang,
+  viewer,
+  stopPath,
+  shown = () => true,
+  EventSourceImpl,
+}) {
+  const panel = {
+    status: null,
+    lost: false,
+    note: null, // { brewId, key: () => text, again }
+    stopping: false,
+    source: null,
+  };
+
+  function redraw() {
+    const view = shown()
+      ? liveView(panel.status, lang(), { viewer: viewer(), lost: panel.lost })
+      : null;
+    $("live").hidden = view === null;
+    if (view === null) return;
+    $("live-recipe").textContent = view.recipe;
+    $("live-recipe").dir = "auto"; // a recipe's own name keeps its own direction
+    $("live-pour").textContent = view.pour ?? "";
+    $("live-pour").hidden = view.pour === null;
+    const rows = view.rows.flatMap((row) => {
+      const label = doc.createElement("dt");
+      label.textContent = row.label;
+      const value = doc.createElement("dd");
+      value.textContent = row.value;
+      return [label, value];
+    });
+    $("live-readings").replaceChildren(...rows);
+    $("live-readings").hidden = rows.length === 0;
+    $("live-stale").textContent = view.stale ? `${view.staleTitle}. ${view.staleMessage}` : "";
+    $("live-stale").hidden = !view.stale;
+    $("live-hint").textContent = view.stopHint ?? "";
+    $("live-hint").hidden = view.stopHint === null;
+    const note = panel.note !== null && panel.note.brewId === view.brewId ? panel.note : null;
+    $("live-note").textContent = note ? note.text(lang()) : "";
+    $("live-note").hidden = note === null;
+    $("stop").hidden = !view.canStop || (note !== null && !note.again && !panel.stopping);
+    $("stop").disabled = panel.stopping;
+  }
+
+  function heard(status) {
+    if (!status || typeof status !== "object") return;
+    const older = panel.status !== null && status.sequence < panel.status.sequence && !panel.lost;
+    if (older) return;
+    panel.status = status;
+    panel.lost = false;
+    redraw();
+  }
+
+  function lostTheHub() {
+    // The browser reconnects by itself; the first event back is the status now.
+    panel.lost = true;
+    redraw();
+  }
+
+  async function tapStop() {
+    const view = liveView(panel.status, lang(), { viewer: viewer() });
+    if (!view || !view.canStop || panel.stopping) return;
+    const brewId = view.brewId;
+    panel.stopping = true;
+    panel.note = { brewId, text: (l) => t(l, "live.stopping"), again: false };
+    redraw(); // the tap shows at once (NFR-19)
+    let answer = null;
+    try {
+      answer = await call(stopPath(brewId, viewer()), { method: "POST" });
+    } catch {
+      answer = null;
+    }
+    panel.stopping = false;
+    const again = stopNote(answer, lang()).again;
+    panel.note = { brewId, text: (l) => stopNote(answer, l).text, again };
+    redraw();
+  }
+
+  function start() {
+    const Impl = EventSourceImpl ?? globalThis.EventSource;
+    if (typeof Impl !== "function") return; // no stream here: the panel stays hidden
+    panel.source = new Impl(STREAM_PATH);
+    panel.source.onmessage = (event) => {
+      try {
+        heard(JSON.parse(event.data));
+      } catch {
+        // Not a status: keep the last one.
+      }
+    };
+    panel.source.onerror = lostTheHub;
+  }
+
+  $("stop").addEventListener("click", tapStop);
+  return { start, redraw, heard, lostTheHub, tapStop, status: () => panel.status };
+}

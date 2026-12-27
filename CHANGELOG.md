@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Live brew screen on the Pi and the iPhone (FR-04, #36): while a brew runs, both show its pour, weight, time left and the recipe's **target** temperature, as the machine reports them, from the live stream. When the machine stops reporting, or the screen loses the hub, they say so and show no numbers.
+- **Stop the brew**, for the person whose brew it is only: `POST /api/v1/profiles/{profile_id}/brews/{brew_id}/stop` from the Pi's own touchscreen and `POST /api/v1/phone/brews/{brew_id}/stop` from a signed-in iPhone. The hub sends one stop and never retries it; a stopped brew keeps `stop_reason` `person`, and the log gets `brew_stopped` (#36).
+- New error codes `brew_not_running`, `not_your_brew` and `brew_not_stopped`, every new word in English and Arabic, and decision 0036 (#36).
+
 - Pi brew flow (FR-49, NFR-17, #32): the Pi touchscreen opens on **Who's brewing?**. A person taps their name, then their usual, then **It's ready**, and the brew, its history and its activity log entry count for them: three taps from the names. Each person sees only their own recipes, with their usual on top, and the screen follows their language.
 - `POST /api/v1/profiles/{profile_id}/brews` and `DELETE /api/v1/profiles/{profile_id}/queue/{request_id}`, for the Pi's own touchscreen only; from anywhere else they answer `pi_only` (#32).
 - **Make this my usual** on the Pi's recipe screen, and the Pi's ready check override now reads **It's ready**. The Pi goes back to the names after a finished brew and after 90 seconds with no tap. Decision 0032 (#32).

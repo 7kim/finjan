@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from finjan.core.brewing.brew import Brewer, BrewRun, ReadyCheck
+from finjan.core.brewing.brew import Brewer, BrewNotRunningError, BrewRun, ReadyCheck
 from finjan.core.brewing.history import BrewFailure, BrewRecord, StopReason
 from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.machine import MachineStatus, MachineStatusSource
@@ -149,6 +149,16 @@ class NotYourRequestError(CoreError):
     def __init__(self, request_id: int) -> None:
         self.request_id = request_id
         super().__init__("Only the person who asked for this brew can cancel it.")
+
+
+class NotYourBrewError(CoreError):
+    """Someone other than the person whose brew is running tried to stop it (#36)."""
+
+    code = ErrorCode.NOT_YOUR_BREW
+
+    def __init__(self, brew_id: int) -> None:
+        self.brew_id = brew_id
+        super().__init__("Only the person whose brew this is can stop it from Finjan.")
 
 
 class RequestNotWaitingError(CoreError):
@@ -350,6 +360,27 @@ class BrewQueue:
         ticket._leave(RequestStatus.CANCELLED, CANCELLED_MESSAGE)
         log.info("Brew request %s was cancelled by %r", request_id, profile)
         return ticket.view()
+
+    async def stop(self, brew_id: int, profile: str) -> QueuedBrew:
+        """Stop the running brew, for the profile that asked for it (#36, FR-04).
+
+        Only the brew whose turn it is, once the machine has started it, and only
+        for its own profile. Returns its request as it stands; the brew ends when
+        the machine reports the stop, as for any brew.
+
+        Raises:
+            BrewNotRunningError: That brew isn't the one running now.
+            NotYourBrewError: Another profile asked for it.
+            BrewNotStoppedError: The machine didn't take the stop.
+        """
+        ticket = self._running
+        if ticket is None or ticket.brew_id != brew_id:
+            raise BrewNotRunningError(brew_id)
+        if ticket.profile != profile:
+            raise NotYourBrewError(brew_id)
+        await self._brewer.stop(brew_id)
+        log.info("Brew %s was stopped by %r", brew_id, profile)
+        return ticket.view(position=0)
 
     # --- Turns ------------------------------------------------------------
 

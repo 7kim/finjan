@@ -198,6 +198,12 @@ const FAILURE_TITLES = {
   recipe_not_supported: "title.recipe_not_supported",
 };
 
+// The words for a brew Finjan itself stopped, by why (#16, #36).
+const STOPPED_KEYS = {
+  whole_beans: "hub.stopped_whole_beans",
+  person: "hub.stopped_by_person",
+};
+
 function view(kind, title, message, extra = {}) {
   return { kind, title, message, lines: [], over: true, asking: false, ...extra };
 }
@@ -254,8 +260,7 @@ export function brewView(brew, lang = "en") {
       });
     }
     case "stopped": {
-      const key =
-        brew.stop_reason === "whole_beans" ? "hub.stopped_whole_beans" : "view.stopped_message";
+      const key = STOPPED_KEYS[brew.stop_reason] ?? "view.stopped_message";
       return view("stopped", t(lang, "view.stopped"), hubText(lang, key, brew.message));
     }
     case "interrupted":

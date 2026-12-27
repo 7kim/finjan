@@ -12,6 +12,11 @@
 // Pi follows the language of the person who tapped their name; Arabic runs right
 // to left. Each brew, cancel, sync and usual names that person's profile, so the
 // cup counts for them (FR-49, decision 0032).
+//
+// While a brew runs, the live panel on top shows its pour, weight, time left
+// and target temperature from the hub's stream, on every view, and says so
+// when the machine stops reporting (#36, FR-04). The person whose brew it is,
+// once they have tapped their name, gets Stop.
 
 import {
   IDLE_MS,
@@ -38,6 +43,7 @@ import {
   unreachableView,
   usualRecipe,
 } from "./logic.js";
+import { livePanel } from "../i18n/live.js";
 import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
@@ -118,12 +124,25 @@ async function call(path, { method = "GET", body, headers = {}, timeoutMs = 1000
   }
 }
 
+// The live brew panel (#36). Only the person who tapped their name, or whose brew
+// this screen started, can stop the brew; on "Who's brewing?" nobody has tapped.
+const live = livePanel({
+  $,
+  doc: document,
+  call,
+  lang: () => state.lang,
+  viewer: () => state.brew?.profile ?? state.person?.id ?? null,
+  stopPath: (brewId, profile) =>
+    `/profiles/${encodeURIComponent(profile)}/brews/${encodeURIComponent(brewId)}/stop`,
+});
+
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
   for (const section of ["who", "home", "confirm", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
+  live.redraw();
 }
 
 /** The person's own path under /profiles, such as /profiles/brother. */
@@ -625,6 +644,7 @@ function showLanguage(lang) {
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   if (!$("turn").hidden) $("turn-note").hidden = true;
   if (!$("progress").hidden && state.redraw) state.redraw();
+  live.redraw();
   refreshStatus();
 }
 
@@ -689,6 +709,7 @@ function start() {
 
   showLanguage(state.lang);
   show("who");
+  live.start();
   loadLanguage();
   loadPeople();
   setInterval(refreshStatus, STATUS_MS);
