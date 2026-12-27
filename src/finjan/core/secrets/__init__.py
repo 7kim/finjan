@@ -1,7 +1,7 @@
 """Secrets: xBloom logins and AI keys, kept in one file on the Pi (NFR-10).
 
 The file lives outside the code folder, belongs to the hub's own user and
-can be read by nobody else. See ``docs/decisions/0006-secrets-file.md``.
+can be read by nobody else. See ``docs/decisions/0007-secrets-file.md``.
 
 - :func:`load_secrets` reads and checks the file.
 - :func:`load_secrets_or_exit` does the same at hub start, and on a problem

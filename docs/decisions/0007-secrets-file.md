@@ -1,4 +1,4 @@
-# 0006: Secrets live in one TOML file on the Pi that only the hub's user can read
+# 0007: Secrets live in one TOML file on the Pi that only the hub's user can read
 
 - Status: Accepted
 - Date: 27 Dec 2026

@@ -54,7 +54,7 @@ uv run finjan-secrets-check
 
 The hub won't start if the file is missing, in the code folder, a link, owned by another user, or readable by anyone but its owner. It prints one line saying how to fix it and exits with code 78, which the systemd unit doesn't restart on. `finjan-secrets-check` makes the same checks and lists what is set, by name only.
 
-In code, each value is a `Secret` that prints as `[redacted]`; call `reveal()` only where the value goes to the machine or the AI. Once the hub has loaded the file, every log line prints the values as `[redacted]`. Only `finjan.core` may import `finjan.core.secrets`; the layer check keeps the API and the MCP server out. Tests use fake values only. See [decision 0006](decisions/0006-secrets-file.md).
+In code, each value is a `Secret` that prints as `[redacted]`; call `reveal()` only where the value goes to the machine or the AI. Once the hub has loaded the file, every log line prints the values as `[redacted]`. Only `finjan.core` may import `finjan.core.secrets`; the layer check keeps the API and the MCP server out. Tests use fake values only. See [decision 0007](decisions/0007-secrets-file.md).
 
 ## The local database
 
