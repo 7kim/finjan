@@ -11,6 +11,11 @@ All notable changes to Finjan are recorded here. The format follows
 - The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).
 - A queued brew asks the ready check again when its turn comes: `ready_check_answer_by` on the request, answered at `POST /api/v1/queue/{request_id}/ready` (FR-02, #28).
 - The Pi touchscreen ticks off beans, filter, water and cup before Brew, offers "Skip the check this once", and asks again when a queued brew's turn comes (#28).
+- iPhone web app at `/app/` (NFR-18): adds to the Home Screen from Safari, opens full screen, fits every current iPhone with the safe areas, and says whose phone it is with no profile picker (#30).
+- Phone sign-in (Q-12, FR-49): a one-time 6-digit code from the new Phones page on the Pi (`/phones`, linked from the touchscreen) signs a phone in to one profile; the phone keeps a secret in an HttpOnly cookie, and the hub keeps only hashes. Phones sign out from the app or from the Pi (#30).
+- `GET`, `DELETE /api/v1/phone`, `POST /api/v1/phone/sign-in`, and the Pi-only `POST /api/v1/phones/sign-in-codes`, `GET /api/v1/phones` and `DELETE /api/v1/phones/{phone_id}`; the phone routes answer over the tailnet only (NFR-08, #30).
+- Migration 0012 (`phones`, `phone_sign_in_codes`), four activity log actions for phones, five error codes, and decision 0026 (#30).
+
 - Installer stage 2 (FR-47, NFR-08): `sudo ./deploy/pi/install.sh` installs Tailscale, adds the Pi to the tailnet as `finjan` and opens the hub to the tailnet and the home network only, behind its own nftables firewall. `--no-tailscale` leaves it out (#29).
 - `[tailscale] auth_key` in the secrets file. The installer asks for it once, on the Pi, and `finjan-tailscale-key` pipes it into `tailscale up`, so it is never on a command line or in a log (#29).
 - iPhone setup steps for Tailscale in docs/setup.md, and decision 0023 (#29).

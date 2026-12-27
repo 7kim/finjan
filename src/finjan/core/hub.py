@@ -20,6 +20,9 @@ request's turn, so no surface or AI can skip it. A person answers it when
 asking for a brew, and again when a queued brew's turn comes; an override for
 one brew is taken only from a person on the Pi or their iPhone.
 
+Phones (#30) sign in once to one profile, with a code made on the Pi, so the
+iPhone web app knows whose phone it is (decision 0026).
+
 Every action that changes something writes exactly one entry to the activity
 log (#27, decision 0018): what, when, for which profile, from which surface and
 which AI, and whether it worked or the code it failed with. Each such action
@@ -78,9 +81,22 @@ from finjan.core.errors import (
     NoMachineError,
     ProfileNotFoundError,
     ReadyCheckNotAskedError,
+    SignInCodeWrongError,
     SyncFailedError,
 )
 from finjan.core.machine import MachineStatus, MachineStatusSource
+from finjan.core.phones import (
+    Phone,
+    PhoneSignIn,
+    SignInCode,
+    claim_sign_in_code,
+    get_phone,
+    list_phones,
+    make_sign_in_code,
+    phone_for_secret,
+    remove_phone,
+    sign_out_phone,
+)
 from finjan.core.profiles import (
     Language,
     Profile,
@@ -525,6 +541,81 @@ class Hub:
         require_profile_with_data(self._engine, profile_id)
         return list_brews(self._engine, profile=profile_id, limit=limit)
 
+    # --- Phones (#30) -----------------------------------------------------
+
+    def make_phone_code(self, profile_id: str, *, source: ActivitySource) -> SignInCode:
+        """A one-time code, shown once on the Pi, that signs one phone in to the profile.
+
+        Any code still open stops working. Raises the profile's errors (not
+        found, the guest, which has no phone of its own).
+        """
+        with self._logged(ActivityAction.PHONE_CODE_MADE, source, profile_id):
+            return make_sign_in_code(self._engine, profile_id, clock=self._clock)
+
+    def sign_in_phone(self, code: str, *, source: ActivitySource) -> PhoneSignIn:
+        """Sign a phone in with a code from the Pi. The code then stops working.
+
+        The sign-in is logged for the code's profile. A wrong code is logged as
+        failed for the profile whose code was open, so a guess shows in the log.
+        Raises :class:`~finjan.core.errors.SignInCodeWrongError`.
+        """
+        try:
+            signed = claim_sign_in_code(self._engine, code, clock=self._clock)
+        except SignInCodeWrongError as err:
+            if err.profile is not None:
+                self._write(
+                    ActivityAction.PHONE_SIGNED_IN, source, err.profile, _Logged(), err.code
+                )
+            raise
+        self._write(
+            ActivityAction.PHONE_SIGNED_IN,
+            source,
+            signed.phone.profile,
+            _Logged(detail=_phone_detail(signed.phone)),
+            DONE,
+        )
+        return signed
+
+    def this_phone(self, secret: str | None) -> tuple[Phone, Profile]:
+        """The phone that holds ``secret``, and its profile. Marks the phone as just seen.
+
+        Raises :class:`~finjan.core.errors.PhoneNotSignedInError`.
+        """
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        return phone, get_profile(self._engine, phone.profile)
+
+    def sign_out_phone(self, secret: str | None, *, source: ActivitySource) -> Phone:
+        """Sign out the phone that holds ``secret``, from the phone itself.
+
+        Raises :class:`~finjan.core.errors.PhoneNotSignedInError`.
+        """
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        with self._logged(
+            ActivityAction.PHONE_SIGNED_OUT,
+            source,
+            phone.profile,
+            _Logged(detail=_phone_detail(phone)),
+        ):
+            return sign_out_phone(self._engine, secret)
+
+    def phones(self) -> list[Phone]:
+        """Every signed-in phone, in the Pi's profile order."""
+        return list_phones(self._engine)
+
+    def remove_phone(self, phone_id: int, *, source: ActivitySource) -> Phone:
+        """Sign one phone out from the Pi, as for a lost or replaced phone.
+
+        Raises :class:`~finjan.core.errors.PhoneNotFoundError`.
+        """
+        phone = get_phone(self._engine, phone_id)
+        with self._logged(
+            ActivityAction.PHONE_REMOVED,
+            source,
+            phone.profile,
+            _Logged(detail=_phone_detail(phone)),
+        ):
+            return remove_phone(self._engine, phone_id)
+
     # --- The live brew (#35) ----------------------------------------------
 
     def live_status(self) -> LiveStatus:
@@ -734,6 +825,10 @@ def _ready_gate(queue: BrewQueue | None) -> ReadyGate | None:
         msg = "The hub's brew queue must run the hub's ready check (#28): use brew_queue()."
         raise TypeError(msg)
     return check
+
+
+def _phone_detail(phone: Phone) -> str:
+    return f"phone {phone.id}"
 
 
 def _not_started(brew: BrewRecord) -> BrewNotStartedError:

@@ -9,11 +9,12 @@ check the running API against it.
 
 import asyncio
 import contextlib
+import mimetypes
 from collections.abc import AsyncIterable, AsyncIterator
 from pathlib import Path as FilePath
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response
+from fastapi import APIRouter, Cookie, Depends, FastAPI, Header, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
@@ -33,19 +34,29 @@ from finjan.api.models import (
     LanguageChoice,
     LiveBrewStatus,
     MachineState,
+    Phone,
+    PhoneList,
+    PhoneSignInAsk,
     Profile,
     ProfileList,
     ReadyAnswer,
     RecipeDetail,
     RecipeList,
     RecipeSummary,
+    SignInCode,
+    SignInCodeAsk,
     SyncOutcome,
     SyncRunSummary,
+    ThisPhone,
     UsualChoice,
 )
+from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import Hub
+from finjan.core.phones import Phone as CorePhone
+from finjan.core.phones import require_phone_network, require_the_pi
+from finjan.core.profiles import Profile as CoreProfile
 
 API_PREFIX = "/api/v1"
 OPENAPI_PATH = f"{API_PREFIX}/openapi.json"
@@ -67,12 +78,25 @@ The running brew's pour, weight and time left stream live from
 Every request that changes something says where it came from: a
 `Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved.
 Each such request writes one entry to the activity log, read at `/activity`.
+
+An iPhone signs in once, with a code made on the Pi, and from then on sends the
+`finjan_phone` cookie, so `/phone` says whose phone it is. The phone routes
+answer only over the tailnet; the routes that make codes and list or remove
+phones answer only the Pi itself.
 """
 
 SCREEN_PATH = "/screen"
 """Where the hub serves the Pi touchscreen (#20). ``/`` sends the browser there."""
 SCREEN_DIR = FilePath(__file__).with_name("pi_screen")
 """The touchscreen's files: one page, its style and its scripts. No build step."""
+IPHONE_APP_PATH = "/app"
+"""Where the hub serves the iPhone web app (#30), to add to the Home Screen from Safari."""
+IPHONE_APP_DIR = FilePath(__file__).with_name("iphone_app")
+"""The web app's files: one page, its style, its scripts, its manifest and icons."""
+
+# Python before 3.13 may not know the web app manifest's type, and Safari reads the
+# manifest only with it.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 IDEMPOTENCY_KEY = "Idempotency-Key"
 REPLAYED = "Idempotent-Replayed"
@@ -610,6 +634,200 @@ def list_activity(
     return ActivityLog(entries=[ActivityEntry.from_core(entry) for entry in entries])
 
 
+# --- Phones (#30) -------------------------------------------------------------
+
+PHONE_COOKIE = "finjan_phone"
+"""The cookie that holds a phone's own secret. Only the phone and a hash on the hub know it."""
+PHONE_COOKIE_MAX_AGE_S = 400 * 24 * 60 * 60
+"""400 days, the longest a browser keeps a cookie. Each time the app opens, it starts again."""
+
+
+def _client_host(request: Request) -> str | None:
+    return None if request.client is None else request.client.host
+
+
+def _from_the_pi(request: Request) -> None:
+    require_the_pi(_client_host(request))
+
+
+def _from_a_phone(request: Request) -> None:
+    require_phone_network(_client_host(request))
+
+
+PI_ONLY = [Depends(_from_the_pi)]
+"""Routes only the Pi itself may call: it makes the codes and signs phones out."""
+OVER_TAILNET = [Depends(_from_a_phone)]
+"""Routes a phone calls: only over the tailnet (NFR-08), or from the Pi itself."""
+
+PhoneSecret = Annotated[
+    str | None,
+    Cookie(
+        alias=PHONE_COOKIE,
+        max_length=128,
+        description="This phone's own secret, set when it signed in. Sent by the browser.",
+    ),
+]
+
+
+def _with_cookie(responses: dict[int | str, dict[str, Any]]) -> dict[int | str, dict[str, Any]]:
+    responses[200] = {
+        "description": "Successful Response",
+        "headers": {
+            "Set-Cookie": {
+                "description": f"`{PHONE_COOKIE}`: this phone's secret, HttpOnly, kept for "
+                "400 days from now.",
+                "schema": {"type": "string"},
+            }
+        },
+    }
+    return responses
+
+
+def _keep_phone_cookie(request: Request, response: Response, secret: str) -> None:
+    response.set_cookie(
+        PHONE_COOKIE,
+        secret,
+        max_age=PHONE_COOKIE_MAX_AGE_S,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+
+
+def _this_phone(phone: CorePhone, profile: CoreProfile) -> ThisPhone:
+    return ThisPhone(phone=Phone.from_core(phone), profile=Profile.from_core(profile))
+
+
+@router.post(
+    "/phones/sign-in-codes",
+    operation_id="makePhoneSignInCode",
+    tags=["phones"],
+    summary="Make a one-time code for a phone to sign in",
+    description="Only from the Pi itself. The code is 6 digits, works once, for 10 minutes, "
+    "and stops working after 5 wrong tries. Making a new code ends any code still open. "
+    "The guest has no phone of its own.",
+    responses=documented(
+        ErrorCode.PI_ONLY,
+        ErrorCode.PROFILE_NOT_FOUND,
+        ErrorCode.PROFILE_KEEPS_NOTHING,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.INVALID_REQUEST,
+    ),
+    dependencies=PI_ONLY,
+)
+def make_phone_sign_in_code(hub: HubDep, source: SourceDep, body: SignInCodeAsk) -> SignInCode:
+    return SignInCode.from_core(hub.make_phone_code(body.profile, source=source))
+
+
+@router.get(
+    "/phones",
+    operation_id="listPhones",
+    tags=["phones"],
+    summary="List the signed-in phones",
+    description="Only from the Pi itself. Each phone's profile and when it was last used.",
+    responses=documented(ErrorCode.PI_ONLY),
+    dependencies=PI_ONLY,
+)
+def list_phones(hub: HubDep) -> PhoneList:
+    return PhoneList(phones=[Phone.from_core(phone) for phone in hub.phones()])
+
+
+@router.delete(
+    "/phones/{phone_id}",
+    operation_id="removePhone",
+    tags=["phones"],
+    summary="Sign a phone out from the Pi",
+    description="Only from the Pi itself, as for a lost or replaced phone. Its secret stops "
+    "working at once, and the app asks for a new code the next time it opens.",
+    responses=documented(
+        ErrorCode.PI_ONLY,
+        ErrorCode.PHONE_NOT_FOUND,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.INVALID_REQUEST,
+    ),
+    dependencies=PI_ONLY,
+)
+def remove_phone(
+    hub: HubDep,
+    source: SourceDep,
+    phone_id: Annotated[int, Path(ge=1, description="The hub's id for the phone.")],
+) -> Phone:
+    return Phone.from_core(hub.remove_phone(phone_id, source=source))
+
+
+@router.post(
+    "/phone/sign-in",
+    operation_id="signInPhone",
+    tags=["phones"],
+    summary="Sign this phone in with a code from the Pi",
+    description="Over the tailnet only. Sets the `finjan_phone` cookie, which says whose "
+    "phone this is from now on.",
+    responses=_with_cookie(
+        documented(
+            ErrorCode.NOT_OVER_TAILSCALE,
+            ErrorCode.SIGN_IN_CODE_WRONG,
+            ErrorCode.INVALID_ACTIVITY_SOURCE,
+            ErrorCode.INVALID_REQUEST,
+        )
+    ),
+    dependencies=OVER_TAILNET,
+)
+def sign_in_phone(
+    hub: HubDep, source: SourceDep, body: PhoneSignInAsk, request: Request, response: Response
+) -> ThisPhone:
+    signed = hub.sign_in_phone(body.code, source=source)
+    _keep_phone_cookie(request, response, signed.secret)
+    return _this_phone(signed.phone, hub.profile(signed.phone.profile))
+
+
+@router.get(
+    "/phone",
+    operation_id="getThisPhone",
+    tags=["phones"],
+    summary="Whose phone this is",
+    description="Over the tailnet only. The phone and its profile, from the `finjan_phone` "
+    "cookie, so the app never shows a profile picker. Each call keeps the cookie for 400 "
+    "days more.",
+    responses=_with_cookie(
+        documented(
+            ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN, ErrorCode.INVALID_REQUEST
+        )
+    ),
+    dependencies=OVER_TAILNET,
+)
+def get_this_phone(
+    hub: HubDep, request: Request, response: Response, secret: PhoneSecret = None
+) -> ThisPhone:
+    phone, profile = hub.this_phone(secret)
+    if secret is not None:
+        _keep_phone_cookie(request, response, secret)
+    return _this_phone(phone, profile)
+
+
+@router.delete(
+    "/phone",
+    operation_id="signOutThisPhone",
+    tags=["phones"],
+    summary="Sign this phone out",
+    description="Over the tailnet only. The phone's secret stops working at once, and its "
+    "cookie is cleared.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.INVALID_REQUEST,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def sign_out_this_phone(
+    hub: HubDep, source: SourceDep, response: Response, secret: PhoneSecret = None
+) -> Phone:
+    phone = hub.sign_out_phone(secret, source=source)
+    response.delete_cookie(PHONE_COOKIE, path="/", httponly=True, samesite="lax")
+    return Phone.from_core(phone)
+
+
 def _build(*, run_background: bool) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -636,7 +854,9 @@ def _build(*, run_background: bool) -> FastAPI:
     install_error_handlers(app)
     app.include_router(router)
     _serve_screen(app)
+    _serve_iphone_app(app)
     install_log_view(app)
+    install_phone_view(app)
     return app
 
 
@@ -652,6 +872,19 @@ def _serve_screen(app: FastAPI) -> None:
         return RedirectResponse(f"{SCREEN_PATH}/", status_code=307)
 
     app.mount(SCREEN_PATH, StaticFiles(directory=SCREEN_DIR, html=True), name="screen")
+
+
+def _serve_iphone_app(app: FastAPI) -> None:
+    """Serve the iPhone web app at :data:`IPHONE_APP_PATH` (#30).
+
+    Like the Pi screen, it is a plain page that calls this API, and it stays
+    out of the OpenAPI document.
+    """
+    app.mount(
+        IPHONE_APP_PATH,
+        StaticFiles(directory=IPHONE_APP_DIR, html=True),
+        name="iphone_app",
+    )
 
 
 def create_app(hub: Hub, *, run_background: bool = True) -> FastAPI:

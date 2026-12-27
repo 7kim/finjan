@@ -79,6 +79,14 @@ class ActivityAction(StrEnum):
     """A person answered the ready check for one brew: all in place, or what is missing (#28)."""
     READY_CHECK_OVERRIDDEN = "ready_check_overridden"
     """A person skipped the ready check for one brew (#28, FR-03)."""
+    PHONE_CODE_MADE = "phone_code_made"
+    """The Pi made a one-time code for a phone to sign in to this profile (#30)."""
+    PHONE_SIGNED_IN = "phone_signed_in"
+    """A phone signed in to this profile with a code, or tried a wrong one (#30)."""
+    PHONE_SIGNED_OUT = "phone_signed_out"
+    """A phone signed itself out of this profile (#30)."""
+    PHONE_REMOVED = "phone_removed"
+    """The Pi signed one of this profile's phones out, as for a lost phone (#30)."""
 
 
 DONE = "done"
