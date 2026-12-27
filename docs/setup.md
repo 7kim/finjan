@@ -114,6 +114,8 @@ FINJAN_MACHINE=simulator uv run finjan-hub
 
 Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk mode opens the same address on the 5-inch Touch Display 2 (the installer sets that up, see [Installing on the Pi](#installing-on-the-pi)). The screen is touch only and loads nothing from the internet. Its files are in `src/finjan/api/pi_screen/`, with no build step; it calls only API v1.
 
+**Brewing from the Pi (#32).** The screen opens on **Who's brewing?**. Tap your name, so the brew counts for you, then your usual on top of your recipes, then **It's ready** (or tick beans, filter, water and cup and tap **Brew**). That's three taps for the usual. To pick your usual, tap one of your recipes and **Make this my usual**. After a finished brew, **Done** goes back to the names, and so does 90 seconds with no tap. See [decision 0032](decisions/0032-pi-brew-flow.md).
+
 Its scripts have their own tests, run with Node 22 or later:
 
 ```sh
@@ -144,7 +146,7 @@ The repo is private, so git asks for your GitHub login or a token. The installer
 7. once the Pi is on the tailnet, opens the hub to the home network and the tailnet only, behind its own firewall (`finjan-firewall.service`),
 8. installs and starts `finjan-hub.service` and `finjan-screen.service`, both on boot.
 
-`sudo ./deploy/pi/install.sh --no-screen` sets up the hub alone. `--no-tailscale` leaves Tailscale out and keeps the hub on the Pi only. The daily backup and the restore test are not in it yet (#48, #49).
+`sudo ./deploy/pi/install.sh --no-screen` sets up the hub alone. `--no-tailscale` leaves Tailscale out and keeps the hub on the Pi only. The installer makes the daily backup's key (#48); the weekly restore test needs nothing more from it, because the hub runs it (#49).
 
 **Running it again is safe.** It updates the code and dependencies, keeps the secrets file and `hub.env` as they are, keeps the Pi on the tailnet without using the key again, and restarts the hub. To update the hub: `git pull`, then run it again. To change the xBloom login, edit the secrets file as `finjan` (`sudo -u finjan nano /var/lib/finjan/.config/finjan/secrets.toml`), or move it away and run the installer again.
 
@@ -212,7 +214,7 @@ The app's home shows your usual with a **Brew** button (#34, decision 0030). The
 2. If the machine is busy, the app says your brew's place in the queue. Keep the app open: when its turn comes, it asks the ready check again, since the cup and filter of the brew before it may still be in.
 3. The app says when the machine has started, and when your coffee is ready.
 
-**Picking your usual:** until the Pi brew flow (#32) adds a screen for it, pick it from a terminal on the Pi. List your recipes, then set one by its `id`:
+**Picking your usual:** on the Pi, tap your name, then one of your recipes, then **Make this my usual** (#32). From a terminal on the Pi it also works: list your recipes, then set one by its `id`:
 
 ```sh
 curl -s http://127.0.0.1:8000/api/v1/profiles/hakim/recipes
@@ -251,3 +253,19 @@ Once a day the hub pushes its data to the private repo `7kim/finjan-backup` (FR-
 4. Check it on the Pi, with a backup now: `sudo -u finjan env HOME=/var/lib/finjan /opt/finjan/venv/bin/finjan-backup`. It prints the commit it pushed; the repo on GitHub shows it.
 
 **Checking it** (the test in #48): run `finjan-backup` twice and see two commits on GitHub, each with only `finjan.sql` and `manifest.json`. GitHub's SSH host keys are pinned in `src/finjan/core/backup/github_known_hosts`; their fingerprints are in decision 0027, to compare with [GitHub's published list](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+
+### The weekly restore test
+
+Once a week the hub proves the backup can bring Finjan back (NFR-12, #49). It clones `7kim/finjan-backup` into a temporary folder with the Pi's backup key (read only), restores the newest `finjan.sql` into a temporary database, checks it against `manifest.json`, compares the record counts with the live database, then starts a second hub on that copy with the simulated xBloom Studio, on the Pi only, and checks it serves every profile's recipes and the brew history. The second hub gets no secrets, so it can't reach xBloom, and it never points at the backup repo. Everything temporary is removed when the test ends. See [decision 0028](decisions/0028-restore-test.md).
+
+A failed test shows in red at the top of the log page (`/log`), in `GET /api/v1/backup/restore-test` (with the counts it compared, table by table), and in `journalctl -u finjan-hub`. It tries again a day later. It also fails when the newest backup is more than two days old, because then the daily backup isn't keeping up.
+
+**Once (Hakim), after the daily backup works:** run the test by hand on the Pi and check it passes, before stage 2 is called done:
+
+```
+sudo -u finjan env HOME=/var/lib/finjan /opt/finjan/venv/bin/finjan-restore-test
+```
+
+It prints `Restore test passed`, the backup commit, and each table's rows in the backup and live. From then on the hub runs it every 7 days by itself, counted from the last run, so a restart keeps the week. A Pi that was off when it was due runs it 30 minutes after it starts.
+
+**Checking it** (the test in #49): run it by hand once, then after a week open `/log` (no red warning) or `GET /api/v1/backup/restore-test` and see a `weekly` run with `ok: true`.

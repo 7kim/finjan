@@ -531,6 +531,11 @@ def _live_idle(body: dict[str, Any]) -> None:
     assert (body["pour"], body["grams"], body["seconds_left"]) == (None, None, None)
 
 
+def _no_restore_test_yet(body: dict[str, Any]) -> None:
+    # The contract hub has no restore tester, so no run is recorded (#49).
+    assert body == {"failing": False, "last_ok_at": None, "runs": []}
+
+
 def _no_backup_yet(body: dict[str, Any]) -> None:
     # The contract hub has no backup runner, so no run is recorded (#48).
     assert body == {"failing": False, "last_ok_at": None, "runs": []}
@@ -571,6 +576,7 @@ USUAL = f"{API_PREFIX}/profiles/{{profile_id}}/usual"
 FAVOURITE = f"{API_PREFIX}/profiles/{{profile_id}}/favourites/{{recipe_id}}"
 LANGUAGE = f"{API_PREFIX}/profiles/{{profile_id}}/language"
 PROFILE_BREWS = f"{API_PREFIX}/profiles/{{profile_id}}/brews"
+PROFILE_REQUEST = f"{API_PREFIX}/profiles/{{profile_id}}/queue/{{request_id}}"
 ACTIVITY = f"{API_PREFIX}/activity"
 PROFILE_RECIPES = f"{API_PREFIX}/profiles/{{profile_id}}/recipes"
 PROFILE_SYNC = f"{API_PREFIX}/profiles/{{profile_id}}/recipes/sync"
@@ -586,6 +592,13 @@ CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
     Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
+    Case(
+        "restore test status",
+        "get",
+        f"{API_PREFIX}/backup/restore-test",
+        200,
+        check=_no_restore_test_yet,
+    ),
     Case("list recipes", "get", f"{API_PREFIX}/recipes", 200, check=_recipe_list),
     Case(
         "list recipes most used first",
@@ -1649,6 +1662,167 @@ CASES = [
         200,
         before=_a_brothers_phone,
         check=_phone_for("brother"),
+    ),
+    # The Pi's name tap (#32): a brew and a cancel for the person who tapped.
+    Case(
+        "brew for Hakim after his name tap on the Pi",
+        "post",
+        PROFILE_BREWS,
+        202,
+        HAKIM,
+        before=_slow,
+        headers=_key("contract-pi-first"),
+        json=R1,
+        check=_started,
+        remember="pi_first",
+    ),
+    Case(
+        "brew for Hakim again while his first runs",
+        "post",
+        PROFILE_BREWS,
+        202,
+        HAKIM,
+        headers=_key("contract-pi-second"),
+        json=R1,
+        check=_waiting,
+        remember="pi_second",
+    ),
+    Case(
+        "cancel Hakim's waiting request as the brother",
+        "delete",
+        PROFILE_REQUEST,
+        403,
+        BROTHER,
+        before=_ids(request_id="pi_second"),
+        check=_error("not_your_brew_request"),
+    ),
+    Case(
+        "cancel Hakim's waiting request after his name tap",
+        "delete",
+        PROFILE_REQUEST,
+        200,
+        HAKIM,
+        before=_ids(request_id="pi_second"),
+        check=_cancelled,
+    ),
+    Case(
+        "cancel Hakim's running request after his name tap",
+        "delete",
+        PROFILE_REQUEST,
+        409,
+        HAKIM,
+        before=_ids(request_id="pi_first"),
+        check=_error("brew_request_not_waiting"),
+    ),
+    Case(
+        "cancel an unknown request after a name tap",
+        "delete",
+        PROFILE_REQUEST,
+        404,
+        {"profile_id": "hakim", "request_id": "999999"},
+        check=_error("brew_request_not_found"),
+    ),
+    Case(
+        "cancel request 0 after a name tap",
+        "delete",
+        PROFILE_REQUEST,
+        422,
+        {"profile_id": "hakim", "request_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "cancel for a named profile from a phone",
+        "delete",
+        PROFILE_REQUEST,
+        403,
+        {"profile_id": "hakim", "request_id": "1"},
+        headers=OVER_TAILNET,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "brew for a named profile from a phone",
+        "post",
+        PROFILE_BREWS,
+        403,
+        HAKIM,
+        before=_fresh,
+        headers={**OVER_TAILNET, **_key("contract-pi-phone")},
+        json=R1,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "brew for a named profile through MCP",
+        "post",
+        PROFILE_BREWS,
+        403,
+        HAKIM,
+        headers=_key("contract-pi-mcp"),
+        source={"Finjan-Surface": "mcp", "Finjan-AI": "claude"},
+        json=R1,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "brew for an unknown profile",
+        "post",
+        PROFILE_BREWS,
+        404,
+        NOBODY,
+        headers=_key("contract-pi-nobody"),
+        json=R1,
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "brew after a name tap with no ready check",
+        "post",
+        PROFILE_BREWS,
+        409,
+        HAKIM,
+        before=_fresh,
+        headers=_key("contract-pi-unchecked"),
+        json=USUAL_R1,
+        check=_error("not_ready"),
+    ),
+    Case(
+        "brew after a name tap with no key",
+        "post",
+        PROFILE_BREWS,
+        422,
+        HAKIM,
+        json=R1,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "brew after a name tap with the machine off",
+        "post",
+        PROFILE_BREWS,
+        503,
+        HAKIM,
+        before=_then(lambda r: r.seeded.studio.switch_off()),
+        headers=_key("contract-pi-off"),
+        json=R1,
+        check=_error("machine_unavailable"),
+    ),
+    Case(
+        "brew after a name tap with a silent machine",
+        "post",
+        PROFILE_BREWS,
+        504,
+        HAKIM,
+        before=_then(lambda r: r.seeded.studio.stay_silent_next("load_recipe")),
+        headers=_key("contract-pi-silent"),
+        json=R1,
+        check=_error("machine_no_reply"),
+    ),
+    Case(
+        "brew after a name tap with a broken driver",
+        "post",
+        PROFILE_BREWS,
+        502,
+        HAKIM,
+        before=_then(_break_the_driver_once),
+        headers=_key("contract-pi-driver"),
+        json=R1,
+        check=_error("driver_error"),
     ),
 ]
 

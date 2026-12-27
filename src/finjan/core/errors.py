@@ -366,6 +366,18 @@ class PiOnlyError(CoreError):
         )
 
 
+class NameTapOnlyOnThePiError(PiOnlyError):
+    """A brew or cancel for a named profile came from somewhere other than the Pi's
+    touchscreen (#32, FR-49). Only a person tapping their name there picks the profile."""
+
+    def __init__(self) -> None:
+        CoreError.__init__(
+            self,
+            "Only a person who taps their name on the Pi's touchscreen can brew or cancel "
+            "for a profile this way.",
+        )
+
+
 class NotOverTailscaleError(CoreError):
     """The phone reached the hub without Tailscale (#30, NFR-08)."""
 

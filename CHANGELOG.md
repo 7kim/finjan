@@ -10,6 +10,9 @@ All notable changes to Finjan are recorded here. The format follows
 - Make and edit recipes in Finjan on the iPhone (FR-13, NFR-01, #42): a "Recipes you made" panel and an editor with every setting, from dose, ratio, grind and grinder speed to each pour's water, temperature, pattern, flow, pause and agitation, and bypass water. Every save runs the limits check, and a failing value is shown next to its field, in English and Arabic.
 - `made_recipes` (migration 0019), and `GET`, `POST /api/v1/profiles/{profile_id}/made-recipes` and `GET`, `PUT /api/v1/profiles/{profile_id}/made-recipes/{recipe_id}`. Each recipe belongs to the profile that made it; the guest keeps none. Two activity log actions, `recipe_made` and `recipe_changed` (#42).
 - Errors now name the field each problem is in, in `fields`, for a recipe outside the limits and for a request that doesn't match the models. It is left out when no field is named. Decision 0033 (#42).
+- Pi brew flow (FR-49, NFR-17, #32): the Pi touchscreen opens on **Who's brewing?**. A person taps their name, then their usual, then **It's ready**, and the brew, its history and its activity log entry count for them: three taps from the names. Each person sees only their own recipes, with their usual on top, and the screen follows their language.
+- `POST /api/v1/profiles/{profile_id}/brews` and `DELETE /api/v1/profiles/{profile_id}/queue/{request_id}`, for the Pi's own touchscreen only; from anywhere else they answer `pi_only` (#32).
+- **Make this my usual** on the Pi's recipe screen, and the Pi's ready check override now reads **It's ready**. The Pi goes back to the names after a finished brew and after 90 seconds with no tap. Decision 0032 (#32).
 
 - Recipe sorting per profile (FR-15, #46): `GET /api/v1/recipes` and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` (`name`, `favourite`, `rating`, `recent`, `most_used`), worked out in core from that profile's own favourites and brews only. Each listed recipe now has `favourite`, `brews`, `last_brewed_at` and `rating`, and each list has `sort` and `sort_note`.
 - Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
@@ -28,6 +31,10 @@ All notable changes to Finjan are recorded here. The format follows
 - `[backup] deploy_key` in the secrets file. The installer makes it once with `finjan-backup-key` and prints its public half, to add to the backup repo as a deploy key with write access, so it reaches only that repo (#48).
 - `backup_runs` (migration 0013), `GET /api/v1/backup`, and a warning on the Pi's log page when the newest backup failed; `finjan-backup` runs one by hand (#48).
 - Decision 0027 (#48).
+- Restore test (NFR-12, FR-50, #49): once a week the hub clones the backup repo into a temporary folder, restores the newest backup into a temporary database, checks it against its manifest, compares the record counts with the live database, and starts a second hub on it with the simulated machine to check it serves the recipes and the history. `finjan-restore-test` runs it by hand.
+- `restore_runs` (migration 0014), `GET /api/v1/backup/restore-test`, and a warning on the Pi's log page when the newest restore test failed (#49).
+- The restore never lets the backup's SQL open another database file: `ATTACH` and `VACUUM INTO` are refused while it loads, so a changed backup can't reach the live database, and the run fails as `restore_sql_failed` (#49).
+- Decision 0028 (#49).
 
 - Ready check in the hub (FR-03, #28): before any brew a person says the beans, filter, water and cup are in place, or skips the check for that one brew. A brew asked for with no answer doesn't start (`not_ready`). Every answer says who said it; one an AI decided alone is refused (`ready_check_needs_a_person`).
 - The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).

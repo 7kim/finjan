@@ -384,7 +384,7 @@ def test_migration_0019_adds_and_removes_the_table(engine: Engine) -> None:
     assert current_revision(engine) == "0019"
     assert "made_recipes" in inspect(engine).get_table_names()
     config = alembic_config(engine)
-    command.downgrade(config, "0013")
+    command.downgrade(config, "0014")
     assert "made_recipes" not in inspect(engine).get_table_names()
     command.upgrade(config, "head")
     assert "made_recipes" in inspect(engine).get_table_names()

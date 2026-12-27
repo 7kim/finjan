@@ -3,11 +3,11 @@
 One row for each recipe a person made in Finjan: the profile that made it, its
 name, the recipe in Finjan's own shape, and when it was made and last changed.
 
-It follows 0013, the daily backup's runs (#48), the newest migration on main when
-this was written. Numbers 0014 to 0018 are left to the other open tickets.
+It follows 0014, the restore test's runs (#49), the newest migration on main when
+this merged. Numbers 0015 to 0018 were left to other tickets and are not used.
 
 Revision ID: 0019
-Revises: 0013
+Revises: 0014
 Create Date: 2026-12-27
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0019"
-down_revision: str | None = "0013"
+down_revision: str | None = "0014"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
