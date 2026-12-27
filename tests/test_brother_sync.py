@@ -555,14 +555,14 @@ def test_one_canned_account_down_leaves_the_other_synced(db: Engine) -> None:
 def test_the_migration_keeps_stage_1_sync_rows_as_hakims_and_goes_back_down(
     engine: Engine,
 ) -> None:
-    migrate(engine, "0005")
+    migrate(engine, "0006")
     stage_1 = RecipeSyncer(engine, BOTH, cast("Any", TwoAccounts()), now=lambda: T0)
     asyncio.run(stage_1.sync_now())
     assert get_profile(engine, BROTHER).xbloom_login is None
     migrate(engine)
     assert names(engine, HAKIM) == ["Hakim's omni", "Shared pick"]
     assert get_profile(engine, BROTHER).xbloom_login == "brother"
-    command.downgrade(alembic_config(engine), "0005")
+    command.downgrade(alembic_config(engine), "0006")
     assert get_profile(engine, BROTHER).xbloom_login is None
     assert names(engine, HAKIM) == ["Hakim's omni", "Shared pick"]
 

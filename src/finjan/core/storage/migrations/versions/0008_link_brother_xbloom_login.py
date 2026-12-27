@@ -6,13 +6,11 @@
 - The recipe sync's tables and the brew request keys name their profile with a
   foreign key to ``profiles``, as decision 0017 said would come with #41.
 
-Numbered 0008 so it doesn't clash with the migrations of the tickets running
-alongside it (#16, #27). It revises 0005, the newest on main when it was
-written; whichever of these merges later moves its ``down_revision`` to the
-migration before it, so the migrations stay one line.
+Numbered 0008 as the main channel allocated; it revises 0006 (#16), the newest
+on main when it merged, so the migrations stay one line.
 
 Revision ID: 0008
-Revises: 0005
+Revises: 0006
 Create Date: 2026-12-27
 """
 
@@ -22,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0008"
-down_revision: str | None = "0005"
+down_revision: str | None = "0006"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
