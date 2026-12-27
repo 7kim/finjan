@@ -42,4 +42,4 @@
 
 - **A real sync of both accounts on the Pi** (#41 "How to test"): Hakim adds `[xbloom.brother]` to the secrets file, restarts the hub, and checks the brother's recipe count and names against his xBloom app.
 - #32 (tap your name on the Pi) and #34 (brew my usual) list a profile's recipes with `GET /profiles/{profile_id}/recipes`.
-- Migration 0008 revises 0005. If the migrations of #16 or #27 merge first, whichever merges later moves its `down_revision` to the migration before it, so the migrations stay one line.
+- Migration 0008 revises 0006 (#16), the newest on main when this merged, so the migrations stay one line. #27's 0007 goes on top of whatever is newest when it merges.
