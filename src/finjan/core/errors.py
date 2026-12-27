@@ -54,6 +54,10 @@ class ErrorCode(StrEnum):
     """A brew request reused a key that already asked for another recipe (#19)."""
     BREW_NOT_FOUND = "brew_not_found"
     """Brew history has no brew with that id (#19)."""
+    PROFILE_NOT_FOUND = "profile_not_found"
+    """Finjan has no profile with that id (#26)."""
+    PROFILE_KEEPS_NOTHING = "profile_keeps_nothing"
+    """The guest profile keeps no favourites, usual, language or history (#26, Q-03)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -183,3 +187,25 @@ class BrewNotFoundError(CoreError):
     def __init__(self, brew_id: int) -> None:
         self.brew_id = brew_id
         super().__init__(f"Finjan has no brew {brew_id} in its history.")
+
+
+class ProfileNotFoundError(CoreError, LookupError):
+    """Finjan has no profile with that id (#26)."""
+
+    code = ErrorCode.PROFILE_NOT_FOUND
+
+    def __init__(self, profile_id: str) -> None:
+        self.profile_id = profile_id
+        super().__init__(f"Finjan has no profile {profile_id!r}.")
+
+
+class ProfileKeepsNothingError(CoreError):
+    """The guest profile keeps nothing of its own (#26, Q-03)."""
+
+    code = ErrorCode.PROFILE_KEEPS_NOTHING
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        super().__init__(
+            f"The {name} profile keeps no favourites, usual, language or history of its own."
+        )
