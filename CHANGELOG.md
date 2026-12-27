@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Arabic and English on every screen (NFR-16, #31): the Pi touchscreen, the Phones page and the iPhone app show each profile's language, and Arabic runs right to left. One tap on the Pi or the iPhone switches it and saves it to the profile.
+- `/i18n/strings.js`: one catalog of every word both surfaces show, in English and Arabic. A CI test fails when a word is missing in one language, and when a page shows a word that isn't marked for translation (#31).
+- In Arabic the screens show the hub's messages in Arabic by their code; weights, times and numbers keep Western digits in both languages. Decision 0029 (#31).
+
 - Ready check in the hub (FR-03, #28): before any brew a person says the beans, filter, water and cup are in place, or skips the check for that one brew. A brew asked for with no answer doesn't start (`not_ready`). Every answer says who said it; one an AI decided alone is refused (`ready_check_needs_a_person`).
 - The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).
 - A queued brew asks the ready check again when its turn comes: `ready_check_answer_by` on the request, answered at `POST /api/v1/queue/{request_id}/ready` (FR-02, #28).
