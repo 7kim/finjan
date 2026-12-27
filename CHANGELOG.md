@@ -46,3 +46,6 @@ All notable changes to Finjan are recorded here. The format follows
 - Brew history: every brew is saved as requested, started, finished, stopped or failed, with the plain message, the machine's reasons and the water needed (#15).
 - Off the standby screen asks the person to go back to the machine's home screen; low water shows the machine's refusal with the water needed; a machine problem stops the brew and is never retried (NFR-04, NFR-22, NFR-23) (#15).
 - Brewing works with the internet unplugged (NFR-06) (#15).
+- One brew at a time (FR-02): every brew request goes through a first-come queue in core, and a request made while the machine is busy waits its turn, in the order received (#17).
+- Any surface can read the busy state and the queue, and the person who made a waiting request can cancel it (#17).
+- After a brew ends with a machine problem, the requests waiting behind it are not started, and each says to check the machine and ask again (NFR-04) (#17).
