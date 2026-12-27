@@ -55,6 +55,12 @@ def test_layer_check_passes_on_the_code(package_copy: Path) -> None:
         ("api", "import finjan.core.secrets"),
         ("mcp", "from finjan.core.secrets import load_secrets"),
         ("api", "from finjan.core.secrets.secret import Secret"),
+        ("api", "import finjan.main"),
+        ("core", "from finjan.main import main"),
+        ("driver", "import finjan.main"),
+        ("core", "import fastapi"),
+        ("core", "from starlette.requests import Request"),
+        ("driver", "import uvicorn"),
     ],
 )
 def test_layer_check_fails_on_bad_import(package_copy: Path, layer: str, bad_import: str) -> None:

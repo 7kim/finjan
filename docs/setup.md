@@ -72,6 +72,14 @@ A test (`test_models_match_migrations`) fails if a model changes without a migra
 
 The hub keeps a local copy of every recipe in Hakim's xBloom account, in the `synced_recipes` table, and brews only from that copy. It syncs every 30 minutes and on demand, with the login from the secrets file. A recipe outside the machine limits is kept and marked not brewable, with the reason. Tests never reach xBloom: they use a fake account or canned answers in `tests/fixtures/xbloom_account/`, and a fixture refuses any real HTTP session. See [decision 0010](decisions/0010-recipe-sync.md).
 
+## The hub API
+
+`uv run finjan-hub` starts the hub: it loads the secrets file, brings the database up to date, starts the recipe sync and serves the API on `http://127.0.0.1:8000/api/v1` (`FINJAN_HOST` and `FINJAN_PORT` change it). Try `curl http://127.0.0.1:8000/api/v1/health`.
+
+Every route is under `/api/v1`, takes and returns typed models in `src/finjan/api/models.py`, and calls only `finjan.core.hub.Hub`. Every error has one shape, `{"error": {"code", "message", "details"}}`, with a stable code from `finjan.core.errors`.
+
+After changing a route or a model, run `make openapi` to update [docs/api/openapi.json](api/openapi.json). The contract tests in `tests/test_api_contract.py` start the API on a local port and check every answer against that document, and fail if the file is out of date or a new operation has no case. See [decision 0011](decisions/0011-hub-api-v1.md).
+
 ## Updating xbloom-py
 
 xbloom-py is pinned to one version in `pyproject.toml`. Update it on purpose, after a test on the machine (R-12): change the pin, run `uv lock`, change `PINNED_XBLOOM_PY` in `tests/test_about.py`, and note the test in the changelog. See [decision 0003](decisions/0003-xbloom-py-pinned-library.md).

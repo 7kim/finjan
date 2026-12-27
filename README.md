@@ -15,7 +15,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 | `src/finjan/mcp` | MCP server (empty until stage 4) | `finjan.core` |
 | `tests` | Tests | anything |
 
-`make layers` (and CI) fails if any import breaks these rules (NFR-24).
+`src/finjan/main.py` is the entry point (`finjan-hub`) above the four layers: it only puts them together. `make layers` (and CI) fails if any import breaks these rules (NFR-24).
 
 ## Getting started
 
@@ -25,6 +25,10 @@ See [docs/setup.md](docs/setup.md). In short:
 make install   # dependencies and the pre-commit secret scan
 make check     # lint, format check, type check, layer check and tests
 ```
+
+## The hub API
+
+Every surface uses one API, under `/api/v1` (FR-48, NFR-25). Its OpenAPI document is [docs/api/openapi.json](docs/api/openapi.json); run `make openapi` after changing a route or a model. See [decision 0011](docs/decisions/0011-hub-api-v1.md).
 
 ## More
 
