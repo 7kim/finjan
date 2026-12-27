@@ -19,7 +19,7 @@ import uvicorn
 from sqlalchemy import Engine
 
 from finjan.api.app import create_app
-from finjan.core.backup import BackupRunner
+from finjan.core.backup import BackupRunner, RestoreTester
 from finjan.core.brewing import interrupt_unfinished_brews
 from finjan.core.brewing.live import LiveBrew
 from finjan.core.hub import Hub, brew_queue
@@ -126,7 +126,8 @@ def name_the_brother(engine: Engine, environ: dict[str, str] | None = None) -> N
 
 
 def main() -> None:
-    """Start the hub: secrets first, then the database, the sync, the backup and the API.
+    """Start the hub: secrets first, then the database, the sync, the backup, its weekly
+    restore test and the API.
 
     Once the database is migrated, any brew the last run of the hub left
     unfinished is recorded as interrupted, before the API serves anything.
@@ -154,6 +155,12 @@ def main() -> None:
         live=LiveBrew(driver),
         # Once a day, data only, add-only, to the backup repo (#48, decision 0027).
         backup=BackupRunner(engine, secrets),
+        # Once a week, rebuild a working hub from the newest backup (#49, decision 0028).
+        restore=RestoreTester(engine, secrets),
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
     uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)
+
+
+if __name__ == "__main__":  # pragma: no cover - how the restore test starts a second hub (#49)
+    main()

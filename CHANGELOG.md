@@ -24,6 +24,10 @@ All notable changes to Finjan are recorded here. The format follows
 - `[backup] deploy_key` in the secrets file. The installer makes it once with `finjan-backup-key` and prints its public half, to add to the backup repo as a deploy key with write access, so it reaches only that repo (#48).
 - `backup_runs` (migration 0013), `GET /api/v1/backup`, and a warning on the Pi's log page when the newest backup failed; `finjan-backup` runs one by hand (#48).
 - Decision 0027 (#48).
+- Restore test (NFR-12, FR-50, #49): once a week the hub clones the backup repo into a temporary folder, restores the newest backup into a temporary database, checks it against its manifest, compares the record counts with the live database, and starts a second hub on it with the simulated machine to check it serves the recipes and the history. `finjan-restore-test` runs it by hand.
+- `restore_runs` (migration 0014), `GET /api/v1/backup/restore-test`, and a warning on the Pi's log page when the newest restore test failed (#49).
+- The restore never lets the backup's SQL open another database file: `ATTACH` and `VACUUM INTO` are refused while it loads, so a changed backup can't reach the live database, and the run fails as `restore_sql_failed` (#49).
+- Decision 0028 (#49).
 
 - Ready check in the hub (FR-03, #28): before any brew a person says the beans, filter, water and cup are in place, or skips the check for that one brew. A brew asked for with no answer doesn't start (`not_ready`). Every answer says who said it; one an AI decided alone is refused (`ready_check_needs_a_person`).
 - The ready check override is taken only from a person on the Pi or their iPhone, never through an AI, and is logged with its surface (#28).

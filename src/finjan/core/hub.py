@@ -56,7 +56,14 @@ from finjan.core.activity import (
     note_brew,
     record_activity,
 )
-from finjan.core.backup import BackupRunner, BackupStatus, backup_status
+from finjan.core.backup import (
+    BackupRunner,
+    BackupStatus,
+    RestoreStatus,
+    RestoreTester,
+    backup_status,
+    restore_status,
+)
 from finjan.core.brewing import (
     Brewer,
     BrewFailure,
@@ -282,6 +289,7 @@ class Hub:
         queue: BrewQueue | None = None,
         live: LiveBrew | None = None,
         backup: BackupRunner | None = None,
+        restore: RestoreTester | None = None,
         clock: Callable[[], datetime] = _now,
     ) -> None:
         self._engine = engine
@@ -297,6 +305,8 @@ class Hub:
         """The running brew's live status (#35). Idle for good with no machine."""
         self._backup = backup
         """The daily backup (#48). None in tests and on a hub that doesn't back up."""
+        self._restore = restore
+        """The weekly restore test (#49). None in tests and on a hub that doesn't run it."""
         self._noting: set[asyncio.Task[None]] = set()
         self._waiting_entries: dict[int, int] = {}
         """Log entry ids of brew requests still waiting for their brew, by request id."""
@@ -893,15 +903,22 @@ class Hub:
         """The daily backup's newest runs, and when it last worked (#48)."""
         return backup_status(self._engine)
 
+    def restore_status(self) -> RestoreStatus:
+        """The weekly restore test's newest runs, and when one last passed (#49)."""
+        return restore_status(self._engine)
+
     async def run_background(self) -> NoReturn:
         """Run the hub's timed work until cancelled.
 
-        The recipe sync timer (FR-12) and, when the hub has one, the daily
-        backup (#48). Neither stops the other: each catches its own failures.
+        The recipe sync timer (FR-12) and, when the hub has them, the daily
+        backup (#48) and the weekly restore test (#49). None stops another:
+        each catches its own failures.
         """
         timed = [self._sync.run_on_timer()]
         if self._backup is not None:
             timed.append(self._backup.run_daily())
+        if self._restore is not None:
+            timed.append(self._restore.run_weekly())
         await asyncio.gather(*timed)
         msg = "The hub's timed work stopped."  # pragma: no cover - both run until cancelled
         raise RuntimeError(msg)  # pragma: no cover
