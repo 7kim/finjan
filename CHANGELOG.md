@@ -78,3 +78,7 @@ All notable changes to Finjan are recorded here. The format follows
 - Brew history keeps why Finjan stopped a brew (`stop_reason`, migration 0006), and a stop the machine didn't take is saved as failed with the message to stop it at the machine (#16).
 - After a whole-bean stop, or a stop the machine didn't take, the requests waiting in the queue are not started (NFR-04) (#16).
 - The brew history API shows why Finjan stopped a brew, as `stop_reason` (#16).
+- Stage 1 installer (FR-47): `sudo ./deploy/pi/install.sh` on a fresh Raspberry Pi OS installs the hub in `/opt/finjan`, makes the `finjan` and `finjan-screen` users, and starts the hub and the full-screen touchscreen on boot (#21).
+- The hub's systemd unit restarts it after a crash and never gives up, but not on exit code 78 from a bad secrets file (NFR-13, #21).
+- `finjan-secrets-setup`: asks for the xBloom login on the Pi and writes the secrets file with mode 600, and never replaces one that is there, so running the installer again is safe (NFR-10, #21).
+- `make installer` and a CI job: shellcheck, then the installer run four times in a fresh Debian container with a fake login, checking the hub, the units and the secrets file (#21).
