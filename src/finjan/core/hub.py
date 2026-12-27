@@ -20,6 +20,9 @@ request's turn, so no surface or AI can skip it. A person answers it when
 asking for a brew, and again when a queued brew's turn comes; an override for
 one brew is taken only from a person on the Pi or their iPhone.
 
+On the Pi (#32), a person taps their name before brewing, so the brew and its
+log entry count for them; only the Pi's touchscreen may name the profile.
+
 Phones (#30) sign in once to one profile, with a code made on the Pi, so the
 iPhone web app knows whose phone it is (decision 0026). A signed-in phone
 brews its profile's usual in one tap (#34, decision 0030): the profile comes
@@ -89,6 +92,7 @@ from finjan.core.errors import (
     CoreError,
     ErrorCode,
     IdempotencyKeyReusedError,
+    NameTapOnlyOnThePiError,
     NoMachineError,
     NoUsualError,
     ProfileNotFoundError,
@@ -480,6 +484,39 @@ class Hub:
             view = self._view(self._queue.cancel(request_id, profile))
             logged.recipe_id = view.request.account_recipe_id
             return view
+
+    # --- The Pi's name tap (#32, FR-49) -------------------------------------
+
+    async def start_brew_at_the_pi(
+        self,
+        profile: str,
+        recipe_id: str,
+        key: str,
+        *,
+        source: ActivitySource,
+        ready: ReadyAnswer | None = None,
+    ) -> StartedBrewRequest:
+        """Brew for the person who tapped their name on the Pi (#32, FR-49).
+
+        The same as :meth:`start_brew`, with the queue, the ready check, history
+        and the log, for ``profile`` instead of Hakim: the cup counts for them.
+        Only the Pi's touchscreen may name the profile like this, since the
+        hub can't see who tapped. From any other surface it raises
+        :class:`~finjan.core.errors.NameTapOnlyOnThePiError` and asks for nothing.
+        """
+        _require_the_pi_screen(source)
+        return await self.start_brew(recipe_id, key, profile, source=source, ready=ready)
+
+    def cancel_brew_request_at_the_pi(
+        self, request_id: int, profile: str, *, source: ActivitySource
+    ) -> BrewRequestView:
+        """Cancel a waiting brew for the person who tapped their name on the Pi (#32).
+
+        Only that profile's own request, and only from the Pi's touchscreen,
+        as for :meth:`start_brew_at_the_pi`.
+        """
+        _require_the_pi_screen(source)
+        return self.cancel_brew_request(request_id, profile, source=source)
 
     async def answer_ready_check(
         self, request_id: int, answer: ReadyAnswer, *, source: ActivitySource
@@ -922,6 +959,12 @@ class Hub:
         await asyncio.gather(*timed)
         msg = "The hub's timed work stopped."  # pragma: no cover - both run until cancelled
         raise RuntimeError(msg)  # pragma: no cover
+
+
+def _require_the_pi_screen(source: ActivitySource) -> None:
+    """Only the Pi's touchscreen names the profile a brew is for (#32)."""
+    if source.surface is not Surface.PI:
+        raise NameTapOnlyOnThePiError
 
 
 def _ready_gate(queue: BrewQueue | None) -> ReadyGate | None:
