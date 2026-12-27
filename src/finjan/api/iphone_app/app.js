@@ -17,6 +17,9 @@
 // by itself (NFR-04): "Try again" appears only after the hub couldn't be
 // reached, and it sends the same idempotency key, so the hub never brews twice.
 //
+// While the machine is busy, home names whose brew is running and each waiting
+// request's place, read again every few seconds while the app is on screen (#33).
+//
 // Home also lists the recipes this phone's person made in Finjan, and opens the
 // recipe editor (#42) to make one or change one. The hub checks each save against
 // the machine's limits and names each field that failed.
@@ -28,6 +31,7 @@ import {
   POLL_MS,
   READY_ITEMS,
   START_TIMEOUT_MS,
+  STATUS_MS,
   allInPlace,
   brewAnywayAnswer,
   brewErrorView,
@@ -71,6 +75,8 @@ const state = {
   turn: false, // true while the check screen answers a queued brew's turn
   rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
+  statusTimer: null, // reads the machine and the queue again while home is up (#33)
+  readStatus: null, // home's read of the machine and the queue, while home is up
 };
 
 async function call(path, { method = "GET", body, headers: extra = {}, timeoutMs = 10000 } = {}) {
@@ -143,10 +149,12 @@ function showSignIn(message = null) {
 
 async function showHome(thisPhone) {
   stopPolling();
+  stopStatus();
   state.brew = null;
   state.phone = thisPhone;
   showLanguage(profileLanguage(thisPhone, state.lang));
   let machine = undefined; // not read yet
+  let queue = null; // who is brewing and who waits (#33), once read
   // This phone's own recipes, in the order it last chose (#46). Never a picker.
   const recipes = showRecipes({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
   // The recipes this person made in Finjan, and the editor (#42).
@@ -177,7 +185,9 @@ async function showHome(thisPhone) {
     $("brew").hidden = !usual.canBrew;
     $("phone-note").textContent = phoneNote(thisPhone, state.lang);
     $("machine").textContent =
-      machine === undefined ? t(state.lang, "machine.checking") : machineLine(machine, state.lang);
+      machine === undefined
+        ? t(state.lang, "machine.checking")
+        : machineLine(machine, state.lang, queue);
     recipes.redraw();
     made.redraw();
     shared.redraw();
@@ -188,13 +198,50 @@ async function showHome(thisPhone) {
   $("signout-confirm").hidden = true;
   state.redraw();
   show("home");
-  try {
-    const answer = await call("/machine");
-    machine = answer.ok ? answer.data : null;
-  } catch {
-    machine = null;
+  const homeRedraw = state.redraw;
+  // Read the machine and the queue now, and again while home stays up, so the
+  // line shows whose brew is running and who waits (#33).
+  let reading = false;
+  const readStatus = async () => {
+    if (reading) return;
+    reading = true;
+    state.statusTimer = null;
+    try {
+      const [machineAnswer, queueAnswer] = await Promise.all([call("/machine"), call("/queue")]);
+      machine = machineAnswer.ok ? machineAnswer.data : null;
+      queue = queueAnswer.ok ? queueAnswer.data : null;
+    } catch {
+      machine = null;
+      queue = null;
+    } finally {
+      reading = false;
+    }
+    if (state.redraw !== homeRedraw || $("home").hidden) return;
+    state.redraw();
+    // Only while the app is on screen: a phone in a pocket reads nothing, and
+    // reads again as soon as it is opened.
+    if (onScreen()) state.statusTimer = setTimeout(readStatus, STATUS_MS);
+  };
+  state.readStatus = readStatus;
+  await readStatus();
+}
+
+function onScreen() {
+  return globalThis.document?.visibilityState === "visible";
+}
+
+function stopStatus() {
+  state.readStatus = null;
+  if (state.statusTimer) {
+    clearTimeout(state.statusTimer);
+    state.statusTimer = null;
   }
-  if (state.phone === thisPhone) state.redraw();
+}
+
+// Back on screen with home up: read who is brewing at once, then keep reading.
+function backOnScreen() {
+  if (!onScreen() || !state.readStatus || state.statusTimer) return;
+  state.readStatus();
 }
 
 // --- Language (#31) ---------------------------------------------------------
@@ -443,6 +490,9 @@ async function signOut() {
 }
 
 $("language").addEventListener("click", switchLanguage);
+if (typeof globalThis.document?.addEventListener === "function") {
+  globalThis.document.addEventListener("visibilitychange", backOnScreen);
+}
 $("brew").addEventListener("click", () => {
   if (state.phone?.usual) openCheck({ turn: false });
 });
