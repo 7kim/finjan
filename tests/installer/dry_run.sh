@@ -143,12 +143,25 @@ check "firewall lets the tailnet in" bash -c 'nft list table inet finjan | grep 
 check "firewall drops the rest" bash -c 'nft list table inet finjan | grep -q "tcp dport 8000 counter packets [0-9]* bytes [0-9]* drop"'
 check "the firewall's own stop works" nft delete table inet finjan
 
+echo "--- The backup key (#48)"
+check "git and ssh-keygen installed" bash -c 'command -v git && command -v ssh-keygen'
+check "the backup key is in the secrets file" \
+    runuser -u finjan -- env -i HOME=/var/lib/finjan /opt/finjan/venv/bin/python -c '
+from finjan.core.secrets import load_secrets
+assert load_secrets().backup.deploy_key.reveal().startswith("-----BEGIN OPENSSH")
+'
+check "the secrets file is still mode 600" test "$(stat -c %a "$SECRETS")" = 600
+check "the public key is printed" grep -q '^ssh-ed25519 [A-Za-z0-9+/=]* finjan-pi-backup$' "$OUTPUT"
+check "the private key isn't in the output" bash -c "! grep -q 'PRIVATE KEY' $OUTPUT"
+backup_public="$(grep '^ssh-ed25519 ' "$OUTPUT")"
+
 echo "--- second run, with nothing typed"
 echo "FINJAN_MACHINE=simulator" >>/etc/finjan/hub.env
 echo "FINJAN_PORT=8123" >>/etc/finjan/hub.env
 before="$(sha256sum "$SECRETS")"
 install_with ""
 check "second run keeps the secrets file" test "$(sha256sum "$SECRETS")" = "$before"
+check "second run keeps the backup key" test "$(grep '^ssh-ed25519 ' "$OUTPUT")" = "$backup_public"
 check "second run doesn't use the key again" test "$(up_calls)" -eq 1
 check "the Pi is still on the tailnet" grep -q 'already on the tailnet' "$OUTPUT"
 check "firewall follows FINJAN_PORT" grep -q 'tcp dport 8123 counter drop' /etc/finjan/firewall.nft

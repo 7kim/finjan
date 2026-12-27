@@ -56,6 +56,7 @@ from finjan.core.activity import (
     note_brew,
     record_activity,
 )
+from finjan.core.backup import BackupRunner, BackupStatus, backup_status
 from finjan.core.brewing import (
     Brewer,
     BrewFailure,
@@ -267,6 +268,7 @@ class Hub:
         about: Callable[[], HubInfo] = hub_info,
         queue: BrewQueue | None = None,
         live: LiveBrew | None = None,
+        backup: BackupRunner | None = None,
         clock: Callable[[], datetime] = _now,
     ) -> None:
         self._engine = engine
@@ -280,6 +282,8 @@ class Hub:
         self._clock = clock
         self._live = live or LiveBrew(None)
         """The running brew's live status (#35). Idle for good with no machine."""
+        self._backup = backup
+        """The daily backup (#48). None in tests and on a hub that doesn't back up."""
         self._noting: set[asyncio.Task[None]] = set()
         self._waiting_entries: dict[int, int] = {}
         """Log entry ids of brew requests still waiting for their brew, by request id."""
@@ -861,9 +865,22 @@ class Hub:
             return ()
         return tuple(pour.temperature for pour in local.recipe.pours)
 
+    def backup_status(self) -> BackupStatus:
+        """The daily backup's newest runs, and when it last worked (#48)."""
+        return backup_status(self._engine)
+
     async def run_background(self) -> NoReturn:
-        """Run the hub's timed work until cancelled: the recipe sync timer (FR-12)."""
-        await self._sync.run_on_timer()
+        """Run the hub's timed work until cancelled.
+
+        The recipe sync timer (FR-12) and, when the hub has one, the daily
+        backup (#48). Neither stops the other: each catches its own failures.
+        """
+        timed = [self._sync.run_on_timer()]
+        if self._backup is not None:
+            timed.append(self._backup.run_daily())
+        await asyncio.gather(*timed)
+        msg = "The hub's timed work stopped."  # pragma: no cover - both run until cancelled
+        raise RuntimeError(msg)  # pragma: no cover
 
 
 def _ready_gate(queue: BrewQueue | None) -> ReadyGate | None:

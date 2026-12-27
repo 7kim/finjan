@@ -111,6 +111,7 @@ def test_summary_names_what_is_set_and_no_values(tmp_path: Path) -> None:
         "xbloom_logins": ["hakim"],
         "ai_keys": ["gemini_api_key"],
         "tailscale_keys": [],
+        "backup_keys": [],
     }
     dumped = json.dumps(summary)
     assert FAKE_PASSWORD not in dumped

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivityAction, AiName, Surface
 from finjan.core.activity import ActivityEntry as CoreActivityEntry
+from finjan.core.backup import BackupErrorCode, BackupRun, BackupStatus, BackupTrigger
 from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
@@ -780,3 +781,49 @@ class PhoneList(ApiModel):
     """Every signed-in phone, in the Pi's profile order."""
 
     phones: list[Phone]
+
+
+class BackupRunSummary(ApiModel):
+    """One run of the daily backup to the backup repo (#48)."""
+
+    trigger: BackupTrigger = Field(description="`daily`, or `by hand` from `finjan-backup`.")
+    started_at: datetime = Field(description="UTC.")
+    finished_at: datetime = Field(description="UTC.")
+    ok: bool
+    error_code: BackupErrorCode | None = Field(
+        description="Why the run failed, as a stable code; `null` when it worked."
+    )
+    error: str | None = Field(
+        description="Why the run failed, for a person; `null` when it worked."
+    )
+    commit: str | None = Field(description="The commit pushed to the backup repo, when it worked.")
+    size_bytes: int | None = Field(description="How big the exported data was.")
+
+    @classmethod
+    def from_core(cls, run: BackupRun) -> Self:
+        return cls(
+            trigger=run.trigger,
+            started_at=_utc(run.started_at),
+            finished_at=_utc(run.finished_at),
+            ok=run.ok,
+            error_code=run.error_code,
+            error=run.error,
+            commit=run.commit,
+            size_bytes=run.size_bytes,
+        )
+
+
+class BackupState(ApiModel):
+    """The daily backup: whether it is failing, when it last worked, and its newest runs."""
+
+    failing: bool = Field(description="True when the newest run failed.")
+    last_ok_at: datetime | None = Field(description="UTC. `null` before the first good backup.")
+    runs: list[BackupRunSummary] = Field(description="Newest first, up to 30.")
+
+    @classmethod
+    def from_core(cls, status: BackupStatus) -> Self:
+        return cls(
+            failing=status.failing,
+            last_ok_at=None if status.last_ok_at is None else _utc(status.last_ok_at),
+            runs=[BackupRunSummary.from_core(run) for run in status.runs],
+        )
