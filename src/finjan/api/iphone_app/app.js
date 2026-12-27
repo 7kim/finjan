@@ -5,6 +5,10 @@
 // signs in once with a code from the Pi (Q-12, decision 0026); from then on
 // the hub knows it by its cookie, so the app never shows a profile picker.
 //
+// Every word is in English or Arabic (#31). A signed-in phone shows its
+// profile's language, and the switch saves the new one to the profile. Before
+// it signs in, the app follows the phone's own language.
+//
 // Its home shows the profile's usual with a Brew button (#34). A tap opens the
 // ready check (decision 0024): Brew works once beans, filter, water and cup are
 // ticked, or "Skip the check this once" overrides it for this one brew. The hub
@@ -22,16 +26,21 @@ import {
   brewUnreachableView,
   cleanCode,
   codeIsComplete,
+  errorMessage,
+  hello,
   isOver,
   machineLine,
   newIdempotencyKey,
+  phoneLanguage,
   phoneNote,
   problemView,
+  profileLanguage,
   readyAnswer,
   requestView,
   unreachableView,
   usualView,
 } from "./logic.js";
+import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
@@ -40,14 +49,16 @@ const VIEWS = ["loading", "signin", "home", "check", "progress", "problem"];
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
 const FROM_IPHONE = { "Finjan-Surface": "iphone" };
 
+class Unreachable extends Error {}
+
 const state = {
-  usual: null, // the usual's recipe summary, from GET /phone
-  brew: null, // { key, ready, requestId }: one tap of Brew
+  lang: phoneLanguage(globalThis.navigator?.languages),
+  phone: null, // whose phone this is, once signed in
+  redraw: null, // shows the current view again, in a new language
+  brew: null, // { key, ready, requestId }: one tap of Brew (#34)
   turn: false, // true while the check screen answers a queued brew's turn
   pollTimer: null,
 };
-
-class Unreachable extends Error {}
 
 async function call(path, { method = "GET", body, headers: extra = {}, timeoutMs = 10000 } = {}) {
   const headers = method === "GET" ? { ...extra } : { ...FROM_IPHONE, ...extra };
@@ -82,16 +93,34 @@ function show(view) {
   for (const name of VIEWS) $(name).hidden = name !== view;
 }
 
-function showProblem({ title, message }) {
-  $("problem-title").textContent = title;
-  $("problem-message").textContent = message;
+// Each view takes a function that gives its words, so a language switch can
+// show it again without asking the hub.
+function showProblem(view) {
+  state.redraw = () => {
+    const { title, message } = view(state.lang);
+    $("problem-title").textContent = title;
+    $("problem-message").textContent = message;
+  };
+  state.redraw();
   $("who").hidden = true;
   show("problem");
 }
 
+function problem(status, data) {
+  return showProblem((lang) => problemView(status, data, lang));
+}
+
+function unreachable() {
+  return showProblem((lang) => unreachableView(lang));
+}
+
 function showSignIn(message = null) {
+  state.phone = null;
+  state.redraw = () => {
+    $("signin-message").textContent = message ? message(state.lang) : "";
+  };
+  state.redraw();
   $("who").hidden = true;
-  $("signin-message").textContent = message ?? "";
   $("signin-message").hidden = message === null;
   $("signin-button").disabled = false;
   show("signin");
@@ -100,76 +129,68 @@ function showSignIn(message = null) {
 async function showHome(thisPhone) {
   stopPolling();
   state.brew = null;
-  state.usual = thisPhone.usual ?? null;
+  state.phone = thisPhone;
+  showLanguage(profileLanguage(thisPhone, state.lang));
+  let machine = undefined; // not read yet
+  state.redraw = () => {
+    $("hello").textContent = hello(thisPhone, state.lang);
+    const usual = usualView(thisPhone, state.lang);
+    $("usual-name").textContent = usual.name;
+    $("usual-note").textContent = usual.note;
+    $("brew").hidden = !usual.canBrew;
+    $("phone-note").textContent = phoneNote(thisPhone, state.lang);
+    $("machine").textContent =
+      machine === undefined ? t(state.lang, "machine.checking") : machineLine(machine, state.lang);
+  };
   $("who").textContent = thisPhone.profile.name;
   $("who").hidden = false;
-  $("hello").textContent = `Hello, ${thisPhone.profile.name}`;
-  const usual = usualView(thisPhone);
-  $("usual-name").textContent = usual.name;
-  $("usual-note").textContent = usual.note;
-  $("brew").hidden = !usual.canBrew;
-  $("brew").disabled = false;
-  $("phone-note").textContent = phoneNote(thisPhone);
   $("signout").hidden = false;
   $("signout-confirm").hidden = true;
-  $("machine").textContent = "Checking the machine…";
+  state.redraw();
   show("home");
   try {
-    const machine = await call("/machine");
-    $("machine").textContent = machineLine(machine.ok ? machine.data : null);
+    const answer = await call("/machine");
+    machine = answer.ok ? answer.data : null;
   } catch {
-    $("machine").textContent = machineLine(null);
+    machine = null;
   }
+  if (state.phone === thisPhone) state.redraw();
 }
 
-async function start() {
-  stopPolling();
-  state.brew = null;
-  state.turn = false;
-  show("loading");
-  try {
-    const answer = await call("/phone");
-    if (answer.ok) return showHome(answer.data);
-    if (answer.data?.error?.code === "phone_not_signed_in") return showSignIn();
-    return showProblem(problemView(answer.status, answer.data));
-  } catch {
-    return showProblem(unreachableView());
-  }
+// --- Language (#31) ---------------------------------------------------------
+
+function showLanguage(lang) {
+  state.lang = applyLanguage(document, lang);
+  // The switch names the other language, in that language.
+  $("language").lang = otherLanguage(state.lang);
+  if (state.redraw) state.redraw();
 }
 
-async function signIn(event) {
-  event.preventDefault();
-  const code = cleanCode($("code").value);
-  if (!codeIsComplete(code)) return showSignIn("Type all 6 digits of the code from the Pi.");
-  $("signin-button").disabled = true;
-  $("signin-message").hidden = true;
+async function switchLanguage() {
+  const language = otherLanguage(state.lang);
+  // The page changes at once; a signed-in phone keeps it in its profile.
+  showLanguage(language);
+  $("language-note").hidden = true;
+  if (!state.phone) return;
+  let saved = false;
   try {
-    const answer = await call("/phone/sign-in", { method: "POST", body: { code } });
-    $("code").value = "";
-    if (answer.ok) return showHome(answer.data);
-    if (answer.data?.error?.code === "sign_in_code_wrong") {
-      return showSignIn(answer.data.error.message);
-    }
-    return showProblem(problemView(answer.status, answer.data));
+    const answer = await call(`/profiles/${state.phone.profile.id}/language`, {
+      method: "PUT",
+      body: { language },
+    });
+    saved = answer.ok;
   } catch {
-    return showProblem(unreachableView());
+    saved = false;
   }
-}
-
-async function signOut() {
-  $("signout-yes").disabled = true;
-  try {
-    const answer = await call("/phone", { method: "DELETE" });
-    $("signout-yes").disabled = false;
-    if (answer.ok || answer.data?.error?.code === "phone_not_signed_in") return showSignIn();
-    return showProblem(problemView(answer.status, answer.data));
-  } catch {
-    $("signout-yes").disabled = false;
-    return showProblem(unreachableView());
+  if (!saved) {
+    $("language-note").textContent = t(state.lang, "language.not_saved");
+    $("language-note").hidden = false;
   }
 }
 
 // --- Brew my usual (#34), with the ready check (FR-03, #28) -----------------
+
+const usualName = () => state.phone?.usual?.name ?? "";
 
 function readyBox(item) {
   return $(`ready-${item}`);
@@ -189,8 +210,12 @@ function stopPolling() {
 function openCheck({ turn }) {
   state.turn = turn;
   for (const item of READY_ITEMS) readyBox(item).checked = false;
-  $("check-title").textContent = turn ? "Your turn: ready check" : "Ready check";
-  $("check-recipe").textContent = state.usual ? state.usual.name : "";
+  state.redraw = () => {
+    $("check-title").textContent = t(state.lang, turn ? "pi.turn_title" : "ready.legend");
+    if (!$("check-note").hidden) $("check-note").textContent = t(state.lang, "pi.sending");
+  };
+  state.redraw();
+  $("check-recipe").textContent = usualName();
   $("check-brew").disabled = true;
   $("check-skip").disabled = false;
   // A queued brew's turn has a time to answer by: leaving would let it run out.
@@ -199,39 +224,49 @@ function openCheck({ turn }) {
   show("check");
 }
 
-function renderProgress(shown) {
-  $("progress").className = `view result ${shown.kind}`;
-  $("result-title").textContent = shown.title;
-  $("result-recipe").textContent = state.usual ? state.usual.name : "";
-  $("result-message").textContent = shown.message;
-  $("result-detail").textContent = shown.detail ?? "";
-  $("result-detail").hidden = !shown.detail;
-  $("brew-retry").hidden = !shown.retry;
-  $("done").hidden = !shown.over;
-  $("done").textContent = shown.kind === "finished" ? "Done" : "Back";
+// The progress screen takes a function that gives its view, so a language
+// switch shows it again without asking the hub.
+function renderProgress(shownIn) {
+  state.redraw = () => {
+    const shown = shownIn(state.lang);
+    $("progress").className = `view result ${shown.kind}`;
+    $("result-title").textContent = shown.title;
+    $("result-message").textContent = shown.message;
+    $("result-detail").textContent = shown.lines.join(" · ");
+    $("result-detail").hidden = shown.lines.length === 0;
+    $("brew-retry").hidden = !shown.retry;
+    $("done").hidden = !shown.over;
+    $("done").textContent = t(state.lang, shown.kind === "finished" ? "pi.done" : "pi.back");
+  };
+  state.redraw();
+  $("result-recipe").textContent = usualName();
   show("progress");
 }
 
 function followRequest(request) {
   state.brew.requestId = request.request_id;
-  const shown = requestView(request);
+  const shown = requestView(request, state.lang);
   stopPolling();
   if (shown.asking) {
     if ($("check").hidden || !state.turn) openCheck({ turn: true });
     state.pollTimer = setTimeout(pollRequest, POLL_MS);
     return;
   }
-  renderProgress(shown);
+  renderProgress((lang) => requestView(request, lang));
   if (!isOver(request)) state.pollTimer = setTimeout(pollRequest, POLL_MS);
+}
+
+function brewError(answer) {
+  return renderProgress((lang) => brewErrorView(answer.status, answer.data, lang));
 }
 
 async function pollRequest() {
   state.pollTimer = null;
-  if (!state.brew || state.brew.requestId === undefined) return;
+  if (!state.brew || state.brew.requestId === undefined) return undefined;
   try {
     const answer = await call(`/queue/${state.brew.requestId}`);
     if (answer.ok && answer.data) return followRequest(answer.data);
-    return renderProgress(brewErrorView(answer.status, answer.data));
+    return brewError(answer);
   } catch {
     // Reading again is safe: it never starts a brew. Keep the last view.
     state.pollTimer = setTimeout(pollRequest, POLL_MS);
@@ -241,12 +276,13 @@ async function pollRequest() {
 
 async function sendBrew() {
   stopPolling();
-  renderProgress({
+  renderProgress((lang) => ({
     kind: "starting",
-    title: "Starting",
-    message: "Asking Finjan for your usual.",
+    title: t(lang, "view.starting"),
+    message: t(lang, "app.asking_usual"),
+    lines: [],
     over: false,
-  });
+  }));
   try {
     const answer = await call("/phone/usual/brews", {
       method: "POST",
@@ -255,9 +291,9 @@ async function sendBrew() {
       timeoutMs: START_TIMEOUT_MS,
     });
     if (answer.status === 202 && answer.data) return followRequest(answer.data);
-    return renderProgress(brewErrorView(answer.status, answer.data));
+    return brewError(answer);
   } catch {
-    return renderProgress(brewUnreachableView());
+    return renderProgress((lang) => brewUnreachableView(lang));
   }
 }
 
@@ -267,7 +303,7 @@ async function answerTurn(override) {
   $("check-brew").disabled = true;
   $("check-skip").disabled = true;
   $("check-note").hidden = false;
-  $("check-note").textContent = "Sending the recipe to the machine.";
+  $("check-note").textContent = t(state.lang, "pi.sending");
   try {
     const answer = await call(`/queue/${state.brew.requestId}/ready`, {
       method: "POST",
@@ -275,7 +311,7 @@ async function answerTurn(override) {
       timeoutMs: START_TIMEOUT_MS,
     });
     if (answer.ok && answer.data) return followRequest(answer.data);
-    return renderProgress(brewErrorView(answer.status, answer.data));
+    return brewError(answer);
   } catch {
     // Reading is safe; the next read shows whether the answer got there.
     $("check-skip").disabled = false;
@@ -291,8 +327,57 @@ function tapCheck(override) {
   return sendBrew();
 }
 
+async function start() {
+  stopPolling();
+  state.brew = null;
+  state.turn = false;
+  show("loading");
+  try {
+    const answer = await call("/phone");
+    if (answer.ok) return showHome(answer.data);
+    if (answer.data?.error?.code === "phone_not_signed_in") return showSignIn();
+    return problem(answer.status, answer.data);
+  } catch {
+    return unreachable();
+  }
+}
+
+async function signIn(event) {
+  event.preventDefault();
+  const code = cleanCode($("code").value);
+  if (!codeIsComplete(code)) return showSignIn((lang) => t(lang, "app.code_short"));
+  $("signin-button").disabled = true;
+  $("signin-message").hidden = true;
+  try {
+    const answer = await call("/phone/sign-in", { method: "POST", body: { code } });
+    $("code").value = "";
+    if (answer.ok) return showHome(answer.data);
+    if (answer.data?.error?.code === "sign_in_code_wrong") {
+      const { error } = answer.data;
+      return showSignIn((lang) => errorMessage(error, lang));
+    }
+    return problem(answer.status, answer.data);
+  } catch {
+    return unreachable();
+  }
+}
+
+async function signOut() {
+  $("signout-yes").disabled = true;
+  try {
+    const answer = await call("/phone", { method: "DELETE" });
+    $("signout-yes").disabled = false;
+    if (answer.ok || answer.data?.error?.code === "phone_not_signed_in") return showSignIn();
+    return problem(answer.status, answer.data);
+  } catch {
+    $("signout-yes").disabled = false;
+    return unreachable();
+  }
+}
+
+$("language").addEventListener("click", switchLanguage);
 $("brew").addEventListener("click", () => {
-  if (state.usual) openCheck({ turn: false });
+  if (state.phone?.usual) openCheck({ turn: false });
 });
 for (const item of READY_ITEMS) {
   readyBox(item).addEventListener("change", () => {
@@ -305,7 +390,6 @@ $("check-back").addEventListener("click", start);
 // The same key again: the hub gives back the first request, never a second brew.
 $("brew-retry").addEventListener("click", sendBrew);
 $("done").addEventListener("click", start);
-
 $("signin-form").addEventListener("submit", signIn);
 $("signout").addEventListener("click", () => {
   $("signout").hidden = true;
@@ -318,4 +402,5 @@ $("signout-no").addEventListener("click", () => {
 $("signout-yes").addEventListener("click", signOut);
 $("retry").addEventListener("click", start);
 
+showLanguage(state.lang);
 start();

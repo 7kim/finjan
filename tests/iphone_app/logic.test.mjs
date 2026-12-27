@@ -8,6 +8,7 @@ import {
   READY_ITEMS,
   allInPlace,
   brewErrorView,
+  brewUnreachableView,
   brewView,
   cleanCode,
   codeIsComplete,
@@ -94,7 +95,11 @@ test("the usual shows its name, or what is missing", () => {
     note: "Tap Brew, then tick the ready check.",
     canBrew: true,
   });
-  assert.equal(usualView({ usual: null }).canBrew, false);
+  assert.deepEqual(usualView({ usual: null }), {
+    name: "No usual yet",
+    note: "Pick one of your recipes as your usual on the Pi, then brew it from here.",
+    canBrew: false,
+  });
   const broken = usualView({ usual: { ...usual, brewable: false, not_brewable_reason: "grind" } });
   assert.equal(broken.canBrew, false);
   assert.equal(broken.note, "This recipe can't brew. grind");
@@ -110,14 +115,16 @@ test("a brew request shows where it stands", () => {
   const done = { ...request, status: "done", brew: { status: "finished", grams: 240, seconds: 61 } };
   assert.ok(isOver(done));
   assert.deepEqual(
-    [requestView(done).title, requestView(done).detail, requestView(done).over],
-    ["Finished", "240 g, 1:01", true],
+    [requestView(done).title, requestView(done).lines, requestView(done).over],
+    ["Finished", ["Weight: 240 g", "Time: 1:01"], true],
   );
-  assert.equal(brewView({ status: "failed", failure: "low_water", message: "Fill it." }).title, "Water needed");
+  const low = brewView({ status: "failed", failure: "low_water", message: "Fill it." });
+  assert.deepEqual([low.title, low.message], ["Water needed", "Fill it."]);
 });
 
 test("an error shows the hub's own message under a short title", () => {
   const shown = brewErrorView(409, { error: { code: "no_usual", message: "Pick one.", details: [] } });
   assert.deepEqual([shown.title, shown.message], ["No usual yet", "Pick one."]);
   assert.equal(brewErrorView(500, null).title, "Something went wrong");
+  assert.ok(brewUnreachableView().retry);
 });

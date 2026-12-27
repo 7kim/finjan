@@ -1,6 +1,18 @@
 // What the iPhone web app shows for each answer from the hub (#30).
 //
-// Plain functions with no page, so `node --test` can check them.
+// Plain functions with no page, so `node --test` can check them. Each takes the
+// app's language, `en` or `ar` (#31), and takes its words from ../i18n/strings.js.
+
+import {
+  DEFAULT_LANGUAGE,
+  formatDay,
+  formatGrams,
+  formatMl,
+  formatSeconds,
+  hubText,
+  pickLanguage,
+  t,
+} from "../i18n/strings.js";
 
 export const CODE_DIGITS = 6;
 
@@ -14,49 +26,68 @@ export function codeIsComplete(code) {
   return new RegExp(`^[0-9]{${CODE_DIGITS}}$`).test(code);
 }
 
+/**
+ * The language before the phone knows whose it is: the phone's own, when it is
+ * Arabic or English, or else English. Once signed in, the profile's language wins.
+ */
+export function phoneLanguage(languages) {
+  for (const tag of languages ?? []) {
+    const base = String(tag).toLowerCase().split("-")[0];
+    if (base === "ar" || base === "en") return base;
+  }
+  return DEFAULT_LANGUAGE;
+}
+
+/** The language of a signed-in phone: its profile's. */
+export function profileLanguage(thisPhone, fallback = DEFAULT_LANGUAGE) {
+  return pickLanguage(thisPhone?.profile?.language ?? fallback);
+}
+
 /** What the app shows when the hub couldn't be reached at all. */
-export function unreachableView() {
-  return {
-    title: "Can't reach Finjan",
-    message:
-      "Check that Tailscale is on on this phone and that the Pi is plugged in, then try again.",
-  };
+export function unreachableView(lang = "en") {
+  return { title: t(lang, "view.unreachable"), message: t(lang, "app.unreachable") };
+}
+
+/** The hub's message for an error, in the app's language. */
+export function errorMessage(error, lang = "en") {
+  return hubText(lang, `hub.${error?.code}`, error?.message);
 }
 
 /** What the app shows for an error answer it has no special screen for. */
-export function problemView(status, body) {
+export function problemView(status, body, lang = "en") {
   const error = body?.error;
   if (error?.code === "not_over_tailscale") {
-    return { title: "Turn on Tailscale", message: error.message };
+    return { title: t(lang, "app.tailscale"), message: errorMessage(error, lang) };
   }
   return {
-    title: "Something went wrong",
-    message: error?.message ?? `Finjan answered ${status}. Try again.`,
+    title: t(lang, "view.error"),
+    message: error ? errorMessage(error, lang) : t(lang, "app.answered", { status }),
   };
 }
 
 /** The line under the greeting about the machine. */
-export function machineLine(machine) {
-  if (!machine) return "Finjan couldn't read the machine just now.";
-  if (!machine.connected) return "The machine isn't connected right now.";
-  if (machine.busy) return "The machine is busy brewing.";
-  return "The machine is ready.";
+export function machineLine(machine, lang = "en") {
+  if (!machine) return t(lang, "app.machine_unread");
+  if (!machine.connected) return t(lang, "app.machine_disconnected");
+  if (machine.busy) return t(lang, "app.machine_busy");
+  return t(lang, "app.machine_ready");
+}
+
+/** The greeting, with the profile's name. */
+export function hello(thisPhone, lang = "en") {
+  return t(lang, "app.hello", { name: thisPhone.profile.name });
 }
 
 /** The note about this phone, with the day it signed in. */
-export function phoneNote(thisPhone) {
-  const day = new Date(thisPhone.phone.signed_in_at).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  return `This is ${thisPhone.profile.name}'s phone, signed in on ${day}.`;
+export function phoneNote(thisPhone, lang = "en") {
+  const day = formatDay(thisPhone.phone.signed_in_at, lang);
+  return t(lang, "app.phone_note", { name: thisPhone.profile.name, day });
 }
 
 // --- Brew my usual (#34) ------------------------------------------------------
 //
 // The hub writes the plain messages (NFR-24); these only pick a short title and
-// lay the rest out, as the Pi touchscreen's logic does (decision 0030).
+// lay the rest out, with the same catalog keys as the Pi touchscreen (decision 0030).
 
 /** How often the app reads its brew request while it waits or runs, in ms. */
 export const POLL_MS = 1000;
@@ -73,8 +104,8 @@ export function allInPlace(ticked) {
 }
 
 /**
- * The ready check answer the app sends. A person tapped it on their own phone, so
- * it is always said by a person; ``override`` skips the check for this one brew.
+ * The ready check answer the app sends. A person tapped it on their own phone, so it
+ * is always said by a person; ``override`` skips the check for this one brew.
  */
 export function readyAnswer(ticked, override = false) {
   const inPlace = READY_ITEMS.filter((item) => ticked.includes(item));
@@ -109,27 +140,20 @@ export function newIdempotencyKey(cryptoApi = globalThis.crypto) {
 }
 
 /**
- * What the home screen shows about the profile's usual: its name, a note, and
- * whether the Brew button works.
+ * What the home screen shows about the profile's usual: its name (null when there
+ * is none), a note, and whether the Brew button works.
  */
-export function usualView(thisPhone) {
+export function usualView(thisPhone, lang = "en") {
   const usual = thisPhone?.usual ?? null;
   if (!usual) {
-    return {
-      name: "No usual yet",
-      note: "Pick one of your recipes as your usual on the Pi, then brew it from here.",
-      canBrew: false,
-    };
+    return { name: t(lang, "app.no_usual"), note: t(lang, "app.no_usual_note"), canBrew: false };
   }
   if (!usual.brewable) {
+    // The reason is the hub's detail line, so it stays as the hub wrote it.
     const reason = usual.not_brewable_reason ? ` ${usual.not_brewable_reason}` : "";
-    return {
-      name: usual.name,
-      note: `This recipe can't brew.${reason}`,
-      canBrew: false,
-    };
+    return { name: usual.name, note: `${t(lang, "pi.cant_brew")}${reason}`, canBrew: false };
   }
-  return { name: usual.name, note: "Tap Brew, then tick the ready check.", canBrew: true };
+  return { name: usual.name, note: t(lang, "app.usual_note"), canBrew: true };
 }
 
 const OVER = new Set(["done", "cancelled", "not_started"]);
@@ -139,133 +163,155 @@ export function isOver(request) {
   return OVER.has(request.status);
 }
 
+// The title key for each error code a brew or a ready check answer can get.
 const ERROR_TITLES = {
-  not_ready: "Not ready to brew",
-  no_usual: "No usual yet",
-  not_on_standby: "Go back to the home screen",
-  machine_held: "Another device is connected",
-  low_water: "Water needed",
-  machine_busy: "The machine is busy",
-  machine_unavailable: "Can't reach the machine",
-  machine_no_reply: "The machine didn't answer",
-  machine_refused: "The machine refused the brew",
-  recipe_not_brewable: "This recipe can't brew",
-  recipe_outside_limits: "This recipe can't brew",
-  recipe_not_supported: "This recipe can't brew yet",
-  ready_check_not_asked: "Not asking any more",
-  ready_check_needs_a_person: "Only a person can say that",
+  not_ready: "title.not_ready",
+  no_usual: "app.no_usual",
+  not_on_standby: "title.not_on_standby",
+  machine_held: "title.machine_held",
+  low_water: "title.low_water",
+  machine_busy: "title.machine_busy",
+  machine_unavailable: "title.machine_unavailable",
+  machine_no_reply: "title.no_reply",
+  machine_refused: "title.machine_refused",
+  recipe_not_brewable: "title.recipe_not_brewable",
+  recipe_outside_limits: "title.recipe_not_brewable",
+  recipe_not_supported: "title.recipe_not_supported",
+  ready_check_not_asked: "title.ready_check_not_asked",
 };
 
+// The title key for each way a brew in history can fail.
 const FAILURE_TITLES = {
-  not_ready: "Not ready to brew",
-  not_on_standby: "Go back to the home screen",
-  machine_held: "Another device is connected",
-  low_water: "Water needed",
-  machine_busy: "The machine is busy",
-  machine_unavailable: "Can't reach the machine",
-  no_reply: "The machine didn't answer",
-  machine_refused: "The machine refused the brew",
-  machine_error: "The machine stopped the brew",
-  link_lost: "Lost the link to the machine",
-  not_brewable: "This recipe can't brew",
-  limits: "This recipe can't brew",
-  recipe_not_supported: "This recipe can't brew yet",
+  not_ready: "title.not_ready",
+  not_on_standby: "title.not_on_standby",
+  machine_held: "title.machine_held",
+  low_water: "title.low_water",
+  machine_busy: "title.machine_busy",
+  machine_unavailable: "title.machine_unavailable",
+  no_reply: "title.no_reply",
+  machine_refused: "title.machine_refused",
+  machine_error: "title.machine_error",
+  link_lost: "title.link_lost",
+  no_local_copy: "title.recipe_not_found",
+  not_brewable: "title.recipe_not_brewable",
+  limits: "title.recipe_not_brewable",
+  recipe_not_supported: "title.recipe_not_supported",
 };
 
 function view(kind, title, message, extra = {}) {
-  return { kind, title, message, detail: "", over: true, asking: false, ...extra };
+  return { kind, title, message, lines: [], over: true, asking: false, ...extra };
 }
 
 /** What to show for an error answer to a brew or a ready check answer. */
-export function brewErrorView(status, body) {
+export function brewErrorView(status, body, lang = "en") {
   const error = body?.error;
   if (!error || typeof error.message !== "string") {
-    return view("failed", "Something went wrong", `Finjan answered ${status}. Try again.`);
+    return view("failed", t(lang, "view.error"), t(lang, "app.answered", { status }));
   }
-  const detail = Array.isArray(error.details) ? error.details.map(String).join(" ") : "";
-  return view("failed", ERROR_TITLES[error.code] ?? "Something went wrong", error.message, {
-    detail,
-    code: error.code,
-  });
+  // The hub's detail lines stay as the hub wrote them.
+  const lines = Array.isArray(error.details) ? error.details.map(String) : [];
+  const title = t(lang, ERROR_TITLES[error.code] ?? "view.error");
+  return view("failed", title, errorMessage(error, lang), { lines, code: error.code });
 }
 
 /** What to show when the hub couldn't be reached while brewing; Try again sends the same key. */
-export function brewUnreachableView() {
-  return view(
-    "failed",
-    "Can't reach Finjan",
-    "Check that Tailscale is on, then try again. Finjan never brews the same tap twice.",
-    { retry: true },
-  );
+export function brewUnreachableView(lang = "en") {
+  return view("failed", t(lang, "view.unreachable"), t(lang, "app.brew_unreachable"), {
+    retry: true,
+  });
 }
 
-/** Seconds as m:ss, such as 3:05. */
-export function formatSeconds(seconds) {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+/** The hub's message for a failed brew, in the app's language. */
+function failureMessage(brew, lang) {
+  if (brew.failure === "low_water" && typeof brew.water_needed_ml === "number") {
+    return hubText(lang, "hub.low_water_ml", brew.message, {
+      ml: formatMl(brew.water_needed_ml, lang),
+    });
+  }
+  if (lang === "en") return brew.message ?? t(lang, "view.failed_message");
+  return hubText(lang, `hub.failure.${brew.failure}`, null);
 }
 
 /** What to show for one brew from history. */
-export function brewView(brew) {
+export function brewView(brew, lang = "en") {
   switch (brew.status) {
     case "requested":
-      return view("starting", "Starting", "Sending the recipe to the machine.", { over: false });
+      return view("starting", t(lang, "view.starting"), t(lang, "pi.sending"), { over: false });
     case "started":
-      return view("brewing", "Brewing", "The machine has started. Your coffee is on its way.", {
+      return view("brewing", t(lang, "view.brewing"), t(lang, "view.brewing_message"), {
         over: false,
       });
     case "finished": {
-      const parts = [];
-      if (typeof brew.grams === "number") parts.push(`${Math.round(brew.grams * 10) / 10} g`);
-      if (typeof brew.seconds === "number") parts.push(formatSeconds(brew.seconds));
-      return view("finished", "Finished", "Your coffee is ready.", { detail: parts.join(", ") });
+      const lines = [];
+      if (typeof brew.grams === "number") {
+        lines.push(t(lang, "view.weight", { value: formatGrams(brew.grams, lang) }));
+      }
+      if (typeof brew.seconds === "number") {
+        lines.push(t(lang, "view.time", { value: formatSeconds(brew.seconds) }));
+      }
+      return view("finished", t(lang, "view.finished"), t(lang, "view.finished_message"), {
+        lines,
+      });
     }
-    case "stopped":
-      return view("stopped", "Stopped", brew.message ?? "The brew was stopped before it finished.");
+    case "stopped": {
+      const key =
+        brew.stop_reason === "whole_beans" ? "hub.stopped_whole_beans" : "view.stopped_message";
+      return view("stopped", t(lang, "view.stopped"), hubText(lang, key, brew.message));
+    }
     case "interrupted":
       return view(
         "failed",
-        "Interrupted",
-        brew.message ?? "Finjan restarted before this brew ended. Check the machine.",
+        t(lang, "view.interrupted"),
+        hubText(lang, "view.interrupted_message", brew.message),
       );
     default: {
       const reasons = Array.isArray(brew.machine_reasons) ? brew.machine_reasons : [];
-      const title = FAILURE_TITLES[brew.failure] ?? "The brew failed";
-      return view("failed", title, brew.message ?? "The brew failed.", {
-        detail: reasons.map((reason) => `The machine's reason: ${reason}`).join(" "),
+      const title = t(lang, FAILURE_TITLES[brew.failure] ?? "view.failed");
+      return view("failed", title, failureMessage(brew, lang), {
+        lines: reasons.map((reason) => t(lang, "view.machine_reason", { reason })),
       });
     }
   }
 }
 
 /** What to show for this phone's brew request, from the queue's answer. */
-export function requestView(request) {
+export function requestView(request, lang = "en") {
   switch (request.status) {
     case "waiting": {
       const place =
         request.position === 1
-          ? "It's next, after the brew that is running now."
-          : `It's number ${request.position} in the queue.`;
-      return view("waiting", "Waiting its turn", `The machine is busy. ${place}`, { over: false });
+          ? t(lang, "view.waiting_next")
+          : t(lang, "view.waiting_place", { position: request.position });
+      return view("waiting", t(lang, "view.waiting"), place, { over: false });
     }
     case "running":
       if (request.ready_check_answer_by) {
         // A queued brew's turn came: it asks the ready check again (FR-02, #28).
-        return view(
-          "asking",
-          "Your turn: ready check",
-          "Put in fresh beans, a filter, water and a cup, then tick each one.",
-          { over: false, asking: true },
-        );
+        return view("asking", t(lang, "pi.turn_title"), t(lang, "view.asking_message"), {
+          over: false,
+          asking: true,
+        });
       }
-      if (request.brew) return { ...brewView(request.brew), over: false };
-      return view("starting", "Starting", "Sending the recipe to the machine.", { over: false });
+      if (request.brew) return { ...brewView(request.brew, lang), over: false };
+      return view("starting", t(lang, "view.starting"), t(lang, "pi.sending"), { over: false });
     case "cancelled":
-      return view("stopped", "Cancelled", request.message ?? "This brew was cancelled.");
+      return view(
+        "stopped",
+        t(lang, "view.cancelled"),
+        hubText(lang, "view.cancelled_message", request.message),
+      );
     case "not_started":
-      return view("failed", "Didn't start", request.message ?? "This brew didn't start.");
+      return view(
+        "failed",
+        t(lang, "view.not_started"),
+        hubText(lang, "view.not_started_message", request.message),
+      );
     default:
-      if (request.brew) return { ...brewView(request.brew), over: true };
-      return view("failed", "Didn't start", request.message ?? "This brew didn't start.");
+      if (request.brew) return { ...brewView(request.brew, lang), over: true };
+      return view(
+        "failed",
+        t(lang, "view.not_started"),
+        hubText(lang, "view.not_started_message", request.message),
+      );
   }
 }

@@ -44,7 +44,26 @@ function fakePage() {
     element.hidden = /\shidden[\s>]/.test(match[0]);
     elements.set(match[2], element);
   }
-  return { elements, getElementById: (id) => elements.get(id) ?? null };
+  // Every element marked with its words (#31), the same object when it has an id.
+  const marked = [];
+  for (const match of html.matchAll(/<(\w+)\s[^>]*data-i18n[^>]*>/g)) {
+    const id = match[0].match(/\sid="([^"]+)"/)?.[1];
+    const element = (id && elements.get(id)) || new FakeElement(match[1]);
+    element.dataset = {
+      i18n: match[0].match(/\sdata-i18n="([^"]+)"/)?.[1],
+      i18nLabel: match[0].match(/\sdata-i18n-label="([^"]+)"/)?.[1],
+    };
+    element.setAttribute = (name, value) => (element[name] = value);
+    marked.push(element);
+  }
+  return {
+    elements,
+    marked,
+    documentElement: { lang: "en", dir: "ltr" },
+    querySelectorAll: (selector) =>
+      marked.filter((el) => (selector === "[data-i18n]" ? el.dataset.i18n : el.dataset.i18nLabel)),
+    getElementById: (id) => elements.get(id) ?? null,
+  };
 }
 
 const HAKIMS_PHONE = {
@@ -68,8 +87,11 @@ function hub(routes) {
   return { calls, fetch };
 }
 
+let lastPage = null;
+
 async function load(fetch) {
   const page = fakePage();
+  lastPage = page;
   globalThis.document = page;
   globalThis.fetch = fetch;
   await import(`${new URL("app.js", APP)}?run=${Math.random()}`);
@@ -193,6 +215,72 @@ test("an unreachable hub offers Try again, which asks again", async () => {
   assert.deepEqual(shown(els), ["home"]);
 });
 
+// --- Arabic and English (#31) -------------------------------------------------
+
+const markedText = (key) => lastPage.marked.find((el) => el.dataset.i18n === key).textContent;
+
+function withNavigatorLanguages(languages) {
+  Object.defineProperty(globalThis, "navigator", { value: { languages }, configurable: true });
+}
+
+test("a signed-in phone opens in its profile's language, right to left for Arabic", async () => {
+  const arabic = { ...HAKIMS_PHONE, profile: { ...HAKIMS_PHONE.profile, language: "ar" } };
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, arabic), ...MACHINE });
+  const els = await load(fetch);
+  assert.deepEqual(lastPage.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(els.get("hello").textContent, "أهلًا، Hakim");
+  assert.equal(els.get("machine").textContent, "الآلة جاهزة.");
+  assert.equal(els.get("signout").textContent, "سجّل خروج هذا الهاتف");
+  assert.equal(markedText("app.this_phone"), "هذا الهاتف");
+  assert.match(els.get("phone-note").textContent, /^هذا هاتف Hakim، سُجّل دخوله في 27 /);
+  assert.equal(els.get("language").textContent, "English");
+});
+
+test("the switch changes the app at once and saves it to the phone's profile", async () => {
+  const saved = [];
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE),
+    "PUT /api/v1/profiles/hakim/language": (options) => {
+      saved.push(JSON.parse(options.body).language);
+      return answer(200, { id: "hakim", name: "Hakim", language: saved.at(-1) });
+    },
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  assert.deepEqual(lastPage.documentElement, { lang: "en", dir: "ltr" });
+  els.get("language").fire("click");
+  assert.deepEqual(lastPage.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(els.get("hello").textContent, "أهلًا، Hakim");
+  await settle();
+  assert.deepEqual(saved, ["ar"]);
+  const put = calls.find((call) => call.method === "PUT");
+  assert.equal(put.headers["Finjan-Surface"], "iphone");
+  assert.equal(els.get("language-note").hidden, true);
+});
+
+test("before it signs in, a phone set to Arabic shows the sign-in in Arabic", async () => {
+  withNavigatorLanguages(["ar-AE"]);
+  try {
+    const { calls, fetch } = hub({ "GET /api/v1/phone": () => answer(401, NOT_SIGNED_IN) });
+    const els = await load(fetch);
+    assert.deepEqual(shown(els), ["signin"]);
+    assert.deepEqual(lastPage.documentElement, { lang: "ar", dir: "rtl" });
+    assert.equal(markedText("app.signin_title"), "سجّل دخول هذا الهاتف");
+    assert.equal(els.get("signin-button").textContent, "تسجيل الدخول");
+    els.get("code").value = "12";
+    els.get("signin-form").fire("submit");
+    assert.equal(els.get("signin-message").textContent, "اكتب الأرقام الستة كلها من الرمز الظاهر على جهاز Pi.");
+    // Switching before sign-in changes only this page: there is no profile to save to.
+    els.get("language").fire("click");
+    assert.deepEqual(lastPage.documentElement, { lang: "en", dir: "ltr" });
+    assert.equal(els.get("signin-message").textContent, "Type all 6 digits of the code from the Pi.");
+    await settle();
+    assert.ok(calls.every((call) => call.method === "GET"));
+  } finally {
+    withNavigatorLanguages(["en-US"]);
+  }
+});
+
 // --- Brew my usual (#34) ------------------------------------------------------
 
 const USUAL = {
@@ -260,7 +348,7 @@ test("the ready check comes first, and Brew works once all four are ticked", asy
   await settle();
   assert.deepEqual(shown(els), ["progress"]);
   assert.equal(els.get("result-title").textContent, "Finished");
-  assert.equal(els.get("result-detail").textContent, "241.5 g, 3:05");
+  assert.equal(els.get("result-detail").textContent, "Weight: 241.5 g · Time: 3:05");
   const post = calls.find((call) => call.method === "POST");
   assert.equal(post.url, "/api/v1/phone/usual/brews");
   // No profile and no recipe: the hub takes both from this phone's cookie.
@@ -414,4 +502,15 @@ test("a queued brew waits, then asks the ready check again at its turn", async (
   assert.equal(answered.headers["Finjan-Surface"], "iphone");
   // Only one brew was asked for: the turn's answer goes to the same request.
   assert.equal(calls.filter((call) => call.url === "/api/v1/phone/usual/brews").length, 1);
+});
+
+test("the usual and its ready check read in Arabic on an Arabic profile", async () => {
+  const arabic = { ...WITH_USUAL, profile: { ...WITH_USUAL.profile, language: "ar" } };
+  const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, arabic), ...MACHINE });
+  const els = await load(fetch);
+  // The recipe keeps its own name; the words around it are Arabic.
+  assert.equal(els.get("usual-name").textContent, "House omni");
+  assert.match(els.get("usual-note").textContent, /[\u0600-\u06ff]/);
+  els.get("brew").fire("click");
+  assert.equal(els.get("check-title").textContent, "جاهز للتحضير؟");
 });

@@ -64,8 +64,24 @@ function fakePage() {
     element.hidden = /\shidden[\s>]/.test(`${match[0]}`);
     elements.set(match[2], element);
   }
+  // Every element marked with its words (#31), the same object when it has an id.
+  const marked = [];
+  for (const match of html.matchAll(/<(\w+)\s[^>]*data-i18n[^>]*>/g)) {
+    const id = match[0].match(/\sid="([^"]+)"/)?.[1];
+    const element = (id && elements.get(id)) || new FakeElement(match[1]);
+    element.dataset = {
+      i18n: match[0].match(/\sdata-i18n="([^"]+)"/)?.[1],
+      i18nLabel: match[0].match(/\sdata-i18n-label="([^"]+)"/)?.[1],
+    };
+    element.setAttribute = (name, value) => (element[name] = value);
+    marked.push(element);
+  }
   return {
     elements,
+    marked,
+    documentElement: { lang: "en", dir: "ltr" },
+    querySelectorAll: (selector) =>
+      marked.filter((el) => (selector === "[data-i18n]" ? el.dataset.i18n : el.dataset.i18nLabel)),
     getElementById: (id) => elements.get(id) ?? null,
     createElement: (tag) => new FakeElement(tag),
     addEventListener() {},
@@ -306,4 +322,103 @@ test("a queued brew asks the ready check again when its turn comes", async () =>
   assert.equal($("result-title").textContent, "Finished");
   globalThis.setTimeout = realSetTimeout;
   globalThis.clearTimeout = realClearTimeout;
+});
+
+// --- Arabic and English (#31) -------------------------------------------------
+
+/** The hub, with Hakim's profile in `language` and a PUT that saves a new one. */
+function hubWithLanguage(language, saves = true) {
+  const fake = hub(() => assert.fail("must not brew"));
+  const profile = { id: "hakim", name: "Hakim", language };
+  const fetch = async (url, options = {}) => {
+    if (url === "/api/v1/profiles/hakim") {
+      fake.calls.push({ url, ...options });
+      return jsonAnswer(200, profile);
+    }
+    if (url === "/api/v1/profiles/hakim/language" && options.method === "PUT") {
+      fake.calls.push({ url, ...options });
+      if (!saves) return jsonAnswer(500, { error: { code: "internal_error", message: "No." } });
+      profile.language = JSON.parse(options.body).language;
+      return jsonAnswer(200, profile);
+    }
+    return fake.fetch(url, options);
+  };
+  return { calls: fake.calls, fetch };
+}
+
+const markedText = (page, key) => page.marked.find((el) => el.dataset.i18n === key).textContent;
+
+test("the Pi opens in its profile's language, and Arabic runs right to left", async () => {
+  const page = await loadScreen(hubWithLanguage("ar").fetch);
+  const $ = (id) => page.elements.get(id);
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(markedText(page, "pi.pick"), "اختر وصفة");
+  assert.equal(markedText(page, "ready.cup"), "كوب تحت المقطّر");
+  assert.equal($("brew").textContent, "حضّر");
+  assert.equal($("busy").textContent, "الآلة متاحة.");
+  // The switch names English, in English.
+  assert.equal($("language").textContent, "English");
+  assert.equal($("language").lang, "en");
+  // A recipe's own name stays as written; Finjan's words around it are Arabic.
+  const button = recipeButton(page, "House omni");
+  assert.equal(button.children[0].dir, "auto");
+  assert.equal(button.children[1].textContent, "مقطّر Omni");
+  recipeButton(page, "Odd one").tap();
+  assert.equal($("confirm-detail").textContent, "لا يمكن تحضير هذه الوصفة. Bad grind.");
+});
+
+test("one tap switches the Pi's language and saves it to the profile", async () => {
+  const fake = hubWithLanguage("en");
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.deepEqual(page.documentElement, { lang: "en", dir: "ltr" });
+  assert.equal($("language").textContent, "العربية");
+  assert.equal($("brew").textContent, "Brew");
+
+  $("language").tap();
+  // The screen changes before the hub answers (NFR-19).
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal($("brew").textContent, "حضّر");
+  await settle();
+  const put = fake.calls.find((call) => call.method === "PUT");
+  assert.equal(put.url, "/api/v1/profiles/hakim/language");
+  assert.deepEqual(JSON.parse(put.body), { language: "ar" });
+  assert.equal(put.headers["Finjan-Surface"], "pi");
+  assert.equal($("language-note").hidden, true);
+
+  $("language").tap();
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "en", dir: "ltr" });
+  assert.equal(markedText(page, "pi.pick"), "Pick a recipe");
+});
+
+test("a result on screen shows again in the new language", async () => {
+  const fake = hubWithLanguage("en");
+  const brewed = hub(() => jsonAnswer(202, FINISHED));
+  const fetch = async (url, options = {}) =>
+    url === "/api/v1/brews" && options.method === "POST" ? brewed.fetch(url, options) : fake.fetch(url, options);
+  const page = await loadScreen(fetch);
+  const $ = (id) => page.elements.get(id);
+  recipeButton(page, "House omni").tap();
+  tickAll(page);
+  $("brew").tap();
+  await settle();
+  await settle();
+  assert.equal($("result-title").textContent, "Finished");
+  $("language").tap();
+  assert.equal($("result-title").textContent, "انتهى");
+  assert.equal($("done").textContent, "تم");
+  const lines = $("result-lines").children.map((item) => item.textContent);
+  assert.deepEqual(lines, ["الوزن: 240 غ", "الوقت: 3:20"]);
+});
+
+test("a language the hub couldn't save says so, and the screen keeps it", async () => {
+  const page = await loadScreen(hubWithLanguage("en", false).fetch);
+  const $ = (id) => page.elements.get(id);
+  $("language").tap();
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal($("language-note").hidden, false);
+  assert.match($("language-note").textContent, /لم يتمكّن فنجان من حفظ اللغة/);
 });
