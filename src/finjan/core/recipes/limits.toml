@@ -1,0 +1,107 @@
+# Machine limits for Hakim's xBloom Studio (NFR-01, spec section 9).
+#
+# TO BE VERIFIED ON THE REAL MACHINE (#7, Q-01).
+# These ranges come from the xbloom-py spec module (0.8.0) and the xbloom-ble
+# README, read on 27 Dec 2026. Both come from reverse engineering, so none of
+# them has been tested on Hakim's machine yet. When #7 tests a limit at its
+# edges, change the value here if the machine disagrees, set `verified` to
+# true for that limit, and update the edge tables in tests/test_recipe_limits.py.
+#
+# Each limit has:
+#   min, max   the inclusive range
+#   step       optional: the value must sit on this grid, counted from min
+#   unit       shown in error messages
+#   verified   false until #7 has tested this limit on the machine
+
+[dose.omni]
+# xbloom-ble allows 1 g; Finjan uses xbloom-py's stricter 5 g (spec section 9).
+min = 5.0
+max = 18.0
+step = 0.5
+unit = " g"
+verified = false
+
+[dose.other]
+min = 5.0
+max = 25.0
+unit = " g"
+verified = false
+
+[dose.xpod]
+# Fixed at 15 g.
+min = 15.0
+max = 15.0
+unit = " g"
+verified = false
+
+[dose.tea]
+min = 1.0
+max = 5.0
+unit = " g"
+verified = false
+
+[ratio]
+# The N in 1:N, water to coffee.
+min = 5.0
+max = 25.0
+step = 0.5
+unit = ""
+verified = false
+
+[grind]
+# Lower is finer. 0 means no grinding and is always allowed.
+min = 1
+max = 80
+step = 1
+unit = ""
+verified = false
+
+[grinder_speed]
+min = 60
+max = 120
+step = 10
+unit = " RPM"
+verified = false
+
+[pours]
+# How many pours a recipe has. Agitation is only allowed with the spiral pattern.
+min = 1
+max = 9
+step = 1
+unit = ""
+verified = false
+
+[pour_water]
+min = 1
+max = 240
+unit = " ml"
+verified = false
+
+[temperature]
+# Whole degrees, plus the room temperature and boiling point settings.
+min = 40
+max = 95
+step = 1
+unit = " °C"
+verified = false
+
+[flow]
+min = 3.0
+max = 3.5
+step = 0.1
+unit = " ml/s"
+verified = false
+
+[pause]
+# xbloom-ble allows more, but says the machine's countdown stops near 99 s.
+min = 0
+max = 59
+step = 1
+unit = " s"
+verified = false
+
+[bypass_water]
+min = 5
+max = 100
+unit = " ml"
+verified = false
