@@ -339,11 +339,14 @@ def test_a_tampered_backup_can_never_reach_the_live_database(
     assert live_path is not None
     elsewhere = tmp_path / "written-elsewhere.sqlite3"
     files = newest(remote)
-    tampered = files[SQL_FILE] + (
-        f"ATTACH DATABASE '{live_path}' AS live;\n"
-        "DELETE FROM live.brews;\n"
-        f"VACUUM INTO '{elsewhere}';\n"
-    ).encode()
+    tampered = (
+        files[SQL_FILE]
+        + (
+            f"ATTACH DATABASE '{live_path}' AS live;\n"
+            "DELETE FROM live.brews;\n"
+            f"VACUUM INTO '{elsewhere}';\n"
+        ).encode()
+    )
     craft(remote, tmp_path, with_sql(files, tampered))
     run = make_tester().run_once(RestoreTrigger.BY_HAND)
     assert run.error_code is RestoreErrorCode.SQL_FAILED
