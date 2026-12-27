@@ -15,3 +15,4 @@ All notable changes to Finjan are recorded here. The format follows
 - gitleaks secret scan before every commit via pre-commit (#8).
 - xbloom-py pinned at 0.8.0 (#8).
 - docs/setup.md and the first decision records (#8).
+- Typed recipe model and the machine limits check, run on save, on sync import and before sending, whatever the source (#12). The limits are in `src/finjan/core/recipes/limits.toml` and are still to be verified on the machine (#7, Q-01).
