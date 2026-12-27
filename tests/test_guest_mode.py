@@ -322,6 +322,7 @@ def test_the_guest_menu_shows_no_profile_history_or_setting(client: TestClient) 
         "in_account",
         "last_seen_at",
         "changed_at",
+        "water_ml",  # the water a brew takes (#39): about the recipe, not a person
     }
 
 
