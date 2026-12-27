@@ -35,7 +35,7 @@ class BrewRow(Base):
     failure: Mapped[str | None] = mapped_column(String(32))
     """A ``finjan.core.brewing.BrewFailure`` value when the brew failed."""
     message: Mapped[str | None] = mapped_column(Text)
-    """The plain message the person was shown for a failure or a stop."""
+    """The plain message the person was shown for a failure, a stop or an interruption."""
     machine_reasons: Mapped[list[str] | None] = mapped_column(JSON)
     """The machine's own reasons: refusal reasons, or the fault that ended the brew."""
     water_needed_ml: Mapped[float | None] = mapped_column(Float)
@@ -50,4 +50,5 @@ class BrewRow(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the machine acknowledged the start. None if it never started."""
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """When the brew finished, stopped or failed. None while it runs."""
+    """When the brew finished, stopped or failed, or when the hub found it interrupted
+    on its next start (#40). None while it runs."""
