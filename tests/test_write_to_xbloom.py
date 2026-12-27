@@ -559,11 +559,12 @@ def test_the_guest_and_a_hub_with_no_sync_never_fail_a_save(db: Engine, clock: C
 
 
 def test_migration_0027_adds_and_removes_the_xbloom_columns(db: Engine, clock: Clock) -> None:
+    config = alembic_config(db)
+    command.downgrade(config, "0027")  # undo any later migration, such as 0024 (#38) and 0029 (#51)
     assert current_revision(db) == "0027"
     make(db, clock)
     columns = {column["name"] for column in inspect(db).get_columns("made_recipes")}
     assert {"saves", "xbloom_recipe_id", "xbloom_written_save", "xbloom_write_error"} <= columns
-    config = alembic_config(db)
     command.downgrade(config, "0026")
     columns = {column["name"] for column in inspect(db).get_columns("made_recipes")}
     assert "xbloom_recipe_id" not in columns

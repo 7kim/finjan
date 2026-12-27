@@ -23,15 +23,23 @@ one brew is taken only from a person on the Pi or their iPhone.
 On the Pi (#32), a person taps their name before brewing, so the brew and its
 log entry count for them; only the Pi's touchscreen may name the profile.
 
+Guest mode (#38, decision 0038) is the guest's button on the same screen: a
+guest brews a recipe from the short menu Hakim picked, through the same queue
+and ready check. The brew is the guest's, so it goes to the activity log and
+counts in nobody's history.
+
 Phones (#30) sign in once to one profile, with a code made on the Pi, so the
 iPhone web app knows whose phone it is (decision 0026). A signed-in phone
 brews its profile's usual in one tap (#34, decision 0030): the profile comes
 from the phone, never from the request, so the brew counts for that phone's
 person.
 
-While a brew runs (#36, decision 0036), the person whose brew it is can stop it
-from the Pi's touchscreen or their own iPhone, and nobody else can; the hub
+While a brew runs (#36, decision 0036), anyone at the Pi's touchscreen can stop
+it, whoever's brew it is, and a phone stops only its own person's brew; the hub
 sends the machine one stop and never retries it (NFR-04).
+
+Beans (#51, decision 0043) are shared: every profile sees the same bags, and
+each brew the machine starts takes its dose from the bag in use.
 
 Recipes made in Finjan (#42, decision 0033) belong to the profile that made
 them, and every save runs the limits check first (NFR-01). A recipe can also come
@@ -79,6 +87,17 @@ from finjan.core.backup import (
     backup_status,
     restore_status,
 )
+from finjan.core.beans import (
+    BagDraft,
+    BeanBag,
+    BeanStock,
+    BeanStockSource,
+    add_bag,
+    bean_stock,
+    choose_bag,
+    get_bag,
+    set_low_level,
+)
 from finjan.core.brewing import (
     Brewer,
     BrewFailure,
@@ -107,6 +126,7 @@ from finjan.core.errors import (
     IdempotencyKeyReusedError,
     NameTapOnlyOnThePiError,
     NoMachineError,
+    NotOnGuestMenuError,
     NotYourBrewError,
     NoUsualError,
     ProfileNotFoundError,
@@ -115,8 +135,14 @@ from finjan.core.errors import (
     SignInCodeWrongError,
     SyncFailedError,
 )
+from finjan.core.guest import (
+    add_to_guest_menu,
+    brewing_profile_for,
+    guest_menu,
+    is_on_guest_menu,
+    remove_from_guest_menu,
+)
 from finjan.core.idle import (
-    NO_BEAN_STOCK,
     NO_SCHEDULE,
     BeansLeftSource,
     IdleScreen,
@@ -148,8 +174,10 @@ from finjan.core.phones import (
     sign_out_phone,
 )
 from finjan.core.profiles import (
+    GUEST,
     Language,
     Profile,
+    ProfileRole,
     add_favourite,
     clear_usual,
     get_profile,
@@ -236,6 +264,35 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+GUEST_SHOWN_AS = "Guest"
+"""How every surface names a guest's brew in the queue (#33): never a person's name."""
+
+
+@dataclass(frozen=True)
+class QueuePerson:
+    """Who a brew request is for, as every surface shows it in the queue (#33, FR-02)."""
+
+    profile_id: str
+    name: str
+    """The profile's name, or :data:`GUEST_SHOWN_AS` for the guest."""
+    guest: bool
+    """True for the guest, so a screen can say Guest in its own language."""
+
+
+def queue_person(profile_id: str, profiles: Mapping[str, Profile]) -> QueuePerson:
+    """How the queue names ``profile_id``: the guest as Guest, anyone else by name.
+
+    A profile Finjan no longer has shows by its id, so the queue never fails to
+    name a request.
+    """
+    profile = profiles.get(profile_id)
+    if profile is None:
+        return QueuePerson(profile_id=profile_id, name=profile_id, guest=False)
+    if profile.role is ProfileRole.GUEST:
+        return QueuePerson(profile_id=profile_id, name=GUEST_SHOWN_AS, guest=True)
+    return QueuePerson(profile_id=profile_id, name=profile.name, guest=False)
+
+
 @dataclass(frozen=True)
 class BrewRequestView:
     """One brew request as a surface reads it, with its brew once it has one."""
@@ -243,9 +300,14 @@ class BrewRequestView:
     request: QueuedBrew
     brew: BrewRecord | None
     """The brew in history, once the request's turn came."""
+    who: QueuePerson
+    """Who asked, as the queue shows them (#33)."""
     ready_check_answer_by: datetime | None = None
     """Set while the request's turn has come and it asks for its ready check (#28):
     when it stops waiting for a person's answer and doesn't start."""
+    brewing_now: QueuePerson | None = None
+    """While the request waits: whose brew has the machine now (#33). None
+    otherwise, and while the machine is busy with a brew started at the machine."""
 
 
 @dataclass(frozen=True)
@@ -336,7 +398,7 @@ class Hub:
         shares: SharedRecipes | None = None,
         clock: Callable[[], datetime] = _now,
         schedule: NextBrewSource = NO_SCHEDULE,
-        beans: BeansLeftSource = NO_BEAN_STOCK,
+        beans: BeansLeftSource | None = None,
     ) -> None:
         self._engine = engine
         self._sync = sync
@@ -362,8 +424,9 @@ class Hub:
         """The ready check the queue's brew action runs (#28). None with no machine."""
         self._schedule = schedule
         """The next scheduled brew, for the idle screen (#37). Nothing until #65."""
-        self._beans = beans
-        """The beans left, for the idle screen (#37). Not counted until #51."""
+        self._beans = BeanStockSource(engine) if beans is None else beans
+        """The beans left, for the idle screen (#37): the bag in use (#51) unless a
+        test passes its own."""
 
     def info(self) -> HubInfo:
         """The hub's version and the xbloom-py version it runs on."""
@@ -505,9 +568,10 @@ class Hub:
         if self._queue is None:
             return QueueView(running=None, waiting=())
         state: QueueState = self._queue.state()
+        names = self._queue_names()
         return QueueView(
-            running=None if state.running is None else self._view(state.running),
-            waiting=tuple(self._view(request) for request in state.waiting),
+            running=None if state.running is None else self._view(state.running, names),
+            waiting=tuple(self._view(request, names) for request in state.waiting),
         )
 
     def brew_request(self, request_id: int) -> BrewRequestView:
@@ -557,8 +621,14 @@ class Hub:
         Only the Pi's touchscreen may name the profile like this, since the
         hub can't see who tapped. From any other surface it raises
         :class:`~finjan.core.errors.NameTapOnlyOnThePiError` and asks for nothing.
+
+        For the guest (#38), the recipe must be on the guest menu, or it raises
+        :class:`~finjan.core.errors.NotOnGuestMenuError` before anything is queued.
         """
         _require_the_pi_screen(source)
+        if profile == GUEST and not is_on_guest_menu(self._engine, recipe_id):
+            # A guest brews only from the menu Hakim picked (#38, FR-06).
+            raise NotOnGuestMenuError(recipe_id)
         return await self.start_brew(recipe_id, key, profile, source=source, ready=ready)
 
     def cancel_brew_request_at_the_pi(
@@ -577,14 +647,17 @@ class Hub:
     async def stop_brew_at_the_pi(
         self, brew_id: int, profile: str, *, source: ActivitySource
     ) -> BrewRecord:
-        """Stop the running brew for the person who tapped their name on the Pi (#36).
+        """Stop the running brew from the Pi's touchscreen, whoever's brew it is (#36).
 
-        Only that person's own brew, and only from the Pi's touchscreen, as for
+        The Pi is the one control everyone at the machine can reach, so it stops
+        any running brew (a spilled or wrong cup, a missing filter). ``profile``
+        is the person who tapped their name, or the brew's own person when
+        nobody did; the log names it. Only from the Pi's touchscreen, as for
         :meth:`start_brew_at_the_pi`. See :meth:`_stop_brew`.
         """
         _require_the_pi_screen(source)
         require_profile(self._engine, profile)
-        return await self._stop_brew(brew_id, profile, source)
+        return await self._stop_brew(brew_id, profile, source, anyones=True)
 
     async def stop_brew_from_this_phone(
         self, secret: str | None, brew_id: int, *, source: ActivitySource
@@ -600,8 +673,10 @@ class Hub:
         phone = phone_for_secret(self._engine, secret, clock=self._clock)
         return await self._stop_brew(brew_id, phone.profile, source)
 
-    async def _stop_brew(self, brew_id: int, profile: str, source: ActivitySource) -> BrewRecord:
-        """Send the machine one stop for ``profile``'s running brew, and log it once.
+    async def _stop_brew(
+        self, brew_id: int, profile: str, source: ActivitySource, *, anyones: bool = False
+    ) -> BrewRecord:
+        """Send the machine one stop for the running brew, and log it once for ``profile``.
 
         Returns the brew as history has it once the stop was sent: still
         ``started`` until the machine reports the stop, which ends it as
@@ -611,7 +686,8 @@ class Hub:
         Raises:
             BrewNotRunningError: That brew isn't the one running now, or the hub
                 has no machine.
-            NotYourBrewToStopError: Another profile asked for it.
+            NotYourBrewToStopError: Another profile asked for it, and not from
+                the Pi (``anyones``).
             BrewNotStoppedError: The machine didn't take the stop. Never retried.
         """
         noted = _Logged()
@@ -622,9 +698,11 @@ class Hub:
             if self._queue is None:
                 # No machine, so no brew can be running.
                 raise BrewNotRunningError(brew_id)
-            request = await self._queue.stop(brew_id, profile)
+            request = await self._queue.stop(brew_id, profile, anyones=anyones)
             logged.recipe_id = request.account_recipe_id
             logged.request_id = request.request_id
+            if request.profile != profile:
+                logged.detail = f"{request.profile}'s brew, stopped from the Pi"
             return get_brew(self._engine, brew_id)
 
     async def answer_ready_check(
@@ -738,6 +816,56 @@ class Hub:
                     recipe_name=scheduled.recipe_name,
                 )
         return IdleScreen(next_brew=next_brew, beans=self._beans.beans_left())
+
+    # --- Bean bags (#51) ----------------------------------------------------
+
+    def bean_stock(self) -> BeanStock:
+        """Every bag of beans, the one in use and the low level. Shared by every profile."""
+        return bean_stock(self._engine)
+
+    def bean_bag(self, bag_id: int) -> BeanBag:
+        """One bag. Raises :class:`~finjan.core.beans.BeanBagNotFoundError`."""
+        return get_bag(self._engine, bag_id)
+
+    def add_bean_bag(
+        self, draft: BagDraft, profile_id: str | None = None, *, source: ActivitySource
+    ) -> BeanBag:
+        """Add a bag a person typed in. Hakim's by default, for the log; the bag is everyone's.
+
+        The first bag becomes the bag in use. Raises the profile's not found,
+        then :class:`~finjan.core.beans.BeanBagInvalidError` naming each field
+        that can't be right; nothing is saved then. Either way, one log entry.
+        """
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.BEAN_BAG_ADDED, source, profile, _Logged(detail=draft.name)
+        ) as logged:
+            bag = add_bag(self._engine, draft, profile, clock=self._clock)
+            logged.detail = f"#{bag.id} {bag.name}, {bag.weight_g:g} g"
+            return bag
+
+    def use_bean_bag(
+        self, bag_id: int, profile_id: str | None = None, *, source: ActivitySource
+    ) -> BeanStock:
+        """Make one bag the bag every brew takes its dose from."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.BEAN_BAG_CHOSEN, source, profile, _Logged(detail=f"#{bag_id}")
+        ) as logged:
+            stock = choose_bag(self._engine, bag_id, profile)
+            if stock.in_use is not None:
+                logged.detail = f"#{bag_id} {stock.in_use.name}"
+            return stock
+
+    def set_low_beans_level(
+        self, grams: float, profile_id: str | None = None, *, source: ActivitySource
+    ) -> BeanStock:
+        """Change the grams below which a bag is low. Raises ``BeanBagInvalidError``."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.LOW_BEANS_LEVEL_SET, source, profile, _Logged(detail=f"{grams:g} g")
+        ):
+            return set_low_level(self._engine, grams, profile)
 
     # --- Profiles (#26) -----------------------------------------------------
 
@@ -936,6 +1064,41 @@ class Hub:
             )
             logged.detail = f"{_made_detail(made)}, version {number} as version {made.version}"
             return made
+
+    # --- Guest mode (#38, FR-06) ---------------------------------------------
+
+    def guest_menu(self) -> list[LocalRecipe]:
+        """The recipes on the guest menu, in the order Hakim added them, brewable or not."""
+        return guest_menu(self._engine)
+
+    def add_to_guest_menu(
+        self, profile_id: str, recipe_id: str, *, source: ActivitySource
+    ) -> list[LocalRecipe]:
+        """Put one of the owner's own brewable recipes on the guest menu. Twice is harmless.
+
+        Only the owner, on the Pi's touchscreen. Raises
+        :class:`~finjan.core.errors.NameTapOnlyOnThePiError` from anywhere else,
+        before anything is logged, and the menu's own errors (not the owner, no
+        local copy, not brewable, full), each with its code.
+        """
+        _require_the_pi_screen(source)
+        with self._logged(
+            ActivityAction.GUEST_MENU_ADDED, source, profile_id, _Logged(recipe_id=recipe_id)
+        ):
+            return add_to_guest_menu(self._engine, profile_id, recipe_id, clock=self._clock)
+
+    def remove_from_guest_menu(
+        self, profile_id: str, recipe_id: str, *, source: ActivitySource
+    ) -> list[LocalRecipe]:
+        """Take a recipe off the guest menu. Harmless when it isn't on it.
+
+        Only the owner, on the Pi's touchscreen, as for :meth:`add_to_guest_menu`.
+        """
+        _require_the_pi_screen(source)
+        with self._logged(
+            ActivityAction.GUEST_MENU_REMOVED, source, profile_id, _Logged(recipe_id=recipe_id)
+        ):
+            return remove_from_guest_menu(self._engine, profile_id, recipe_id)
 
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""
@@ -1159,10 +1322,28 @@ class Hub:
             raise NoMachineError()
         return self._queue
 
-    def _view(self, request: QueuedBrew) -> BrewRequestView:
+    def _queue_names(self) -> dict[str, Profile]:
+        """Every profile by id, to name the queue's requests (#33)."""
+        return {profile.id: profile for profile in list_profiles(self._engine)}
+
+    def _view(
+        self, request: QueuedBrew, names: Mapping[str, Profile] | None = None
+    ) -> BrewRequestView:
+        profiles = self._queue_names() if names is None else names
         brew = None if request.brew_id is None else get_brew(self._engine, request.brew_id)
         answer_by = None if self._ready is None else self._ready.answer_by(request.request_id)
-        return BrewRequestView(request=request, brew=brew, ready_check_answer_by=answer_by)
+        brewing_now = None
+        if request.status is RequestStatus.WAITING and self._queue is not None:
+            running = self._queue.state().running
+            if running is not None:
+                brewing_now = queue_person(running.profile, profiles)
+        return BrewRequestView(
+            request=request,
+            brew=brew,
+            who=queue_person(request.profile, profiles),
+            ready_check_answer_by=answer_by,
+            brewing_now=brewing_now,
+        )
 
     # --- The ready check (#28) --------------------------------------------
 
@@ -1253,7 +1434,8 @@ class Hub:
     def _pour_targets(self, brew: BrewRecord) -> tuple[object, ...]:
         """Each pour's target temperature in the brew's recipe, for the live status."""
         try:
-            local = get_local_recipe(self._engine, brew.account_recipe_id, brew.profile)
+            owner = brewing_profile_for(self._engine, brew.profile, brew.account_recipe_id)
+            local = get_local_recipe(self._engine, brew.account_recipe_id, owner)
         except LocalRecipeNotFoundError:
             return ()
         return tuple(pour.temperature for pour in local.recipe.pours)

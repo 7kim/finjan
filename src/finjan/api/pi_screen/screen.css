@@ -213,6 +213,18 @@ main {
   min-height: 96px;
 }
 
+/* Guest mode (#38): the Guest button under the names, and Hakim's picks for it. */
+#guest {
+  width: 100%;
+  margin-top: 16px;
+  min-height: 96px;
+  font-size: 2rem;
+}
+
+.recipe.on-guest-menu {
+  border-color: var(--primary);
+}
+
 .button:active,
 .recipe:active {
   background: var(--pressed);

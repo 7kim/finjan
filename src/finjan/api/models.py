@@ -6,7 +6,7 @@ holds and the contract tests catch anything more.
 """
 
 import math
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,11 +25,15 @@ from finjan.core.backup import (
     RestoreTrigger,
     TableCount,
 )
+from finjan.core.beans import BagDraft
+from finjan.core.beans import BeanBag as CoreBeanBag
+from finjan.core.beans import BeanStock as CoreBeanStock
 from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
+from finjan.core.hub import QueuePerson as CoreQueuePerson
 from finjan.core.idle import BeansLeft as CoreBeansLeft
 from finjan.core.idle import IdleScreen as CoreIdleScreen
 from finjan.core.idle import NextBrew as CoreNextBrew
@@ -562,6 +566,23 @@ class BrewHistory(ApiModel):
     brews: list[Brew]
 
 
+class QueuePerson(ApiModel):
+    """Who a brew request is for, as every surface shows it in the queue (#33, FR-02)."""
+
+    profile: str = Field(description="The profile's id.")
+    name: str = Field(
+        description="The profile's name, or `Guest` for the guest: a guest's brew never "
+        "shows a person's name."
+    )
+    guest: bool = Field(
+        description="True for the guest, so a screen can say Guest in its own language."
+    )
+
+    @classmethod
+    def from_core(cls, person: CoreQueuePerson) -> Self:
+        return cls(profile=person.profile_id, name=person.name, guest=person.guest)
+
+
 class BrewRequest(ApiModel):
     """One brew request in the queue, and its brew once its turn came."""
 
@@ -590,6 +611,11 @@ class BrewRequest(ApiModel):
         "check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the "
         "brew doesn't start. `null` otherwise."
     )
+    who: QueuePerson = Field(description="Who asked, as the queue shows them (#33).")
+    brewing_now: QueuePerson | None = Field(
+        description="While the request waits: whose brew has the machine now (#33). `null` "
+        "otherwise, and while the machine is busy with a brew started at the machine."
+    )
 
     @classmethod
     def from_core(cls, view: BrewRequestView) -> Self:
@@ -606,6 +632,10 @@ class BrewRequest(ApiModel):
             ready_check_answer_by=(
                 None if view.ready_check_answer_by is None else _utc(view.ready_check_answer_by)
             ),
+            who=QueuePerson.from_core(view.who),
+            brewing_now=(
+                None if view.brewing_now is None else QueuePerson.from_core(view.brewing_now)
+            ),
         )
 
 
@@ -613,8 +643,13 @@ class BrewQueueState(ApiModel):
     """The machine's busy state and the brew queue."""
 
     busy: bool = Field(description="True while a brew has the machine, its checks included.")
-    running: BrewRequest | None = Field(description="The request whose turn it is.")
-    waiting: list[BrewRequest] = Field(description="The requests behind it, first come first.")
+    running: BrewRequest | None = Field(
+        description="The request whose turn it is, with `who` it is for (#33)."
+    )
+    waiting: list[BrewRequest] = Field(
+        description="The requests behind it, first come first, each with its `position` "
+        "(1 is next) and `who` it is for (#33)."
+    )
 
     @classmethod
     def from_core(cls, view: QueueView) -> Self:
@@ -727,10 +762,12 @@ class NextBrew(ApiModel):
 
 
 class BeansLeft(ApiModel):
-    """The beans left in stock."""
+    """The beans left in the bag in use (#51)."""
 
     grams: float = Field(description="Grams of beans left, never below zero.", ge=0)
-    low: bool = Field(description="True when the stock is low.")
+    low: bool = Field(
+        description="True when the bag in use has fewer grams left than the low level."
+    )
 
     @classmethod
     def from_core(cls, beans: CoreBeansLeft) -> Self:
@@ -745,8 +782,8 @@ class IdleScreenState(ApiModel):
         "`null` until the morning schedule (#65) arrives."
     )
     beans: BeansLeft | None = Field(
-        description="The beans left; `null` while Finjan doesn't count beans, and the "
-        "screen then leaves them out. Always `null` until bean bags (#51) arrive."
+        description="The beans left in the bag in use (#51); `null` before the first bag "
+        "is added, and the screen then leaves them out."
     )
 
     @classmethod
@@ -755,6 +792,115 @@ class IdleScreenState(ApiModel):
             next_brew=None if idle.next_brew is None else NextBrew.from_core(idle.next_brew),
             beans=None if idle.beans is None else BeansLeft.from_core(idle.beans),
         )
+
+
+# --- Bean bags (#51) ----------------------------------------------------------
+
+
+class BeanBag(ApiModel):
+    """One bag of beans in the shared stock. Every profile sees the same bags."""
+
+    id: int = Field(description="The bag's id in Finjan.")
+    name: str
+    origin: str | None = Field(description="Where the beans are from; `null` if not typed in.")
+    roast_date: date | None = Field(description="When they were roasted; `null` if not typed in.")
+    weight_g: float = Field(description="What the bag held when it was added, in grams.")
+    grams_left: float = Field(
+        description="Grams left, counted down by each brew's dose. Never below zero.", ge=0
+    )
+    price: float | None = Field(
+        description="What the bag cost, in the household's own currency; `null` if not typed in."
+    )
+    added_by: str = Field(description="The profile that typed it in. The bag is still everyone's.")
+    added_at: datetime = Field(description="UTC.")
+    in_use: bool = Field(description="True for the bag every brew takes its dose from.")
+    low: bool = Field(description="True when it has fewer grams left than the low level.")
+    brews: int = Field(description="How many brews took their dose from it.", ge=0)
+
+    @classmethod
+    def from_core(cls, bag: CoreBeanBag) -> Self:
+        return cls(
+            id=bag.id,
+            name=bag.name,
+            origin=bag.origin,
+            roast_date=bag.roast_date,
+            weight_g=bag.weight_g,
+            grams_left=max(0.0, bag.grams_left),
+            price=bag.price,
+            added_by=bag.added_by,
+            added_at=_utc(bag.added_at),
+            in_use=bag.in_use,
+            low=bag.low,
+            brews=bag.brews,
+        )
+
+
+class BeanStockState(ApiModel):
+    """The shared bean stock: every bag, the one in use and the low level."""
+
+    bags: list[BeanBag] = Field(description="Every bag, in the order they were added.")
+    in_use_bag_id: int | None = Field(
+        description="The bag every brew takes its dose from; `null` before the first bag."
+    )
+    grams_left: float | None = Field(
+        description="Grams left in the bag in use; `null` with no bag.", ge=0
+    )
+    low: bool = Field(description="True when the bag in use is low.")
+    low_below_g: float = Field(description="A bag with fewer grams left than this is low.")
+
+    @classmethod
+    def from_core(cls, stock: CoreBeanStock) -> Self:
+        in_use = stock.in_use
+        return cls(
+            bags=[BeanBag.from_core(bag) for bag in stock.bags],
+            in_use_bag_id=None if in_use is None else in_use.id,
+            grams_left=None if stock.grams_left is None else max(0.0, stock.grams_left),
+            low=stock.low,
+            low_below_g=stock.low_below_g,
+        )
+
+
+_WHO = (
+    "The profile doing it, for the activity log, such as `hakim` (the default). Beans are "
+    "shared, so the bag is everyone's whoever adds it."
+)
+
+
+class BeanBagDraft(ApiModel):
+    """A bag of beans as a person typed it in. The hub checks each field; one that can't
+    be right is refused with `bean_bag_invalid`, naming the field in `fields`."""
+
+    name: str = Field(max_length=400, description="What the beans are called.")
+    weight_g: float = Field(description="What the bag holds, in grams: more than 0, at most 5000.")
+    origin: str | None = Field(default=None, max_length=400, description="Where they are from.")
+    roast_date: date | None = Field(default=None, description="When they were roasted.")
+    price: float | None = Field(
+        default=None, description="What the bag cost, in the household's own currency."
+    )
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+    def to_core(self) -> BagDraft:
+        return BagDraft(
+            name=self.name,
+            weight_g=self.weight_g,
+            origin=self.origin,
+            roast_date=self.roast_date,
+            price=self.price,
+        )
+
+
+class BeanBagChoice(ApiModel):
+    """The bag every brew should take its dose from."""
+
+    bag_id: int = Field(ge=1, description="The bag's id in Finjan.")
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class LowBeansLevel(ApiModel):
+    """The grams below which a bag is low."""
+
+    grams: float = Field(description="From 0 to 5000. 0 means a bag is never low.")
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
 
 # --- Errors -----------------------------------------------------------------
@@ -850,6 +996,23 @@ class LanguageChoice(ApiModel):
     """The language for a profile's screens and messages."""
 
     language: Language = Field(description="`en` or `ar`.")
+
+
+# --- Guest mode (#38) -----------------------------------------------------------
+
+
+class GuestMenu(ApiModel):
+    """The guest menu: the short list of Hakim's recipes a guest brews from (FR-06)."""
+
+    recipes: list[RecipeSummary] = Field(
+        description="In the order Hakim added them, brewable or not. Each is Hakim's own "
+        "synced recipe; the guest screen shows only the brewable ones."
+    )
+    most: int = Field(description="The most recipes the guest menu holds.")
+
+    @classmethod
+    def from_core(cls, recipes: list[LocalRecipe], most: int) -> Self:
+        return cls(recipes=[RecipeSummary.from_core(local) for local in recipes], most=most)
 
 
 # --- The activity log (#27) ---------------------------------------------------

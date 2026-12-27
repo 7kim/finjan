@@ -108,17 +108,27 @@ test("no brew running, no panel", () => {
   }
 });
 
-test("only the person whose brew it is gets Stop", () => {
+test("on a phone, only the person whose brew it is gets Stop", () => {
   assert.equal(liveView(BREWING, "en", { viewer: "hakim" }).canStop, true);
   assert.equal(liveView(BREWING, "en", { viewer: "hakim" }).stopHint, null);
   const brother = liveView(BREWING, "en", { viewer: "brother" });
   assert.equal(brother.canStop, false);
-  assert.equal(brother.stopHint, "Only the person whose brew this is can stop it.");
+  assert.equal(brother.stopHint, "Only the person whose brew this is can stop it here. Anyone can stop it on the Pi's screen.");
   const nobody = liveView(BREWING, "en");
   assert.equal(nobody.canStop, false);
   assert.equal(nobody.stopHint, "To stop your own brew, tap your name.");
   // Not before the hub has saved the brew: there is no id to stop yet.
   assert.equal(liveView({ ...BREWING, brew_id: null }, "en", { viewer: "hakim" }).canStop, false);
+});
+
+test("on the Pi, anyone gets Stop for any running brew (#36)", () => {
+  for (const viewer of ["hakim", "brother", null]) {
+    const view = liveView(BREWING, "en", { viewer, anyone: true });
+    assert.equal(view.canStop, true);
+    assert.equal(view.stopHint, null);
+  }
+  const unsaved = liveView({ ...BREWING, brew_id: null }, "en", { anyone: true });
+  assert.equal(unsaved.canStop, false);
 });
 
 test("in Arabic the panel reads in Arabic, with Western digits", () => {
@@ -303,7 +313,7 @@ test("someone else's brew shows, with no Stop", () => {
   stream.send(BREWING);
   assert.equal($("live").hidden, false);
   assert.equal($("stop").hidden, true);
-  assert.equal($("live-hint").textContent, "Only the person whose brew this is can stop it.");
+  assert.equal($("live-hint").textContent, "Only the person whose brew this is can stop it here. Anyone can stop it on the Pi's screen.");
   $("stop").tap();
   assert.deepEqual(calls, []);
 });

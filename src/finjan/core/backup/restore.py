@@ -84,6 +84,7 @@ GROWING_TABLES = frozenset(
         "backup_runs",
         "restore_runs",
         "made_recipe_versions",
+        "bean_draws",
     }
 )
 """Tables the hub only ever adds to: the live database must never have fewer rows."""

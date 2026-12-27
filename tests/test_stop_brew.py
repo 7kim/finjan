@@ -123,14 +123,12 @@ def test_your_own_brew_stops_from_your_iphone(seeded: SeededHub, engine: Engine)
     assert (entry.profile, entry.source.surface, entry.outcome) == (HAKIM, Surface.IPHONE, DONE)
 
 
-def test_nobody_else_can_stop_your_brew(seeded: SeededHub, engine: Engine) -> None:
+def test_nobody_else_can_stop_your_brew_from_their_phone(seeded: SeededHub, engine: Engine) -> None:
     hub = seeded.hub
     brothers_phone = phone_secret(hub, BROTHER)
 
     async def run() -> BrewRecord:
         brew_id = await start_hakims_brew(hub)
-        with pytest.raises(NotYourBrewToStopError):
-            await hub.stop_brew_at_the_pi(brew_id, BROTHER, source=PI)
         with pytest.raises(NotYourBrewToStopError):
             await hub.stop_brew_from_this_phone(brothers_phone, brew_id, source=IPHONE)
         seeded.studio.timing.wall_s_per_s = 0.0
@@ -140,12 +138,27 @@ def test_nobody_else_can_stop_your_brew(seeded: SeededHub, engine: Engine) -> No
     # Nothing reached the machine, and the brew ran to its end.
     assert "stop" not in seeded.studio.received
     assert (record.status, record.stop_reason) == (BrewStatus.FINISHED, None)
-    tries = stop_entries(engine)
-    assert [(e.profile, e.outcome) for e in tries] == [
-        (BROTHER, ErrorCode.NOT_YOUR_BREW_TO_STOP),
-        (BROTHER, ErrorCode.NOT_YOUR_BREW_TO_STOP),
-    ]
-    assert all(e.brew_id == record.id for e in tries)
+    [entry] = stop_entries(engine)
+    assert (entry.profile, entry.outcome) == (BROTHER, ErrorCode.NOT_YOUR_BREW_TO_STOP)
+    assert entry.brew_id == record.id
+
+
+def test_anyone_at_the_pi_can_stop_any_running_brew(seeded: SeededHub, engine: Engine) -> None:
+    """The Pi's screen is the one control everyone at the machine can reach (#36)."""
+    hub = seeded.hub
+
+    async def run() -> BrewRecord:
+        brew_id = await start_hakims_brew(hub)
+        await hub.stop_brew_at_the_pi(brew_id, BROTHER, source=PI)
+        return await ended(hub, brew_id)
+
+    record = asyncio.run(run())
+    assert seeded.studio.received.count("stop") == 1
+    assert (record.status, record.stop_reason) == (BrewStatus.STOPPED, StopReason.PERSON)
+    [entry] = stop_entries(engine)
+    assert (entry.profile, entry.source.surface, entry.outcome) == (BROTHER, Surface.PI, DONE)
+    assert entry.brew_id == record.id
+    assert entry.detail == f"{HAKIM}'s brew, stopped from the Pi"
 
 
 def test_only_the_pi_names_whose_brew_to_stop(seeded: SeededHub) -> None:
@@ -290,10 +303,6 @@ def wait_for_end(client: TestClient, brew_id: int) -> dict[str, object]:
 
 def test_the_pi_stops_the_brew_of_the_person_who_tapped(pi: TestClient) -> None:
     brew_id = start_over_the_api(pi)
-    brother = pi.post(f"{API_PREFIX}/profiles/brother/brews/{brew_id}/stop")
-    assert brother.status_code == 403
-    assert brother.json()["error"]["code"] == "not_your_brew_to_stop"
-
     answer = pi.post(f"{API_PREFIX}/profiles/hakim/brews/{brew_id}/stop")
     assert answer.status_code == 202, answer.text
     assert answer.json()["stop_reason"] == "person"

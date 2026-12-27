@@ -15,6 +15,8 @@ The steps, in order, each run once:
    water than is left doesn't go on unless the person said to brew it anyway.
 4. Load the recipe, then start it, as two separate steps (decision 0011).
    The whole-bean check (NFR-21) arms between them, for a recipe that grinds.
+   Once the machine has started, the recipe's dose is taken from the bag of
+   beans in use (#51).
 5. Follow the brew's events until it finishes, stops or fails. If water starts
    before the grinder has run, send the machine one stop.
 
@@ -38,6 +40,7 @@ from typing import Any, NoReturn
 
 from sqlalchemy import Engine
 
+from finjan.core.beans import take_dose
 from finjan.core.brewing.history import (
     BrewFailure,
     BrewRecord,
@@ -50,6 +53,7 @@ from finjan.core.brewing.history import (
 from finjan.core.brewing.water import low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 from finjan.core.errors import CoreError, ErrorCode
+from finjan.core.guest.menu import brewing_profile_for
 from finjan.core.recipes import CheckedRecipe, RecipeRefusedError
 from finjan.core.sync.local import (
     DEFAULT_PROFILE,
@@ -297,8 +301,10 @@ class Brewer:
     # --- The steps --------------------------------------------------------
 
     def _checked_recipe(self, record: BrewRecord) -> CheckedRecipe:
+        # A guest brews the owner's copy of a recipe on the guest menu (#38).
+        owner = brewing_profile_for(self._engine, record.profile, record.account_recipe_id)
         try:
-            local = get_local_recipe(self._engine, record.account_recipe_id, record.profile)
+            local = get_local_recipe(self._engine, record.account_recipe_id, owner)
         except LocalRecipeNotFoundError:
             self._fail(
                 record,
@@ -307,7 +313,7 @@ class Brewer:
             )
         update_brew(self._engine, record.id, recipe_name=local.name)
         try:
-            return recipe_for_brewing(self._engine, record.account_recipe_id, record.profile)
+            return recipe_for_brewing(self._engine, record.account_recipe_id, owner)
         except RecipeNotBrewableError as err:
             self._fail(
                 record,
@@ -365,10 +371,23 @@ class Brewer:
             await driver.disconnect()
             raise
         update_brew(self._engine, record.id, status=BrewStatus.STARTED, started_at=self._clock())
+        self._take_beans(record, checked)
         # The driver keeps the link while the brew runs, so its events are heard.
         await driver.disconnect()
         log.info("Brew %s of %r started", record.id, checked.recipe.name)
         return stream, check
+
+    def _take_beans(self, record: BrewRecord, checked: CheckedRecipe) -> None:
+        """Take the started brew's dose from the bag in use (#51, decision 0043).
+
+        The grinder runs once the machine has started, so the beans are used
+        whatever happens next. Counting beans never stops a brew: a problem
+        here is logged, and the brew goes on.
+        """
+        try:
+            take_dose(self._engine, record.id, checked.recipe, clock=self._clock)
+        except Exception:
+            log.exception("Brew %s started, but its beans couldn't be counted", record.id)
 
     def _check_screen(self, record: BrewRecord, state: MachineState | None) -> None:
         if state is MachineState.NOT_ON_STANDBY:

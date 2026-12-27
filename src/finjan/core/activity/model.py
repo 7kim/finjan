@@ -93,6 +93,12 @@ class ActivityAction(StrEnum):
     """A person made a new recipe in Finjan, or tried one the limits check refused (#42)."""
     RECIPE_CHANGED = "recipe_changed"
     """A person changed a recipe they made in Finjan, or tried a change the check refused (#42)."""
+    BEAN_BAG_ADDED = "bean_bag_added"
+    """A person typed in a new bag of beans, or tried one with a field that can't be right (#51)."""
+    BEAN_BAG_CHOSEN = "bean_bag_chosen"
+    """A person chose the bag every brew takes its dose from (#51)."""
+    LOW_BEANS_LEVEL_SET = "low_beans_level_set"
+    """A person changed the grams below which a bag is low (#51)."""
     CUP_RATED = "cup_rated"
     """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
     A skip writes nothing."""
@@ -101,6 +107,10 @@ class ActivityAction(StrEnum):
     RECIPE_ADDED_FROM_LINK = "recipe_added_from_link"
     """A person added a recipe from an xBloom share link or its QR code, after a preview, or
     tried one that couldn't be added (#45)."""
+    GUEST_MENU_ADDED = "guest_menu_added"
+    """The owner put one of his recipes on the guest menu (#38, FR-06)."""
+    GUEST_MENU_REMOVED = "guest_menu_removed"
+    """The owner took a recipe off the guest menu (#38, FR-06)."""
 
 
 DONE = "done"

@@ -158,7 +158,10 @@ class NotYourBrewToStopError(CoreError):
 
     def __init__(self, brew_id: int) -> None:
         self.brew_id = brew_id
-        super().__init__("Only the person whose brew this is can stop it from Finjan.")
+        super().__init__(
+            "Only the person whose brew this is can stop it from a phone. "
+            "Anyone can stop it on the Pi's screen."
+        )
 
 
 class RequestNotWaitingError(CoreError):
@@ -361,22 +364,24 @@ class BrewQueue:
         log.info("Brew request %s was cancelled by %r", request_id, profile)
         return ticket.view()
 
-    async def stop(self, brew_id: int, profile: str) -> QueuedBrew:
-        """Stop the running brew, for the profile that asked for it (#36, FR-04).
+    async def stop(self, brew_id: int, profile: str, *, anyones: bool = False) -> QueuedBrew:
+        """Stop the running brew (#36, FR-04).
 
-        Only the brew whose turn it is, once the machine has started it, and only
-        for its own profile. Returns its request as it stands; the brew ends when
-        the machine reports the stop, as for any brew.
+        Only the brew whose turn it is, once the machine has started it. A phone
+        stops only its own profile's brew; ``anyones`` is for the Pi's own
+        touchscreen, the one control everyone at the machine can reach, which
+        stops whoever's brew is running. Returns its request as it stands; the
+        brew ends when the machine reports the stop, as for any brew.
 
         Raises:
             BrewNotRunningError: That brew isn't the one running now.
-            NotYourBrewToStopError: Another profile asked for it.
+            NotYourBrewToStopError: Another profile asked for it, and not from the Pi.
             BrewNotStoppedError: The machine didn't take the stop.
         """
         ticket = self._running
         if ticket is None or ticket.brew_id != brew_id:
             raise BrewNotRunningError(brew_id)
-        if ticket.profile != profile:
+        if ticket.profile != profile and not anyones:
             raise NotYourBrewToStopError(brew_id)
         await self._brewer.stop(brew_id)
         log.info("Brew %s was stopped by %r", brew_id, profile)

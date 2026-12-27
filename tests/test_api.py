@@ -17,6 +17,7 @@ from sqlalchemy import Engine
 from finjan.api.app import API_PREFIX, create_app
 from finjan.api.errors import HTTP_STATUS, documented, install_error_handlers
 from finjan.api.models import RecipeSummary, SyncRunSummary
+from finjan.core.beans import BeanBagInvalidError, BeanBagNotFoundError
 from finjan.core.brewing.brew import BrewNotRunningError, BrewNotStoppedError
 from finjan.core.brewing.queue import (
     NotYourBrewToStopError,
@@ -31,17 +32,21 @@ from finjan.core.errors import (
     BrewNotStartedError,
     CoreError,
     ErrorCode,
+    FieldProblem,
+    GuestMenuFullError,
     IdempotencyKeyReusedError,
     InvalidActivitySourceError,
     LowWaterError,
     MachineHeldError,
     NameTapOnlyOnThePiError,
     NoMachineError,
+    NotOnGuestMenuError,
     NotOnStandbyError,
     NotOverTailscaleError,
     NotYourBrewError,
     NoUsualError,
     NoXBloomAccountError,
+    OwnerOnlyError,
     PhoneNotFoundError,
     PhoneNotSignedInError,
     PiOnlyError,
@@ -145,6 +150,12 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (BrewNotRunningError(7), ErrorCode.BREW_NOT_RUNNING, 409),
     (NotYourBrewToStopError(7), ErrorCode.NOT_YOUR_BREW_TO_STOP, 403),
     (BrewNotStoppedError(7, "The machine didn't answer."), ErrorCode.BREW_NOT_STOPPED, 502),
+    (BeanBagNotFoundError(7), ErrorCode.BEAN_BAG_NOT_FOUND, 404),
+    (
+        BeanBagInvalidError((FieldProblem("weight_g", "must be more than 0 g"),)),
+        ErrorCode.BEAN_BAG_INVALID,
+        422,
+    ),
     (ShareLinkInvalidError("Not a share link."), ErrorCode.SHARE_LINK_INVALID, 422),
     (SharedRecipeNotFoundError("No recipe there."), ErrorCode.SHARED_RECIPE_NOT_FOUND, 404),
     (XBloomUnavailableError("xBloom is down."), ErrorCode.XBLOOM_UNAVAILABLE, 502),
@@ -154,6 +165,9 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (BrewNotRateableError(7, started=False), ErrorCode.BREW_NOT_RATEABLE, 409),
     (NotYourBrewError(7), ErrorCode.NOT_YOUR_BREW, 403),
     (RatingOutOfRangeError(9, 1, 5), ErrorCode.RATING_OUT_OF_RANGE, 422),
+    (NotOnGuestMenuError("r-9"), ErrorCode.NOT_ON_GUEST_MENU, 404),
+    (GuestMenuFullError(6), ErrorCode.GUEST_MENU_FULL, 409),
+    (OwnerOnlyError(), ErrorCode.OWNER_ONLY, 403),
 ]
 
 
@@ -187,9 +201,14 @@ def test_each_core_error_keeps_its_code_and_message(
 ) -> None:
     response = TestClient(app_raising(error)).get("/boom")
     assert response.status_code == status
-    assert response.json() == {
-        "error": {"code": code, "message": error.message, "details": list(error.details)}
+    expected: dict[str, object] = {
+        "code": code,
+        "message": error.message,
+        "details": list(error.details),
     }
+    if error.fields:
+        expected["fields"] = [{"field": f.field, "message": f.message} for f in error.fields]
+    assert response.json() == {"error": expected}
 
 
 def test_limits_error_lists_each_failed_setting() -> None:

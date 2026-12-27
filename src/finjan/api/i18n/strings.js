@@ -78,6 +78,21 @@ export const STRINGS = {
     "pi.idle_brew": "{recipe} for {name}",
     "pi.idle_beans": "Beans left",
     "pi.idle_beans_low": "{grams}, running low",
+    // Guest mode (#38): a short menu Hakim picks, with nothing personal shown.
+    "pi.guest": "Guest",
+    "pi.guest_title": "Welcome",
+    "pi.guest_pick": "Pick a coffee",
+    "pi.guest_note": "Pick one, check the machine is ready, and brew. Nothing is kept for you.",
+    "pi.guest_menu_label": "Guest menu",
+    "pi.guest_empty": "There's nothing on the guest menu right now.",
+    "pi.guest_settings": "Guest menu",
+    "pi.guest_settings_note":
+      "Tap a recipe to put it on the guest menu or take it off. Guests see only these, with no names, history or settings.",
+    "pi.guest_settings_count": "{count} of {most} on the guest menu",
+    "pi.guest_settings_label": "Your recipes for the guest menu",
+    "pi.on_guest_menu": "On the guest menu",
+    "pi.off_guest_menu": "Not on the guest menu",
+    "pi.guest_no_recipes": "No brewable recipes yet. Sync your recipes first.",
     "ready.legend": "Ready to brew?",
     "ready.beans": "Beans in the grinder",
     "ready.filter": "A filter in the dripper",
@@ -94,6 +109,12 @@ export const STRINGS = {
       one: "The machine is busy. {count} more brew is waiting.",
       other: "The machine is busy. {count} more brews are waiting.",
     },
+    // Who is brewing, and each waiting request's place (#33, FR-02).
+    "queue.guest": "Guest",
+    "busy.brewing_for": "The machine is brewing for {name}.",
+    "busy.queue": "Waiting: {list}.",
+    "busy.queue_place": "{position}. {name}",
+    "busy.queue_separator": ", ",
 
     // What the screen shows for each brew and request.
     "view.starting": "Starting",
@@ -136,6 +157,7 @@ export const STRINGS = {
     "title.machine_error": "The machine stopped the brew",
     "title.link_lost": "Lost the link to the machine",
     "title.recipe_not_found": "Recipe not found",
+    "title.not_on_guest_menu": "Not on the guest menu",
     "title.recipe_not_brewable": "This recipe can't brew",
     "title.recipe_not_supported": "This recipe can't brew yet",
     "title.not_ready": "Not ready to brew",
@@ -217,12 +239,38 @@ export const STRINGS = {
     "live.stop_sent": "Stop sent. The machine is ending the brew.",
     "live.stop_unreachable":
       "The stop didn't reach the hub. Try again, or stop the brew at the machine.",
-    "live.not_yours": "Only the person whose brew this is can stop it.",
+    "live.not_yours": "Only the person whose brew this is can stop it here. Anyone can stop it on the Pi's screen.",
     "live.tap_name_to_stop": "To stop your own brew, tap your name.",
     // The recipes a person makes in Finjan, and the editor (#42).
     "app.made_title": "Recipes you made",
     "app.no_made": "No recipes made in Finjan yet.",
     "app.made_unread": "Finjan couldn't read the recipes you made just now.",
+    "app.beans_title": "Beans",
+    "beans.in_use": "In use: {name}, {grams} left",
+    "beans.low": "Running low: {grams} left in {name}",
+    "beans.none": "No bags yet. Add the bag you're brewing from, and each brew takes its dose from it.",
+    "beans.bag_line": "{left} of {weight} left",
+    "beans.roasted": "Roasted {date}",
+    "beans.in_use_badge": "In use",
+    "beans.use": "Use this bag",
+    "beans.add": "Add a bag",
+    "beans.unread": "Finjan couldn't read the beans just now.",
+    "beans.not_saved": "Finjan couldn't save that. Try again.",
+    "beans.low_label": "Warn when a bag has less than (g)",
+    "beans.low_save": "Save the level",
+    "beans.low_saved": "Saved. Finjan warns below {grams}.",
+    "beans.new_title": "Add a bag of beans",
+    "beans.name": "Name",
+    "beans.origin": "Origin (optional)",
+    "beans.roast_date": "Roast date (optional)",
+    "beans.weight": "Weight (g)",
+    "beans.price": "Price (optional)",
+    "beans.bad_name": "Type the beans' name.",
+    "beans.bad_origin": "Make the origin shorter.",
+    "beans.bad_weight_g": "Type a weight above 0 g, up to 5000 g.",
+    "beans.bad_roast_date": "The roast date can't be in the future.",
+    "beans.bad_price": "Type a price of 0 or more.",
+    "beans.bad_grams": "Type a level from 0 to 5000 g.",
     "app.made_xbloom_written": "In your xBloom app",
     "app.made_xbloom_waiting": "Going to your xBloom app at the next sync",
     "app.made_xbloom_failed": "Not in your xBloom app yet. Finjan tries again at the next sync.",
@@ -382,9 +430,12 @@ export const STRINGS = {
       "Finjan works on this phone over Tailscale only. Turn on Tailscale, then try again.",
     "hub.no_usual": "This profile hasn't picked a usual yet. Pick one, then brew it from here.",
     "hub.brew_not_running": "This brew isn't running now, so there is nothing to stop.",
-    "hub.not_your_brew_to_stop": "Only the person whose brew this is can stop it from Finjan.",
+    "hub.not_your_brew_to_stop":
+      "Only the person whose brew this is can stop it from a phone. Anyone can stop it on the Pi's screen.",
     "hub.brew_not_stopped":
       "Finjan sent the stop, but the machine didn't take it. Stop the brew at the machine now.",
+    "hub.bean_bag_not_found": "Finjan has no bag of beans with that number.",
+    "hub.bean_bag_invalid": "Check the bag's details: one of them can't be right.",
     "hub.brew_not_rateable": "This cup can't be rated: its brew never started, or hasn't ended yet.",
     "hub.not_your_brew": "This cup is someone else's, so it can't be rated from this phone.",
     "hub.rating_out_of_range": "A cup's score is a whole number from 1 to 5.",
@@ -393,6 +444,11 @@ export const STRINGS = {
     "hub.xbloom_unavailable": "Finjan couldn't read the recipe from xBloom just now. Nothing was added. Try again in a moment.",
     "hub.qr_code_unreadable": "Finjan couldn't find a QR code in the picture. Fill the picture with the code, then try again.",
     "hub.shared_recipe_unreadable": "Finjan can't read every setting of this shared recipe, so it wasn't added.",
+    "hub.not_on_guest_menu":
+      "That recipe isn't on the guest menu. Pick one of the coffees on the guest screen.",
+    "hub.guest_menu_full":
+      "The guest menu already holds as many recipes as it can. Take one off before adding another.",
+    "hub.owner_only": "Only Hakim, Finjan's owner, can pick the recipes on the guest menu.",
     "hub.invalid_request": "The request doesn't match what the hub expects.",
     "hub.not_found": "There is nothing at that address.",
     "hub.method_not_allowed": "That address doesn't take this kind of request.",
@@ -480,6 +536,20 @@ export const STRINGS = {
     "pi.idle_brew": "{recipe} لـ {name}",
     "pi.idle_beans": "الحبوب المتبقية",
     "pi.idle_beans_low": "{grams}، أوشكت على النفاد",
+    "pi.guest": "ضيف",
+    "pi.guest_title": "أهلًا وسهلًا",
+    "pi.guest_pick": "اختر قهوة",
+    "pi.guest_note": "اختر واحدة، وتأكد أن الآلة جاهزة، ثم حضّرها. لا يُحفظ لك شيء.",
+    "pi.guest_menu_label": "قائمة الضيوف",
+    "pi.guest_empty": "لا يوجد شيء في قائمة الضيوف الآن.",
+    "pi.guest_settings": "قائمة الضيوف",
+    "pi.guest_settings_note":
+      "اضغط وصفة لإضافتها إلى قائمة الضيوف أو إزالتها منها. لا يرى الضيوف إلا هذه الوصفات، بلا أسماء أو سجل أو إعدادات.",
+    "pi.guest_settings_count": "{count} من {most} في قائمة الضيوف",
+    "pi.guest_settings_label": "وصفاتك لقائمة الضيوف",
+    "pi.on_guest_menu": "في قائمة الضيوف",
+    "pi.off_guest_menu": "ليست في قائمة الضيوف",
+    "pi.guest_no_recipes": "لا توجد وصفات قابلة للتحضير بعد. زامن وصفاتك أولًا.",
     "ready.legend": "جاهز للتحضير؟",
     "ready.beans": "حبوب في المطحنة",
     "ready.filter": "فلتر في المقطّر",
@@ -493,6 +563,11 @@ export const STRINGS = {
     "busy.free": "الآلة متاحة.",
     "busy.brewing": "الآلة مشغولة بتحضير.",
     "busy.waiting": "الآلة مشغولة. في الانتظار: {count}.",
+    "queue.guest": "ضيف",
+    "busy.brewing_for": "الآلة تحضّر الآن لـ {name}.",
+    "busy.queue": "في الانتظار: {list}.",
+    "busy.queue_place": "الدور {position}: {name}",
+    "busy.queue_separator": "، ",
 
     // What the screen shows for each brew and request.
     "view.starting": "جارٍ البدء",
@@ -534,6 +609,7 @@ export const STRINGS = {
     "title.machine_error": "أوقفت الآلة التحضير",
     "title.link_lost": "انقطع الاتصال بالآلة",
     "title.recipe_not_found": "لم يُعثر على الوصفة",
+    "title.not_on_guest_menu": "ليست في قائمة الضيوف",
     "title.recipe_not_brewable": "لا يمكن تحضير هذه الوصفة",
     "title.recipe_not_supported": "لا يمكن تحضير هذه الوصفة بعد",
     "title.not_ready": "غير جاهز للتحضير",
@@ -618,12 +694,38 @@ export const STRINGS = {
     "live.stopping": "جارٍ الإيقاف…",
     "live.stop_sent": "أُرسل أمر الإيقاف. الآلة تُنهي التحضير.",
     "live.stop_unreachable": "لم يصل أمر الإيقاف إلى المركز. حاول مرة أخرى، أو أوقف التحضير من الآلة.",
-    "live.not_yours": "لا يوقف هذا التحضير إلا صاحبه.",
+    "live.not_yours": "لا يوقفه هنا إلا صاحبه. يمكن لأي أحد إيقافه من شاشة الـ Pi.",
     "live.tap_name_to_stop": "لإيقاف تحضيرك، اضغط اسمك.",
     // الوصفات التي يصنعها الشخص في فنجان، ومحرّر الوصفات (#42).
     "app.made_title": "وصفات صنعتها",
     "app.no_made": "لم تصنع أي وصفة في فنجان بعد.",
     "app.made_unread": "تعذّر على فنجان قراءة الوصفات التي صنعتها الآن.",
+    "app.beans_title": "البن",
+    "beans.in_use": "المستخدم الآن: {name}، المتبقي {grams}",
+    "beans.low": "أوشك على النفاد: المتبقي {grams} في {name}",
+    "beans.none": "لا توجد أكياس بعد. أضف الكيس الذي تحضّر منه، وسيأخذ كل تحضير جرعته منه.",
+    "beans.bag_line": "المتبقي {left} من {weight}",
+    "beans.roasted": "محمّص في {date}",
+    "beans.in_use_badge": "قيد الاستخدام",
+    "beans.use": "استخدم هذا الكيس",
+    "beans.add": "أضف كيسًا",
+    "beans.unread": "تعذّر على فنجان قراءة البن الآن.",
+    "beans.not_saved": "تعذّر على فنجان الحفظ. حاول مرة أخرى.",
+    "beans.low_label": "نبّهني عندما يقل الكيس عن (غ)",
+    "beans.low_save": "احفظ الحد",
+    "beans.low_saved": "تم الحفظ. سينبّهك فنجان عند أقل من {grams}.",
+    "beans.new_title": "أضف كيس بن",
+    "beans.name": "الاسم",
+    "beans.origin": "المنشأ (اختياري)",
+    "beans.roast_date": "تاريخ التحميص (اختياري)",
+    "beans.weight": "الوزن (غ)",
+    "beans.price": "السعر (اختياري)",
+    "beans.bad_name": "اكتب اسم البن.",
+    "beans.bad_origin": "اجعل المنشأ أقصر.",
+    "beans.bad_weight_g": "اكتب وزنًا أكبر من 0 غ وحتى 5000 غ.",
+    "beans.bad_roast_date": "لا يمكن أن يكون تاريخ التحميص في المستقبل.",
+    "beans.bad_price": "اكتب سعرًا يساوي 0 أو أكثر.",
+    "beans.bad_grams": "اكتب حدًا من 0 إلى 5000 غ.",
     "app.made_xbloom_written": "في تطبيق xBloom لديك",
     "app.made_xbloom_waiting": "ستُرسَل إلى تطبيق xBloom لديك في المزامنة التالية",
     "app.made_xbloom_failed": "ليست في تطبيق xBloom لديك بعد. سيحاول فنجان مرة أخرى في المزامنة التالية.",
@@ -781,8 +883,10 @@ export const STRINGS = {
     "hub.not_over_tailscale": "يعمل فنجان على هذا الهاتف عبر Tailscale فقط. شغّل Tailscale، ثم حاول مرة أخرى.",
     "hub.no_usual": "لم يختر هذا الملف الشخصي قهوة معتادة بعد. اختر واحدة، ثم حضّرها من هنا.",
     "hub.brew_not_running": "هذا التحضير لا يعمل الآن، فلا شيء لإيقافه.",
-    "hub.not_your_brew_to_stop": "لا يوقف هذا التحضير من فنجان إلا صاحبه.",
+    "hub.not_your_brew_to_stop": "لا يوقف هذا التحضير من الهاتف إلا صاحبه. يمكن لأي أحد إيقافه من شاشة الـ Pi.",
     "hub.brew_not_stopped": "أرسل فنجان أمر الإيقاف، لكن الآلة لم تستجب له. أوقف التحضير من الآلة الآن.",
+    "hub.bean_bag_not_found": "لا يوجد في فنجان كيس بن بهذا الرقم.",
+    "hub.bean_bag_invalid": "تحقق من تفاصيل الكيس: أحدها غير صحيح.",
     "hub.brew_not_rateable": "لا يمكن تقييم هذا الكوب: لم يبدأ تحضيره أو لم ينتهِ بعد.",
     "hub.not_your_brew": "هذا الكوب لشخص آخر، لذلك لا يمكن تقييمه من هذا الهاتف.",
     "hub.rating_out_of_range": "تقييم الكوب عدد صحيح من 1 إلى 5.",
@@ -791,6 +895,9 @@ export const STRINGS = {
     "hub.xbloom_unavailable": "تعذّر على فنجان قراءة الوصفة من xBloom الآن. لم يُضف شيء. حاول مرة أخرى بعد قليل.",
     "hub.qr_code_unreadable": "لم يجد فنجان رمز QR في الصورة. اجعل الرمز يملأ الصورة، ثم حاول مرة أخرى.",
     "hub.shared_recipe_unreadable": "لا يستطيع فنجان قراءة كل إعدادات هذه الوصفة المشاركة، لذلك لم تُضف.",
+    "hub.not_on_guest_menu": "هذه الوصفة ليست في قائمة الضيوف. اختر إحدى القهوات في شاشة الضيوف.",
+    "hub.guest_menu_full": "قائمة الضيوف ممتلئة. أزل وصفة قبل إضافة أخرى.",
+    "hub.owner_only": "لا يختار وصفات قائمة الضيوف إلا حكيم، مالك فنجان.",
     "hub.invalid_request": "لا يطابق الطلب ما يتوقعه المركز.",
     "hub.not_found": "لا يوجد شيء على هذا العنوان.",
     "hub.method_not_allowed": "لا يقبل هذا العنوان هذا النوع من الطلبات.",
@@ -867,6 +974,38 @@ export function t(language, key, params = {}) {
 export function hubText(language, key, english, params = {}) {
   if (pickLanguage(language) === "en" && typeof english === "string" && english) return english;
   return t(language, has(key) ? key : "view.error", params);
+}
+
+/**
+ * How the queue names who a brew request is for (#33): the guest as Guest in
+ * the screen's language, anyone else by their profile's name. Null with no one.
+ */
+export function queueName(person, language = DEFAULT_LANGUAGE) {
+  if (!person) return null;
+  return person.guest ? t(language, "queue.guest") : person.name;
+}
+
+/**
+ * Whose brew is running and who waits, each with their place, from the hub's
+ * queue (#33, FR-02), such as "The machine is brewing for Hakim. Waiting: 1.
+ * Guest." Null when the queue names no running brew, such as a brew started at
+ * the machine itself.
+ */
+export function queueLine(queue, language = DEFAULT_LANGUAGE) {
+  const name = queueName(queue?.running?.who, language);
+  if (!name) return null;
+  const brewing = t(language, "busy.brewing_for", { name });
+  const waiting = Array.isArray(queue.waiting) ? queue.waiting.filter((request) => request.who) : [];
+  if (waiting.length === 0) return brewing;
+  const list = waiting
+    .map((request) =>
+      t(language, "busy.queue_place", {
+        position: request.position,
+        name: queueName(request.who, language),
+      }),
+    )
+    .join(t(language, "busy.queue_separator"));
+  return `${brewing} ${t(language, "busy.queue", { list })}`;
 }
 
 /** A number with at most one decimal, in Western digits in both languages. */

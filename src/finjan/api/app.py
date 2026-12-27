@@ -37,6 +37,10 @@ from finjan.api.models import (
     ActivityEntry,
     ActivityLog,
     BackupState,
+    BeanBag,
+    BeanBagChoice,
+    BeanBagDraft,
+    BeanStockState,
     Brew,
     BrewHistory,
     BrewQueueState,
@@ -44,11 +48,13 @@ from finjan.api.models import (
     BrewStart,
     CupRating,
     CupScore,
+    GuestMenu,
     Health,
     IdleScreenState,
     LanguageChoice,
     ListedRecipe,
     LiveBrewStatus,
+    LowBeansLevel,
     MachineState,
     MadeRecipe,
     MadeRecipeList,
@@ -79,6 +85,7 @@ from finjan.api.models import (
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
 from finjan.core.errors import ErrorCode, QrCodeUnreadableError
+from finjan.core.guest import GUEST_MENU_SIZE
 from finjan.core.hub import Hub
 from finjan.core.hub import RecipeList as CoreRecipeList
 from finjan.core.phones import Phone as CorePhone
@@ -203,9 +210,9 @@ async def get_machine_status(hub: HubDep) -> MachineState:
     tags=["hub"],
     summary="The Pi's idle screen: the next scheduled brew and the beans left",
     description="What the Pi shows when nobody is brewing, besides its own clock (FR-05, "
-    "#37). `next_brew` is `null` when nothing is scheduled, and `beans` is `null` while "
-    "Finjan doesn't count beans. Until the morning schedule (#65) and bean bags (#51) "
-    "arrive, both are always `null`. Reading it changes nothing and isn't logged.",
+    "#37). `next_brew` is `null` when nothing is scheduled; until the morning schedule "
+    "(#65) arrives it always is. `beans` is the bag in use (#51), and `null` before the "
+    "first bag is added. Reading it changes nothing and isn't logged.",
     responses=documented(),
 )
 def get_idle_screen(hub: HubDep) -> IdleScreenState:
@@ -737,6 +744,84 @@ def change_made_recipe(  # noqa: PLR0913, PLR0917 - each is a separate input Fas
     return MadeRecipe.from_core(made)
 
 
+# --- Bean bags (#51) ---------------------------------------------------------
+
+BeanBagId = Annotated[int, Path(ge=1, description="The bag's id in Finjan.")]
+_BEAN_WRITE_ERRORS = (
+    ErrorCode.PROFILE_NOT_FOUND,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.get(
+    "/beans",
+    operation_id="getBeanStock",
+    tags=["beans"],
+    summary="The shared bean stock: every bag, the one in use and the low level",
+    description="Beans are shared between the profiles. Each brew the machine starts takes "
+    "its recipe's dose from the bag in use (an xPod or tea recipe takes none), so its "
+    "`grams_left` goes down with each cup. A bag with fewer grams left than `low_below_g` "
+    "is `low`. Reading it changes nothing and isn't logged.",
+    responses=documented(),
+)
+def get_bean_stock(hub: HubDep) -> BeanStockState:
+    return BeanStockState.from_core(hub.bean_stock())
+
+
+@router.post(
+    "/beans/bags",
+    operation_id="addBeanBag",
+    tags=["beans"],
+    summary="Add a bag of beans by typing it in",
+    description="Name and weight are needed; origin, roast date and price may be left out. "
+    "The first bag becomes the bag in use. A field that can't be right is refused with "
+    "`bean_bag_invalid`, and `fields` names each one; nothing is saved then. Needs no "
+    "internet.",
+    status_code=201,
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_INVALID),
+)
+def add_bean_bag(hub: HubDep, source: SourceDep, body: BeanBagDraft) -> BeanBag:
+    return BeanBag.from_core(hub.add_bean_bag(body.to_core(), body.profile_id, source=source))
+
+
+@router.get(
+    "/beans/bags/{bag_id}",
+    operation_id="getBeanBag",
+    tags=["beans"],
+    summary="Read one bag of beans",
+    responses=documented(ErrorCode.BEAN_BAG_NOT_FOUND, ErrorCode.INVALID_REQUEST),
+)
+def get_bean_bag(hub: HubDep, bag_id: BeanBagId) -> BeanBag:
+    return BeanBag.from_core(hub.bean_bag(bag_id))
+
+
+@router.put(
+    "/beans/in-use",
+    operation_id="chooseBeanBag",
+    tags=["beans"],
+    summary="Choose the bag every brew takes its dose from",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_NOT_FOUND),
+)
+def choose_bean_bag(hub: HubDep, source: SourceDep, body: BeanBagChoice) -> BeanStockState:
+    return BeanStockState.from_core(hub.use_bean_bag(body.bag_id, body.profile_id, source=source))
+
+
+@router.put(
+    "/beans/low-level",
+    operation_id="setLowBeansLevel",
+    tags=["beans"],
+    summary="Change the grams below which a bag is low",
+    description="From 0 to 5000 g; it starts at 50 g. Outside that is `bean_bag_invalid`, "
+    "with `fields` naming `grams`.",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_INVALID),
+)
+def set_low_beans_level(hub: HubDep, source: SourceDep, body: LowBeansLevel) -> BeanStockState:
+    return BeanStockState.from_core(
+        hub.set_low_beans_level(body.grams, body.profile_id, source=source)
+    )
+
+
 # --- Recipe versions (#43) --------------------------------------------------
 
 VersionNumber = Annotated[int, Path(ge=1, description="The version's number: 1 is the first.")]
@@ -1214,7 +1299,6 @@ StopBrewId = Annotated[int, Path(ge=1, description="The running brew's id in his
 
 _STOP_ERRORS = (
     ErrorCode.BREW_NOT_RUNNING,
-    ErrorCode.NOT_YOUR_BREW_TO_STOP,
     ErrorCode.BREW_NOT_STOPPED,
     ErrorCode.INVALID_ACTIVITY_SOURCE,
     ErrorCode.INVALID_REQUEST,
@@ -1237,7 +1321,10 @@ _STOP_DESCRIPTION = (
     f"belongs to; nobody else's brew can be stopped. {_STOP_DESCRIPTION}",
     status_code=202,
     responses=documented(
-        ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN, *_STOP_ERRORS
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NOT_YOUR_BREW_TO_STOP,
+        *_STOP_ERRORS,
     ),
     dependencies=OVER_TAILNET,
 )
@@ -1302,7 +1389,12 @@ def sign_out_this_phone(
 
 
 def _pi_start_responses() -> dict[int | str, dict[str, Any]]:
-    responses = documented(*_START_ERRORS, ErrorCode.PROFILE_NOT_FOUND, ErrorCode.PI_ONLY)
+    responses = documented(
+        *_START_ERRORS,
+        ErrorCode.PROFILE_NOT_FOUND,
+        ErrorCode.PI_ONLY,
+        ErrorCode.NOT_ON_GUEST_MENU,
+    )
     responses[202] = _start_responses()[202]
     return responses
 
@@ -1315,7 +1407,9 @@ def _pi_start_responses() -> dict[int | str, dict[str, Any]]:
     description="Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi "
     "itself). The same as `POST /brews`, with the queue, the ready check and the same "
     "`Idempotency-Key` rules, but the brew, its history and its activity log entry belong "
-    "to this profile, and the recipe is one of this profile's own synced recipes.",
+    "to this profile, and the recipe is one of this profile's own synced recipes. For the "
+    "guest (`/profiles/guest/brews`), the recipe is one on the guest menu instead: the "
+    "brew goes to the activity log and counts in nobody's history.",
     status_code=202,
     responses=_pi_start_responses(),
     dependencies=PI_ONLY,
@@ -1375,9 +1469,11 @@ def cancel_brew_request_for_profile(
     "/profiles/{profile_id}/brews/{brew_id}/stop",
     operation_id="stopBrewForProfile",
     tags=["brews"],
-    summary="Stop the running brew of the person who tapped their name on the Pi",
+    summary="Stop the running brew from the Pi, whoever's brew it is",
     description="Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi "
-    f"itself), and only this profile's own brew. {_STOP_DESCRIPTION}",
+    "itself). The Pi stops any running brew, since it is the one control everyone at the "
+    "machine can reach; `profile_id` is the person who tapped their name, or the brew's "
+    f"own person when nobody did, and the log names it. {_STOP_DESCRIPTION}",
     status_code=202,
     responses=documented(ErrorCode.PROFILE_NOT_FOUND, ErrorCode.PI_ONLY, *_STOP_ERRORS),
     dependencies=PI_ONLY,
@@ -1387,6 +1483,76 @@ async def stop_brew_for_profile(
 ) -> Brew:
     record = await hub.stop_brew_at_the_pi(brew_id, profile_id, source=source)
     return Brew.from_core(record)
+
+
+# --- Guest mode (#38) -----------------------------------------------------------
+
+
+@router.get(
+    "/guest/menu",
+    operation_id="getGuestMenu",
+    tags=["guest"],
+    summary="The guest menu: the short list of recipes a guest brews from",
+    description="The recipes Hakim put on the guest menu, from his own synced recipes, in the "
+    "order he added them. A guest brews one on the Pi with `POST "
+    "/profiles/guest/brews`; the brew goes to the activity log and counts in nobody's "
+    "history. The menu shows no profile, history or setting.",
+    responses=documented(),
+)
+def get_guest_menu(hub: HubDep) -> GuestMenu:
+    return GuestMenu.from_core(hub.guest_menu(), GUEST_MENU_SIZE)
+
+
+_GUEST_MENU_ERRORS = (
+    ErrorCode.PROFILE_NOT_FOUND,
+    ErrorCode.OWNER_ONLY,
+    ErrorCode.PI_ONLY,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.put(
+    "/profiles/{profile_id}/guest-menu/{recipe_id}",
+    operation_id="addToGuestMenu",
+    tags=["guest"],
+    summary="Put one of the owner's recipes on the guest menu",
+    description="Only from the Pi's own touchscreen (`Finjan-Surface: pi`, from the Pi itself), "
+    "and only for the owner, Hakim, after he tapped his name. The recipe must be one of his "
+    f"own synced recipes, and brewable. The menu holds at most {GUEST_MENU_SIZE}. Adding one "
+    "that is already on it is harmless. Answers with the menu as it now stands.",
+    responses=documented(
+        *_GUEST_MENU_ERRORS,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_NOT_BREWABLE,
+        ErrorCode.GUEST_MENU_FULL,
+    ),
+    dependencies=PI_ONLY,
+)
+def add_to_guest_menu(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId
+) -> GuestMenu:
+    return GuestMenu.from_core(
+        hub.add_to_guest_menu(profile_id, recipe_id, source=source), GUEST_MENU_SIZE
+    )
+
+
+@router.delete(
+    "/profiles/{profile_id}/guest-menu/{recipe_id}",
+    operation_id="removeFromGuestMenu",
+    tags=["guest"],
+    summary="Take a recipe off the guest menu",
+    description="Only from the Pi's own touchscreen, and only for the owner, as for adding "
+    "one. Harmless when the recipe isn't on the menu.",
+    responses=documented(*_GUEST_MENU_ERRORS),
+    dependencies=PI_ONLY,
+)
+def remove_from_guest_menu(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, recipe_id: FavouriteRecipeId
+) -> GuestMenu:
+    return GuestMenu.from_core(
+        hub.remove_from_guest_menu(profile_id, recipe_id, source=source), GUEST_MENU_SIZE
+    )
 
 
 @router.get(

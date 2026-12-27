@@ -35,6 +35,7 @@ from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_documen
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.activity import ActivitySource, Surface
 from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
+from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
 from tests.fake_hub import (
@@ -50,6 +51,7 @@ from tests.fake_hub import (
     SeededHub,
     seeded_hub,
 )
+from tests.test_profiles import keep_copy
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCUMENT_FILE = REPO_ROOT / DOCUMENT_PATH
@@ -68,6 +70,7 @@ def load_document() -> dict[str, Any]:
 class RunningHub:
     url: str
     seeded: SeededHub
+    engine: Engine
 
 
 @pytest.fixture(scope="module")
@@ -88,7 +91,7 @@ def running_hub(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningHub
         assert time.monotonic() < deadline, "the API server didn't start"
         time.sleep(0.02)
     try:
-        yield RunningHub(url=f"http://127.0.0.1:{port}", seeded=seeded)
+        yield RunningHub(url=f"http://127.0.0.1:{port}", seeded=seeded, engine=engine)
     finally:
         server.should_exit = True
         thread.join(timeout=10)
@@ -151,7 +154,7 @@ def _machine(body: dict[str, Any]) -> None:
 
 
 def _idle(body: dict[str, Any]) -> None:
-    # Nothing is scheduled and beans aren't counted until #65 and #51 (#37).
+    # Nothing is scheduled until #65, and no bag of beans is added yet (#37, #51).
     assert body == {"next_brew": None, "beans": None}
 
 
@@ -2111,9 +2114,9 @@ STOP_CASES = [
         "stop someone else's brew on the Pi",
         "post",
         STOP_FOR_PROFILE,
-        403,
+        202,
         before=_running("brother"),
-        check=_error("not_your_brew_to_stop"),
+        check=_stopping,
     ),
     Case(
         "stop a brew on the Pi for an unknown profile",
@@ -2282,6 +2285,20 @@ def _outside(*fields: str) -> Callable[[dict[str, Any]], None]:
     return check
 
 
+# --- Guest mode (#38) -----------------------------------------------------------
+
+GUEST_MENU = f"{API_PREFIX}/guest/menu"
+GUEST_MENU_ITEM = f"{API_PREFIX}/profiles/{{profile_id}}/guest-menu/{{recipe_id}}"
+
+
+def _guest_menu(*ids: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert [recipe["id"] for recipe in body["recipes"]] == list(ids)
+        assert body["most"] == GUEST_MENU_SIZE
+
+    return check
+
+
 def _bad_field(field: str) -> Callable[[dict[str, Any]], None]:
     def check(body: dict[str, Any]) -> None:
         assert body["error"]["code"] == "invalid_request"
@@ -2439,6 +2456,175 @@ MADE_CASES = [
 ]
 
 CASES += MADE_CASES
+
+
+# --- Bean bags (#51) ------------------------------------------------------------
+
+BEANS = f"{API_PREFIX}/beans"
+BAGS = f"{API_PREFIX}/beans/bags"
+A_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}"
+IN_USE = f"{API_PREFIX}/beans/in-use"
+LOW_LEVEL = f"{API_PREFIX}/beans/low-level"
+NEW_BAG: dict[str, Any] = {
+    "name": "Ethiopia Guji",
+    "origin": "Guji, Ethiopia",
+    "roast_date": "2026-12-20",
+    "weight_g": 250,
+    "price": 65.5,
+    "profile_id": "brother",
+}
+
+
+def _no_beans(body: dict[str, Any]) -> None:
+    assert body == {
+        "bags": [],
+        "in_use_bag_id": None,
+        "grams_left": None,
+        "low": False,
+        "low_below_g": 50.0,
+    }
+
+
+def _new_bag(body: dict[str, Any]) -> None:
+    assert body["name"] == "Ethiopia Guji"
+    assert (body["weight_g"], body["grams_left"]) == (250.0, 250.0)
+    assert body["roast_date"] == "2026-12-20"
+    assert body["added_by"] == "brother"
+    assert (body["in_use"], body["low"], body["brews"]) == (True, False, 0)
+
+
+def _bean_field(field: str) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert body["error"]["code"] == "bean_bag_invalid"
+        assert [found["field"] for found in body["error"]["fields"]] == [field]
+
+    return check
+
+
+def _the_bag(_running: RunningHub) -> dict[str, str]:
+    return {"bag_id": str(SEEN["bag"]["id"])}
+
+
+def _choose_the_bag() -> dict[str, Any]:
+    return {"bag_id": SEEN["bag"]["id"]}
+
+
+def _stock_with_bag(body: dict[str, Any]) -> None:
+    assert body["in_use_bag_id"] == SEEN["bag"]["id"]
+    assert body["grams_left"] == 250.0
+    assert [bag["name"] for bag in body["bags"]] == ["Ethiopia Guji"]
+
+
+def _low_now(body: dict[str, Any]) -> None:
+    assert (body["low_below_g"], body["low"]) == (300.0, True)
+    assert body["bags"][0]["low"] is True
+
+
+def _idle_beans(body: dict[str, Any]) -> None:
+    assert body["beans"] == {"grams": 250.0, "low": True}
+
+
+BEAN_CASES = [
+    Case("read the bean stock before any bag", "get", BEANS, 200, check=_no_beans),
+    Case(
+        "add a bag of beans from the iPhone",
+        "post",
+        BAGS,
+        201,
+        json=NEW_BAG,
+        source=FROM_IPHONE,
+        check=_new_bag,
+        remember="bag",
+    ),
+    Case(
+        "add a bag of 0 g",
+        "post",
+        BAGS,
+        422,
+        json={**NEW_BAG, "weight_g": 0},
+        check=_bean_field("weight_g"),
+    ),
+    Case(
+        "add a bag with no name",
+        "post",
+        BAGS,
+        422,
+        json={"weight_g": 250},
+        check=_bad_field("name"),
+    ),
+    Case(
+        "add a bag for an unknown profile",
+        "post",
+        BAGS,
+        404,
+        json={**NEW_BAG, "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case("read the bag", "get", A_BAG, 200, before=_the_bag, check=_new_bag),
+    Case(
+        "read bag 999",
+        "get",
+        A_BAG,
+        404,
+        {"bag_id": "999"},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case("read bag 0", "get", A_BAG, 422, {"bag_id": "0"}, check=_error("invalid_request")),
+    Case("choose the bag in use", "put", IN_USE, 200, body=_choose_the_bag, check=_stock_with_bag),
+    Case(
+        "choose bag 999",
+        "put",
+        IN_USE,
+        404,
+        json={"bag_id": 999},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case(
+        "choose a bag for an unknown profile",
+        "put",
+        IN_USE,
+        404,
+        body=lambda: {**_choose_the_bag(), "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "choose a bag with no id",
+        "put",
+        IN_USE,
+        422,
+        json={},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "raise the low level above the bag",
+        "put",
+        LOW_LEVEL,
+        200,
+        json={"grams": 300},
+        source=FROM_IPHONE,
+        check=_low_now,
+    ),
+    Case(
+        "set a low level below 0 g",
+        "put",
+        LOW_LEVEL,
+        422,
+        json={"grams": -1},
+        check=_bean_field("grams"),
+    ),
+    Case(
+        "set the low level for an unknown profile",
+        "put",
+        LOW_LEVEL,
+        404,
+        json={"grams": 50, "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case("read the bean stock", "get", BEANS, 200, check=_low_now),
+    Case("idle screen with the bag in use", "get", f"{API_PREFIX}/idle", 200, check=_idle_beans),
+]
+
+CASES += BEAN_CASES
 
 
 # --- Recipes from a share link or its QR code (#45) -------------------------
@@ -2789,6 +2975,168 @@ VERSION_CASES = [
 ]
 
 CASES += VERSION_CASES
+
+
+def _guest_started(body: dict[str, Any]) -> None:
+    assert (body["status"], body["profile"], body["recipe_id"]) == ("running", "guest", "r-1")
+    assert body["brew"]["status"] == "started"
+
+
+def _fill_the_guest_menu(running: RunningHub) -> None:
+    """Hakim's own recipes on the guest menu until it holds the most it can, and one more."""
+    on_menu = len(httpx.get(running.url + GUEST_MENU, timeout=10).json()["recipes"])
+    for number in range(on_menu, GUEST_MENU_SIZE + 1):
+        keep_copy(running.engine, "hakim", f"g-{number}")
+        if number < GUEST_MENU_SIZE:
+            add_to_guest_menu(running.engine, "hakim", f"g-{number}")
+
+
+def _guest_cases() -> list["Case"]:
+    r1 = {"profile_id": "hakim", "recipe_id": "r-1"}
+    return [
+        Case("guest menu, empty", "get", GUEST_MENU, 200, check=_guest_menu()),
+        Case(
+            "put a recipe on the guest menu",
+            "put",
+            GUEST_MENU_ITEM,
+            200,
+            r1,
+            check=_guest_menu("r-1"),
+        ),
+        Case(
+            "put a recipe on the guest menu twice",
+            "put",
+            GUEST_MENU_ITEM,
+            200,
+            r1,
+            check=_guest_menu("r-1"),
+        ),
+        Case("guest menu, one recipe", "get", GUEST_MENU, 200, check=_guest_menu("r-1")),
+        Case(
+            "put a recipe that can't brew on the guest menu",
+            "put",
+            GUEST_MENU_ITEM,
+            409,
+            {"profile_id": "hakim", "recipe_id": "r-2"},
+            check=_error("recipe_not_brewable"),
+        ),
+        Case(
+            "put an unknown recipe on the guest menu",
+            "put",
+            GUEST_MENU_ITEM,
+            404,
+            {"profile_id": "hakim", "recipe_id": "nope"},
+            check=_error("recipe_not_found"),
+        ),
+        Case(
+            "put a recipe on the guest menu as the brother",
+            "put",
+            GUEST_MENU_ITEM,
+            403,
+            {"profile_id": "brother", "recipe_id": "r-1"},
+            check=_error("owner_only"),
+        ),
+        Case(
+            "put a recipe on the guest menu from a phone",
+            "put",
+            GUEST_MENU_ITEM,
+            403,
+            r1,
+            headers=OVER_TAILNET,
+            check=_error("pi_only"),
+        ),
+        Case(
+            "put a recipe on the guest menu for an unknown profile",
+            "put",
+            GUEST_MENU_ITEM,
+            404,
+            {"profile_id": "cousin", "recipe_id": "r-1"},
+            check=_error("profile_not_found"),
+        ),
+        Case(
+            "put a recipe on the guest menu with a profile id too long",
+            "put",
+            GUEST_MENU_ITEM,
+            422,
+            {"profile_id": "x" * 33, "recipe_id": "r-1"},
+            check=_error("invalid_request"),
+        ),
+        Case(
+            "the guest brews a recipe from the menu",
+            "post",
+            PROFILE_BREWS,
+            202,
+            GUEST,
+            before=_fresh,
+            headers=_key("contract-guest-menu"),
+            json=R1,
+            check=_guest_started,
+        ),
+        Case(
+            "the guest brews a recipe that isn't on the menu",
+            "post",
+            PROFILE_BREWS,
+            404,
+            GUEST,
+            before=_fresh,
+            headers=_key("contract-guest-off-menu"),
+            json={"recipe_id": "r-2", "ready": READY_BODY},
+            check=_error("not_on_guest_menu"),
+        ),
+        Case(
+            "put a recipe on a full guest menu",
+            "put",
+            GUEST_MENU_ITEM,
+            409,
+            {"profile_id": "hakim", "recipe_id": f"g-{GUEST_MENU_SIZE}"},
+            before=_fill_the_guest_menu,
+            check=_error("guest_menu_full"),
+        ),
+        Case(
+            "take a recipe off the guest menu as the brother",
+            "delete",
+            GUEST_MENU_ITEM,
+            403,
+            {"profile_id": "brother", "recipe_id": "r-1"},
+            check=_error("owner_only"),
+        ),
+        Case(
+            "take a recipe off the guest menu from a phone",
+            "delete",
+            GUEST_MENU_ITEM,
+            403,
+            r1,
+            headers=OVER_TAILNET,
+            check=_error("pi_only"),
+        ),
+        Case(
+            "take a recipe off the guest menu for an unknown profile",
+            "delete",
+            GUEST_MENU_ITEM,
+            404,
+            {"profile_id": "cousin", "recipe_id": "r-1"},
+            check=_error("profile_not_found"),
+        ),
+        Case(
+            "take a recipe off the guest menu with a profile id too long",
+            "delete",
+            GUEST_MENU_ITEM,
+            422,
+            {"profile_id": "x" * 33, "recipe_id": "r-1"},
+            check=_error("invalid_request"),
+        ),
+        Case(
+            "take a recipe off the guest menu",
+            "delete",
+            GUEST_MENU_ITEM,
+            200,
+            r1,
+            check=_guest_menu(*(f"g-{number}" for number in range(1, GUEST_MENU_SIZE))),
+        ),
+    ]
+
+
+CASES += _guest_cases()
 
 
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:

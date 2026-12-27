@@ -10,9 +10,10 @@
 // itself, the panel says that too, and shows no numbers until the stream is
 // back. See decision 0036.
 //
-// The person whose brew it is gets a Stop button. The hub checks it again: only
-// that person's Pi tap or phone can stop it, and a stop is sent once, never
-// retried (NFR-04).
+// On the Pi's touchscreen anyone gets a Stop button for the running brew, since
+// it is the one control everyone at the machine can reach. On a phone only the
+// person whose brew it is gets one. The hub checks it again, and a stop is sent
+// once, never retried (NFR-04).
 //
 // `liveView` is a plain function, so `node --test` checks it. `livePanel` draws
 // it into the page's `live*` elements and listens to the hub's stream with the
@@ -50,12 +51,15 @@ function timeLeftText(status, lang) {
  * What the panel shows for one live status, or null when no brew is running.
  *
  * ``viewer`` is the profile looking at the screen: the person who tapped their
- * name on the Pi, or the phone's own person. Only they get a Stop button, and
- * only for their own brew. ``lost`` is true while the screen can't hear the hub.
+ * name on the Pi, or the phone's own person. On a phone only they get a Stop
+ * button, and only for their own brew. ``anyone`` is for the Pi's touchscreen,
+ * the one control everyone at the machine can reach: Stop shows for any
+ * running brew, whoever tapped their name, or nobody. ``lost`` is true while the
+ * screen can't hear the hub.
  */
-export function liveView(status, lang = "en", { viewer = null, lost = false } = {}) {
+export function liveView(status, lang = "en", { viewer = null, lost = false, anyone = false } = {}) {
   if (!status || status.phase !== "brewing") return null;
-  const mine = viewer !== null && viewer !== undefined && status.profile === viewer;
+  const mine = anyone || (viewer !== null && viewer !== undefined && status.profile === viewer);
   const view = {
     brewId: status.brew_id ?? null,
     recipe: status.recipe_name ?? "",
@@ -108,7 +112,9 @@ export function stopNote(answer, lang = "en") {
  * ``call(path, options)`` is the page's own call to the hub, which sends its
  * surface; it resolves to ``{ok, status, data}`` and throws when the hub can't be
  * reached. ``lang()`` and ``viewer()`` give the language and the profile looking
- * now. ``stopPath(brewId, viewer)`` is the surface's own stop route. ``shown()``
+ * now. ``stopPath(brewId, viewer, owner)`` is the surface's own stop route, with
+ * ``owner`` the running brew's own profile. ``anyoneCanStop`` is true on the Pi
+ * (see :func:`liveView`). ``shown()``
  * is false while the page shouldn't show a brew at all, such as before a phone
  * has signed in.
  */
@@ -119,6 +125,7 @@ export function livePanel({
   lang,
   viewer,
   stopPath,
+  anyoneCanStop = false,
   shown = () => true,
   EventSourceImpl,
 }) {
@@ -132,7 +139,7 @@ export function livePanel({
 
   function redraw() {
     const view = shown()
-      ? liveView(panel.status, lang(), { viewer: viewer(), lost: panel.lost })
+      ? liveView(panel.status, lang(), { viewer: viewer(), lost: panel.lost, anyone: anyoneCanStop })
       : null;
     $("live").hidden = view === null;
     if (view === null) return;
@@ -176,7 +183,8 @@ export function livePanel({
   }
 
   async function tapStop() {
-    const view = liveView(panel.status, lang(), { viewer: viewer() });
+    const view = liveView(panel.status, lang(), { viewer: viewer(), anyone: anyoneCanStop });
+    const owner = panel.status?.profile ?? null;
     if (!view || !view.canStop || panel.stopping) return;
     const brewId = view.brewId;
     panel.stopping = true;
@@ -184,7 +192,7 @@ export function livePanel({
     redraw(); // the tap shows at once (NFR-19)
     let answer = null;
     try {
-      answer = await call(stopPath(brewId, viewer()), { method: "POST" });
+      answer = await call(stopPath(brewId, viewer(), owner), { method: "POST" });
     } catch {
       answer = null;
     }
