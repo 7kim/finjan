@@ -29,6 +29,7 @@ from finjan.core.errors import (
     CoreError,
     ErrorCode,
     IdempotencyKeyReusedError,
+    InvalidActivitySourceError,
     LowWaterError,
     MachineHeldError,
     NoMachineError,
@@ -60,7 +61,7 @@ from finjan.core.sync import (
 )
 from finjan.driver.firmware import TESTED_FIRMWARE
 from finjan.driver.simulator import SimulatedDriver
-from tests.fake_hub import FAKE_INFO, FAKE_PASSWORD, FakeSync, seeded_hub
+from tests.fake_hub import FAKE_INFO, FAKE_PASSWORD, FROM_PI, FakeSync, seeded_hub
 
 RECIPE = Recipe(
     name="House omni",
@@ -104,6 +105,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (BrewNotFoundError(9), ErrorCode.BREW_NOT_FOUND, 404),
     (ProfileNotFoundError("cousin"), ErrorCode.PROFILE_NOT_FOUND, 404),
     (ProfileKeepsNothingError("Guest"), ErrorCode.PROFILE_KEEPS_NOTHING, 409),
+    (InvalidActivitySourceError("mcp names no AI."), ErrorCode.INVALID_ACTIVITY_SOURCE, 422),
     (NoXBloomAccountError("Brother"), ErrorCode.NO_XBLOOM_ACCOUNT, 409),
 ]
 
@@ -123,7 +125,7 @@ def app_raising(error: BaseException) -> FastAPI:
 @pytest.fixture
 def client(engine: Engine) -> Iterator[TestClient]:
     seeded = seeded_hub(engine)
-    with TestClient(create_app(seeded.hub, run_background=False)) as test_client:
+    with TestClient(create_app(seeded.hub, run_background=False), headers=FROM_PI) as test_client:
         yield test_client
 
 
@@ -249,14 +251,14 @@ def test_naive_database_times_are_read_as_utc() -> None:
 def test_sync_failure_is_sync_failed(engine: Engine) -> None:
     seeded = seeded_hub(engine)
     seeded.account.go_offline()
-    with TestClient(create_app(seeded.hub, run_background=False)) as test_client:
+    with TestClient(create_app(seeded.hub, run_background=False), headers=FROM_PI) as test_client:
         response = test_client.post(f"{API_PREFIX}/recipes/sync")
     assert response.status_code == 502
     error = response.json()["error"]
     assert error["code"] == "sync_failed"
     assert error["details"] == ["xBloom couldn't be reached. Check the internet."]
     # The local copies are still there.
-    with TestClient(create_app(seeded.hub, run_background=False)) as test_client:
+    with TestClient(create_app(seeded.hub, run_background=False), headers=FROM_PI) as test_client:
         assert len(test_client.get(f"{API_PREFIX}/recipes").json()["recipes"]) == 2
 
 
@@ -276,7 +278,7 @@ def test_machine_status_before_the_driver_is_wired(engine: Engine) -> None:
 def test_machine_status_comes_from_core(engine: Engine) -> None:
     seeded = seeded_hub(engine)
     seeded.machine.status = MachineStatus(connected=True, firmware="V12.0D.600", busy=True)
-    with TestClient(create_app(seeded.hub, run_background=False)) as test_client:
+    with TestClient(create_app(seeded.hub, run_background=False), headers=FROM_PI) as test_client:
         assert test_client.get(f"{API_PREFIX}/machine").json() == {
             "connected": True,
             "firmware": "V12.0D.600",

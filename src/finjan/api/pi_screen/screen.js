@@ -34,13 +34,17 @@ const state = {
 
 class Unreachable extends Error {}
 
+// Every change says it comes from the Pi, so the activity log never guesses (#27).
+const FROM_PI = { "Finjan-Surface": "pi" };
+
 async function call(path, { method = "GET", body, headers = {}, timeoutMs = 10000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const sent = method === "GET" ? headers : { ...FROM_PI, ...headers };
   try {
     const response = await fetch(`${API}${path}`, {
       method,
-      headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
+      headers: body === undefined ? sent : { "Content-Type": "application/json", ...sent },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
       cache: "no-store",

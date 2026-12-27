@@ -48,7 +48,7 @@ from finjan.core.sync import RecipeSyncer, SyncTrigger, last_sync_run, list_loca
 from finjan.driver.account import AccountRecipe, AccountSignInError, AccountUnavailableError
 from finjan.driver.xbloom_account import XBloomAccount
 from finjan.main import BROTHER_NAME_ENV, brother_name, name_the_brother
-from tests.fake_hub import FAKE_INFO, POUR, SECRETS
+from tests.fake_hub import FAKE_INFO, FROM_PI, PI, POUR, SECRETS
 from tests.fake_xbloom_http import Answer, FakeXBloomHttp, canned_answers
 
 HAKIM_EMAIL = "hakim@example.invalid"
@@ -415,7 +415,7 @@ def two_account_hub(db: Engine, account: TwoAccounts) -> Hub:
 
 def test_the_hub_syncs_and_lists_each_profiles_own_recipes(db: Engine) -> None:
     hub = two_account_hub(db, TwoAccounts())
-    assert asyncio.run(hub.sync_now(BROTHER)).added == 2
+    assert asyncio.run(hub.sync_now(BROTHER, source=PI)).added == 2
     assert [local.name for local in hub.profile_recipes(BROTHER).recipes] == [
         "Brother's tea",
         "Shared pick",
@@ -429,14 +429,16 @@ def test_the_hub_says_why_his_sync_failed(db: Engine) -> None:
     account.errors[BROTHER_EMAIL] = AccountSignInError("xBloom refused the email or password.")
     hub = two_account_hub(db, account)
     with pytest.raises(SyncFailedError) as raised:
-        asyncio.run(hub.sync_now(BROTHER))
+        asyncio.run(hub.sync_now(BROTHER, source=PI))
     assert raised.value.details == ("xBloom refused the email or password.",)
-    assert asyncio.run(hub.sync_now()).ok  # Hakim's still works
+    assert asyncio.run(hub.sync_now(source=PI)).ok  # Hakim's still works
 
 
 def test_the_api_lists_and_syncs_the_brothers_recipes(db: Engine) -> None:
     account = TwoAccounts()
-    with TestClient(create_app(two_account_hub(db, account), run_background=False)) as client:
+    with TestClient(
+        create_app(two_account_hub(db, account), run_background=False), headers=FROM_PI
+    ) as client:
         synced = client.post(f"{API_PREFIX}/profiles/brother/recipes/sync")
         listed = client.get(f"{API_PREFIX}/profiles/brother/recipes")
         hakims = client.get(f"{API_PREFIX}/profiles/hakim/recipes")
@@ -451,7 +453,9 @@ def test_the_api_lists_and_syncs_the_brothers_recipes(db: Engine) -> None:
 
 def test_the_api_says_when_a_profile_has_no_account(db: Engine) -> None:
     set_xbloom_login(db, BROTHER, None)
-    with TestClient(create_app(two_account_hub(db, TwoAccounts()), run_background=False)) as client:
+    with TestClient(
+        create_app(two_account_hub(db, TwoAccounts()), run_background=False), headers=FROM_PI
+    ) as client:
         response = client.post(f"{API_PREFIX}/profiles/brother/recipes/sync")
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "no_xbloom_account"

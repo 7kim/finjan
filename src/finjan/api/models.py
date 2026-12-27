@@ -12,6 +12,8 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field
 
 from finjan.core.about import HubInfo
+from finjan.core.activity import ActivityAction, AiName, Surface
+from finjan.core.activity import ActivityEntry as CoreActivityEntry
 from finjan.core.brewing import BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
@@ -595,3 +597,57 @@ class LanguageChoice(ApiModel):
     """The language for a profile's screens and messages."""
 
     language: Language = Field(description="`en` or `ar`.")
+
+
+# --- The activity log (#27) ---------------------------------------------------
+
+
+class ActivityEntry(ApiModel):
+    """One core action: what was done, when, for which profile, from which surface and,
+    where an AI was involved, which AI."""
+
+    id: int = Field(description="The entry's id. Newer entries have higher ids.")
+    at: datetime = Field(description="When the action ended, in UTC.")
+    action: ActivityAction = Field(description="What was asked for.")
+    profile: str = Field(description="The profile the action was for, such as `hakim`.")
+    surface: Surface = Field(description="Where it was asked for, as the request said.")
+    ai: AiName | None = Field(
+        description="The AI involved, as the request said; `null` where none was."
+    )
+    ok: bool = Field(description="True when the action did what was asked.")
+    outcome: str = Field(
+        description="`done`, or the stable error code the action failed with, such as "
+        "`not_on_standby`."
+    )
+    recipe_id: str | None = Field(description="The recipe the action was about, if any.")
+    request_id: int | None = Field(
+        description="The brew queue's id for a brew request the action made or cancelled."
+    )
+    brew_id: int | None = Field(
+        description="The brew in history, once the request has one. A request that "
+        "waited in the queue gets it when its turn comes."
+    )
+    detail: str | None = Field(description="One short value more, such as the language set.")
+
+    @classmethod
+    def from_core(cls, entry: CoreActivityEntry) -> Self:
+        return cls(
+            id=entry.id,
+            at=_utc(entry.at),
+            action=entry.action,
+            profile=entry.profile,
+            surface=entry.source.surface,
+            ai=entry.source.ai,
+            ok=entry.ok,
+            outcome=entry.outcome,
+            recipe_id=entry.recipe_id,
+            request_id=entry.request_id,
+            brew_id=entry.brew_id,
+            detail=entry.detail,
+        )
+
+
+class ActivityLog(ApiModel):
+    """The activity log, newest first."""
+
+    entries: list[ActivityEntry]

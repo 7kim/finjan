@@ -153,6 +153,7 @@ test("pick a recipe, tap Brew, see it finish", async () => {
   assert.equal(posts.length, 1);
   assert.deepEqual(JSON.parse(posts[0].body), { recipe_id: "r-1" });
   assert.ok(posts[0].headers["Idempotency-Key"]);
+  assert.equal(posts[0].headers["Finjan-Surface"], "pi");
 
   answer(jsonAnswer(202, FINISHED));
   await settle();

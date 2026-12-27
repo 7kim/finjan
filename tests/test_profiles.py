@@ -38,7 +38,7 @@ from finjan.core.storage import Base, BrewRow, SyncedRecipeRow, current_revision
 from finjan.core.storage.database import alembic_config
 from finjan.core.sync import LocalRecipeNotFoundError, RecipeNotBrewableError
 from finjan.core.sync.local import recipe_to_json
-from tests.fake_hub import SeededHub, seeded_hub
+from tests.fake_hub import PI, SeededHub, seeded_hub
 from tests.test_brew import NOW, USUAL, keep_local_copy
 
 HAKIMS = "acct-hakim"
@@ -263,10 +263,10 @@ def test_each_profiles_brews_are_its_own(seeded: SeededHub, engine: Engine) -> N
     hub = seeded.hub
 
     async def run() -> None:
-        await hub.start_brew("r-1", "hakims-key")
+        await hub.start_brew("r-1", "hakims-key", source=PI)
         await seeded.studio.wait_until_idle()
         await until_idle(hub)
-        await hub.start_brew("r-1", "brothers-key", BROTHER)
+        await hub.start_brew("r-1", "brothers-key", BROTHER, source=PI)
         await seeded.studio.wait_until_idle()
         await until_idle(hub)
 
@@ -296,7 +296,7 @@ def test_the_guest_keeps_no_history_but_its_brews_are_recorded(
 def test_a_brew_for_an_unknown_profile_is_refused_before_it_queues(seeded: SeededHub) -> None:
     async def run() -> None:
         with pytest.raises(ProfileNotFoundError):
-            await seeded.hub.start_brew("r-1", "a-key", "cousin")
+            await seeded.hub.start_brew("r-1", "a-key", "cousin", source=PI)
 
     asyncio.run(run())
     assert seeded.hub.brew_queue().waiting == ()
@@ -306,13 +306,13 @@ def test_a_brew_for_an_unknown_profile_is_refused_before_it_queues(seeded: Seede
 def test_the_hub_sets_and_clears_each_profiles_picks(seeded: SeededHub) -> None:
     hub = seeded.hub
     assert [p.id for p in hub.profiles()] == [HAKIM, BROTHER, GUEST]
-    assert hub.set_usual(HAKIM, "r-1").usual_recipe_id == "r-1"
+    assert hub.set_usual(HAKIM, "r-1", source=PI).usual_recipe_id == "r-1"
     assert hub.profile(BROTHER).usual_recipe_id is None
-    assert hub.add_favourite(BROTHER, "r-1").favourite_recipe_ids == ("r-1",)
+    assert hub.add_favourite(BROTHER, "r-1", source=PI).favourite_recipe_ids == ("r-1",)
     assert hub.profile(HAKIM).favourite_recipe_ids == ()
-    assert hub.remove_favourite(BROTHER, "r-1").favourite_recipe_ids == ()
-    assert hub.clear_usual(HAKIM).usual_recipe_id is None
-    assert hub.set_language(BROTHER, Language.ARABIC).language is Language.ARABIC
+    assert hub.remove_favourite(BROTHER, "r-1", source=PI).favourite_recipe_ids == ()
+    assert hub.clear_usual(HAKIM, source=PI).usual_recipe_id is None
+    assert hub.set_language(BROTHER, Language.ARABIC, source=PI).language is Language.ARABIC
 
 
 # --- The migration ----------------------------------------------------------
