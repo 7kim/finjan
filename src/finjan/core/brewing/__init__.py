@@ -19,6 +19,7 @@ from finjan.core.brewing.history import (
     get_brew,
     list_brews,
 )
+from finjan.core.brewing.restart import interrupt_unfinished_brews
 
 __all__ = [
     "GO_TO_HOME_SCREEN",
@@ -31,6 +32,7 @@ __all__ = [
     "NotReadyError",
     "ReadyCheck",
     "get_brew",
+    "interrupt_unfinished_brews",
     "list_brews",
     "no_ready_check",
 ]

@@ -24,8 +24,9 @@ check, off the standby screen, a refusal) doesn't stop the queue; the next one
 gets its turn.
 
 The queue lives in memory. Requests are not saved until their turn, when the
-brew action writes them to history; a hub restart empties the queue (#40 deals
-with a power cut during a brew).
+brew action writes them to history; a hub restart empties the queue, and a brew
+that was starting or running then is recorded as interrupted when the hub
+starts again, never resumed (#40, decision 0025).
 
 See ``docs/decisions/0014-one-brew-queue.md``.
 """

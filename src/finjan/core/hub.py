@@ -95,8 +95,16 @@ from finjan.driver.interface import MachineDriver
 
 log = logging.getLogger(__name__)
 
-RESTARTED_MESSAGE = "Finjan restarted before this brew's turn came, so it didn't start. Ask again."
-"""What a retry gets for a keyed request that the queue lost in a hub restart."""
+RESTARTED_MESSAGE = (
+    "Finjan restarted before this brew started. If it had just reached the machine, "
+    "your history shows it as interrupted. Check the machine, then ask again."
+)
+"""What a retry gets for a keyed request that the queue lost in a hub restart.
+
+Usually the request was still waiting its turn. In the moment between its turn
+and the machine's answer, the brew may have reached the machine: that brew is
+in history as interrupted (#40), and is never resumed or retried.
+"""
 
 START_FAILURES: dict[BrewFailure, ErrorCode] = {
     BrewFailure.NO_LOCAL_COPY: ErrorCode.RECIPE_NOT_FOUND,

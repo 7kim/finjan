@@ -320,12 +320,15 @@ class Brew(ApiModel):
         description="`null` when there was no local copy to read the name from."
     )
     status: BrewStatus = Field(
-        description="`requested`, `started` (running), `finished`, `stopped` or `failed`."
+        description="`requested`, `started` (running), `finished`, `stopped`, `failed`, or "
+        "`interrupted`: the hub restarted, as after a power cut, before the brew ended, so "
+        "how it ended is unknown. An interrupted brew is never resumed or retried."
     )
     ok: bool = Field(description="True for a brew that started or finished.")
     failure: BrewFailure | None = Field(description="Why it failed; `null` unless `failed`.")
     message: str | None = Field(
-        description="What the person was shown for a failure or a stop; `null` for a good brew."
+        description="What the person was shown for a failure, a stop or an interruption; "
+        "`null` for a good brew."
     )
     machine_reasons: list[str] = Field(
         description="The machine's own reasons: its refusal reasons, or the fault that "
@@ -346,7 +349,8 @@ class Brew(ApiModel):
         description="When the machine acknowledged the start (UTC); `null` if it never started."
     )
     ended_at: datetime | None = Field(
-        description="When it finished, stopped or failed (UTC); `null` while it runs."
+        description="When it finished, stopped or failed, or when the hub found it "
+        "interrupted on its next start (UTC); `null` while it runs."
     )
 
     @classmethod

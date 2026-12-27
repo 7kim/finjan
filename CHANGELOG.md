@@ -78,3 +78,5 @@ All notable changes to Finjan are recorded here. The format follows
 - Every request that changes something sends a `Finjan-Surface` header, and a `Finjan-AI` header where an AI was involved; the hub never guesses them, and refuses a change with no surface (`invalid_request`) or a surface and AI that don't fit (`invalid_activity_source`) (#27).
 - `GET /api/v1/activity`: the log, newest first, filtered by profile and by surface (#27).
 - `/log`: a simple activity log page for Hakim in the Pi's browser, with filters by profile and surface (#27).
+- A brew cut short by a hub restart, as after a power cut, is recorded as `interrupted` when the hub starts again, before it serves anything, with a plain message; it is never resumed or retried, and stays in its owner's history (NFR-15, #40).
+- The Pi touchscreen shows an interrupted brew as "Interrupted" with the hub's message (#40).

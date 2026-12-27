@@ -22,6 +22,13 @@ class BrewStatus(StrEnum):
     STOPPED = "stopped"
     """Stopped before it finished, by Finjan or at the machine's own knob."""
     FAILED = "failed"
+    INTERRUPTED = "interrupted"
+    """The hub restarted, for example after a power cut, while the brew was starting
+    or running, so how it ended is unknown. It is never resumed or retried (#40)."""
+
+
+UNFINISHED = frozenset({BrewStatus.REQUESTED, BrewStatus.STARTED})
+"""The statuses of a brew that hasn't ended yet."""
 
 
 class BrewFailure(StrEnum):
@@ -70,7 +77,8 @@ class BrewRecord:
     status: BrewStatus
     failure: BrewFailure | None
     message: str | None
-    """What the person was shown for a failure or a stop. None for a good brew."""
+    """What the person was shown for a failure, a stop or an interruption. None for a
+    good brew."""
     machine_reasons: tuple[str, ...]
     """The machine's own reasons, as the driver read them: its refusal reasons, or
     the fault that ended the brew. Empty when the machine gave none."""

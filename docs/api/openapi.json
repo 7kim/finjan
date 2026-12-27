@@ -1865,7 +1865,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/BrewStatus",
-            "description": "`requested`, `started` (running), `finished`, `stopped` or `failed`."
+            "description": "`requested`, `started` (running), `finished`, `stopped`, `failed`, or `interrupted`: the hub restarted, as after a power cut, before the brew ended, so how it ended is unknown. An interrupted brew is never resumed or retried."
           },
           "ok": {
             "type": "boolean",
@@ -1893,7 +1893,7 @@
               }
             ],
             "title": "Message",
-            "description": "What the person was shown for a failure or a stop; `null` for a good brew."
+            "description": "What the person was shown for a failure, a stop or an interruption; `null` for a good brew."
           },
           "machine_reasons": {
             "items": {
@@ -1993,7 +1993,7 @@
               }
             ],
             "title": "Ended At",
-            "description": "When it finished, stopped or failed (UTC); `null` while it runs."
+            "description": "When it finished, stopped or failed, or when the hub found it interrupted on its next start (UTC); `null` while it runs."
           }
         },
         "additionalProperties": false,
@@ -2200,7 +2200,8 @@
           "started",
           "finished",
           "stopped",
-          "failed"
+          "failed",
+          "interrupted"
         ],
         "title": "BrewStatus",
         "description": "How far a brew got."
