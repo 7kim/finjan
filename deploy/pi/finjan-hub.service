@@ -1,0 +1,46 @@
+# The Finjan hub (#21). Installed by deploy/pi/install.sh to /etc/systemd/system.
+#
+# Starts on boot and restarts after a crash with no one touching the Pi
+# (NFR-13). A bad secrets file stops the hub with exit code 78 (EX_CONFIG,
+# decision 0007), which is not restarted, so it can't loop: fix the file, then
+# run `sudo systemctl restart finjan-hub`.
+[Unit]
+Description=Finjan hub
+Documentation=https://github.com/7kim/finjan/blob/main/docs/setup.md
+# The hub works offline (#22), so it waits for no network, only for Bluetooth.
+After=network.target bluetooth.service
+Wants=bluetooth.service
+# Never give up restarting after a crash.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=finjan
+Group=finjan
+# The secrets file is ~/.config/finjan/secrets.toml in this home, and the
+# database is ~/.local/share/finjan/finjan.sqlite3.
+WorkingDirectory=/var/lib/finjan
+Environment=HOME=/var/lib/finjan
+# FINJAN_MACHINE, FINJAN_HOST and FINJAN_PORT, if set. No secrets in it.
+EnvironmentFile=-/etc/finjan/hub.env
+Environment=PYTHONUNBUFFERED=1
+# finjan-hub loads the secrets and turns on log redaction before anything else.
+ExecStart=/opt/finjan/venv/bin/finjan-hub
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+
+# The hub only writes in its own home. The code in /opt/finjan is read-only to it.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/finjan
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
