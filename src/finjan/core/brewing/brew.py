@@ -56,6 +56,7 @@ from finjan.driver.interface import (
     EventKind,
     MachineDriver,
     MachineEvent,
+    MachineHeldError,
     MachineNoReplyError,
     MachineRefusedError,
     MachineState,
@@ -241,6 +242,8 @@ class Brewer:
         driver = self._driver
         try:
             status = await driver.connect()
+        except MachineHeldError as err:
+            self._fail(record, BrewFailure.MACHINE_HELD, str(err))
         except MachineUnavailableError as err:
             self._fail(record, BrewFailure.MACHINE_UNAVAILABLE, str(err))
         stream = driver.events()
@@ -285,6 +288,8 @@ class Brewer:
             self._fail(record, BrewFailure.NO_REPLY, str(err))
         except (RecipeFormatError, RecipeNotSupportedError) as err:
             self._fail(record, BrewFailure.RECIPE_NOT_SUPPORTED, str(err))
+        except MachineHeldError as err:
+            self._fail(record, BrewFailure.MACHINE_HELD, str(err))
         except MachineUnavailableError as err:
             self._fail(record, BrewFailure.MACHINE_UNAVAILABLE, str(err))
         except DriverError as err:

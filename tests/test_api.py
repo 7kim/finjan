@@ -24,10 +24,14 @@ from finjan.core.brewing.queue import (
     RequestStatus,
 )
 from finjan.core.errors import (
+    BrewNotFoundError,
+    BrewNotStartedError,
     CoreError,
     ErrorCode,
+    IdempotencyKeyReusedError,
     LowWaterError,
     MachineHeldError,
+    NoMachineError,
     NotOnStandbyError,
     SyncFailedError,
 )
@@ -87,6 +91,14 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
         ErrorCode.BREW_REQUEST_NOT_WAITING,
         409,
     ),
+    (
+        BrewNotStartedError(ErrorCode.LOW_WATER, "The water tank is low.", ("no_water",), 7),
+        ErrorCode.LOW_WATER,
+        409,
+    ),
+    (NoMachineError(), ErrorCode.MACHINE_UNAVAILABLE, 503),
+    (IdempotencyKeyReusedError("r-2"), ErrorCode.IDEMPOTENCY_KEY_REUSED, 422),
+    (BrewNotFoundError(9), ErrorCode.BREW_NOT_FOUND, 404),
 ]
 
 

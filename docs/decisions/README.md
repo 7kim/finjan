@@ -18,3 +18,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0012](0012-brew-action.md) | One brew action checks, loads, starts and saves every brew to history | Accepted; standby check to confirm on the machine |
 | [0013](0013-hub-api-v1.md) | Hub API v1 is FastAPI under /api/v1, with one error format and the OpenAPI document in the repo | Accepted; port and entry point are working defaults |
 | [0014](0014-one-brew-queue.md) | One brew at a time, from a first-come queue in core | Accepted; queue defaults to confirm |
+| [0016](0016-brew-queue-history-api.md) | Brew, queue and history endpoints, with idempotency keys kept in the database | Accepted; key lifetime and 202 answer are working defaults |

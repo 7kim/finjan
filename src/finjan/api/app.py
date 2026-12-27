@@ -12,11 +12,16 @@ import contextlib
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, FastAPI, Path, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response
 
 import finjan
 from finjan.api.errors import documented, install_error_handlers
 from finjan.api.models import (
+    Brew,
+    BrewHistory,
+    BrewQueueState,
+    BrewRequest,
+    BrewStart,
     Health,
     MachineState,
     RecipeDetail,
@@ -38,7 +43,13 @@ actions, never the machine driver.
 
 Every error has the same shape: `{"error": {"code", "message", "details"}}`,
 with a stable `code` and a plain `message`.
+
+A brew request carries an `Idempotency-Key` header. A retry with the same key
+gets the same request back and never brews twice.
 """
+
+IDEMPOTENCY_KEY = "Idempotency-Key"
+REPLAYED = "Idempotent-Replayed"
 
 
 def _hub(request: Request) -> Hub:
@@ -119,6 +130,148 @@ def get_recipe(
 )
 async def sync_recipes_now(hub: HubDep) -> SyncOutcome:
     return SyncOutcome.from_core(await hub.sync_now())
+
+
+# --- Brews, the queue and history (#19) --------------------------------------
+
+_START_ERRORS = (
+    ErrorCode.RECIPE_NOT_FOUND,
+    ErrorCode.RECIPE_NOT_BREWABLE,
+    ErrorCode.NOT_ON_STANDBY,
+    ErrorCode.MACHINE_HELD,
+    ErrorCode.LOW_WATER,
+    ErrorCode.MACHINE_BUSY,
+    ErrorCode.MACHINE_REFUSED,
+    ErrorCode.NOT_READY,
+    ErrorCode.RECIPE_OUTSIDE_LIMITS,
+    ErrorCode.RECIPE_NOT_SUPPORTED,
+    ErrorCode.IDEMPOTENCY_KEY_REUSED,
+    ErrorCode.INVALID_REQUEST,
+    ErrorCode.DRIVER_ERROR,
+    ErrorCode.MACHINE_UNAVAILABLE,
+    ErrorCode.MACHINE_NO_REPLY,
+)
+
+
+def _start_responses() -> dict[int | str, dict[str, Any]]:
+    responses = documented(*_START_ERRORS)
+    responses[202] = {
+        "description": "The request, new or as a retry with the same key found it.",
+        "headers": {
+            REPLAYED: {
+                "description": "`true` when the key had already asked: this is that "
+                "request, not a new one.",
+                "schema": {"type": "string", "enum": ["true"]},
+            }
+        },
+    }
+    return responses
+
+
+RequestId = Annotated[int, Path(ge=1, description="The queue's id for the brew request.")]
+
+
+@router.post(
+    "/brews",
+    operation_id="startBrew",
+    tags=["brews"],
+    summary="Ask for a brew of a synced recipe",
+    description="Runs at once when the machine is free, and otherwise waits in the queue, "
+    "first come first. When its turn comes at once, the answer comes once the machine has "
+    "started the brew. A retry with the same `Idempotency-Key` gets the same request as it "
+    "stands now, or the same error, and never brews twice. A key is kept for 24 hours.",
+    status_code=202,
+    responses=_start_responses(),
+)
+async def start_brew(
+    hub: HubDep,
+    body: BrewStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the client makes up for this brew, such as a UUID. Send "
+            "the same key when retrying the same request.",
+        ),
+    ],
+) -> BrewRequest:
+    started = await hub.start_brew(body.recipe_id, idempotency_key)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
+@router.get(
+    "/queue",
+    operation_id="getBrewQueue",
+    tags=["brews"],
+    summary="The busy state and the brew queue",
+    responses=documented(),
+)
+def get_brew_queue(hub: HubDep) -> BrewQueueState:
+    return BrewQueueState.from_core(hub.brew_queue())
+
+
+@router.get(
+    "/queue/{request_id}",
+    operation_id="getBrewRequest",
+    tags=["brews"],
+    summary="Read one brew request",
+    description="Waiting, running, or gone from the queue, with its brew once its turn came.",
+    responses=documented(ErrorCode.BREW_REQUEST_NOT_FOUND, ErrorCode.INVALID_REQUEST),
+)
+def get_brew_request(hub: HubDep, request_id: RequestId) -> BrewRequest:
+    return BrewRequest.from_core(hub.brew_request(request_id))
+
+
+@router.delete(
+    "/queue/{request_id}",
+    operation_id="cancelBrewRequest",
+    tags=["brews"],
+    summary="Cancel a waiting brew request",
+    description="Only a request that is still waiting can be cancelled, by the profile that "
+    "made it. A brew that has started is stopped at the machine, not here.",
+    responses=documented(
+        ErrorCode.BREW_REQUEST_NOT_FOUND,
+        ErrorCode.BREW_REQUEST_NOT_WAITING,
+        ErrorCode.INVALID_REQUEST,
+    ),
+)
+def cancel_brew_request(hub: HubDep, request_id: RequestId) -> BrewRequest:
+    return BrewRequest.from_core(hub.cancel_brew_request(request_id))
+
+
+@router.get(
+    "/brews",
+    operation_id="listBrews",
+    tags=["brews"],
+    summary="Brew history, newest first",
+    description="Every brew Finjan was asked for, with its result or the reason it failed.",
+    responses=documented(ErrorCode.INVALID_REQUEST),
+)
+def list_brews(
+    hub: HubDep,
+    limit: Annotated[int, Query(ge=1, le=200, description="How many brews to return.")] = 50,
+) -> BrewHistory:
+    return BrewHistory(brews=[Brew.from_core(record) for record in hub.brews(limit)])
+
+
+@router.get(
+    "/brews/{brew_id}",
+    operation_id="getBrew",
+    tags=["brews"],
+    summary="Read one brew from history",
+    responses=documented(ErrorCode.BREW_NOT_FOUND, ErrorCode.INVALID_REQUEST),
+)
+def get_brew(
+    hub: HubDep,
+    brew_id: Annotated[int, Path(ge=1, description="The brew's id in history.")],
+) -> Brew:
+    return Brew.from_core(hub.brew(brew_id))
 
 
 def _build(*, run_background: bool) -> FastAPI:
