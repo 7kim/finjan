@@ -13,7 +13,10 @@ from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 RecipeData = Mapping[str, object]
-"""A recipe as the driver receives it. Its exact shape comes with #11 and #12."""
+"""A recipe as the driver receives it, in Finjan's field names from #12.
+
+:mod:`finjan.driver.recipe` documents the shape and turns it into the machine's.
+"""
 
 
 class MachineState(StrEnum):
@@ -84,15 +87,21 @@ class EventKind(StrEnum):
     WATERING_STARTED = "watering_started"
     """The first water of the brew started to pour."""
     POUR = "pour"
-    """A pour started. Detail: ``pour`` (1-based) and ``pours`` (how many in all)."""
+    """A pour started. Detail: ``pour`` (1-based), ``pours`` (how many in all) and
+    ``target_temperature``: the recipe's target for the pour, in degrees Celsius or
+    as ``"room temperature"`` or ``"boiling point"``. It is the target only: the
+    machine never reports a measured temperature, so no event carries one."""
     WEIGHT = "weight"
     """A scale reading. Detail: ``grams``."""
     TIME_LEFT = "time_left"
-    """The machine's estimate of the brew time left. Detail: ``seconds``."""
+    """The brew time left. Detail: ``seconds``. The real driver works it out from
+    the water the machine reports poured and the recipe's flow rates and pauses,
+    and says so with ``estimated: True``."""
     BREW_FINISHED = "brew_finished"
     """The brew ended normally. Detail: ``grams`` and ``seconds``."""
     BREW_STOPPED = "brew_stopped"
-    """The brew was stopped before it finished."""
+    """The brew was stopped before it finished. Detail: ``pour`` it reached (0
+    while grinding) and ``by``: ``"finjan"`` or ``"machine"`` (at its own knob)."""
     BREW_ERROR = "brew_error"
     """The machine ended the brew with a fault. Detail: ``reason`` (a
     :class:`BrewErrorReason` value) and ``pour`` (0 while grinding)."""
@@ -134,20 +143,56 @@ class DriverError(Exception):
     """Base class for every error the driver raises."""
 
 
+LOW_WATER_LEFT_ML = 270
+"""About how much water is left in the tank when its low-water switch trips (NFR-23)."""
+
+
 class MachineRefusedError(DriverError):
     """The machine answered a command with a refusal.
 
     Attributes:
         command: The command that was refused: "load_recipe", "start" or "stop".
-        reason: Why, read from the code the way the machine's app reads it.
+        reason: Why, read from the code the way the machine's app reads it: the
+            first known bit, in the app's order.
         code: The raw 24-bit refusal field from the machine's reply.
+        reasons: Every reason the field carries, read bit by bit, ``reason`` first.
+            The firmware ORs conditions together, so a machine short of water and
+            off its standby screen sends both.
+        water_needed_ml: For a refusal over water, what the recipe needs (NFR-23).
     """
 
-    def __init__(self, command: str, reason: CommandRefusal, code: int) -> None:
+    def __init__(
+        self,
+        command: str,
+        reason: CommandRefusal,
+        code: int,
+        *,
+        reasons: tuple[CommandRefusal, ...] | None = None,
+        water_needed_ml: float | None = None,
+    ) -> None:
         self.command = command
         self.reason = reason
         self.code = code
-        super().__init__(_REFUSAL_MESSAGES[reason])
+        self.reasons = reasons or (reason,)
+        self.water_needed_ml = water_needed_ml
+        super().__init__(refusal_message(self.reasons, water_needed_ml))
+
+
+def refusal_message(
+    reasons: tuple[CommandRefusal, ...], water_needed_ml: float | None = None
+) -> str:
+    """A plain message for a refusal, one sentence for each reason it carries."""
+    parts: list[str] = []
+    for reason in dict.fromkeys(reasons):
+        if reason is CommandRefusal.NO_WATER and water_needed_ml is not None:
+            parts.append(
+                f"The xBloom Studio is short of water: this recipe needs "
+                f"{water_needed_ml:g} ml, and a tank that reads low has about "
+                f"{LOW_WATER_LEFT_ML} ml left. Fill the tank and try again."
+            )
+        else:
+            parts.append(_REFUSAL_MESSAGES[reason])
+    return " ".join(parts)
 
 
 _REFUSAL_MESSAGES: dict[CommandRefusal, str] = {
@@ -169,6 +214,41 @@ _REFUSAL_MESSAGES: dict[CommandRefusal, str] = {
         "The xBloom Studio is busy. Wait until it has finished and try again."
     ),
 }
+
+
+class MachineNoReplyError(DriverError):
+    """The machine didn't answer a command, so whether it took it is unknown.
+
+    The driver never sends a command twice by itself (NFR-04): a second copy
+    of a start could start a second brew.
+
+    Attributes:
+        command: "load_recipe", "start" or "stop".
+        step: The frame that got no answer, such as "recipe" or "execute".
+    """
+
+    def __init__(self, command: str, step: str) -> None:
+        self.command = command
+        self.step = step
+        super().__init__(
+            "The xBloom Studio didn't answer, so Finjan can't tell whether it took the "
+            "command. Check the machine before trying again."
+        )
+
+
+class RecipeFormatError(DriverError):
+    """The recipe is missing a field the driver needs, or has one of the wrong kind."""
+
+
+class RecipeNotSupportedError(DriverError):
+    """The recipe asks for something the driver can't send to the machine yet."""
+
+
+class NothingLoadedError(DriverError):
+    """``start`` was called with no recipe loaded through this driver."""
+
+    def __init__(self) -> None:
+        super().__init__("Load a recipe before starting a brew.")
 
 
 class MachineUnavailableError(DriverError):
@@ -242,15 +322,26 @@ class MachineDriver(Protocol):
         ...
 
     async def load_recipe(self, recipe: RecipeData) -> None:
-        """Send a recipe to the machine without starting it."""
+        """Send a recipe to the machine without starting it.
+
+        Returns once the machine has acknowledged every frame of it. Raises
+        :class:`MachineRefusedError` when the machine refuses it,
+        :class:`MachineNoReplyError` when it doesn't answer, and
+        :class:`RecipeFormatError` or :class:`RecipeNotSupportedError` before
+        anything is sent. Nothing is ever re-sent (NFR-04).
+        """
         ...
 
     async def start(self) -> None:
-        """Start the recipe that was loaded."""
+        """Start the recipe that was loaded, a separate step from loading it.
+
+        Returns once the machine has acknowledged the start; the brew's events
+        follow on :meth:`events`. Raises as :meth:`load_recipe` does.
+        """
         ...
 
     async def stop(self) -> None:
-        """Stop the brew that is running."""
+        """Stop the brew that is running. Returns once the machine acknowledged it."""
         ...
 
     def events(self) -> AsyncIterator[MachineEvent]:

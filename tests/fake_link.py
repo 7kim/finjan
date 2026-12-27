@@ -3,7 +3,8 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from finjan.driver.link import BleLink, NotificationHandler
+from finjan.driver.link import BleLink, LinkNoReplyError, LinkRefusedError, NotificationHandler
+from finjan.driver.recipe import BrewPlan
 
 TESTED_INFO: Mapping[str, object] = {"cmd": 40521, "fw_version": "V12.0D.500", "model": "J15"}
 
@@ -16,6 +17,10 @@ class LinkScript:
     machine_info: Mapping[str, object] | None = field(default_factory=lambda: dict(TESTED_INFO))
     info_error: BaseException | None = None
     close_error: BaseException | None = None
+    refuse: dict[str, int] = field(default_factory=dict)
+    """Commands ("load_recipe", "start", "stop") the machine refuses, with the refusal field."""
+    silent: set[str] = field(default_factory=set)
+    """Commands the machine leaves unanswered."""
 
 
 class FakeLink:
@@ -27,6 +32,9 @@ class FakeLink:
         self.opened = 0
         self.closed = 0
         self.info_reads = 0
+        self.sent: list[str] = []
+        """Every command sent over this link, in order."""
+        self.plans: list[BrewPlan] = []
         self._connected = False
 
     async def open(self) -> None:
@@ -50,6 +58,25 @@ class FakeLink:
         if self.script.info_error is not None:
             raise self.script.info_error
         return self.script.machine_info
+
+    async def send_recipe(self, plan: BrewPlan, timeout_s: float) -> None:
+        self.plans.append(plan)
+        self._answer("load_recipe", "recipe")
+
+    async def send_start(self, timeout_s: float) -> None:
+        self._answer("start", "execute")
+
+    async def send_stop(self, timeout_s: float) -> None:
+        self._answer("stop", "stop")
+
+    def _answer(self, command: str, step: str) -> None:
+        assert self._connected, f"{command} sent with the link closed"
+        self.sent.append(command)
+        if command in self.script.silent:
+            raise LinkNoReplyError(step)
+        code = self.script.refuse.get(command)
+        if code is not None:
+            raise LinkRefusedError(step, code)
 
     def drop(self) -> None:
         """The link drops, as when the machine is switched off."""

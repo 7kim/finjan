@@ -58,6 +58,17 @@ def refusal_for(code: int) -> CommandRefusal | None:
     return None
 
 
+def refusals_for(code: int) -> tuple[CommandRefusal, ...]:
+    """Every reason the field carries, read bit by bit in the app's order, once each.
+
+    The first is :func:`refusal_for`'s reason. The firmware ORs conditions into
+    the field, so a machine short of water and off its standby screen sends
+    both (NFR-22, NFR-23), and both are shown.
+    """
+    found = (reason for bit, reason in REFUSAL_BITS if code & bit)
+    return tuple(dict.fromkeys(found))
+
+
 def refusal_code(*reasons: CommandRefusal) -> int:
     """The refusal field the machine sends when all ``reasons`` hold at once."""
     code = 0

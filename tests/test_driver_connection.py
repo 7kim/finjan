@@ -329,19 +329,3 @@ def test_machine_notifications_become_events() -> None:
         assert event == MachineEvent(EventKind.MACHINE_NOTICE, {"cmd": 8023, "activity": 1})
 
     asyncio.run(scenario())
-
-
-@pytest.mark.parametrize("command", ["load_recipe", "start", "stop"])
-def test_commands_wait_for_issue_11(command: str) -> None:
-    driver = XBloomDriver(FakeLinkFactory())
-
-    async def scenario() -> None:
-        if command == "load_recipe":
-            await driver.load_recipe({})
-        elif command == "start":
-            await driver.start()
-        else:
-            await driver.stop()
-
-    with pytest.raises(NotImplementedError, match="#11"):
-        asyncio.run(scenario())
