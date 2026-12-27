@@ -21,3 +21,7 @@ All notable changes to Finjan are recorded here. The format follows
 - Secrets print as `[redacted]` everywhere: `Secret` values, and every log line, traceback and stack once the hub has loaded them (#13).
 - Layer check: only core may read secrets, so the API and the MCP server can't return them (#13).
 - `finjan-secrets-check` command and `docs/secrets.example.toml` (#13).
+- Recipe sync (FR-12): the hub signs in with the xBloom login from the secrets file and keeps a local copy of every recipe, every 30 minutes and on demand (#14).
+- Each synced recipe goes through the limits check; one that fails is kept, marked as not brewable with the reason (#14).
+- A failed sync is logged and leaves the local copies as they were. Brewing reads only the local copy and checks it again before sending (NFR-14, #14).
+- xbloom-py now installs with its `cloud` extra, still pinned at 0.8.0 (#14).

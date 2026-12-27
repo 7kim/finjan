@@ -68,6 +68,10 @@ The hub brings the database up to date itself with `finjan.core.storage.migrate`
 
 A test (`test_models_match_migrations`) fails if a model changes without a migration.
 
+## Recipe sync
+
+The hub keeps a local copy of every recipe in Hakim's xBloom account, in the `synced_recipes` table, and brews only from that copy. It syncs every 30 minutes and on demand, with the login from the secrets file. A recipe outside the machine limits is kept and marked not brewable, with the reason. Tests never reach xBloom: they use a fake account or canned answers in `tests/fixtures/xbloom_account/`, and a fixture refuses any real HTTP session. See [decision 0010](decisions/0010-recipe-sync.md).
+
 ## Updating xbloom-py
 
 xbloom-py is pinned to one version in `pyproject.toml`. Update it on purpose, after a test on the machine (R-12): change the pin, run `uv lock`, change `PINNED_XBLOOM_PY` in `tests/test_about.py`, and note the test in the changelog. See [decision 0003](decisions/0003-xbloom-py-pinned-library.md).
