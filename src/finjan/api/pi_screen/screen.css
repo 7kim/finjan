@@ -296,3 +296,48 @@ main {
   padding-inline-start: 24px;
   color: var(--muted);
 }
+
+/* Rate the cup after it brews (#55): five scores in a row, the tapped one filled in. */
+.rating {
+  display: grid;
+  gap: 12px;
+  margin-top: var(--gap);
+  padding: var(--gap);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.rating[hidden] {
+  display: none;
+}
+
+.rating-ask {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.scores {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(var(--touch-target), 1fr));
+  gap: 12px;
+}
+
+.scores .button {
+  padding: 12px 0;
+  font-size: 1.4rem;
+}
+
+.scores .button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--muted);
+}

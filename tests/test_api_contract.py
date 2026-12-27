@@ -20,6 +20,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ from sqlalchemy import Engine
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.activity import ActivitySource, Surface
+from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
 from tests.fake_hub import FROM_PI, PI, READY_BODY, SeededHub, seeded_hub
@@ -467,6 +469,42 @@ def _no_usual_set(running: RunningHub) -> None:
 def _usual_brewed_for_hakim(body: dict[str, Any]) -> None:
     assert (body["profile"], body["recipe_id"]) == ("hakim", "r-1")
     assert body["brew"]["status"] in ("started", "finished")
+
+
+# --- Cup rating cases (#55) -------------------------------------------------
+
+RATE = f"{API_PREFIX}/brews/{{brew_id}}/rating"
+PHONE_RATE = f"{API_PREFIX}/phone/brews/{{brew_id}}/rating"
+
+
+def _a_brew(
+    profile: str, *, started: bool = True, ended: bool = True
+) -> Callable[[RunningHub], dict[str, str]]:
+    """A brew of r-1 in history for ``profile``, written through core: finished by default."""
+
+    def before(running: RunningHub) -> dict[str, str]:
+        engine = running.seeded.hub._engine
+        moment = datetime.now(UTC)
+        brew = add_brew(engine, profile, "r-1", moment)
+        if started:
+            status = BrewStatus.FINISHED if ended else BrewStatus.STARTED
+            update_brew(
+                engine,
+                brew.id,
+                status=status,
+                started_at=moment,
+                ended_at=moment if ended else None,
+            )
+        return {"brew_id": str(brew.id)}
+
+    return before
+
+
+def _rated(profile: str, score: int) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert (body["profile"], body["recipe_id"], body["score"]) == (profile, "r-1", score)
+
+    return check
 
 
 # --- Profile cases (#26) ----------------------------------------------------
@@ -1579,6 +1617,133 @@ CASES = [
         source=FROM_IPHONE,
         phone_cookie=True,
         check=_error("driver_error"),
+    ),
+    # Rate a cup in one tap after it brews (#55): for the brew's own profile.
+    Case(
+        "rate a finished brew's cup from the Pi",
+        "put",
+        RATE,
+        200,
+        before=_a_brew("hakim"),
+        json={"score": 4},
+        check=_rated("hakim", 4),
+    ),
+    Case(
+        "rate a cup that isn't in history",
+        "put",
+        RATE,
+        404,
+        {"brew_id": "999999"},
+        json={"score": 4},
+        check=_error("brew_not_found"),
+    ),
+    Case(
+        "rate a brew that is still running",
+        "put",
+        RATE,
+        409,
+        before=_a_brew("hakim", ended=False),
+        json={"score": 4},
+        check=_error("brew_not_rateable"),
+    ),
+    Case(
+        "rate the guest's cup",
+        "put",
+        RATE,
+        409,
+        before=_a_brew("guest"),
+        json={"score": 4},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "rate a cup 6 out of 5",
+        "put",
+        RATE,
+        422,
+        before=_a_brew("hakim"),
+        json={"score": 6},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "rate a cup from MCP naming no AI",
+        "put",
+        RATE,
+        422,
+        before=_a_brew("hakim"),
+        json={"score": 4},
+        source={"Finjan-Surface": "mcp"},
+        check=_error("invalid_activity_source"),
+    ),
+    Case(
+        "rate this phone's own cup",
+        "put",
+        PHONE_RATE,
+        200,
+        before=_a_brew("hakim"),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_rated("hakim", 5),
+    ),
+    Case(
+        "rate the brother's cup from Hakim's phone",
+        "put",
+        PHONE_RATE,
+        403,
+        before=_a_brew("brother"),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_your_brew"),
+    ),
+    Case(
+        "rate a cup from a phone with no sign-in",
+        "put",
+        PHONE_RATE,
+        401,
+        before=_a_brew("hakim"),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "rate a cup from a phone that isn't in history",
+        "put",
+        PHONE_RATE,
+        404,
+        {"brew_id": "999999"},
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("brew_not_found"),
+    ),
+    Case(
+        "rate a cup from a phone that never started",
+        "put",
+        PHONE_RATE,
+        409,
+        before=_a_brew("hakim", started=False),
+        headers=OVER_TAILNET,
+        json={"score": 5},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("brew_not_rateable"),
+    ),
+    Case(
+        "rate a cup from a phone with no score",
+        "put",
+        PHONE_RATE,
+        422,
+        before=_a_brew("hakim"),
+        headers=OVER_TAILNET,
+        json={},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("invalid_request"),
     ),
     Case("list the phones on the Pi", "get", PHONES, 200, before=_fresh, check=_hakims_two_phones),
     Case(

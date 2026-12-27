@@ -408,11 +408,13 @@ def test_a_migration_that_doesn_t_match_the_manifest_fails(
 def test_an_older_backup_is_brought_up_to_this_hub_s_migrations(
     make_tester: Callable[..., RestoreTester], live: Engine, remote: Path, tmp_path: Path
 ) -> None:
-    # A backup made before the restore test's own migration (0014).
+    # A backup made before the restore test's own migration (0014), so before every
+    # table a later migration added too: cup ratings (0020, #55).
     connection = sqlite3.connect(":memory:")
     source = sqlite3.connect(live.url.database or "")
     source.backup(connection)
     source.close()
+    connection.execute("DROP TABLE cup_ratings")
     connection.execute("DROP TABLE restore_runs")
     connection.execute("UPDATE alembic_version SET version_num = '0013'")
     connection.commit()

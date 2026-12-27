@@ -87,6 +87,9 @@ class ActivityAction(StrEnum):
     """A phone signed itself out of this profile (#30)."""
     PHONE_REMOVED = "phone_removed"
     """The Pi signed one of this profile's phones out, as for a lost phone (#30)."""
+    CUP_RATED = "cup_rated"
+    """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
+    A skip writes nothing."""
 
 
 DONE = "done"

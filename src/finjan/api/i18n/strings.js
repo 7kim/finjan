@@ -173,6 +173,17 @@ export const STRINGS = {
     "app.no_recipes": "No recipes yet. They show here once your xBloom recipes are synced.",
     "app.recipes_unread": "Finjan couldn't read your recipes just now.",
 
+    // --- Rating a cup after it brews (#55), on both surfaces ------------------
+    "rating.ask": "How was this cup?",
+    "rating.scores_label": "Rate this cup from 1 to 5",
+    "rating.score_label": "{score} out of 5",
+    "rating.low": "Didn't like it",
+    "rating.high": "Loved it",
+    "rating.skip": "Skip",
+    "rating.saving": "Saving your rating…",
+    "rating.saved": "Thanks. You gave this cup {score} out of 5. Tap another score to change it.",
+    "rating.not_saved": "Finjan couldn't save your rating. Tap a score to try again.",
+
     // --- The hub's messages, by code ----------------------------------------
     // English shows the hub's own message; these are only for an answer with none.
     "hub.recipe_outside_limits": "This recipe is outside the machine's limits, so it can't brew.",
@@ -213,6 +224,9 @@ export const STRINGS = {
     "hub.not_over_tailscale":
       "Finjan works on this phone over Tailscale only. Turn on Tailscale, then try again.",
     "hub.no_usual": "This profile hasn't picked a usual yet. Pick one, then brew it from here.",
+    "hub.brew_not_rateable": "This cup can't be rated: its brew never started, or hasn't ended yet.",
+    "hub.not_your_brew": "This cup is someone else's, so it can't be rated from this phone.",
+    "hub.rating_out_of_range": "A cup's score is a whole number from 1 to 5.",
     "hub.invalid_request": "The request doesn't match what the hub expects.",
     "hub.not_found": "There is nothing at that address.",
     "hub.method_not_allowed": "That address doesn't take this kind of request.",
@@ -393,6 +407,17 @@ export const STRINGS = {
     "app.no_recipes": "لا توجد وصفات بعد. ستظهر هنا بعد مزامنة وصفاتك من xBloom.",
     "app.recipes_unread": "تعذّر على فنجان قراءة وصفاتك الآن.",
 
+    // --- تقييم الكوب بعد تحضيره (#55) ------------------------------------------
+    "rating.ask": "كيف كان هذا الكوب؟",
+    "rating.scores_label": "قيّم هذا الكوب من 1 إلى 5",
+    "rating.score_label": "{score} من 5",
+    "rating.low": "لم يعجبني",
+    "rating.high": "أعجبني كثيرًا",
+    "rating.skip": "تخطّي",
+    "rating.saving": "جارٍ حفظ تقييمك…",
+    "rating.saved": "شكرًا. أعطيت هذا الكوب {score} من 5. اضغط تقييمًا آخر لتغييره.",
+    "rating.not_saved": "تعذّر على فنجان حفظ تقييمك. اضغط تقييمًا للمحاولة مرة أخرى.",
+
     // --- The hub's messages, by code ----------------------------------------
     "hub.recipe_outside_limits": "هذه الوصفة خارج حدود الآلة، لذلك لا يمكن تحضيرها.",
     "hub.recipe_not_brewable": "لم تجتز هذه الوصفة فحص حدود الآلة عند مزامنتها، لذلك لا يمكن تحضيرها.",
@@ -427,6 +452,9 @@ export const STRINGS = {
     "hub.pi_only": "لا يفعل هذا إلا جهاز Pi نفسه.",
     "hub.not_over_tailscale": "يعمل فنجان على هذا الهاتف عبر Tailscale فقط. شغّل Tailscale، ثم حاول مرة أخرى.",
     "hub.no_usual": "لم يختر هذا الملف الشخصي قهوة معتادة بعد. اختر واحدة، ثم حضّرها من هنا.",
+    "hub.brew_not_rateable": "لا يمكن تقييم هذا الكوب: لم يبدأ تحضيره أو لم ينتهِ بعد.",
+    "hub.not_your_brew": "هذا الكوب لشخص آخر، لذلك لا يمكن تقييمه من هذا الهاتف.",
+    "hub.rating_out_of_range": "تقييم الكوب عدد صحيح من 1 إلى 5.",
     "hub.invalid_request": "لا يطابق الطلب ما يتوقعه المركز.",
     "hub.not_found": "لا يوجد شيء على هذا العنوان.",
     "hub.method_not_allowed": "لا يقبل هذا العنوان هذا النوع من الطلبات.",

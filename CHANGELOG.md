@@ -7,6 +7,10 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Cup ratings (FR-29, #55): after a finished brew, the Pi touchscreen and the iPhone app show five scores, 1 to 5, and Skip. One tap saves the score for the brew's own profile; a second tap changes it. Skip sends nothing, and the next brew never waits on a rating.
+- `PUT /api/v1/brews/{brew_id}/rating` and, over the tailnet, `PUT /api/v1/phone/brews/{brew_id}/rating`, which rates only the phone's own profile's brews. Each writes one `cup_rated` activity log entry. New error codes `brew_not_rateable`, `not_your_brew` and `rating_out_of_range` (#55).
+- The rating sort now uses each profile's own ratings: the mean score of its rated cups of each recipe, to one decimal place, shown as `rating` in each recipe list (#46, #55).
+- Migration 0020 (the `cup_ratings` table), decision 0034, and the English and Arabic words for the rating panel (#55).
 - Recipe sorting per profile (FR-15, #46): `GET /api/v1/recipes` and `GET /api/v1/profiles/{profile_id}/recipes` take `?sort=` (`name`, `favourite`, `rating`, `recent`, `most_used`), worked out in core from that profile's own favourites and brews only. Each listed recipe now has `favourite`, `brews`, `last_brewed_at` and `rating`, and each list has `sort` and `sort_note`.
 - Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
 - Sort buttons on the Pi touchscreen's recipe list, and a "Your recipes" panel with the same buttons in the iPhone app, listing only the phone's own profile's recipes. Each surface keeps its last sort, and every new word is in English and Arabic (#46).

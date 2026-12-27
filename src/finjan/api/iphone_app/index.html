@@ -93,6 +93,13 @@
         <p id="result-recipe" class="usual-name" dir="auto"></p>
         <p id="result-message" role="status" aria-live="polite"></p>
         <p id="result-detail" class="note" dir="auto" hidden></p>
+        <div id="rating" class="rating" hidden>
+          <p class="rating-ask" data-i18n="rating.ask">How was this cup?</p>
+          <div id="rating-scores" class="scores" role="group" data-i18n-label="rating.scores_label" aria-label="Rate this cup from 1 to 5"></div>
+          <p class="scale"><span data-i18n="rating.low">Didn't like it</span><span data-i18n="rating.high">Loved it</span></p>
+          <p id="rating-note" class="note" role="status" aria-live="polite" hidden></p>
+          <button id="rating-skip" class="button secondary" type="button" data-i18n="rating.skip">Skip</button>
+        </div>
         <button id="brew-retry" class="button primary" type="button" data-i18n="action.try_again" hidden>Try again</button>
         <button id="done" class="button secondary" type="button" hidden></button>
       </section>

@@ -36,6 +36,8 @@ from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
 from finjan.core.profiles import Language, ProfileRole
 from finjan.core.profiles import Profile as CoreProfile
+from finjan.core.ratings import HIGHEST_SCORE, LOWEST_SCORE
+from finjan.core.ratings import CupRating as CoreCupRating
 from finjan.core.ready import ReadyAnswer as CoreReadyAnswer
 from finjan.core.ready import ReadyItem, SaidBy
 from finjan.core.recipes import (
@@ -248,7 +250,8 @@ class ListedRecipe(RecipeSummary):
         description="When the newest of those brews started (UTC); `null` if never."
     )
     rating: float | None = Field(
-        description="This profile's rating of it; `null` until cup ratings arrive (stage 3)."
+        description="This profile's rating of it: the mean score, from 1 to 5 to one decimal "
+        "place, of the cups of it this profile rated; `null` when it has rated none."
     )
 
     @classmethod
@@ -468,6 +471,36 @@ class Brew(ApiModel):
 
 def _optional_number(value: float | None) -> float | None:
     return None if value is None else _number(value)
+
+
+class CupScore(ApiModel):
+    """A score for the cup a brew made (#55, FR-29)."""
+
+    score: int = Field(
+        ge=LOWEST_SCORE,
+        le=HIGHEST_SCORE,
+        description=f"From {LOWEST_SCORE} (didn't like it) to {HIGHEST_SCORE} (loved it).",
+    )
+
+
+class CupRating(ApiModel):
+    """One person's score for the cup one of their brews made (#55, FR-29)."""
+
+    brew_id: int = Field(description="The brew's id in history.")
+    profile: str = Field(description="The brew's own profile: the person who brewed the cup.")
+    recipe_id: str = Field(description="The brew's recipe, by its id in the xBloom account.")
+    score: int = Field(description=f"From {LOWEST_SCORE} to {HIGHEST_SCORE}.")
+    rated_at: datetime = Field(description="When the score was given, or last changed (UTC).")
+
+    @classmethod
+    def from_core(cls, rating: CoreCupRating) -> Self:
+        return cls(
+            brew_id=rating.brew_id,
+            profile=rating.profile,
+            recipe_id=rating.account_recipe_id,
+            score=rating.score,
+            rated_at=_utc(rating.rated_at),
+        )
 
 
 class BrewHistory(ApiModel):
