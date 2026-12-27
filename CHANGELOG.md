@@ -56,4 +56,5 @@ All notable changes to Finjan are recorded here. The format follows
 - Layer check: the entry point sits above the four layers, and the web framework stays out of core and the driver (#18).
 - One brew at a time (FR-02): every brew request goes through a first-come queue in core, and a request made while the machine is busy waits its turn, in the order received (#17).
 - Any surface can read the busy state and the queue, and the person who made a waiting request can cancel it (#17).
+- The machine status counts a brew the queue is running as busy, and the queue's errors have stable codes: `brew_request_not_found`, `not_your_brew_request` and `brew_request_not_waiting` (#17).
 - After a brew ends with a machine problem, the requests waiting behind it are not started, and each says to check the machine and ask again (NFR-04) (#17).
