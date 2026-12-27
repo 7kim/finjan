@@ -397,6 +397,7 @@ PHONES = f"{API_PREFIX}/phones"
 A_PHONE = f"{API_PREFIX}/phones/{{phone_id}}"
 PHONE_SIGN_IN = f"{API_PREFIX}/phone/sign-in"
 THIS_PHONE = f"{API_PREFIX}/phone"
+USUAL_BREWS = f"{API_PREFIX}/phone/usual/brews"
 OVER_TAILNET = {"X-Forwarded-For": "100.101.102.103"}
 HOME_NETWORK = {"X-Forwarded-For": "192.168.1.20"}
 FROM_IPHONE = {"Finjan-Surface": "iphone"}
@@ -447,6 +448,25 @@ def _a_brothers_phone(running: RunningHub) -> dict[str, str]:
     made = hub.make_phone_code("brother", source=PI_SOURCE)
     signed = hub.sign_in_phone(made.code, source=IPHONE_SOURCE)
     return {"phone_id": str(signed.phone.id)}
+
+
+def _with_usual(*steps: Callable[[RunningHub], None]) -> Callable[[RunningHub], None]:
+    """Hakim's usual is the brewable recipe, the machine is fresh, then ``steps`` run (#34)."""
+
+    def before(running: RunningHub) -> None:
+        running.seeded.hub.set_usual("hakim", "r-1", source=PI_SOURCE)
+        _then(*steps)(running)
+
+    return before
+
+
+def _no_usual_set(running: RunningHub) -> None:
+    running.seeded.hub.clear_usual("hakim", source=PI_SOURCE)
+
+
+def _usual_brewed_for_hakim(body: dict[str, Any]) -> None:
+    assert (body["profile"], body["recipe_id"]) == ("hakim", "r-1")
+    assert body["brew"]["status"] in ("started", "finished")
 
 
 # --- Profile cases (#26) ----------------------------------------------------
@@ -1443,7 +1463,112 @@ CASES = [
         phone_cookie=True,
         check=_error("not_over_tailscale"),
     ),
-    Case("list the phones on the Pi", "get", PHONES, 200, check=_hakims_two_phones),
+    # Brew my usual from the iPhone (#34): the profile comes from the phone's cookie.
+    Case(
+        "brew this phone's usual with the ready check passed",
+        "post",
+        USUAL_BREWS,
+        202,
+        before=_with_usual(),
+        headers={**OVER_TAILNET, **_key("contract-usual")},
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_usual_brewed_for_hakim,
+    ),
+    Case(
+        "brew this phone's usual with no ready check answer",
+        "post",
+        USUAL_BREWS,
+        409,
+        before=_with_usual(),
+        headers={**OVER_TAILNET, **_key("contract-usual-no-check")},
+        json={},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_ready"),
+    ),
+    Case(
+        "brew this phone's usual before one is picked",
+        "post",
+        USUAL_BREWS,
+        409,
+        before=_then(_no_usual_set),
+        headers={**OVER_TAILNET, **_key("contract-no-usual")},
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("no_usual"),
+    ),
+    Case(
+        "brew this phone's usual with no sign-in",
+        "post",
+        USUAL_BREWS,
+        401,
+        headers={**OVER_TAILNET, **_key("contract-usual-nobody")},
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "brew this phone's usual without Tailscale",
+        "post",
+        USUAL_BREWS,
+        403,
+        headers={**HOME_NETWORK, **_key("contract-usual-wifi")},
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "brew this phone's usual with no key",
+        "post",
+        USUAL_BREWS,
+        422,
+        headers=OVER_TAILNET,
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "brew this phone's usual with the machine switched off",
+        "post",
+        USUAL_BREWS,
+        503,
+        before=_with_usual(lambda r: r.seeded.studio.switch_off()),
+        headers={**OVER_TAILNET, **_key("contract-usual-off")},
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("machine_unavailable"),
+    ),
+    Case(
+        "brew this phone's usual when the machine doesn't answer",
+        "post",
+        USUAL_BREWS,
+        504,
+        before=_with_usual(lambda r: r.seeded.studio.stay_silent_next("load_recipe")),
+        headers={**OVER_TAILNET, **_key("contract-usual-silent")},
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("machine_no_reply"),
+    ),
+    Case(
+        "brew this phone's usual when the driver breaks",
+        "post",
+        USUAL_BREWS,
+        502,
+        before=_with_usual(_break_the_driver_once),
+        headers={**OVER_TAILNET, **_key("contract-usual-driver")},
+        json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("driver_error"),
+    ),
+    Case("list the phones on the Pi", "get", PHONES, 200, before=_fresh, check=_hakims_two_phones),
     Case(
         "list the phones from a phone",
         "get",

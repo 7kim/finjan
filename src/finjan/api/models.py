@@ -791,10 +791,26 @@ class Phone(ApiModel):
 
 
 class ThisPhone(ApiModel):
-    """The phone asking, and the profile it belongs to."""
+    """The phone asking, the profile it belongs to, and that profile's usual."""
 
     phone: Phone
     profile: Profile
+    usual: RecipeSummary | None = Field(
+        description="The profile's usual, which `POST /phone/usual/brews` brews (#34); "
+        "`null` until the profile picks one."
+    )
+
+
+class UsualBrewStart(ApiModel):
+    """A brew of this phone's usual: only the person's ready check answer. The recipe
+    is the profile's usual, and the profile is the phone's own."""
+
+    ready: ReadyAnswer | None = Field(
+        default=None,
+        description="The ready check answer. It counts when the brew's turn comes at once; "
+        "with none, that brew doesn't start (`not_ready`). A brew that waits in the queue "
+        "is asked again when its turn comes, at `POST /queue/{request_id}/ready`.",
+    )
 
 
 class PhoneList(ApiModel):

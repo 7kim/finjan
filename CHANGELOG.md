@@ -11,6 +11,9 @@ All notable changes to Finjan are recorded here. The format follows
 - Until cup ratings arrive (#55), the rating sort keeps name order and says so in `sort_note`; so do the other sorts when the profile has nothing yet for them (#46).
 - Sort buttons on the Pi touchscreen's recipe list, and a "Your recipes" panel with the same buttons in the iPhone app, listing only the phone's own profile's recipes. Each surface keeps its last sort, and every new word is in English and Arabic (#46).
 - Decision 0031 (#46).
+- Brew my usual from the iPhone (FR-49, #34): the app's home shows the profile's usual with a Brew button. A tap opens the ready check first (FR-03): beans, filter, water and cup, or "Skip the check this once". A queued brew asks again at its turn.
+- `POST /api/v1/phone/usual/brews`: brews the usual of the profile the phone is signed in to, so the brew, its history and its log entry are that person's. It takes only the ready check answer and an `Idempotency-Key`, over the tailnet only (#34).
+- `usual` on `GET /api/v1/phone`, the new error code `no_usual`, and decision 0030 (#34).
 
 - Arabic and English on every screen (NFR-16, #31): the Pi touchscreen, the Phones page and the iPhone app show each profile's language, and Arabic runs right to left. One tap on the Pi or the iPhone switches it and saves it to the profile.
 - `/i18n/strings.js`: one catalog of every word both surfaces show, in English and Arabic. A CI test fails when a word is missing in one language, and when a page shows a word that isn't marked for translation (#31).

@@ -2620,6 +2620,193 @@
         }
       }
     },
+    "/api/v1/phone/usual/brews": {
+      "post": {
+        "tags": [
+          "phones",
+          "brews"
+        ],
+        "summary": "Brew this phone's usual",
+        "description": "Over the tailnet only. Asks for a brew of the usual of the profile the `finjan_phone` cookie belongs to, so the brew counts for that person; the request names no recipe or profile. Otherwise it is `POST /brews`: the ready check runs at the brew's turn, the body's `ready` answer counts when the turn comes at once, a queued brew asks again at its turn, and a retry with the same `Idempotency-Key` gets the same request back and never brews twice.",
+        "operationId": "brewUsualFromThisPhone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this brew. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this brew. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsualBrewStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `low_water`, `machine_busy`, `machine_held`, `machine_refused`, `no_usual`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/backup": {
       "get": {
         "tags": [
@@ -3452,6 +3639,7 @@
           "phone_not_found",
           "pi_only",
           "not_over_tailscale",
+          "no_usual",
           "invalid_request",
           "not_found",
           "method_not_allowed",
@@ -4719,16 +4907,47 @@
           },
           "profile": {
             "$ref": "#/components/schemas/Profile"
+          },
+          "usual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The profile's usual, which `POST /phone/usual/brews` brews (#34); `null` until the profile picks one."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "phone",
-          "profile"
+          "profile",
+          "usual"
         ],
         "title": "ThisPhone",
-        "description": "The phone asking, and the profile it belongs to."
+        "description": "The phone asking, the profile it belongs to, and that profile's usual."
+      },
+      "UsualBrewStart": {
+        "properties": {
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadyAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ready check answer. It counts when the brew's turn comes at once; with none, that brew doesn't start (`not_ready`). A brew that waits in the queue is asked again when its turn comes, at `POST /queue/{request_id}/ready`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UsualBrewStart",
+        "description": "A brew of this phone's usual: only the person's ready check answer. The recipe\nis the profile's usual, and the profile is the phone's own."
       },
       "UsualChoice": {
         "properties": {

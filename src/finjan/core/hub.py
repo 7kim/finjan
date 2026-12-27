@@ -21,7 +21,10 @@ asking for a brew, and again when a queued brew's turn comes; an override for
 one brew is taken only from a person on the Pi or their iPhone.
 
 Phones (#30) sign in once to one profile, with a code made on the Pi, so the
-iPhone web app knows whose phone it is (decision 0026).
+iPhone web app knows whose phone it is (decision 0026). A signed-in phone
+brews its profile's usual in one tap (#34, decision 0030): the profile comes
+from the phone, never from the request, so the brew counts for that phone's
+person.
 
 Every action that changes something writes exactly one entry to the activity
 log (#27, decision 0018): what, when, for which profile, from which surface and
@@ -80,6 +83,7 @@ from finjan.core.errors import (
     ErrorCode,
     IdempotencyKeyReusedError,
     NoMachineError,
+    NoUsualError,
     ProfileNotFoundError,
     ReadyCheckNotAskedError,
     SignInCodeWrongError,
@@ -611,6 +615,52 @@ class Hub:
         """
         phone = phone_for_secret(self._engine, secret, clock=self._clock)
         return phone, get_profile(self._engine, phone.profile)
+
+    def usual_recipe(self, profile_id: str) -> LocalRecipe | None:
+        """The local copy of the profile's usual, or None when it has no usual (#34).
+
+        Raises :class:`~finjan.core.errors.ProfileNotFoundError`.
+        """
+        profile = get_profile(self._engine, profile_id)
+        if profile.usual_recipe_id is None:
+            return None
+        try:
+            return get_local_recipe(self._engine, profile.usual_recipe_id, profile.id)
+        except LocalRecipeNotFoundError:
+            return None
+
+    async def brew_usual(
+        self,
+        secret: str | None,
+        key: str,
+        *,
+        source: ActivitySource,
+        ready: ReadyAnswer | None = None,
+    ) -> StartedBrewRequest:
+        """Brew the usual of the profile the phone holding ``secret`` belongs to (#34).
+
+        The profile comes from the phone alone, so the brew, its history and its
+        log entry are that person's (FR-49). The brew goes through
+        :meth:`start_brew`, so the ready check, the queue and the idempotency
+        key work as for any brew: ``ready`` counts when the turn comes at once,
+        and a queued brew asks again at its turn. A retry with a key the profile
+        already used gets that same request back, even if the usual has changed
+        since, and never brews twice.
+
+        Raises:
+            PhoneNotSignedInError: No signed-in phone holds ``secret``.
+            NoUsualError: The profile hasn't picked a usual. Logged as a failed
+                brew request for the profile.
+            And everything :meth:`start_brew` raises.
+        """
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        profile = get_profile(self._engine, phone.profile)
+        kept = find_key(self._engine, profile.id, key, self._clock())
+        recipe_id = profile.usual_recipe_id if kept is None else kept.account_recipe_id
+        if recipe_id is None:
+            with self._logged(ActivityAction.BREW_REQUESTED, source, profile.id):
+                raise NoUsualError(profile.name)
+        return await self.start_brew(recipe_id, key, profile.id, source=source, ready=ready)
 
     def sign_out_phone(self, secret: str | None, *, source: ActivitySource) -> Phone:
         """Sign out the phone that holds ``secret``, from the phone itself.
