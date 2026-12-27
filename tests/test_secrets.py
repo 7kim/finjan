@@ -107,7 +107,11 @@ def test_empty_file_means_nothing_set(tmp_path: Path) -> None:
 def test_summary_names_what_is_set_and_no_values(tmp_path: Path) -> None:
     secrets = load_secrets(write_secrets(tmp_path, GOOD_FILE))
     summary = secrets.summary()
-    assert summary == {"xbloom_logins": ["hakim"], "ai_keys": ["gemini_api_key"]}
+    assert summary == {
+        "xbloom_logins": ["hakim"],
+        "ai_keys": ["gemini_api_key"],
+        "tailscale_keys": [],
+    }
     dumped = json.dumps(summary)
     assert FAKE_PASSWORD not in dumped
     assert FAKE_GEMINI not in dumped

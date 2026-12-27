@@ -1,17 +1,36 @@
 #!/bin/bash
-# Dry run of the stage 1 installer (#21) in a Debian container, with no Pi.
+# Dry run of the installer (#21, #29) in a Debian container, with no Pi.
 #
 # Runs inside the container that tests/installer/run_in_container.sh starts,
-# with the repo mounted read-only at /src. It runs the installer twice with a
-# fake xBloom login piped in, then checks that the hub is installed, the units
-# are written, valid and set to start on boot, the secrets file is private and
-# kept on the second run, and the touchscreen's user can't read it.
+# with the repo mounted read-only at /src. It runs the installer several times
+# with a fake xBloom login and a fake Tailscale key piped in, then checks that
+# the hub is installed, the units are written, valid and set to start on boot,
+# the secrets file is private and kept, and the touchscreen's user can't read it.
+#
+# Tailscale is the mock in tests/installer/mock-tailscale, which never reaches
+# Tailscale. The checks follow the fake key from the secrets file into
+# `tailscale up` and make sure it is never on a command line or in the output.
+# The firewall is loaded for real, in the container's own network namespace.
 # systemd doesn't run in the container, so nothing is started.
 set -euo pipefail
 
 readonly FAKE_EMAIL="hakim@example.invalid"
 readonly FAKE_PASSWORD='fake "pass" \ 0001'
+readonly FAKE_TAILSCALE_KEY="tskey-auth-fake-fake-0003"
 readonly SECRETS=/var/lib/finjan/.config/finjan/secrets.toml
+readonly MOCK=/var/lib/mock-tailscale
+readonly OUTPUT=/tmp/install-output.log
+
+# Run the installer with the given input and options, keeping what it printed.
+install_with() {
+    local input="$1"
+    shift
+    printf '%s' "$input" | /root/finjan/deploy/pi/install.sh "$@" 2>&1 | tee "$OUTPUT"
+}
+
+up_calls() {
+    grep -c '^up ' "$MOCK/calls" || true
+}
 
 check() {
     local what="$1"
@@ -30,12 +49,27 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends systemd >/dev/null
 
+# The mock tailscale, and a tailscaled unit for `systemctl enable` to find. On a
+# Pi both come from Tailscale's package.
+install -m 755 /src/tests/installer/mock-tailscale /usr/local/bin/tailscale
+cat >/etc/systemd/system/tailscaled.service <<'UNIT'
+[Unit]
+Description=Stand-in for tailscaled in the installer's dry run
+[Service]
+ExecStart=/bin/true
+[Install]
+WantedBy=multi-user.target
+UNIT
+rm -rf "$MOCK"
+mkdir -p "$MOCK"
+printf '%s' "$FAKE_TAILSCALE_KEY" >"$MOCK/forbidden"
+
 # The installer runs from a clone the user owns, like ~/finjan on the Pi.
 rm -rf /root/finjan
 cp -a /src /root/finjan
 
 echo "--- first run"
-printf '%s\n%s\n' "$FAKE_EMAIL" "$FAKE_PASSWORD" | /root/finjan/deploy/pi/install.sh
+install_with "$(printf '%s\n%s\n%s\n' "$FAKE_EMAIL" "$FAKE_PASSWORD" "$FAKE_TAILSCALE_KEY")"
 
 check "hub user exists" id finjan
 check "screen user exists" id finjan-screen
@@ -71,28 +105,98 @@ check "a browser for the screen" bash -c 'command -v chromium || command -v chro
 check "cage for the screen" test -x /usr/bin/cage
 check "settings file written" test -f /etc/finjan/hub.env
 check "units pass systemd-analyze verify" \
-    systemd-analyze verify /etc/systemd/system/finjan-hub.service /etc/systemd/system/finjan-screen.service
+    systemd-analyze verify /etc/systemd/system/finjan-hub.service \
+    /etc/systemd/system/finjan-screen.service /etc/systemd/system/finjan-firewall.service
+
+echo "--- Tailscale, first run"
+check "nftables installed" test -x /usr/sbin/nft
+check "the Tailscale key is in the secrets file" \
+    runuser -u finjan -- env -i HOME=/var/lib/finjan FAKE_KEY="$FAKE_TAILSCALE_KEY" \
+    /opt/finjan/venv/bin/python -c '
+import os
+from finjan.core.secrets import load_secrets
+assert load_secrets().tailscale.auth_key.reveal() == os.environ["FAKE_KEY"]
+'
+check "tailscaled starts on boot" test -L /etc/systemd/system/multi-user.target.wants/tailscaled.service
+check "tailscale up ran once" test "$(up_calls)" -eq 1
+check "tailscale up read the key from the secrets file" \
+    test "$(cat "$MOCK/key.sha256")" = "$(printf '%s' "$FAKE_TAILSCALE_KEY" | sha256sum | cut -d' ' -f1)"
+check "the key came through a pipe" grep -q -- '--auth-key=file:/dev/stdin' "$MOCK/calls"
+check "the key was never on a command line" test ! -e "$MOCK/leaked"
+check "the key isn't in the installer's output" bash -c "! grep -qF -- '$FAKE_TAILSCALE_KEY' $OUTPUT"
+check "the Pi is named finjan on the tailnet" grep -q -- '--hostname=finjan' "$MOCK/calls"
+check "the Pi keeps its own DNS" grep -q -- '--accept-dns=false' "$MOCK/calls"
+check "the Pi is on the tailnet" test "$(cat "$MOCK/state")" = Running
+check "the tailnet address is printed" grep -qF 'http://finjan.example-tailnet.ts.net:8000/' "$OUTPUT"
+check "hub listens on every address behind the firewall" \
+    grep -qx 'Environment=FINJAN_HOST=0.0.0.0' /etc/systemd/system/finjan-hub.service.d/tailnet.conf
+check "hub needs the firewall" \
+    grep -qx 'Requires=finjan-firewall.service' /etc/systemd/system/finjan-hub.service.d/tailnet.conf
+check "the hub's unit with the drop-in passes systemd-analyze verify" \
+    systemd-analyze verify /etc/systemd/system/finjan-hub.service /etc/systemd/system/finjan-firewall.service
+check "firewall starts on boot" test -L /etc/systemd/system/sysinit.target.wants/finjan-firewall.service
+check "firewall is written for port 8000" grep -q 'tcp dport 8000 counter drop' /etc/finjan/firewall.nft
+check "firewall loads" nft -f /etc/finjan/firewall.nft
+check "firewall loads again, replacing itself" nft -f /etc/finjan/firewall.nft
+check "one firewall table" test "$(nft list tables | grep -c 'inet finjan')" -eq 1
+check "firewall lets the tailnet in" bash -c 'nft list table inet finjan | grep -q "tailscale0"'
+check "firewall drops the rest" bash -c 'nft list table inet finjan | grep -q "tcp dport 8000 counter packets [0-9]* bytes [0-9]* drop"'
+check "the firewall's own stop works" nft delete table inet finjan
 
 echo "--- second run, with nothing typed"
 echo "FINJAN_MACHINE=simulator" >>/etc/finjan/hub.env
+echo "FINJAN_PORT=8123" >>/etc/finjan/hub.env
 before="$(sha256sum "$SECRETS")"
-/root/finjan/deploy/pi/install.sh </dev/null
+install_with ""
 check "second run keeps the secrets file" test "$(sha256sum "$SECRETS")" = "$before"
+check "second run doesn't use the key again" test "$(up_calls)" -eq 1
+check "the Pi is still on the tailnet" grep -q 'already on the tailnet' "$OUTPUT"
+check "firewall follows FINJAN_PORT" grep -q 'tcp dport 8123 counter drop' /etc/finjan/firewall.nft
+check "the tailnet address has the new port" grep -qF 'http://finjan.example-tailnet.ts.net:8123/' "$OUTPUT"
 check "second run keeps hub.env" grep -qx 'FINJAN_MACHINE=simulator' /etc/finjan/hub.env
 check "hub still installed" /opt/finjan/venv/bin/python -c 'import finjan.main'
 check "hub still starts on boot" test -L /etc/systemd/system/multi-user.target.wants/finjan-hub.service
 
 echo "--- third run, without the screen"
-/root/finjan/deploy/pi/install.sh --no-screen </dev/null
+install_with "" --no-screen
 check "screen no longer starts on boot" \
     bash -c '! test -e /etc/systemd/system/multi-user.target.wants/finjan-screen.service'
 check "hub still starts on boot" test -L /etc/systemd/system/multi-user.target.wants/finjan-hub.service
 
+echo "--- without Tailscale"
+install_with "" --no-screen --no-tailscale
+check "hub is back on this Pi only" test ! -e /etc/systemd/system/finjan-hub.service.d/tailnet.conf
+check "firewall no longer starts on boot" test ! -e /etc/systemd/system/sysinit.target.wants/finjan-firewall.service
+check "firewall unit taken away" test ! -e /etc/systemd/system/finjan-firewall.service
+check "firewall rules taken away" test ! -e /etc/finjan/firewall.nft
+check "hub still starts on boot" test -L /etc/systemd/system/multi-user.target.wants/finjan-hub.service
+check "it says Tailscale is still installed" grep -q 'Tailscale is still installed' "$OUTPUT"
+
+echo "--- logged out, with a spent key"
+echo NeedsLogin >"$MOCK/state"
+touch "$MOCK/refuse"
+status=0
+install_with "" --no-screen || status=$?
+check "installer still finishes" test "$status" -eq 0
+check "it tried the key from the secrets file" test "$(up_calls)" -eq 2
+check "it says the Pi isn't on the tailnet" grep -q "isn't on the tailnet" "$OUTPUT"
+check "hub stays on this Pi only" test ! -e /etc/systemd/system/finjan-hub.service.d/tailnet.conf
+check "the spent key isn't in the output" bash -c "! grep -qF -- '$FAKE_TAILSCALE_KEY' $OUTPUT"
+
+echo "--- back on the tailnet"
+rm -f "$MOCK/refuse"
+install_with "" --no-screen
+check "it used the key again" test "$(up_calls)" -eq 3
+check "hub open to the tailnet again" test -f /etc/systemd/system/finjan-hub.service.d/tailnet.conf
+check "firewall starts on boot again" test -L /etc/systemd/system/sysinit.target.wants/finjan-firewall.service
+check "the key was never on a command line" test ! -e "$MOCK/leaked"
+
 echo "--- a bad secrets file is reported and left alone"
 chmod 644 "$SECRETS"
 status=0
-/root/finjan/deploy/pi/install.sh --no-screen </dev/null || status=$?
+install_with "" --no-screen || status=$?
 check "installer still finishes" test "$status" -eq 0
 check "bad secrets file left as it was" test "$(stat -c %a "$SECRETS")" = 644
+check "the firewall still guards the hub" test -f /etc/systemd/system/finjan-hub.service.d/tailnet.conf
 
 echo "All installer checks passed."
