@@ -1,10 +1,12 @@
-// Tests for the Pi touchscreen's page script (#20), on a small fake page.
+// Tests for the Pi touchscreen's page script (#20, #32), on a small fake page.
 //
 // It loads screen.js against the ids in index.html, with a fake fetch that
-// answers like the hub API, and taps through: pick a recipe, tap Brew, see
-// the result. It checks each tap changes the screen before the hub answers
-// (NFR-19), that Brew sends one idempotency key, and that "Try again" sends
-// the same key again. Every value is fake.
+// answers like the hub API, and taps through: tap your name, pick a recipe or
+// your usual, pass the ready check, see the result. It checks each tap changes
+// the screen before the hub answers (NFR-19), that the usual brews in three
+// taps from "Who's brewing?" for the person who tapped (NFR-17, FR-49), that
+// Brew sends one idempotency key, and that "Try again" sends the same key
+// again. Every value is fake.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -101,6 +103,13 @@ const RECIPES = {
   ],
   last_sync: null,
 };
+const BROTHERS_RECIPES = {
+  recipes: [
+    { id: "b-1", name: "Brother's V60", dripper: "omni", brewable: true, not_brewable_reason: null },
+    { id: "b-2", name: "Brother's tea", dripper: "tea", brewable: true, not_brewable_reason: null },
+  ],
+  last_sync: null,
+};
 const FINISHED = {
   request_id: 4,
   status: "done",
@@ -121,29 +130,81 @@ function jsonAnswer(status, body) {
   return { ok: status < 400, status, json: async () => body };
 }
 
-function hub(onBrew, onReady = () => assert.fail("must not answer"), onRead = onReady) {
+/** Hakim, his brother and the guest, as `GET /profiles` lists them (decision 0017). */
+function makeProfiles({ language = "en", brotherLanguage = "en", hakimsUsual = null } = {}) {
+  const profile = (id, name, role, keeps, lang, usual) => ({
+    id,
+    name,
+    role,
+    admin: role === "owner",
+    keeps_data: keeps,
+    language: lang,
+    usual_recipe_id: usual,
+    favourite_recipe_ids: [],
+    has_xbloom_account: keeps,
+  });
+  return {
+    hakim: profile("hakim", "Hakim", "owner", true, language, hakimsUsual),
+    brother: profile("brother", "Brother", "member", true, brotherLanguage, "b-1"),
+    guest: profile("guest", "Guest", "guest", false, "en", null),
+  };
+}
+
+/**
+ * A fake hub. `onBrew(options, profile)` answers `POST /profiles/{id}/brews`;
+ * `onReady` a queued brew's turn; `onRead` a read of a request; `onCancel` a cancel.
+ */
+function hub(
+  onBrew,
+  onReady = () => assert.fail("must not answer"),
+  onRead = onReady,
+  { saves = true, onCancel = () => assert.fail("must not cancel"), ...who } = {},
+) {
   const calls = [];
+  const profiles = makeProfiles(who);
   const fetch = async (url, options = {}) => {
     calls.push({ url, ...options });
-    if (url === "/api/v1/recipes") return jsonAnswer(200, RECIPES);
+    const method = options.method ?? "GET";
     if (url === "/api/v1/machine") return jsonAnswer(200, { busy: false, firmware_warning: null });
     if (url === "/api/v1/queue") return jsonAnswer(200, { busy: false, running: null, waiting: [] });
     if (url === "/api/v1/brews?limit=1") return jsonAnswer(200, { brews: [] });
-    if (url === "/api/v1/brews" && options.method === "POST") return onBrew(options);
-    if (url.endsWith("/ready") && options.method === "POST") return onReady(url, options);
+    if (url === "/api/v1/profiles") return jsonAnswer(200, { profiles: Object.values(profiles) });
+    const mine = url.match(/^\/api\/v1\/profiles\/(\w+)(\/.*)?$/);
+    if (mine) {
+      const [, id, rest = ""] = mine;
+      const profile = profiles[id];
+      if (!profile) return jsonAnswer(404, { error: { code: "profile_not_found", message: "No." } });
+      if (rest === "" && method === "GET") return jsonAnswer(200, profile);
+      if (rest === "/recipes") return jsonAnswer(200, id === "brother" ? BROTHERS_RECIPES : RECIPES);
+      if (rest === "/brews" && method === "POST") return onBrew(options, id);
+      if (rest.startsWith("/queue/") && method === "DELETE") return onCancel(url, options);
+      if (rest === "/language" && method === "PUT") {
+        if (!saves) return jsonAnswer(500, { error: { code: "internal_error", message: "No." } });
+        profile.language = JSON.parse(options.body).language;
+        return jsonAnswer(200, profile);
+      }
+      if (rest === "/usual" && method === "PUT") {
+        profile.usual_recipe_id = JSON.parse(options.body).recipe_id;
+        return jsonAnswer(200, profile);
+      }
+    }
+    if (url.endsWith("/ready") && method === "POST") return onReady(url, options);
     if (url.startsWith("/api/v1/queue/")) return onRead(url, options);
-    throw new Error(`unexpected call ${url}`);
+    throw new Error(`unexpected call ${method} ${url}`);
   };
-  return { calls, fetch };
+  return { calls, fetch, profiles };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-async function loadScreen(fetch) {
+async function loadScreen(fetch, { intervals = [] } = {}) {
   const page = fakePage();
   globalThis.document = page;
   globalThis.fetch = fetch;
-  globalThis.setInterval = () => 0;
+  globalThis.setInterval = (fn, ms) => {
+    intervals.push({ fn, ms });
+    return intervals.length;
+  };
   // A fresh copy of the script for each test.
   await import(`${new URL("screen.js", SCREEN)}?run=${Math.random()}`);
   await settle();
@@ -159,10 +220,158 @@ function tickAll(page, name = "confirm-ready") {
   for (const item of READY_ITEMS) page.elements.get(`${name}-${item}`).tick();
 }
 
-function recipeButton(page, name) {
-  return page.elements.get("recipes").find((node) => node.tagName === "BUTTON" &&
-    node.children.some((child) => child.textContent === name));
+const hasText = (node, text) =>
+  node.textContent === text || node.children.some((child) => hasText(child, text));
+
+function recipeButton(page, name, list = "recipes") {
+  return page.elements.get(list).find((node) => node.tagName === "BUTTON" && hasText(node, name));
 }
+
+function personButton(page, name) {
+  return page.elements.get("people").find((node) => node.tagName === "BUTTON" && hasText(node, name));
+}
+
+/** Tap a name on "Who's brewing?" and let the person's recipes arrive. */
+async function tapName(page, name = "Hakim") {
+  personButton(page, name).tap();
+  await settle();
+  await settle();
+}
+
+const posts = (fake) => fake.calls.filter((call) => call.method === "POST");
+
+// --- Who's brewing? (#32, FR-49) ------------------------------------------------
+
+test("the Pi opens on Who's brewing?, with a name for each person and none for the guest", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.equal($("who").hidden, false);
+  assert.equal($("home").hidden, true);
+  const names = $("people").children.map((item) => item.children[0].children[0].textContent);
+  assert.deepEqual(names, ["Hakim", "Brother"]);
+  assert.equal($("people").children[0].children[0].className, "button primary person");
+  assert.equal($("no-people").hidden, true);
+});
+
+test("the usual brews in three taps from Who's brewing?, and counts for whoever tapped", async () => {
+  let taps = 0;
+  const fake = hub(async () => jsonAnswer(202, FINISHED));
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  const tap = (button) => {
+    taps += 1;
+    button.tap();
+  };
+
+  tap(personButton(page, "Brother"));
+  // The tap shows his screen before the hub answers (NFR-19).
+  assert.equal($("home").hidden, false);
+  assert.equal($("hello").textContent, "Hello, Brother");
+  await settle();
+  await settle();
+  assert.equal($("no-usual").hidden, true);
+  tap(recipeButton(page, "Brother's V60", "usual"));
+  assert.equal($("confirm").hidden, false);
+  assert.equal($("confirm-name").textContent, "Brother's V60");
+  // The ready check shows the four, with the "It's ready" override (FR-03).
+  for (const item of READY_ITEMS) assert.equal($(`confirm-ready-${item}`).checked, false);
+  assert.equal($("skip-check").textContent, "It's ready");
+  assert.equal($("skip-check").hidden, false);
+  tap($("skip-check"));
+  await settle();
+  await settle();
+
+  assert.equal(taps, 3);
+  const sent = posts(fake);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "/api/v1/profiles/brother/brews");
+  assert.deepEqual(JSON.parse(sent[0].body), {
+    recipe_id: "b-1",
+    ready: { said_by: "person", in_place: [], override: true },
+  });
+  assert.equal(sent[0].headers["Finjan-Surface"], "pi");
+  assert.equal(sent[0].headers["Finjan-AI"], undefined);
+  assert.ok(sent[0].headers["Idempotency-Key"]);
+  assert.equal($("result-title").textContent, "Finished");
+});
+
+test("a person's screen shows only their own recipes, with their usual on top", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, {
+    hakimsUsual: "r-1",
+  }).fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  assert.equal($("recipes").children.length, 2);
+  assert.ok(recipeButton(page, "House omni", "usual"));
+  assert.ok(recipeButton(page, "House omni", "usual").classList.contains("usual-recipe"));
+  assert.equal(recipeButton(page, "Brother's V60"), null);
+
+  $("not-me").tap();
+  assert.equal($("who").hidden, false);
+  await tapName(page, "Brother");
+  assert.ok(recipeButton(page, "Brother's V60"));
+  assert.equal(recipeButton(page, "House omni"), null);
+});
+
+test("with no usual yet, the screen says how to pick one, and one tap makes it", async () => {
+  const fake = hub(() => assert.fail("must not brew"));
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  assert.equal($("usual").children.length, 0);
+  assert.equal($("no-usual").hidden, false);
+
+  recipeButton(page, "House omni").tap();
+  assert.equal($("make-usual").hidden, false);
+  $("make-usual").tap();
+  await settle();
+  const put = fake.calls.find((call) => call.method === "PUT");
+  assert.equal(put.url, "/api/v1/profiles/hakim/usual");
+  assert.deepEqual(JSON.parse(put.body), { recipe_id: "r-1" });
+  assert.equal(put.headers["Finjan-Surface"], "pi");
+  assert.equal($("usual-note").textContent, "Saved as your usual.");
+  assert.equal($("make-usual").hidden, true);
+  $("back").tap();
+  assert.ok(recipeButton(page, "House omni", "usual"));
+  // A recipe that can't brew can't be the usual.
+  recipeButton(page, "Odd one").tap();
+  assert.equal($("make-usual").hidden, true);
+});
+
+test("Done after a finished brew goes back to Who's brewing?", async () => {
+  const fake = hub(async () => jsonAnswer(202, FINISHED));
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  recipeButton(page, "House omni").tap();
+  $("skip-check").tap();
+  await settle();
+  await settle();
+  assert.equal($("done").textContent, "Done");
+  $("done").tap();
+  assert.equal($("who").hidden, false);
+});
+
+test("a person's screens go back to Who's brewing? after a while with no tap", async () => {
+  const intervals = [];
+  const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch, { intervals });
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Brother");
+  recipeButton(page, "Brother's V60").tap();
+  const idle = intervals.find((interval) => interval.ms === 5000).fn;
+  idle();
+  assert.equal($("confirm").hidden, false, "a recent tap keeps the screen up");
+  const realNow = Date.now;
+  Date.now = () => realNow() + 90000;
+  try {
+    idle();
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal($("who").hidden, false);
+});
+
+// --- The brew itself (#20, #28) ---------------------------------------------
 
 test("pick a recipe, tap Brew, see it finish", async () => {
   let answer;
@@ -170,6 +379,7 @@ test("pick a recipe, tap Brew, see it finish", async () => {
   const fake = hub(() => brewAnswered);
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
 
   assert.equal($("recipes").children.length, 2);
   assert.equal($("no-recipes").hidden, true);
@@ -189,11 +399,12 @@ test("pick a recipe, tap Brew, see it finish", async () => {
   assert.equal($("result-title").textContent, "Starting");
   assert.equal($("done").hidden, true);
 
-  const posts = fake.calls.filter((call) => call.method === "POST");
-  assert.equal(posts.length, 1);
-  assert.deepEqual(JSON.parse(posts[0].body), { recipe_id: "r-1", ready: ALL_IN_PLACE });
-  assert.ok(posts[0].headers["Idempotency-Key"]);
-  assert.equal(posts[0].headers["Finjan-Surface"], "pi");
+  const sent = posts(fake);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "/api/v1/profiles/hakim/brews");
+  assert.deepEqual(JSON.parse(sent[0].body), { recipe_id: "r-1", ready: ALL_IN_PLACE });
+  assert.ok(sent[0].headers["Idempotency-Key"]);
+  assert.equal(sent[0].headers["Finjan-Surface"], "pi");
 
   answer(jsonAnswer(202, FINISHED));
   await settle();
@@ -201,12 +412,9 @@ test("pick a recipe, tap Brew, see it finish", async () => {
   assert.equal($("result-title").textContent, "Finished");
   assert.equal($("result-lines").children.length, 2);
   assert.equal($("done").hidden, false);
-
-  $("done").tap();
-  assert.equal($("home").hidden, false);
 });
 
-test("a refusal shows the hub's plain message and is not retried", async () => {
+test("a refusal shows the hub's plain message, is not retried, and goes back to your recipes", async () => {
   const fake = hub(async () =>
     jsonAnswer(409, {
       error: { code: "not_on_standby", message: "Go back to the home screen.", details: [] },
@@ -214,7 +422,8 @@ test("a refusal shows the hub's plain message and is not retried", async () => {
   );
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
-  recipeButton(page, "House omni").tap();
+  await tapName(page, "Brother");
+  recipeButton(page, "Brother's V60").tap();
   tickAll(page);
   $("brew").tap();
   await settle();
@@ -222,7 +431,11 @@ test("a refusal shows the hub's plain message and is not retried", async () => {
   assert.equal($("result-title").textContent, "Go back to the home screen");
   assert.equal($("result-message").textContent, "Go back to the home screen.");
   assert.equal($("retry").hidden, true);
-  assert.equal(fake.calls.filter((call) => call.method === "POST").length, 1);
+  assert.equal(posts(fake).length, 1);
+  assert.equal($("done").textContent, "Back to recipes");
+  $("done").tap();
+  assert.equal($("home").hidden, false);
+  assert.equal($("hello").textContent, "Hello, Brother");
 });
 
 test("when the hub can't be reached, Try again sends the same key", async () => {
@@ -234,6 +447,7 @@ test("when the hub can't be reached, Try again sends the same key", async () => 
   });
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
   tickAll(page);
   $("brew").tap();
@@ -245,128 +459,158 @@ test("when the hub can't be reached, Try again sends the same key", async () => 
   await settle();
   await settle();
   assert.equal($("result-title").textContent, "Finished");
-  const keys = fake.calls
-    .filter((call) => call.method === "POST")
-    .map((call) => call.headers["Idempotency-Key"]);
-  assert.equal(keys.length, 2);
-  assert.equal(keys[0], keys[1]);
+  const sent = posts(fake);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].headers["Idempotency-Key"], sent[1].headers["Idempotency-Key"]);
+  assert.equal(sent[1].url, "/api/v1/profiles/hakim/brews");
 });
 
 test("a recipe that can't brew shows why and has no Brew button", async () => {
   const fake = hub(async () => assert.fail("must not brew"));
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
   recipeButton(page, "Odd one").tap();
   assert.equal($("brew").hidden, true);
+  assert.equal($("skip-check").hidden, true);
   assert.match($("confirm-detail").textContent, /Bad grind\./);
 });
 
-test("skip the check sends an override for this one brew, said by a person", async () => {
+test("It's ready sends an override for this one brew, said by a person", async () => {
   const fake = hub(async () => jsonAnswer(202, FINISHED));
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
   $("confirm-ready-cup").tick();
   $("skip-check").tap();
   await settle();
-  const posts = fake.calls.filter((call) => call.method === "POST");
-  assert.deepEqual(JSON.parse(posts[0].body), {
+  const sent = posts(fake);
+  assert.deepEqual(JSON.parse(sent[0].body), {
     recipe_id: "r-1",
     ready: { said_by: "person", in_place: ["cup"], override: true },
   });
-  assert.equal(posts[0].headers["Finjan-Surface"], "pi");
-  assert.equal(posts[0].headers["Finjan-AI"], undefined);
+  assert.equal(sent[0].headers["Finjan-Surface"], "pi");
+  assert.equal(sent[0].headers["Finjan-AI"], undefined);
 });
 
-test("a queued brew asks the ready check again when its turn comes", async () => {
-  const waiting = { request_id: 7, status: "waiting", position: 1, message: null, brew: null };
-  const asking = {
-    request_id: 7,
-    status: "running",
-    position: 0,
-    message: null,
-    brew: null,
-    ready_check_answer_by: "2026-12-27T08:05:00Z",
+const WAITING = { request_id: 7, status: "waiting", position: 1, message: null, brew: null };
+
+/** setTimeout and clearTimeout that only collect, so a test runs each poll itself. */
+function holdTimers() {
+  const timers = [];
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  globalThis.setTimeout = (fn) => {
+    timers.push(fn);
+    return timers.length;
   };
+  globalThis.clearTimeout = () => {};
+  const restore = () => Object.assign(globalThis, real);
+  return { timers, restore };
+}
+
+test("a queued brew asks the ready check again when its turn comes", async () => {
+  const asking = { ...WAITING, status: "running", position: 0, ready_check_answer_by: "2026-12-27T08:05:00Z" };
   const readyCalls = [];
   const fake = hub(
-    async () => jsonAnswer(202, waiting),
+    async () => jsonAnswer(202, WAITING),
     async (url, options) => {
       readyCalls.push({ url, options });
       return jsonAnswer(200, { ...FINISHED, request_id: 7 });
     },
     async () => jsonAnswer(200, asking),
   );
-  const timers = [];
   const page = await loadScreen(fake.fetch);
-  const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
-  globalThis.setTimeout = (fn) => {
-    timers.push(fn);
-    return timers.length;
-  };
-  globalThis.clearTimeout = () => {};
   const $ = (id) => page.elements.get(id);
-  recipeButton(page, "House omni").tap();
-  tickAll(page);
-  $("brew").tap();
-  await settle();
-  await settle();
-  assert.equal($("result-title").textContent, "Waiting its turn");
+  await tapName(page, "Brother");
+  const { timers, restore } = holdTimers();
+  try {
+    recipeButton(page, "Brother's V60").tap();
+    tickAll(page);
+    $("brew").tap();
+    await settle();
+    await settle();
+    assert.equal($("result-title").textContent, "Waiting its turn");
 
-  // The next read (the newest timer: the poll) finds its turn has come and it asks again.
-  await timers.at(-1)();
-  await settle();
-  assert.equal($("turn").hidden, false);
-  assert.equal($("turn-brew").disabled, true);
-  tickAll(page, "turn-ready");
-  $("turn-brew").tap();
-  await settle();
-  await settle();
-  assert.equal(readyCalls.length, 1);
-  assert.equal(readyCalls[0].url, "/api/v1/queue/7/ready");
-  assert.deepEqual(JSON.parse(readyCalls[0].options.body), ALL_IN_PLACE);
-  assert.equal($("result-title").textContent, "Finished");
-  globalThis.setTimeout = realSetTimeout;
-  globalThis.clearTimeout = realClearTimeout;
+    // The next read (the newest timer: the poll) finds its turn has come and it asks again.
+    await timers.at(-1)();
+    await settle();
+    assert.equal($("turn").hidden, false);
+    assert.equal($("turn-brew").disabled, true);
+    assert.equal($("turn-skip").textContent, "It's ready");
+    tickAll(page, "turn-ready");
+    $("turn-brew").tap();
+    await settle();
+    await settle();
+    assert.equal(readyCalls.length, 1);
+    assert.equal(readyCalls[0].url, "/api/v1/queue/7/ready");
+    assert.deepEqual(JSON.parse(readyCalls[0].options.body), ALL_IN_PLACE);
+    assert.equal($("result-title").textContent, "Finished");
+  } finally {
+    restore();
+  }
 });
 
-// --- Arabic and English (#31) -------------------------------------------------
+test("cancelling a waiting brew cancels it for the person who tapped", async () => {
+  const cancels = [];
+  const fake = hub(
+    async () => jsonAnswer(202, WAITING),
+    () => assert.fail("must not answer"),
+    async () => jsonAnswer(200, WAITING),
+    {
+      onCancel: async (url, options) => {
+        cancels.push({ url, options });
+        return jsonAnswer(200, { ...WAITING, status: "cancelled", position: null, message: "Cancelled." });
+      },
+    },
+  );
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Brother");
+  const { restore } = holdTimers();
+  try {
+    recipeButton(page, "Brother's V60").tap();
+    tickAll(page);
+    $("brew").tap();
+    await settle();
+    await settle();
+    assert.equal($("cancel").hidden, false);
+    $("cancel").tap();
+    await settle();
+    await settle();
+  } finally {
+    restore();
+  }
+  assert.equal(cancels.length, 1);
+  assert.equal(cancels[0].url, "/api/v1/profiles/brother/queue/7");
+  assert.equal(cancels[0].options.headers["Finjan-Surface"], "pi");
+});
 
-/** The hub, with Hakim's profile in `language` and a PUT that saves a new one. */
-function hubWithLanguage(language, saves = true) {
-  const fake = hub(() => assert.fail("must not brew"));
-  const profile = { id: "hakim", name: "Hakim", language };
-  const fetch = async (url, options = {}) => {
-    if (url === "/api/v1/profiles/hakim") {
-      fake.calls.push({ url, ...options });
-      return jsonAnswer(200, profile);
-    }
-    if (url === "/api/v1/profiles/hakim/language" && options.method === "PUT") {
-      fake.calls.push({ url, ...options });
-      if (!saves) return jsonAnswer(500, { error: { code: "internal_error", message: "No." } });
-      profile.language = JSON.parse(options.body).language;
-      return jsonAnswer(200, profile);
-    }
-    return fake.fetch(url, options);
-  };
-  return { calls: fake.calls, fetch };
-}
+// --- Arabic and English (#31), following the person who tapped (#32) -----------
 
 const markedText = (page, key) => page.marked.find((el) => el.dataset.i18n === key).textContent;
 
-test("the Pi opens in its profile's language, and Arabic runs right to left", async () => {
-  const page = await loadScreen(hubWithLanguage("ar").fetch);
+test("the Pi opens in the owner's language, and Arabic runs right to left", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, {
+    language: "ar",
+    brotherLanguage: "ar",
+  }).fetch);
   const $ = (id) => page.elements.get(id);
   await settle();
   assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(markedText(page, "pi.who"), "من سيحضّر؟");
   assert.equal(markedText(page, "pi.pick"), "اختر وصفة");
   assert.equal(markedText(page, "ready.cup"), "كوب تحت المقطّر");
   assert.equal($("brew").textContent, "حضّر");
+  assert.equal($("skip-check").textContent, "الآلة جاهزة");
   assert.equal($("busy").textContent, "الآلة متاحة.");
   // The switch names English, in English.
   assert.equal($("language").textContent, "English");
   assert.equal($("language").lang, "en");
-  // A recipe's own name stays as written; Finjan's words around it are Arabic.
+  // A person's own name and a recipe's own name stay as written.
+  assert.equal(personButton(page, "Hakim").children[0].tagName, "BDI");
+  await tapName(page, "Hakim");
+  assert.equal($("hello").textContent, "مرحبًا، Hakim");
   const button = recipeButton(page, "House omni");
   assert.equal(button.children[0].dir, "auto");
   assert.equal(button.children[1].textContent, "مقطّر Omni");
@@ -374,11 +618,29 @@ test("the Pi opens in its profile's language, and Arabic runs right to left", as
   assert.equal($("confirm-detail").textContent, "لا يمكن تحضير هذه الوصفة. Bad grind.");
 });
 
-test("one tap switches the Pi's language and saves it to the profile", async () => {
-  const fake = hubWithLanguage("en");
-  const page = await loadScreen(fake.fetch);
+test("a name tap shows that person's language, and Who's brewing? keeps it", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, {
+    brotherLanguage: "ar",
+  }).fetch);
   const $ = (id) => page.elements.get(id);
   assert.deepEqual(page.documentElement, { lang: "en", dir: "ltr" });
+  personButton(page, "Brother").tap();
+  // At once, before the hub answers (NFR-19).
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  await settle();
+  await settle();
+  assert.equal($("hello").textContent, "مرحبًا، Brother");
+  $("not-me").tap();
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  await tapName(page, "Hakim");
+  assert.deepEqual(page.documentElement, { lang: "en", dir: "ltr" });
+});
+
+test("one tap switches the language and saves it to the person who tapped", async () => {
+  const fake = hub(() => assert.fail("must not brew"));
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Brother");
   assert.equal($("language").textContent, "العربية");
   assert.equal($("brew").textContent, "Brew");
 
@@ -388,10 +650,11 @@ test("one tap switches the Pi's language and saves it to the profile", async () 
   assert.equal($("brew").textContent, "حضّر");
   await settle();
   const put = fake.calls.find((call) => call.method === "PUT");
-  assert.equal(put.url, "/api/v1/profiles/hakim/language");
+  assert.equal(put.url, "/api/v1/profiles/brother/language");
   assert.deepEqual(JSON.parse(put.body), { language: "ar" });
   assert.equal(put.headers["Finjan-Surface"], "pi");
   assert.equal($("language-note").hidden, true);
+  assert.equal(fake.profiles.hakim.language, "en");
 
   $("language").tap();
   await settle();
@@ -399,13 +662,20 @@ test("one tap switches the Pi's language and saves it to the profile", async () 
   assert.equal(markedText(page, "pi.pick"), "Pick a recipe");
 });
 
+test("before anyone taps their name, the switch changes only the screen", async () => {
+  const fake = hub(() => assert.fail("must not brew"));
+  const page = await loadScreen(fake.fetch);
+  page.elements.get("language").tap();
+  await settle();
+  assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
+  assert.equal(fake.calls.filter((call) => call.method === "PUT").length, 0);
+});
+
 test("a result on screen shows again in the new language", async () => {
-  const fake = hubWithLanguage("en");
-  const brewed = hub(() => jsonAnswer(202, FINISHED));
-  const fetch = async (url, options = {}) =>
-    url === "/api/v1/brews" && options.method === "POST" ? brewed.fetch(url, options) : fake.fetch(url, options);
-  const page = await loadScreen(fetch);
+  const fake = hub(async () => jsonAnswer(202, FINISHED));
+  const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
   tickAll(page);
   $("brew").tap();
@@ -420,8 +690,10 @@ test("a result on screen shows again in the new language", async () => {
 });
 
 test("a language the hub couldn't save says so, and the screen keeps it", async () => {
-  const page = await loadScreen(hubWithLanguage("en", false).fetch);
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, { saves: false });
+  const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
   $("language").tap();
   await settle();
   assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
@@ -453,11 +725,11 @@ const NO_RATINGS = {
 /** The hub, answering the sorted lists too. */
 function sortingHub(base = hub(() => assert.fail("no brew"))) {
   const fetch = async (url, options = {}) => {
-    if (url === "/api/v1/recipes?sort=most_used") {
+    if (url === "/api/v1/profiles/hakim/recipes?sort=most_used") {
       base.calls.push({ url, ...options });
       return jsonAnswer(200, SORTED);
     }
-    if (url === "/api/v1/recipes?sort=rating") return jsonAnswer(200, NO_RATINGS);
+    if (url === "/api/v1/profiles/hakim/recipes?sort=rating") return jsonAnswer(200, NO_RATINGS);
     return base.fetch(url, options);
   };
   return { calls: base.calls, fetch };
@@ -476,6 +748,8 @@ test("a sort button lists the recipes in the hub's order and keeps the choice", 
   const fake = sortingHub();
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
+  // Each person's own list, in their own order (#32, #46).
+  await tapName(page, "Hakim");
   assert.deepEqual(
     $("sort").children.map((button) => button.textContent),
     ["Name", "Favourites", "Rating", "Recent", "Most used"],
@@ -493,7 +767,7 @@ test("a sort button lists the recipes in the hub's order and keeps the choice", 
   const detail = $("recipes").children[0].children[0].children[1].textContent;
   assert.equal(detail, "Omni dripper · Favourite · Brewed 4 times");
   assert.equal(kept.get("finjan.recipeSort"), "most_used");
-  assert.ok(fake.calls.some((call) => call.url === "/api/v1/recipes?sort=most_used"));
+  assert.ok(fake.calls.some((call) => call.url === "/api/v1/profiles/hakim/recipes?sort=most_used"));
   assert.ok(fake.calls.every((call) => !call.method || call.method === "GET"));
 
   // Opened again, the screen starts on the sort it kept.
@@ -509,6 +783,7 @@ test("a sort button lists the recipes in the hub's order and keeps the choice", 
 test("a sort with nothing to go on says so", async () => {
   const page = await loadScreen(sortingHub().fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
   assert.equal($("sort-note").hidden, true);
   sortButton(page, "Rating").tap();
   await settle();
@@ -518,8 +793,10 @@ test("a sort with nothing to go on says so", async () => {
 });
 
 test("in Arabic, the sort buttons, each line and the note read in Arabic", async () => {
-  const page = await loadScreen(sortingHub(hubWithLanguage("ar")).fetch);
+  const base = hub(() => assert.fail("no brew"), undefined, undefined, { language: "ar" });
+  const page = await loadScreen(sortingHub(base).fetch);
   const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
   assert.deepEqual(
     $("sort").children.map((button) => button.textContent),
     ["الاسم", "المفضّلة", "التقييم", "الأحدث", "الأكثر استخدامًا"],

@@ -5,7 +5,8 @@
 // scores and Skip show only after a finished brew; one tap saves the score for
 // that brew, and shows at once; a second tap changes it; Skip sends nothing;
 // a skipped or unsaved rating never holds up the next brew; and the panel reads
-// in Arabic. Every value is fake.
+// in Arabic. Since #32 the Pi brews for the person who tapped their name, and
+// the rating follows the brew. Every value is fake.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -49,6 +50,14 @@ class FakeElement {
   tick() {
     this.checked = true;
     for (const listener of this.listeners.change ?? []) listener({});
+  }
+  find(predicate) {
+    for (const child of this.children) {
+      if (predicate(child)) return child;
+      const inner = child.find?.(predicate);
+      if (inner) return inner;
+    }
+    return null;
   }
 }
 
@@ -107,25 +116,42 @@ const FINISHED_CUP = {
 const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+const PROFILES = [
+  { id: "hakim", name: "Hakim", role: "owner", keeps_data: true, language: "en", usual_recipe_id: null, favourite_recipe_ids: [] },
+  { id: "brother", name: "Brother", role: "member", keeps_data: true, language: "en", usual_recipe_id: null, favourite_recipe_ids: [] },
+  { id: "guest", name: "Guest", role: "guest", keeps_data: false, language: "en", usual_recipe_id: null, favourite_recipe_ids: [] },
+];
+
 function hub({ brew = FINISHED_CUP, onRate = () => json(200, {}) } = {}) {
   const calls = [];
   const fetch = async (url, options = {}) => {
     const method = options.method ?? "GET";
     calls.push({ url, method, ...options });
-    if (url === "/api/v1/recipes") return json(200, RECIPES);
     if (url === "/api/v1/machine") return json(200, { busy: false, firmware_warning: null });
     if (url === "/api/v1/queue") return json(200, { busy: false, running: null, waiting: [] });
     if (url === "/api/v1/brews?limit=1") return json(200, { brews: [] });
-    if (url === "/api/v1/profiles/hakim") return json(200, { id: "hakim", language: "en" });
-    if (url === "/api/v1/profiles/hakim/language") return json(200, {});
-    if (url === "/api/v1/brews" && method === "POST") return json(202, done(brew));
+    if (url === "/api/v1/profiles") return json(200, { profiles: PROFILES });
     if (url.endsWith("/rating") && method === "PUT") return onRate(url, options);
+    const mine = url.match(/^\/api\/v1\/profiles\/(\w+)(\/[^?]*)?/);
+    if (mine) {
+      const [, id, rest = ""] = mine;
+      const profile = PROFILES.find((one) => one.id === id);
+      if (rest === "" && method === "GET") return json(200, profile);
+      if (rest === "/recipes") return json(200, RECIPES);
+      if (rest === "/language" && method === "PUT") return json(200, profile);
+      if (rest === "/brews" && method === "POST") return json(202, done({ ...brew, profile: id }));
+    }
     throw new Error(`unexpected call ${method} ${url}`);
   };
   return { calls, fetch };
 }
 
-async function brewToTheEnd(fake) {
+const hasText = (node, text) =>
+  node.textContent === text || node.children.some((child) => hasText(child, text));
+const button = (page, list, name) =>
+  page.elements.get(list).find((node) => node.tagName === "BUTTON" && hasText(node, name));
+
+async function brewToTheEnd(fake, person = "Hakim") {
   const page = fakePage();
   globalThis.document = page;
   globalThis.fetch = fake.fetch;
@@ -135,12 +161,22 @@ async function brewToTheEnd(fake) {
   await settle();
   const $ = (id) => page.elements.get(id);
   assert.equal($("rating").hidden, true, "no rating before a brew");
-  $("recipes").children[0].children[0].tap();
+  await brewAgain(page, person);
+  return { $, page };
+}
+
+async function brewAgain(page, person = "Hakim") {
+  const $ = (id) => page.elements.get(id);
+  if (!$("who").hidden) {
+    button(page, "people", person).tap();
+    await settle();
+    await settle();
+  }
+  button(page, "recipes", "House omni").tap();
   for (const item of READY_ITEMS) $(`confirm-ready-${item}`).tick();
   $("brew").tap();
   await settle();
   await settle();
-  return { $, page };
 }
 
 const scores = ($) => $("rating-scores").children;
@@ -222,19 +258,29 @@ test("Skip hides the scores and sends nothing", async () => {
 
 test("a skipped rating doesn't hold up the next brew", async () => {
   const fake = hub();
-  const { $ } = await brewToTheEnd(fake);
+  const { $, page } = await brewToTheEnd(fake);
   $("rating-skip").tap();
   $("done").tap();
-  assert.equal($("home").hidden, false);
-  $("recipes").children[0].children[0].tap();
-  for (const item of READY_ITEMS) $(`confirm-ready-${item}`).tick();
-  $("brew").tap();
+  // A finished brew goes back to "Who's brewing?" (#32), with no rating left on screen.
+  assert.equal($("who").hidden, false);
+  assert.equal($("rating").hidden, true);
+  await brewAgain(page);
   // The next brew is asked for at once, and its cup is offered again once it finishes.
-  assert.equal(fake.calls.filter((call) => call.url === "/api/v1/brews" && call.method === "POST").length, 2);
-  await settle();
-  await settle();
+  const brews = fake.calls.filter((call) => call.url === "/api/v1/profiles/hakim/brews");
+  assert.equal(brews.length, 2);
   assert.equal($("rating").hidden, false);
   assert.equal(ratings(fake).length, 0);
+});
+
+test("the brother's cup is rated for the brew, which is his", async () => {
+  const fake = hub();
+  const { $ } = await brewToTheEnd(fake, "Brother");
+  assert.equal($("rating").hidden, false);
+  scores($)[2].tap();
+  const [put] = ratings(fake);
+  // The route names only the brew: the hub rates it for the brew's own profile.
+  assert.equal(put.url, "/api/v1/brews/41/rating");
+  assert.deepEqual(JSON.parse(put.body), { score: 3 });
 });
 
 test("a rating the hub couldn't save says so, and a tap tries again", async () => {

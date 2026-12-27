@@ -13,8 +13,9 @@ from collections.abc import Iterator, Mapping
 from datetime import timedelta
 
 import pytest
+from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, inspect
 from sqlalchemy.orm import Session
 
 from finjan.api.app import API_PREFIX, PHONE_COOKIE, SURFACE_HEADER, create_app
@@ -34,7 +35,8 @@ from finjan.core.machine import NoMachineDriver
 from finjan.core.profiles import BROTHER, GUEST, HAKIM
 from finjan.core.ratings import get_rating, profile_ratings, rate_brew
 from finjan.core.recipes.sort import NO_RATINGS_NOTE, RecipeSort
-from finjan.core.storage import BrewRow, migrate
+from finjan.core.storage import BrewRow, current_revision, head_revision, migrate
+from finjan.core.storage.database import alembic_config
 from finjan.core.sync import SyncResult, SyncTrigger
 from tests.fake_hub import FROM_PI, PI, READY_BODY, FakeSync, SeededHub, seeded_hub
 from tests.test_recipe_sort import NOW, keep_copies, names
@@ -86,6 +88,17 @@ def hub(db: Engine) -> Hub:
 
 
 # --- Core: what can be rated, and by whom ---------------------------------------
+
+
+def test_migration_0020_adds_and_removes_the_table(engine: Engine) -> None:
+    migrate(engine)
+    assert current_revision(engine) == head_revision() == "0020"
+    assert "cup_ratings" in inspect(engine).get_table_names()
+    config = alembic_config(engine)
+    command.downgrade(config, "0019")
+    assert "cup_ratings" not in inspect(engine).get_table_names()
+    command.upgrade(config, "head")
+    assert "cup_ratings" in inspect(engine).get_table_names()
 
 
 def test_a_finished_cup_is_rated_for_the_brews_own_profile(db: Engine) -> None:

@@ -4,13 +4,13 @@ One row for each rated cup: the brew it came from, that brew's profile and
 recipe, the score from 1 to 5, and when it was given. A second score for the
 same brew replaces the first, so ``brew_id`` is unique.
 
-It follows 0014, the restore test's runs (#49), the newest migration on main when
-this branch was cut. Numbers 0015 to 0019 are left for other tickets' open work;
-if one of them merges first, this migration's ``down_revision`` moves to it, so
-the migrations stay one line.
+It follows 0019, the recipes made in Finjan (#42), the newest migration on main
+when this merged. Numbers 0015 to 0018 are left for other tickets' open work; if
+one of them merges first, this migration's ``down_revision`` moves to it, so the
+migrations stay one line.
 
 Revision ID: 0020
-Revises: 0014
+Revises: 0019
 Create Date: 2026-12-27
 """
 
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0020"
-down_revision: str | None = "0014"
+down_revision: str | None = "0019"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

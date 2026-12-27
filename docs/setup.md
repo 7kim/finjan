@@ -114,6 +114,8 @@ FINJAN_MACHINE=simulator uv run finjan-hub
 
 Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk mode opens the same address on the 5-inch Touch Display 2 (the installer sets that up, see [Installing on the Pi](#installing-on-the-pi)). The screen is touch only and loads nothing from the internet. Its files are in `src/finjan/api/pi_screen/`, with no build step; it calls only API v1.
 
+**Brewing from the Pi (#32).** The screen opens on **Who's brewing?**. Tap your name, so the brew counts for you, then your usual on top of your recipes, then **It's ready** (or tick beans, filter, water and cup and tap **Brew**). That's three taps for the usual. To pick your usual, tap one of your recipes and **Make this my usual**. After a finished brew, **Done** goes back to the names, and so does 90 seconds with no tap. See [decision 0032](decisions/0032-pi-brew-flow.md).
+
 Its scripts have their own tests, run with Node 22 or later:
 
 ```sh
@@ -212,7 +214,7 @@ The app's home shows your usual with a **Brew** button (#34, decision 0030). The
 2. If the machine is busy, the app says your brew's place in the queue. Keep the app open: when its turn comes, it asks the ready check again, since the cup and filter of the brew before it may still be in.
 3. The app says when the machine has started, and when your coffee is ready.
 
-**Picking your usual:** until the Pi brew flow (#32) adds a screen for it, pick it from a terminal on the Pi. List your recipes, then set one by its `id`:
+**Picking your usual:** on the Pi, tap your name, then one of your recipes, then **Make this my usual** (#32). From a terminal on the Pi it also works: list your recipes, then set one by its `id`:
 
 ```sh
 curl -s http://127.0.0.1:8000/api/v1/profiles/hakim/recipes

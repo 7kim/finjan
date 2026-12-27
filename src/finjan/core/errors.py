@@ -9,6 +9,7 @@ A code never changes once it is released: a surface or a script may act on
 it. Add a new code rather than reuse one for something else.
 """
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 
@@ -101,19 +102,36 @@ class ErrorCode(StrEnum):
     """Something unexpected went wrong in the hub. The details are in its log."""
 
 
+@dataclass(frozen=True)
+class FieldProblem:
+    """One field of what a person sent that is wrong, so a screen can show it there (#42)."""
+
+    field: str
+    """Where the field is, such as ``dose_g`` or ``pours.0.water_ml`` (pours count from 0)."""
+    message: str
+    """What is wrong with it, in plain words."""
+
+
 class CoreError(Exception):
     """A problem a core action reports to a person.
 
     ``str(error)`` and :attr:`message` are the plain message. :attr:`details`
-    are extra lines, such as each limit a recipe failed.
+    are extra lines, such as each limit a recipe failed. :attr:`fields` names
+    the field each problem is in, where there is one (#42).
     """
 
     code: ErrorCode
     """Set on each subclass; :class:`BrewNotStartedError` sets it per error."""
 
-    def __init__(self, message: str, details: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        message: str,
+        details: tuple[str, ...] = (),
+        fields: tuple[FieldProblem, ...] = (),
+    ) -> None:
         self.message = message
         self.details = details
+        self.fields = fields
         super().__init__(message)
 
 
@@ -352,6 +370,18 @@ class PiOnlyError(CoreError):
     def __init__(self) -> None:
         super().__init__(
             "Only the Pi itself can do this. Use the Phones page on the Pi's touchscreen."
+        )
+
+
+class NameTapOnlyOnThePiError(PiOnlyError):
+    """A brew or cancel for a named profile came from somewhere other than the Pi's
+    touchscreen (#32, FR-49). Only a person tapping their name there picks the profile."""
+
+    def __init__(self) -> None:
+        CoreError.__init__(
+            self,
+            "Only a person who taps their name on the Pi's touchscreen can brew or cancel "
+            "for a profile this way.",
         )
 
 

@@ -22,6 +22,26 @@ export const STATUS_MS = 3000;
 /** How long the screen waits for the hub to answer a brew request, in ms. */
 export const START_TIMEOUT_MS = 20000;
 
+/**
+ * How long a person's own screens stay up with no tap before the Pi goes back to
+ * "Who's brewing?", in ms (#32), so the next person never brews as the last one.
+ */
+export const IDLE_MS = 90000;
+
+/**
+ * The people who tap their name on the Pi (#32, FR-49), in the hub's order: every
+ * profile that keeps its own history. The guest is left to guest mode (#38, Q-03).
+ */
+export function people(profiles) {
+  return (profiles ?? []).filter((profile) => profile.keeps_data && profile.role !== "guest");
+}
+
+/** The person's usual, from their own recipes, or null when there is none to show. */
+export function usualRecipe(person, recipes) {
+  if (!person || !person.usual_recipe_id) return null;
+  return recipes.find((recipe) => recipe.id === person.usual_recipe_id) ?? null;
+}
+
 // The title key for each error code a brew or sync request can answer with.
 const START_ERROR_TITLES = {
   not_on_standby: "title.not_on_standby",

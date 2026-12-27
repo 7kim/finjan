@@ -33,6 +33,7 @@ from finjan.core.errors import (
     InvalidActivitySourceError,
     LowWaterError,
     MachineHeldError,
+    NameTapOnlyOnThePiError,
     NoMachineError,
     NotOnStandbyError,
     NotOverTailscaleError,
@@ -52,6 +53,7 @@ from finjan.core.errors import (
 )
 from finjan.core.hub import Hub
 from finjan.core.machine import DriverMachineStatus, MachineStatus, NoMachineDriver
+from finjan.core.made_recipes import MadeRecipeNotFoundError
 from finjan.core.recipes import (
     CheckPoint,
     DripperType,
@@ -95,6 +97,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (REFUSED, ErrorCode.RECIPE_OUTSIDE_LIMITS, 422),
     (RecipeNotBrewableError("Odd one", "grind is 12.5"), ErrorCode.RECIPE_NOT_BREWABLE, 409),
     (LocalRecipeNotFoundError("There is no local copy."), ErrorCode.RECIPE_NOT_FOUND, 404),
+    (MadeRecipeNotFoundError("hakim", 4), ErrorCode.RECIPE_NOT_FOUND, 404),
     (NotOnStandbyError(), ErrorCode.NOT_ON_STANDBY, 409),
     (MachineHeldError(), ErrorCode.MACHINE_HELD, 409),
     (LowWaterError(320.0), ErrorCode.LOW_WATER, 409),
@@ -128,6 +131,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (SignInCodeWrongError("hakim"), ErrorCode.SIGN_IN_CODE_WRONG, 403),
     (PhoneNotFoundError(7), ErrorCode.PHONE_NOT_FOUND, 404),
     (PiOnlyError(), ErrorCode.PI_ONLY, 403),
+    (NameTapOnlyOnThePiError(), ErrorCode.PI_ONLY, 403),
     (NotOverTailscaleError(), ErrorCode.NOT_OVER_TAILSCALE, 403),
     (NoUsualError("Hakim"), ErrorCode.NO_USUAL, 409),
     (BrewNotRateableError(7, started=True), ErrorCode.BREW_NOT_RATEABLE, 409),

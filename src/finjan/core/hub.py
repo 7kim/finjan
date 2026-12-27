@@ -20,12 +20,17 @@ request's turn, so no surface or AI can skip it. A person answers it when
 asking for a brew, and again when a queued brew's turn comes; an override for
 one brew is taken only from a person on the Pi or their iPhone.
 
+On the Pi (#32), a person taps their name before brewing, so the brew and its
+log entry count for them; only the Pi's touchscreen may name the profile.
+
 Phones (#30) sign in once to one profile, with a code made on the Pi, so the
 iPhone web app knows whose phone it is (decision 0026). A signed-in phone
 brews its profile's usual in one tap (#34, decision 0030): the profile comes
 from the phone, never from the request, so the brew counts for that phone's
 person.
 
+Recipes made in Finjan (#42, decision 0033) belong to the profile that made
+them, and every save runs the limits check first (NFR-01).
 After a brew, its person rates the cup from 1 to 5 in one tap, or skips (#55,
 decision 0034). The score belongs to the brew's own profile, and feeds that
 profile's rating sort; a skip writes nothing and never holds up the next brew.
@@ -93,6 +98,7 @@ from finjan.core.errors import (
     CoreError,
     ErrorCode,
     IdempotencyKeyReusedError,
+    NameTapOnlyOnThePiError,
     NoMachineError,
     NotYourBrewError,
     NoUsualError,
@@ -102,6 +108,13 @@ from finjan.core.errors import (
     SyncFailedError,
 )
 from finjan.core.machine import MachineStatus, MachineStatusSource
+from finjan.core.made_recipes import (
+    MadeRecipe,
+    change_recipe,
+    get_made_recipe,
+    list_made_recipes,
+    make_recipe,
+)
 from finjan.core.phones import (
     Phone,
     PhoneSignIn,
@@ -129,6 +142,7 @@ from finjan.core.profiles import (
 )
 from finjan.core.ratings import CupRating, profile_ratings, rate_brew
 from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
+from finjan.core.recipes import Recipe, RecipeSource, check_before_save
 from finjan.core.recipes.sort import (
     RecipeSort,
     RecipeStats,
@@ -493,6 +507,39 @@ class Hub:
             logged.recipe_id = view.request.account_recipe_id
             return view
 
+    # --- The Pi's name tap (#32, FR-49) -------------------------------------
+
+    async def start_brew_at_the_pi(
+        self,
+        profile: str,
+        recipe_id: str,
+        key: str,
+        *,
+        source: ActivitySource,
+        ready: ReadyAnswer | None = None,
+    ) -> StartedBrewRequest:
+        """Brew for the person who tapped their name on the Pi (#32, FR-49).
+
+        The same as :meth:`start_brew`, with the queue, the ready check, history
+        and the log, for ``profile`` instead of Hakim: the cup counts for them.
+        Only the Pi's touchscreen may name the profile like this, since the
+        hub can't see who tapped. From any other surface it raises
+        :class:`~finjan.core.errors.NameTapOnlyOnThePiError` and asks for nothing.
+        """
+        _require_the_pi_screen(source)
+        return await self.start_brew(recipe_id, key, profile, source=source, ready=ready)
+
+    def cancel_brew_request_at_the_pi(
+        self, request_id: int, profile: str, *, source: ActivitySource
+    ) -> BrewRequestView:
+        """Cancel a waiting brew for the person who tapped their name on the Pi (#32).
+
+        Only that profile's own request, and only from the Pi's touchscreen,
+        as for :meth:`start_brew_at_the_pi`.
+        """
+        _require_the_pi_screen(source)
+        return self.cancel_brew_request(request_id, profile, source=source)
+
     async def answer_ready_check(
         self, request_id: int, answer: ReadyAnswer, *, source: ActivitySource
     ) -> BrewRequestView:
@@ -629,6 +676,52 @@ class Hub:
             ActivityAction.LANGUAGE_SET, source, profile_id, _Logged(detail=language.value)
         ):
             return set_language(self._engine, profile_id, language)
+
+    # --- Recipes made in Finjan (#42) ---------------------------------------
+
+    def made_recipes(self, profile_id: str) -> list[MadeRecipe]:
+        """Every recipe the profile made in Finjan, by name. The guest keeps none."""
+        return list_made_recipes(self._engine, profile_id)
+
+    def made_recipe(self, profile_id: str, recipe_id: int) -> MadeRecipe:
+        """One recipe the profile made. Another profile's reads as not found."""
+        return get_made_recipe(self._engine, profile_id, recipe_id)
+
+    def make_recipe(self, profile_id: str, recipe: Recipe, *, source: ActivitySource) -> MadeRecipe:
+        """Save a new recipe for the profile, once it passes the limits check (NFR-01).
+
+        Raises the profile's errors (not found, the guest) first, then
+        ``RecipeRefusedError`` naming each field outside the limits. Nothing is
+        saved then. Either way, the log gets one entry.
+        """
+        with self._logged(
+            ActivityAction.RECIPE_MADE, source, profile_id, _Logged(detail=recipe.name)
+        ) as logged:
+            require_profile_with_data(self._engine, profile_id)
+            checked = check_before_save(recipe, _recipe_source(source))
+            made = make_recipe(self._engine, profile_id, checked, clock=self._clock)
+            logged.detail = _made_detail(made)
+            return made
+
+    def change_recipe(
+        self, profile_id: str, recipe_id: int, recipe: Recipe, *, source: ActivitySource
+    ) -> MadeRecipe:
+        """Save a change to one of the profile's own recipes, once it passes the limits check.
+
+        Raises the profile's errors, the recipe's (not one this profile made),
+        then ``RecipeRefusedError``. The recipe is unchanged then.
+        """
+        with self._logged(
+            ActivityAction.RECIPE_CHANGED,
+            source,
+            profile_id,
+            _Logged(detail=f"#{recipe_id} {recipe.name}"),
+        ) as logged:
+            get_made_recipe(self._engine, profile_id, recipe_id)
+            checked = check_before_save(recipe, _recipe_source(source))
+            made = change_recipe(self._engine, profile_id, recipe_id, checked, clock=self._clock)
+            logged.detail = _made_detail(made)
+            return made
 
     def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
         """One profile's brew history, newest first. The guest keeps none (Q-03)."""
@@ -976,6 +1069,12 @@ class Hub:
         raise RuntimeError(msg)  # pragma: no cover
 
 
+def _require_the_pi_screen(source: ActivitySource) -> None:
+    """Only the Pi's touchscreen names the profile a brew is for (#32)."""
+    if source.surface is not Surface.PI:
+        raise NameTapOnlyOnThePiError
+
+
 def _ready_gate(queue: BrewQueue | None) -> ReadyGate | None:
     """The queue's ready check. A queue whose brew action skips it can't brew for the hub."""
     if queue is None:
@@ -985,6 +1084,27 @@ def _ready_gate(queue: BrewQueue | None) -> ReadyGate | None:
         msg = "The hub's brew queue must run the hub's ready check (#28): use brew_queue()."
         raise TypeError(msg)
     return check
+
+
+_RECIPE_SOURCES: dict[Surface, RecipeSource] = {
+    Surface.PI: RecipeSource.BUTTON,
+    Surface.IPHONE: RecipeSource.BUTTON,
+    Surface.SCHEDULE: RecipeSource.BUTTON,
+    Surface.GAHWAJI: RecipeSource.AI,
+    Surface.ALEXA: RecipeSource.AI,
+    Surface.MCP: RecipeSource.MCP,
+    Surface.WIDGET: RecipeSource.MCP,
+}
+
+
+def _recipe_source(source: ActivitySource) -> RecipeSource:
+    """Where a recipe came from, for the limits check: a person's buttons, an AI or MCP."""
+    return _RECIPE_SOURCES[source.surface]
+
+
+def _made_detail(made: MadeRecipe) -> str:
+    """The log entry's detail for a recipe made in Finjan: its id and its name."""
+    return f"#{made.id} {made.name}"
 
 
 def _phone_detail(phone: Phone) -> str:
