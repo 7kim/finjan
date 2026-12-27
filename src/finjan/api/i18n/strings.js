@@ -84,6 +84,12 @@ export const STRINGS = {
       one: "The machine is busy. {count} more brew is waiting.",
       other: "The machine is busy. {count} more brews are waiting.",
     },
+    // Who is brewing, and each waiting request's place (#33, FR-02).
+    "queue.guest": "Guest",
+    "busy.brewing_for": "The machine is brewing for {name}.",
+    "busy.queue": "Waiting: {list}.",
+    "busy.queue_place": "{position}. {name}",
+    "busy.queue_separator": ", ",
 
     // What the screen shows for each brew and request.
     "view.starting": "Starting",
@@ -311,6 +317,11 @@ export const STRINGS = {
     "busy.free": "الآلة متاحة.",
     "busy.brewing": "الآلة مشغولة بتحضير.",
     "busy.waiting": "الآلة مشغولة. في الانتظار: {count}.",
+    "queue.guest": "ضيف",
+    "busy.brewing_for": "الآلة تحضّر الآن لـ {name}.",
+    "busy.queue": "في الانتظار: {list}.",
+    "busy.queue_place": "الدور {position}: {name}",
+    "busy.queue_separator": "، ",
 
     // What the screen shows for each brew and request.
     "view.starting": "جارٍ البدء",
@@ -521,6 +532,38 @@ export function t(language, key, params = {}) {
 export function hubText(language, key, english, params = {}) {
   if (pickLanguage(language) === "en" && typeof english === "string" && english) return english;
   return t(language, has(key) ? key : "view.error", params);
+}
+
+/**
+ * How the queue names who a brew request is for (#33): the guest as Guest in
+ * the screen's language, anyone else by their profile's name. Null with no one.
+ */
+export function queueName(person, language = DEFAULT_LANGUAGE) {
+  if (!person) return null;
+  return person.guest ? t(language, "queue.guest") : person.name;
+}
+
+/**
+ * Whose brew is running and who waits, each with their place, from the hub's
+ * queue (#33, FR-02), such as "The machine is brewing for Hakim. Waiting: 1.
+ * Guest." Null when the queue names no running brew, such as a brew started at
+ * the machine itself.
+ */
+export function queueLine(queue, language = DEFAULT_LANGUAGE) {
+  const name = queueName(queue?.running?.who, language);
+  if (!name) return null;
+  const brewing = t(language, "busy.brewing_for", { name });
+  const waiting = Array.isArray(queue.waiting) ? queue.waiting.filter((request) => request.who) : [];
+  if (waiting.length === 0) return brewing;
+  const list = waiting
+    .map((request) =>
+      t(language, "busy.queue_place", {
+        position: request.position,
+        name: queueName(request.who, language),
+      }),
+    )
+    .join(t(language, "busy.queue_separator"));
+  return `${brewing} ${t(language, "busy.queue", { list })}`;
 }
 
 /** A number with at most one decimal, in Western digits in both languages. */

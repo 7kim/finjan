@@ -30,6 +30,7 @@ from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
+from finjan.core.hub import QueuePerson as CoreQueuePerson
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
@@ -476,6 +477,23 @@ class BrewHistory(ApiModel):
     brews: list[Brew]
 
 
+class QueuePerson(ApiModel):
+    """Who a brew request is for, as every surface shows it in the queue (#33, FR-02)."""
+
+    profile: str = Field(description="The profile's id.")
+    name: str = Field(
+        description="The profile's name, or `Guest` for the guest: a guest's brew never "
+        "shows a person's name."
+    )
+    guest: bool = Field(
+        description="True for the guest, so a screen can say Guest in its own language."
+    )
+
+    @classmethod
+    def from_core(cls, person: CoreQueuePerson) -> Self:
+        return cls(profile=person.profile_id, name=person.name, guest=person.guest)
+
+
 class BrewRequest(ApiModel):
     """One brew request in the queue, and its brew once its turn came."""
 
@@ -504,6 +522,11 @@ class BrewRequest(ApiModel):
         "check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the "
         "brew doesn't start. `null` otherwise."
     )
+    who: QueuePerson = Field(description="Who asked, as the queue shows them (#33).")
+    brewing_now: QueuePerson | None = Field(
+        description="While the request waits: whose brew has the machine now (#33). `null` "
+        "otherwise, and while the machine is busy with a brew started at the machine."
+    )
 
     @classmethod
     def from_core(cls, view: BrewRequestView) -> Self:
@@ -520,6 +543,10 @@ class BrewRequest(ApiModel):
             ready_check_answer_by=(
                 None if view.ready_check_answer_by is None else _utc(view.ready_check_answer_by)
             ),
+            who=QueuePerson.from_core(view.who),
+            brewing_now=(
+                None if view.brewing_now is None else QueuePerson.from_core(view.brewing_now)
+            ),
         )
 
 
@@ -527,8 +554,13 @@ class BrewQueueState(ApiModel):
     """The machine's busy state and the brew queue."""
 
     busy: bool = Field(description="True while a brew has the machine, its checks included.")
-    running: BrewRequest | None = Field(description="The request whose turn it is.")
-    waiting: list[BrewRequest] = Field(description="The requests behind it, first come first.")
+    running: BrewRequest | None = Field(
+        description="The request whose turn it is, with `who` it is for (#33)."
+    )
+    waiting: list[BrewRequest] = Field(
+        description="The requests behind it, first come first, each with its `position` "
+        "(1 is next) and `who` it is for (#33)."
+    )
 
     @classmethod
     def from_core(cls, view: QueueView) -> Self:

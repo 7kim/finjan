@@ -20,6 +20,8 @@ import {
   hubText,
   otherLanguage,
   pickLanguage,
+  queueLine,
+  queueName,
   t,
 } from "../../src/finjan/api/i18n/strings.js";
 import * as pi from "../../src/finjan/api/pi_screen/logic.js";
@@ -280,4 +282,18 @@ test("a phone starts in its own language, then follows its profile", () => {
   assert.equal(phone.phoneLanguage(undefined), "en");
   assert.equal(phone.profileLanguage({ profile: { language: "ar" } }), "ar");
   assert.equal(phone.profileLanguage({ profile: {} }, "ar"), "ar");
+});
+
+test("the queue names the guest as Guest in each language, and anyone else by name (#33)", () => {
+  assert.equal(queueName({ name: "Guest", guest: true }, "en"), "Guest");
+  assert.equal(queueName({ name: "Guest", guest: true }, "ar"), "ضيف");
+  assert.equal(queueName({ name: "Hakim", guest: false }, "ar"), "Hakim");
+  assert.equal(queueName(null), null);
+  assert.equal(queueLine({ busy: true, running: null, waiting: [] }), null);
+  // Every word of the line is Arabic, apart from the guest's: none here.
+  const line = queueLine(
+    { busy: true, running: { who: { name: "Guest", guest: true } }, waiting: [] },
+    "ar",
+  );
+  noEnglish(line, "queue line");
 });

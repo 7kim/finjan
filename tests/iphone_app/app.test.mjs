@@ -104,8 +104,8 @@ function hub(routes) {
 
 let lastPage = null;
 
-async function load(fetch) {
-  const page = fakePage();
+async function load(fetch, extra = {}) {
+  const page = Object.assign(fakePage(), extra);
   lastPage = page;
   globalThis.document = page;
   globalThis.fetch = fetch;
@@ -117,7 +117,11 @@ async function load(fetch) {
 
 const VIEWS = ["loading", "signin", "home", "check", "progress", "problem"];
 const shown = (els) => VIEWS.filter((id) => !els.get(id).hidden);
-const MACHINE = { "GET /api/v1/machine": () => answer(200, { connected: true, busy: false }) };
+const FREE_QUEUE = { busy: false, running: null, waiting: [] };
+const MACHINE = {
+  "GET /api/v1/machine": () => answer(200, { connected: true, busy: false }),
+  "GET /api/v1/queue": () => answer(200, FREE_QUEUE),
+};
 
 test("a signed-in phone opens on its own profile, with no picker", async () => {
   const { calls, fetch } = hub({ "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE), ...MACHINE });
@@ -626,4 +630,62 @@ test("when the recipes can't be read, the rest of the home screen still shows", 
   assert.equal(els.get("recipes-message").hidden, false);
   assert.equal(els.get("recipes-message").textContent,
     "Finjan couldn't read your recipes just now.");
+});
+
+// --- Who is brewing and each place in the queue (#33) -----------------------
+
+const person = (profile, name, guest = false) => ({ profile, name, guest });
+const BUSY_QUEUE = {
+  busy: true,
+  running: { request_id: 7, status: "running", position: 0, who: person("brother", "Omar") },
+  waiting: [
+    { request_id: 8, status: "waiting", position: 1, who: person("guest", "Guest", true) },
+    { request_id: 9, status: "waiting", position: 2, who: person("hakim", "Hakim") },
+  ],
+};
+
+test("home names whose brew is running and each waiting request's place", async () => {
+  const { fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE),
+    "GET /api/v1/machine": () => answer(200, { connected: true, busy: true }),
+    "GET /api/v1/queue": () => answer(200, BUSY_QUEUE),
+  });
+  const els = await load(fetch);
+  assert.equal(
+    els.get("machine").textContent,
+    "The machine is brewing for Omar. Waiting: 1. Guest, 2. Hakim.",
+  );
+  els.get("language").fire("click");
+  await settle();
+  assert.equal(
+    els.get("machine").textContent,
+    "الآلة تحضّر الآن لـ Omar. في الانتظار: الدور 1: ضيف، الدور 2: Hakim.",
+  );
+});
+
+test("home reads the queue again while the app is on screen, and not in a pocket", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let busy = false;
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, HAKIMS_PHONE),
+    "GET /api/v1/machine": () => answer(200, { connected: true, busy }),
+    "GET /api/v1/queue": () => answer(200, busy ? BUSY_QUEUE : FREE_QUEUE),
+  });
+  const page = { visibilityState: "visible" };
+  const els = await load(fetch, page);
+  assert.equal(els.get("machine").textContent, "The machine is ready.");
+  busy = true;
+  t.mock.timers.tick(3000);
+  await settle();
+  await settle();
+  assert.match(els.get("machine").textContent, /brewing for Omar/);
+  const reads = () => calls.filter((call) => call.url === "/api/v1/queue").length;
+  assert.equal(reads(), 2);
+  lastPage.visibilityState = "hidden";
+  t.mock.timers.tick(3000);
+  await settle();
+  await settle();
+  t.mock.timers.tick(3000);
+  await settle();
+  assert.equal(reads(), 3, "one more read was already due, then none while hidden");
 });

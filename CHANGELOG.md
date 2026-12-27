@@ -7,6 +7,9 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Who is brewing and each place in the queue on every surface (FR-02, #33): each brew request in `GET /api/v1/queue`, `GET /api/v1/queue/{request_id}` and the brew routes now has `who` (`profile`, `name`, `guest`), and a waiting one has `brewing_now`, whose brew has the machine. A guest's brew always shows as Guest.
+- The Pi's busy line and the iPhone's home name whose brew is running and each waiting request's place, such as "The machine is brewing for Hakim. Waiting: 1. Brother, 2. Guest.", in English and Arabic; a waiting brew's screen says whose brew is running now. The iPhone's home reads it again every 3 seconds while the app is on screen. Decision 0035 (#33).
+
 - Pi brew flow (FR-49, NFR-17, #32): the Pi touchscreen opens on **Who's brewing?**. A person taps their name, then their usual, then **It's ready**, and the brew, its history and its activity log entry count for them: three taps from the names. Each person sees only their own recipes, with their usual on top, and the screen follows their language.
 - `POST /api/v1/profiles/{profile_id}/brews` and `DELETE /api/v1/profiles/{profile_id}/queue/{request_id}`, for the Pi's own touchscreen only; from anywhere else they answer `pi_only` (#32).
 - **Make this my usual** on the Pi's recipe screen, and the Pi's ready check override now reads **It's ready**. The Pi goes back to the names after a finished brew and after 90 seconds with no tap. Decision 0032 (#32).

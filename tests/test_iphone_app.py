@@ -184,12 +184,14 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
     called = set(re.findall(r'call\(\s*[`"](/[a-z/-]+)', script))
     # "/profiles/" is followed by the phone's own profile, to save its language (#31).
     # "/queue/" is followed by the id of the phone's own brew request (#34).
+    # "/queue" alone is the busy state: who is brewing and each place (#33).
     assert called == {
         "/phone",
         "/phone/sign-in",
         "/machine",
         "/profiles/",
         "/phone/usual/brews",
+        "/queue",
         "/queue/",
     }
     queue = set(re.findall(r"call\(\s*`(/queue/[^`]*)`", script))

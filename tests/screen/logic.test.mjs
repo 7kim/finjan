@@ -267,3 +267,34 @@ test("a running request that asks its ready check shows the check, not Starting"
   assert.equal(shown.title, "Your turn: ready check");
   assert.equal(requestView({ status: "running", position: 0, brew: null }).asking, undefined);
 });
+
+// --- Who is brewing and each place in the queue (#33) -----------------------
+
+const who = (profile, name, guest = false) => ({ profile, name, guest });
+
+test("the busy line names whose brew is running and each waiting request's place", () => {
+  const queue = {
+    busy: true,
+    running: { position: 0, who: who("hakim", "Hakim") },
+    waiting: [
+      { position: 1, who: who("brother", "Omar") },
+      { position: 2, who: who("guest", "Guest", true) },
+    ],
+  };
+  assert.deepEqual(busyView({ busy: true }, queue), {
+    busy: true,
+    text: "The machine is brewing for Hakim. Waiting: 1. Omar, 2. Guest.",
+  });
+  assert.equal(busyView({ busy: true }, queue, "ar").text,
+    "الآلة تحضّر الآن لـ Hakim. في الانتظار: الدور 1: Omar، الدور 2: ضيف.");
+  assert.equal(busyView(null, { ...queue, waiting: [] }).text, "The machine is brewing for Hakim.");
+  const guest = { busy: true, running: { position: 0, who: who("guest", "Guest", true) }, waiting: [] };
+  assert.equal(busyView(null, guest).text, "The machine is brewing for Guest.");
+  assert.equal(busyView(null, guest, "ar").text, "الآلة تحضّر الآن لـ ضيف.");
+});
+
+test("a waiting request on the Pi says whose brew is running now", () => {
+  const waiting = request({ status: "waiting", position: 1, brewing_now: who("brother", "Omar") });
+  assert.deepEqual(requestView(waiting).lines, ["The machine is brewing for Omar."]);
+  assert.deepEqual(requestView(request({ status: "waiting", position: 1 })).lines, []);
+});

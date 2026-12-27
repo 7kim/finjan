@@ -11,10 +11,15 @@ import {
   formatSeconds,
   hubText,
   pickLanguage,
+  queueLine,
+  queueName,
   t,
 } from "../i18n/strings.js";
 
 export const CODE_DIGITS = 6;
+
+/** How often the home screen reads the machine and the queue again, in ms (#33). */
+export const STATUS_MS = 3000;
 
 /** The digits of what was typed, without spaces or anything else. */
 export function cleanCode(typed) {
@@ -65,11 +70,14 @@ export function problemView(status, body, lang = "en") {
   };
 }
 
-/** The line under the greeting about the machine. */
-export function machineLine(machine, lang = "en") {
+/**
+ * The line under the greeting about the machine. While it is busy, it names
+ * whose brew is running and each waiting request's place, from the queue (#33).
+ */
+export function machineLine(machine, lang = "en", queue = null) {
   if (!machine) return t(lang, "app.machine_unread");
   if (!machine.connected) return t(lang, "app.machine_disconnected");
-  if (machine.busy) return t(lang, "app.machine_busy");
+  if (machine.busy || queue?.busy) return queueLine(queue, lang) ?? t(lang, "app.machine_busy");
   return t(lang, "app.machine_ready");
 }
 
@@ -282,7 +290,10 @@ export function requestView(request, lang = "en") {
         request.position === 1
           ? t(lang, "view.waiting_next")
           : t(lang, "view.waiting_place", { position: request.position });
-      return view("waiting", t(lang, "view.waiting"), place, { over: false });
+      // Whose brew has the machine while this one waits (#33).
+      const name = queueName(request.brewing_now, lang);
+      const lines = name ? [t(lang, "busy.brewing_for", { name })] : [];
+      return view("waiting", t(lang, "view.waiting"), place, { over: false, lines });
     }
     case "running":
       if (request.ready_check_answer_by) {
