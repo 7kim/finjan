@@ -98,7 +98,7 @@ def test_a_whole_brew_streams_its_pours_weight_and_time_left(engine: Engine) -> 
         0.0,
         None,
     )
-    assert last.grams == pytest.approx(480.0)
+    assert last.grams == pytest.approx(300.0)
     assert (last.recipe_id, last.recipe_name, last.profile) == ("r-1", "House omni", "hakim")
 
 

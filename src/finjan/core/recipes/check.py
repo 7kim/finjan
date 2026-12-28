@@ -163,6 +163,45 @@ def _pour(number: int, pour: Pour, limits: MachineLimits) -> list[LimitViolation
     return found
 
 
+WATER_SLACK_ML = 1.0
+"""The pours must come to less than this much from dose times ratio. The machine
+counts that product cut to whole ml, so 15.5 g at 1:15.5 (240.25 ml) is 240 ml."""
+
+
+def _pours_match_ratio(recipe: Recipe) -> list[LimitViolation]:
+    """The ratio must be the one the pours make, or the machine brews other water (#118).
+
+    The machine takes its ratio from the pours and the dose, and only up to
+    1:25.5: above that xbloom-py scales every pour down without saying so. With
+    a whole-gram dose, a ratio inside the limits that matches the pours can't
+    reach that; half-gram doses are rounded on the way out and still can (#119).
+    Bypass water isn't part of the ratio.
+    """
+    water = sum(pour.water_ml for pour in recipe.pours)
+    expected = recipe.dose_g * recipe.ratio
+    if abs(water - expected) < WATER_SLACK_ML:
+        return []
+    made = f"{water / recipe.dose_g:.1f}".removesuffix(".0")
+    return [
+        LimitViolation(
+            "ratio",
+            f"1:{_shown(recipe.ratio)}, but the pours make 1:{made} "
+            f"({water:g} ml for {recipe.dose_g:g} g)",
+            f"pours that add up to {expected:g} ml",
+            "ratio",
+        )
+    ]
+
+
+def _ratio_can_be_compared(found: list[LimitViolation]) -> bool:
+    """True when the dose, the ratio and each pour's water passed on their own."""
+    return not any(
+        violation.field in ("dripper", "dose_g", "ratio", "pours")
+        or (violation.field.startswith("pours.") and violation.field.endswith(".water_ml"))
+        for violation in found
+    )
+
+
 def check_recipe(recipe: Recipe, limits: MachineLimits | None = None) -> tuple[LimitViolation, ...]:
     """Every setting in ``recipe`` that is outside the limits, or nothing if it passes.
 
@@ -202,6 +241,9 @@ def check_recipe(recipe: Recipe, limits: MachineLimits | None = None) -> tuple[L
 
     for number, pour in enumerate(recipe.pours, start=1):
         found += _pour(number, pour, limits)
+
+    if _ratio_can_be_compared(found):
+        found += _pours_match_ratio(recipe)
 
     if recipe.bypass is not None:
         found += _within(
