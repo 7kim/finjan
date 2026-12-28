@@ -35,7 +35,8 @@ class ErrorCode(StrEnum):
     """The tank reads low and the brew needs more water than is left; ask again with
     ``brew_on_low_water`` to brew it anyway (NFR-23, #39)."""
     SYNC_FAILED = "sync_failed"
-    """The recipe sync didn't work; the local copies are unchanged (FR-12)."""
+    """The recipe sync didn't work, or read only part of the account (FR-12).
+    The local copies are kept."""
     BREW_REQUEST_NOT_FOUND = "brew_request_not_found"
     """No brew request in the queue has that id (FR-02)."""
     NOT_YOUR_BREW_REQUEST = "not_your_brew_request"
@@ -207,14 +208,16 @@ class LowWaterError(CoreError):
 
 
 class SyncFailedError(CoreError):
-    """A recipe sync someone asked for didn't work. The local copies are unchanged."""
+    """A recipe sync someone asked for didn't work, or read only part of the account (#120).
+
+    The local copies are kept."""
 
     code = ErrorCode.SYNC_FAILED
 
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(
-            "The recipe sync didn't work. Your recipes on the hub are unchanged and still brew.",
+            "The recipe sync didn't finish. Your recipes on the hub are kept and still brew.",
             details=(reason,),
         )
 
