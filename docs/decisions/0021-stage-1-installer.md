@@ -20,7 +20,7 @@
 
 ## Why
 
-- A script in the repo is versioned and reviewed with the hub it installs. Running it from a clone avoids hosting anything, since the repo is private.
+- A script in the repo is versioned and reviewed with the hub it installs. Running it from a clone avoids hosting anything.
 - A system user with its home in `/var/lib` keeps the hub away from the desktop user and lets the existing default paths work unchanged.
 - Root-owned code in `/opt` means a bug in the hub can't rewrite the hub.
 - Asking for the login in the installer, on the Pi, keeps it out of the repo, the shell history and any chat (NFR-10). Refusing to overwrite means a second run can't lose it.
