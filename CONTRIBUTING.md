@@ -122,6 +122,13 @@ small, medium or large
 - What could go wrong or block it
 ```
 
+### What triage does with the verdict
+
+- **Go:** triaged as usual.
+- **Go with changes:** triage asks Hakim before editing the ticket.
+- **Not now:** left open, with a note saying why and when to look again.
+- **Drop:** triage asks Hakim before closing it as `wontfix`.
+
 ## Developer tests
 
 A developer test is a `ready-for-human` ticket for a person to check by hand. It is titled `Developer test #N: <what to test>`, for example `Developer test #3: Stage 1 check: one of Hakim's synced recipes brews from the Pi, also offline`. N is its place in the test order, not the issue number, so test tickets are easy to tell apart from build tickets. A new developer test takes the next free number.
