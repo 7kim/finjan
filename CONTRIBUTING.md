@@ -2,6 +2,8 @@
 
 **Agents working on this repo: read this file before filing or editing issues and keep these rules in your memory.**
 
+Hakim, Omar and Haddad each work with their own agent. This file says how a ticket is filed, how it moves between people and agents, and what each agent may do.
+
 ## Filing a new issue
 
 These rules are for every contributor and every agent that files issues here.
@@ -9,7 +11,7 @@ These rules are for every contributor and every agent that files issues here.
 1. **Search first.** Search open and closed issues for the same idea. If one exists, comment on it instead of filing a repeat.
 2. **One feature per issue.** Split a request with several features into separate issues.
 3. **Labels when you file:** `needs-triage` only from the triage set, plus exactly one type label (`type: feature`, `type: decision` or `bug`) and at least one area label.
-4. **Labels you never add yourself:** `needs-info`, `ready-for-agent`, `ready-for-human`, `resolved`, `merged`, `duplicate` and `wontfix`. The maintainer and triage set these.
+4. **Labels you never add yourself:** every other label in the triage and people tables below. Triage and Hakim set these.
 5. **Milestone:** put the issue in a milestone only if you know its stage. Otherwise leave it empty.
 6. **Blockers:** an open issue this one can't be built without goes in as a GitHub "blocked by" link (under Relationships on the issue), not only as text in "Depends on". The link clears itself when the blocker closes, so the implementer can see what is free to start.
 7. **Body:** use these sections, in this order:
@@ -36,78 +38,42 @@ These rules are for every contributor and every agent that files issues here.
 
 ## Issue flow
 
-Every issue moves through the triage labels below, and carries one of them at a time.
+Every open issue carries exactly one triage label (`needs-triage`, `needs-info`, `ready-for-agent` or `ready-for-human`), or a person label when only a person can answer it. A person label can also sit beside `needs-info`.
 
-1. **needs-triage:** a new ticket. The maintainer reads it and adds comments.
-2. **needs-info:** the comments are read, and the ticket gets the context, defaults, dependencies and acceptance criteria an agent needs.
-3. **ready-for-agent:** fully specified. It goes on the implementer's list in build order.
-4. **resolved:** built and merged.
-5. **ready-for-human:** developer tests and checks on the real devices (the xBloom Studio, the Pi and the iPhones).
+```text
+needs-triage -> needs-info (if facts are missing) -> needs-triage (after the research) -> ready-for-agent -> resolved
+```
+
+1. **needs-triage:** a new ticket, or one whose research is done. Triage reads it, compares it with the other issues and the code on `main`, and adds what it can: context, defaults, dependencies, blocker links and acceptance criteria.
+2. **needs-info:** facts are missing before the ticket can be specified. Someone researches it (see "Research" below), then it goes back to `needs-triage`.
+3. **ready-for-agent:** fully specified, and Hakim has approved it. It goes on the implementer's list in build order. Its blocker links show when it is free to start.
+4. **resolved:** built and merged. The issue is closed as completed.
+
+Two other kinds of ticket sit outside that line:
+
+- **ready-for-human:** a developer test: something a person checks by hand on the real devices (the xBloom Studio, the Pi and the iPhones). See "Developer tests" below.
+- **A person label** (`needs-Hakim`, `needs-Omar`, `needs-Haddad`): only that person, or their agent on their word, can answer it. Decisions and Hakim's own steps carry `needs-Hakim`.
 
 At any step a ticket can leave the flow instead:
 
-- **merged:** its ideas were folded into another issue. It is closed as a duplicate of that issue, with a comment linking it.
-- **duplicate:** a true repeat of an issue that already exists.
-- **wontfix:** it won't be done.
+- **merged:** its ideas were folded into another issue. That issue's body says "Merged from #N", and this one gets a comment linking it and is closed as a duplicate.
+- **duplicate:** a true repeat of an issue that already exists. Closed as a duplicate.
+- **wontfix:** it won't be done. Closed as not planned; it can be reopened later.
 
-## Labels
+## Research
 
-| Label | Meaning | Who sets it |
-| --- | --- | --- |
-| `needs-triage` | New ticket, waiting for the maintainer to look at it | Whoever files the issue |
-| `needs-info` | Being filled in with context, defaults, dependencies and acceptance criteria | Maintainer or triage |
-| `ready-for-agent` | Fully specified; an agent can build it | Maintainer or triage |
-| `ready-for-human` | Needs a person: developer tests, real-device checks or a decision to confirm | Maintainer or triage |
-| `resolved` | Built and merged | Maintainer or triage |
-| `merged` | Folded into another issue and closed as its duplicate | Maintainer or triage |
-| `duplicate` | A true repeat of an existing issue | Maintainer or triage |
-| `wontfix` | Won't be done | Maintainer or triage |
-| `type: feature` | Something to build, including tests and setup work | Whoever files the issue |
-| `type: decision` | A choice to make, or research to do, before building | Whoever files the issue |
-| `bug` | Something that doesn't work as it should | Whoever files the issue |
-| `area: hub` | The hub on the Pi: API, driver, MCP, backup and installer | Whoever files the issue |
-| `area: iphone` | The iPhone web app and widget | Whoever files the issue |
-| `area: pi screen` | The Pi touchscreen | Whoever files the issue |
-| `area: gahwaji` | The Gahwaji assistant and voice, including Alexa | Whoever files the issue |
+- **`needs-info` with no person label:** finjan-researcher, Hakim's research agent, picks it up.
+- **`needs-info` with `needs-Omar` or `needs-Haddad`:** that person's agent picks it up. Only Hakim adds these two labels. When triage sets `needs-info`, it asks Hakim who should research it.
+- **`needs-info` with `needs-Hakim`:** Hakim or his agent researches it.
 
-An issue can have more than one area label.
+The researcher comments its findings on the issue in the format below, removes `needs-info` and its own person label (if any), and adds `needs-triage`. Triage then re-triages the ticket, and Hakim approves it before it becomes `ready-for-agent`.
 
-## Labels and ticket flow for contributors and their agents
+Each agent researches only `needs-info` issues meant for it, and skips issues labelled for someone else. These GitHub filters find them (label names are not case sensitive):
 
-Hakim, Omar and Haddad each work with their own agent. This section says how a ticket moves between them and what each agent may do.
-
-### Label meanings
-
-- `needs-triage`: a new ticket, or one whose research is done, waiting for Hakim to read it.
-- `needs-info`: facts are missing before the ticket can be specified. Someone has to research it.
-- `ready-for-agent`: fully specified. An agent can build it.
-- `needs-hakim`: the research is Hakim's own. His agent picks it up.
-- `needs-omar`: Hakim asks Omar for the research. Omar's agent picks it up.
-- `needs-haddad`: Hakim asks Haddad for the research. Haddad's agent picks it up.
-
-Only Hakim adds `needs-hakim`, `needs-omar` and `needs-haddad`.
-
-When triage sets `needs-info`, it asks Hakim which person label to add: `needs-hakim`, `needs-omar` or `needs-haddad`.
-
-### Flow
-
-```text
-needs-triage -> needs-info (if facts are missing) -> needs-triage (after the research) -> ready-for-agent
-```
-
-When Hakim needs research from Omar or Haddad, he sets `needs-info` and adds `needs-omar` or `needs-haddad`. That person's agent researches the question, comments on the issue, sets the label back to `needs-triage` and removes its own person label.
-
-### Which issues each agent looks for
-
-Each agent researches only `needs-info` issues that carry its own person label, and skips issues labelled for someone else. Hakim's agent never researches `needs-omar` or `needs-haddad` issues. Each agent finds its own open research requests with these GitHub filters:
-
-- Omar's agent: `is:issue is:open label:needs-info label:needs-omar`
-- Haddad's agent: `is:issue is:open label:needs-info label:needs-haddad`
-- Hakim's agent: `is:issue is:open label:needs-info label:needs-hakim`, and also `needs-info` issues with no person label: `is:issue is:open label:needs-info -label:needs-omar -label:needs-haddad`
-
-### Developer test tickets
-
-A ticket for a person to test (`ready-for-human`) is titled `Developer test #N: <what to test>`, for example `Developer test #3: brew from the Pi screen`. N is its place in the test order, not the issue number, so test tickets are easy to tell apart from build tickets.
+- Omar's agent: `is:issue is:open label:needs-info label:needs-Omar`
+- Haddad's agent: `is:issue is:open label:needs-info label:needs-Haddad`
+- Hakim's agent: `is:issue is:open label:needs-info label:needs-Hakim`
+- finjan-researcher: `is:issue is:open label:needs-info -label:needs-Hakim -label:needs-Omar -label:needs-Haddad`
 
 ### Research comment format
 
@@ -127,13 +93,53 @@ What the ticket should say or decide, based on the findings.
 high, medium or low, and why
 ```
 
-### Agent rules
+## Developer tests
 
-- Comment only. Never edit an issue's body.
-- Never close an issue.
-- Build only tickets labelled `ready-for-agent`.
+A developer test is a `ready-for-human` ticket for a person to check by hand. It is titled `Developer test #N: <what to test>`, for example `Developer test #3: Stage 1 check: one of Hakim's synced recipes brews from the Pi, also offline`. N is its place in the test order, not the issue number, so test tickets are easy to tell apart from build tickets. A new developer test takes the next free number.
 
-### Build rules
+## Labels
+
+### Triage
+
+| Label | Meaning | Who sets it |
+| --- | --- | --- |
+| `needs-triage` | New, or researched, and waiting for triage | Whoever files the issue; the researcher after research |
+| `needs-info` | Facts are missing; someone has to research it | Triage |
+| `ready-for-agent` | Fully specified and approved; an agent can build it | Triage, after Hakim approves |
+| `ready-for-human` | A developer test on the real devices | Triage |
+| `resolved` | Built and merged | Triage |
+| `merged` | Folded into another issue and closed as its duplicate | Triage |
+| `duplicate` | A true repeat of an existing issue | Triage |
+| `wontfix` | Won't be done | Triage, on Hakim's word |
+
+### People
+
+| Label | Meaning | Who sets it |
+| --- | --- | --- |
+| `needs-Hakim` | Hakim or his agent answers this | Triage or Hakim |
+| `needs-Omar` | Omar or his agent answers this | Hakim only |
+| `needs-Haddad` | alhaddad9 or their agent answers this | Hakim only |
+
+### Type and area
+
+| Label | Meaning | Who sets it |
+| --- | --- | --- |
+| `type: feature` | Something to build, including tests and setup work | Whoever files the issue |
+| `type: decision` | A choice to make, or research to do, before building | Whoever files the issue |
+| `bug` | Something that doesn't work as it should | Whoever files the issue |
+| `area: hub` | The hub on the Pi: API, driver, MCP, backup and installer | Whoever files the issue |
+| `area: iphone` | The iPhone web app and widget | Whoever files the issue |
+| `area: pi screen` | The Pi touchscreen | Whoever files the issue |
+| `area: gahwaji` | The Gahwaji assistant and voice, including Alexa | Whoever files the issue |
+
+An issue has exactly one type label and can have more than one area label.
+
+## Agent rules
+
+- Contributors' agents comment only. They never edit an issue's body and never close an issue. Triage, working for Hakim, edits bodies only to merge tickets or record agreed defaults.
+- Build only tickets labelled `ready-for-agent` that have no open blocker.
+
+## Build rules
 
 - Branch from the latest `main`, named `issue-<n>-<short-name>`, for example `issue-52-oldest-roast-first`.
 - Every new word on a screen comes in Arabic and English (`src/finjan/api/i18n/strings.js`; the i18n tests fail when one is missing).
