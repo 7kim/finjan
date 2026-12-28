@@ -176,6 +176,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Fixed
 
+- A recipe sync that could read only part of the xBloom account no longer marks the rest as gone or counts as a success. It saves what it read and is recorded as failed with the reason: the shared list failed, a recipe couldn't be read, or a list has 100 recipes or more, because only the first 100 are read (#120).
 - Doses are whole grams, in the limits check and in the driver. Half grams passed the check but were rounded on the way to the machine, so 15.5 g and 16.5 g both brewed as 16 g. A recipe already saved or synced with a half-gram dose can't be brewed until its dose is changed (#119).
 - A recipe whose pours don't add up to its dose times its ratio is refused by the limits check, naming the ratio its pours really make. Before, a 3 g tea with 240 ml of water passed and brewed with 76 ml. Such a recipe already saved or synced can't be brewed until its water, dose or ratio is changed (#118).
 - A Bluetooth drop during a brew is noticed within half a second on the real driver, so the brew is saved as failed with `link_lost` instead of staying `started` for ever. A link that stays up but sends nothing for 15 seconds during a brew counts as dropped too, and a Bluetooth error in the middle of a command is reported as no answer (#117).

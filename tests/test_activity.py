@@ -297,7 +297,7 @@ def test_each_entry_is_for_the_profile_changed(seeded: SeededHub, engine: Engine
 
 def test_a_failed_sync_is_logged_with_its_code(seeded: SeededHub) -> None:
     seeded.account.go_offline()
-    with pytest.raises(Exception, match="unchanged"):
+    with pytest.raises(Exception, match="are kept"):
         asyncio.run(seeded.hub.sync_now(source=GAHWAJI))
     entry = entries(seeded.hub._engine)[-1]
     assert (entry.action, entry.outcome, entry.profile, entry.source) == (

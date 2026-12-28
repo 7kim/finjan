@@ -279,7 +279,7 @@ def get_recipe(
     tags=["recipes"],
     summary="Sync the recipes now",
     description="Waits for a timed sync already running, then syncs. When it fails, "
-    "the local recipes are unchanged and still brew.",
+    "or reads only part of the account, the local recipes are kept and still brew.",
     responses=documented(
         ErrorCode.SYNC_FAILED, ErrorCode.INVALID_ACTIVITY_SOURCE, ErrorCode.INVALID_REQUEST
     ),
@@ -647,7 +647,7 @@ def list_profile_recipes(
     summary="Sync one profile's recipes now",
     description="Signs in to this profile's own xBloom account and syncs its recipes into its "
     "own list. Waits for a run of this profile's already going. When it fails, this "
-    "profile's local recipes are unchanged and still brew, and no other profile's sync is "
+    "profile's local recipes are kept and still brew, and no other profile's sync is "
     "touched.",
     responses=documented(
         *_PROFILE_WRITE_ERRORS, ErrorCode.NO_XBLOOM_ACCOUNT, ErrorCode.SYNC_FAILED

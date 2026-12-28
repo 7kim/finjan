@@ -521,10 +521,11 @@ async function syncNow() {
       const added = answer.data ? answer.data.added : 0;
       note.textContent =
         added > 0 ? t(state.lang, "pi.synced_new", { count: added }) : t(state.lang, "pi.synced_same");
-      await loadRecipes();
     } else {
       note.textContent = errorView(answer.status, answer.data, state.lang).message;
     }
+    // After a failure too: a sync that read part of the account saved that part (#120).
+    await loadRecipes();
   } catch {
     note.textContent = unreachableView(state.lang).message;
   } finally {
