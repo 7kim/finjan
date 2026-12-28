@@ -18,7 +18,8 @@ Loading a recipe and starting it are separate steps (#11), each returning only
 once the machine acknowledged it. A loaded recipe keeps the link open until it
 is started, for up to ``loaded_hold_s``, and a running brew keeps it until the
 brew ends, so its events are heard. Every command goes out once: a refusal or
-a missing answer is reported, never re-sent (NFR-04).
+a missing answer is reported, never re-sent (NFR-04). Each loaded recipe is
+started once, and nothing is started while a brew runs (#116).
 """
 
 import asyncio
@@ -143,27 +144,39 @@ class XBloomDriver:
             self._hold_loaded(plan)
 
     async def start(self) -> None:
+        # The loaded recipe is read under the lock, so each one is started once
+        # and a second start finds nothing loaded (#116).
+        async with self._command_lock:
+            if self._loaded is None:
+                raise NothingLoadedError()
+            if self._brew.active:
+                # The machine would refuse it, and following the new brew would
+                # lose the running one. Nothing is sent, so there is no code.
+                raise MachineRefusedError(START, CommandRefusal.MACHINE_BUSY, 0)
+            async with self.session():
+                await self._start_loaded()
+
+    async def _start_loaded(self) -> None:
         plan = self._loaded
-        if plan is None:
+        if plan is None:  # it went with a link that had dropped
             raise NothingLoadedError()
-        async with self._command_lock, self.session():
-            link = self._require_link()
-            # Followed from before the start goes out, so a notification that
-            # comes on the heels of the machine's answer is heard as this brew's.
-            self._brew.begin(plan)
-            try:
-                await link.send_start(self._command_timeout_s)
-            except LinkRefusedError as err:
-                self._brew.forget()
-                raise self._refused(START, err, plan) from err
-            except LinkNoReplyError as err:
-                # Whether a brew started is unknown, so the recipe isn't kept
-                # for another start: a second start could brew twice.
-                self._brew.forget()
-                self._drop_loaded()
-                raise self._unanswered(START, err) from err
+        link = self._require_link()
+        # Followed from before the start goes out, so a notification that
+        # comes on the heels of the machine's answer is heard as this brew's.
+        self._brew.begin(plan)
+        try:
+            await link.send_start(self._command_timeout_s)
+        except LinkRefusedError as err:
+            self._brew.forget()
+            raise self._refused(START, err, plan) from err
+        except LinkNoReplyError as err:
+            # Whether a brew started is unknown, so the recipe isn't kept
+            # for another start: a second start could brew twice.
+            self._brew.forget()
             self._drop_loaded()
-            log.info("The xBloom Studio started the recipe %r", plan.name)
+            raise self._unanswered(START, err) from err
+        self._drop_loaded()
+        log.info("The xBloom Studio started the recipe %r", plan.name)
 
     async def stop(self) -> None:
         async with self._command_lock, self.session():

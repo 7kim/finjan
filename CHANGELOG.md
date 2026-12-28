@@ -173,3 +173,7 @@ All notable changes to Finjan are recorded here. The format follows
 ### Changed
 
 - README: what Finjan does today, its status (simulator only until the real machine is wired in), and how to try it.
+
+### Fixed
+
+- Two brews asked for at nearly the same time no longer brew the wrong recipe or lose the running brew: each loaded recipe is started once, the second brew is refused as busy with nothing sent, and the first is followed to its end (#116).

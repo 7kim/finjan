@@ -231,6 +231,9 @@ class Brewer:
         self._ready_check = ready_check
         self._clock = clock
         self._following: set[asyncio.Task[BrewRecord]] = set()
+        self._starting = asyncio.Lock()
+        """Held from the machine's checks to its start, so no other brew's recipe
+        can be loaded in between (#116)."""
 
     @property
     def ready_check(self) -> ReadyCheck:
@@ -258,7 +261,8 @@ class Brewer:
         try:
             checked = self._checked_recipe(record)
             ready = await self._run_ready_check(record, checked, request_id)
-            stream, check = await self._start(record, checked, ready)
+            async with self._starting:
+                stream, check = await self._start(record, checked, ready)
         except _BrewEndedError as ended:
             return BrewRun(ended.record, None)
         started = get_brew(self._engine, record.id)
