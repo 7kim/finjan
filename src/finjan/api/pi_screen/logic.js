@@ -419,8 +419,8 @@ export function busyView(machine, queue, lang = "en") {
 }
 
 /**
- * The firmware warning to keep on the home screen: the machine's own while it
- * is connected, or else the one saved with the newest brew (NFR-07).
+ * The firmware warning to keep on the home screen: the machine's own once the
+ * hub has connected to it, or else the one saved with the newest brew (NFR-07).
  */
 export function firmwareWarning(machine, newestBrew, lang = "en") {
   if (machine && machine.firmware_warning) {

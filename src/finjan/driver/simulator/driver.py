@@ -98,11 +98,11 @@ class SimulatedDriver:
     def _open(self) -> None:
         if self._connected:
             return
-        self._status = MachineStatus(link=LinkState.CONNECTING)
+        self._status = self._status.without_link(LinkState.CONNECTING)
         try:
             self.studio.open_link(self, self._hear, self._lost)
         except MachineUnavailableError as failure:
-            self._status = MachineStatus(link=failure.state, detail=str(failure))
+            self._status = self._status.without_link(failure.state, str(failure))
             log.warning("Connecting to the simulated xBloom Studio failed (%s)", failure.state)
             self._events.emit(
                 MachineEvent(
@@ -123,7 +123,7 @@ class SimulatedDriver:
         if self._held or self._brew_needs_link or not self._connected:
             return
         self.studio.close_link(self)
-        self._status = MachineStatus(link=LinkState.DISCONNECTED)
+        self._status = self._status.without_link(LinkState.DISCONNECTED)
         self._events.emit(MachineEvent(EventKind.DISCONNECTED))
 
     def _hear(self, event: MachineEvent) -> None:
@@ -134,9 +134,8 @@ class SimulatedDriver:
 
     def _lost(self) -> None:
         self._brew_needs_link = False
-        self._status = MachineStatus(
-            link=LinkState.DISCONNECTED,
-            detail="The Bluetooth link to the xBloom Studio dropped.",
+        self._status = self._status.without_link(
+            LinkState.DISCONNECTED, "The Bluetooth link to the xBloom Studio dropped."
         )
         log.warning("The link to the simulated xBloom Studio dropped")
         self._events.emit(MachineEvent(EventKind.LINK_LOST))
