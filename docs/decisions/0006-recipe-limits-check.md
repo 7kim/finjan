@@ -18,10 +18,11 @@
 - Core may not import `xbloom` (NFR-24), so the numbers are copied from xbloom-py's spec module into the config file. A test compares them with the pinned xbloom-py, so an update of the pin that changes a limit shows up (R-12).
 - A config file makes the change after #7 a one-line edit.
 - Requiring a `CheckedRecipe` makes "never sent" something the type checker enforces, not a rule each later ticket has to remember.
+- The pours must add up to dose times ratio, to less than 1 ml (#118). The machine takes its ratio from the pours and the dose, only up to 1:25.5, and xbloom-py scales the pours down to fit without saying so. With a whole-gram dose, a ratio inside the limits that matches its pours can't reach that. A half-gram dose is rounded when it is sent, so it still can: 2.5 g at 1:25 (62 ml) goes out as 51 ml (#119). The 1 ml is there because the machine counts dose times ratio cut to whole ml. The failure names the ratio the pours make, on the `ratio` field, once the dose, the ratio and each pour's water pass on their own.
+- Bypass water isn't counted in the ratio, as in xbloom-py. This is a working default: no real recipe with bypass has been checked, and the driver doesn't send bypass yet.
 
 ## What is not checked yet
 
-- That the pours add up to dose times ratio. xbloom-py checks this, but spec section 9 doesn't list it, so Finjan doesn't refuse on it until #7 shows whether the machine does.
 - The bypass temperature uses the pour temperature limit, because section 9 gives none of its own.
 
 ## What follows

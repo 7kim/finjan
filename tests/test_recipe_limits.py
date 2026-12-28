@@ -9,6 +9,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from xbloom.ble import _gate_consistent_volumes
 
 from finjan.core.recipes import (
     NO_GRINDING,
@@ -28,6 +29,8 @@ from finjan.core.recipes import (
     check_on_sync_import,
     check_recipe,
 )
+from finjan.core.sync.local import recipe_to_json
+from finjan.driver.recipe import plan_recipe
 
 
 def a_pour(**changes: Any) -> Pour:  # noqa: ANN401  (tests pass wrong types on purpose)
@@ -55,7 +58,13 @@ def a_recipe(**changes: Any) -> Recipe:  # noqa: ANN401  (tests pass wrong types
 
 
 def one_pour(**changes: Any) -> Recipe:  # noqa: ANN401  (tests pass wrong types on purpose)
-    return a_recipe(pours=(a_pour(**changes),))
+    return a_recipe(pours=(a_pour(**{"water_ml": 240, **changes}),))
+
+
+def adding_up(recipe: Recipe) -> Recipe:
+    """``recipe`` with two equal pours that add up to its dose times its ratio (#118)."""
+    half = a_pour(water_ml=recipe.dose_g * recipe.ratio / 2)
+    return replace(recipe, pours=(half, half))
 
 
 def settings_that_failed(recipe: Recipe) -> list[str]:
@@ -104,7 +113,7 @@ DOSE_EDGES = [
 
 @pytest.mark.parametrize(("dripper", "dose", "allowed"), DOSE_EDGES)
 def test_dose_edges(dripper: DripperType, dose: float, allowed: bool) -> None:
-    failed = settings_that_failed(a_recipe(dripper=dripper, dose_g=dose))
+    failed = settings_that_failed(adding_up(a_recipe(dripper=dripper, dose_g=dose)))
     assert failed == ([] if allowed else [f"dose for the {dripper} dripper"])
 
 
@@ -139,13 +148,14 @@ RECIPE_SETTING_NAMES = {
 
 @pytest.mark.parametrize(("field", "value", "allowed"), RECIPE_EDGES)
 def test_recipe_setting_edges(field: str, value: float, allowed: bool) -> None:
-    failed = settings_that_failed(a_recipe(**{field: value}))
+    failed = settings_that_failed(adding_up(a_recipe(**{field: value})))
     assert failed == ([] if allowed else [RECIPE_SETTING_NAMES[field]])
 
 
 @pytest.mark.parametrize(("count", "allowed"), [(1, True), (9, True), (0, False), (10, False)])
 def test_number_of_pours_edges(count: int, allowed: bool) -> None:
-    failed = settings_that_failed(a_recipe(pours=tuple(a_pour() for _ in range(count))))
+    pours = tuple(a_pour(water_ml=240 / count) for _ in range(count))
+    failed = settings_that_failed(a_recipe(pours=pours))
     assert failed == ([] if allowed else ["number of pours"])
 
 
@@ -188,7 +198,10 @@ POUR_SETTING_NAMES = {
 
 @pytest.mark.parametrize(("field", "value", "allowed"), POUR_EDGES)
 def test_pour_setting_edges(field: str, value: object, allowed: bool) -> None:
-    failed = settings_that_failed(one_pour(**{field: value}))
+    recipe = one_pour(**{field: value})
+    if value == 1 and field == "water_ml":  # the rest of the water, in a second pour
+        recipe = replace(recipe, pours=(*recipe.pours, a_pour(water_ml=239)))
+    failed = settings_that_failed(recipe)
     assert failed == ([] if allowed else [f"pour 1 {POUR_SETTING_NAMES[field]}"])
 
 
@@ -211,6 +224,61 @@ def test_bypass_edges(water: float, temperature: object, allowed: bool) -> None:
     else:
         assert len(failed) == 1
         assert failed[0] in {"bypass water", "bypass temperature"}
+
+
+# --- The pours make the ratio (#118) ------------------------------------------
+
+
+def tea(dose_g: float, ratio: float, *water: float) -> Recipe:
+    pours = tuple(a_pour(water_ml=ml) for ml in water)
+    return a_recipe(
+        name="Tea", dripper=DripperType.TEA, dose_g=dose_g, ratio=ratio, grind=0, pours=pours
+    )
+
+
+@pytest.mark.parametrize(
+    ("recipe", "message"),
+    [
+        (
+            tea(3, 15, 120, 120),
+            "ratio is 1:15, but the pours make 1:80 (240 ml for 3 g); "
+            "allowed pours that add up to 45 ml",
+        ),
+        (
+            a_recipe(dose_g=10, ratio=16, pours=(a_pour(water_ml=240), a_pour(water_ml=160))),
+            "ratio is 1:16, but the pours make 1:40 (400 ml for 10 g); "
+            "allowed pours that add up to 160 ml",
+        ),
+        (
+            a_recipe(ratio=15),
+            "ratio is 1:15, but the pours make 1:16 (240 ml for 15 g); "
+            "allowed pours that add up to 225 ml",
+        ),
+    ],
+)
+def test_pours_that_make_another_ratio_are_refused_naming_it(recipe: Recipe, message: str) -> None:
+    (violation,) = check_recipe(recipe)
+    assert str(violation) == message
+    assert violation.field == "ratio"
+    with pytest.raises(RecipeRefusedError):
+        check_before_send(recipe, RecipeSource.AI)
+
+
+def test_the_pours_may_be_whole_ml_of_an_uneven_product() -> None:
+    # 15.5 g at 1:15.5 is 240.25 ml, and 16.5 g at 1:15.5 is 255.75 ml.
+    assert check_recipe(a_recipe(dose_g=15.5, ratio=15.5)) == ()
+    cut = a_recipe(dose_g=16.5, ratio=15.5, pours=(a_pour(water_ml=55), a_pour(water_ml=200)))
+    assert check_recipe(cut) == ()
+
+
+def test_a_recipe_that_passes_reaches_the_machine_with_its_water() -> None:
+    """What the check passes, the frame carries: at the top of the ratio, whole-gram doses."""
+    for dose, dripper in ((1, DripperType.TEA), (5, DripperType.OMNI), (18, DripperType.OMNI)):
+        recipe = adding_up(a_recipe(dripper=dripper, dose_g=dose, ratio=25))
+        assert check_recipe(recipe) == ()
+        plan = plan_recipe(recipe_to_json(recipe))
+        sent, _ratio = _gate_consistent_volumes([pour.water_ml for pour in plan.pours], dose)
+        assert sum(sent) == dose * 25
 
 
 # --- Agitation only with the spiral pattern ---------------------------------
