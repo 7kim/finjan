@@ -30,6 +30,7 @@ from finjan.core.recipes import (
     check_recipe,
 )
 from finjan.core.sync.local import recipe_to_json
+from finjan.driver.link import load_frames
 from finjan.driver.recipe import plan_recipe
 
 
@@ -86,9 +87,10 @@ def test_a_valid_recipe_with_bypass_passes() -> None:
 # --- Every edge, inside and just outside ------------------------------------
 
 DOSE_EDGES = [
-    # Omni: 5 to 18 g in 0.5 g steps, and the stricter 5 g, not xbloom-ble's 1 g.
+    # Omni: 5 to 18 g in whole grams (#119), and the stricter 5 g, not xbloom-ble's 1 g.
     (DripperType.OMNI, 5, True),
-    (DripperType.OMNI, 5.5, True),
+    (DripperType.OMNI, 6, True),
+    (DripperType.OMNI, 5.5, False),
     (DripperType.OMNI, 18, True),
     (DripperType.OMNI, 4.5, False),
     (DripperType.OMNI, 1, False),
@@ -97,6 +99,7 @@ DOSE_EDGES = [
     # Other dripper: 5 to 25 g.
     (DripperType.OTHER, 5, True),
     (DripperType.OTHER, 25, True),
+    (DripperType.OTHER, 15.5, False),
     (DripperType.OTHER, 4.9, False),
     (DripperType.OTHER, 25.1, False),
     # xPod: 15 g fixed.
@@ -106,6 +109,7 @@ DOSE_EDGES = [
     # Tea: 1 to 5 g.
     (DripperType.TEA, 1, True),
     (DripperType.TEA, 5, True),
+    (DripperType.TEA, 2.5, False),
     (DripperType.TEA, 0.5, False),
     (DripperType.TEA, 5.5, False),
 ]
@@ -265,20 +269,34 @@ def test_pours_that_make_another_ratio_are_refused_naming_it(recipe: Recipe, mes
 
 
 def test_the_pours_may_be_whole_ml_of_an_uneven_product() -> None:
-    # 15.5 g at 1:15.5 is 240.25 ml, and 16.5 g at 1:15.5 is 255.75 ml.
-    assert check_recipe(a_recipe(dose_g=15.5, ratio=15.5)) == ()
-    cut = a_recipe(dose_g=16.5, ratio=15.5, pours=(a_pour(water_ml=55), a_pour(water_ml=200)))
+    # 15 g at 1:15.5 is 232.5 ml.
+    cut = a_recipe(ratio=15.5, pours=(a_pour(water_ml=32), a_pour(water_ml=200)))
     assert check_recipe(cut) == ()
 
 
 def test_a_recipe_that_passes_reaches_the_machine_with_its_water() -> None:
-    """What the check passes, the frame carries: at the top of the ratio, whole-gram doses."""
+    """What the check passes, the frame carries, at the top of the ratio."""
     for dose, dripper in ((1, DripperType.TEA), (5, DripperType.OMNI), (18, DripperType.OMNI)):
         recipe = adding_up(a_recipe(dripper=dripper, dose_g=dose, ratio=25))
         assert check_recipe(recipe) == ()
         plan = plan_recipe(recipe_to_json(recipe))
         sent, _ratio = _gate_consistent_volumes([pour.water_ml for pour in plan.pours], dose)
         assert sum(sent) == dose * 25
+
+
+@pytest.mark.parametrize("dripper", list(DripperType))
+def test_a_dose_that_passes_reaches_the_machine_unchanged(dripper: DripperType) -> None:
+    """Every half gram from 0.5 to 25.5 g: refused, or sent as it is (#119)."""
+    sent = []
+    for dose in (half / 2 for half in range(1, 52)):
+        recipe = adding_up(a_recipe(dripper=dripper, dose_g=dose))
+        if check_recipe(recipe):
+            continue
+        name, frame = load_frames(plan_recipe(recipe_to_json(recipe)))[0]
+        # After the 10-byte header and the two bypass numbers, before the CRC.
+        assert (name, int.from_bytes(frame[18:-2], "little")) == ("bypass+dose", dose)
+        sent.append(dose)
+    assert sent
 
 
 # --- Agitation only with the spiral pattern ---------------------------------
@@ -329,7 +347,7 @@ def test_an_unknown_dripper_is_refused() -> None:
 MESSAGES = [
     (
         a_recipe(dose_g=18.5),
-        "dose for the omni dripper is 18.5 g; allowed 5 to 18 g in 0.5 g steps",
+        "dose for the omni dripper is 18.5 g; allowed 5 to 18 g, whole numbers",
     ),
     (
         a_recipe(dripper=DripperType.XPOD, dose_g=14),
@@ -394,7 +412,7 @@ def test_save_refuses_a_bad_recipe_from_every_source(source: RecipeSource) -> No
     assert refused.value.checkpoint is CheckPoint.SAVE
     assert refused.value.source is source
     assert refused.value.violations == (
-        LimitViolation("dose for the omni dripper", "19 g", "5 to 18 g in 0.5 g steps", "dose_g"),
+        LimitViolation("dose for the omni dripper", "19 g", "5 to 18 g, whole numbers", "dose_g"),
     )
 
 
@@ -422,7 +440,7 @@ def test_the_refusal_message_says_what_where_and_from_whom() -> None:
         check_before_send(BAD_RECIPE, RecipeSource.MCP)
     assert str(refused.value) == (
         "Recipe 'Morning V60' from MCP was refused at send:"
-        " dose for the omni dripper is 19 g; allowed 5 to 18 g in 0.5 g steps"
+        " dose for the omni dripper is 19 g; allowed 5 to 18 g, whole numbers"
     )
 
 
