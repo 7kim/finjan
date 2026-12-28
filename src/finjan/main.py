@@ -30,11 +30,15 @@ from finjan.core.profiles.store import PROFILE_NAME_LENGTH
 from finjan.core.secrets import EXIT_CONFIG, install_log_redaction, load_secrets_or_exit
 from finjan.core.storage import create_db_engine, migrate
 from finjan.driver.interface import MachineDriver
+from finjan.driver.link import xbloom_link_factory
 from finjan.driver.simulator import SimulatedDriver
 from finjan.driver.xbloom_account import XBloomAccount
+from finjan.driver.xbloom_driver import XBloomDriver
 from finjan.driver.xbloom_share import XBloomSharedRecipes
 
 MACHINE_ENV = "FINJAN_MACHINE"
+BLUETOOTH_NAME_ENV = "FINJAN_BLUETOOTH_NAME"
+"""The name the real xBloom Studio advertises over Bluetooth, such as "XBLOOM ABC123"."""
 HOST_ENV = "FINJAN_HOST"
 PORT_ENV = "FINJAN_PORT"
 BROTHER_NAME_ENV = "FINJAN_BROTHER_NAME"
@@ -76,10 +80,11 @@ def listen_address(environ: dict[str, str] | None = None) -> Address:
 def machine_driver(environ: dict[str, str] | None = None) -> MachineDriver | None:
     """The machine the hub drives, from ``FINJAN_MACHINE``.
 
+    ``xbloom`` drives the real xBloom Studio over Bluetooth, found by its name in
+    ``FINJAN_BLUETOOTH_NAME`` (#162). Nothing connects until the hub needs the machine.
     ``simulator`` drives a simulated xBloom Studio, for trying the API, brews
-    included, with no machine. Unset or ``none`` gives no machine (None) until
-    the hub is set up to reach the real one over Bluetooth. Anything else stops
-    the hub with exit code 78.
+    included, with no machine. Unset or ``none`` gives no machine (None).
+    Anything else, or ``xbloom`` with no name, stops the hub with exit code 78.
     """
     env = os.environ if environ is None else environ
     choice = (env.get(MACHINE_ENV) or "none").strip().lower()
@@ -87,7 +92,17 @@ def machine_driver(environ: dict[str, str] | None = None) -> MachineDriver | Non
         return None
     if choice == "simulator":
         return SimulatedDriver()
-    print(f"Finjan can't start: {MACHINE_ENV} must be none or simulator.", file=sys.stderr)
+    if choice == "xbloom":
+        name = (env.get(BLUETOOTH_NAME_ENV) or "").strip()
+        if name:
+            return XBloomDriver(xbloom_link_factory(name))
+        print(
+            f"Finjan can't start: {MACHINE_ENV}=xbloom needs the machine's Bluetooth name "
+            f"in {BLUETOOTH_NAME_ENV} (see docs/setup.md).",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CONFIG)
+    print(f"Finjan can't start: {MACHINE_ENV} must be none, simulator or xbloom.", file=sys.stderr)
     raise SystemExit(EXIT_CONFIG)
 
 
