@@ -478,7 +478,7 @@ def test_the_iphone_previews_then_adds(client: TestClient) -> None:
     assert body["name"] == "Friend's ring pour"
     assert body["can_save"] is True
     assert body["problems"] == []
-    assert body["settings"]["pours"][0]["water_ml"] == 240
+    assert body["settings"]["pours"][0]["water_ml"] == 150
     listed = client.get(f"{API_PREFIX}/profiles/hakim/made-recipes").json()
     assert listed["recipes"] == []
 

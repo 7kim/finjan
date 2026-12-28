@@ -291,7 +291,7 @@ def test_routes_call_core_and_return_its_results(client: TestClient) -> None:
     assert [r["id"] for r in listed["recipes"]] == ["r-1", "r-2"]
     detail = client.get(f"{API_PREFIX}/recipes/r-1").json()
     assert detail["settings"]["pours"][0] == {
-        "water_ml": 240.0,
+        "water_ml": 150.0,
         "temperature": 93,
         "pattern": "spiral",
         "flow_ml_s": 3.0,

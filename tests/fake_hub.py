@@ -52,10 +52,13 @@ BREWABLE = AccountRecipe(
     name="House omni",
     dripper="omni",
     dose_g=15.0,
-    ratio=16.0,
+    ratio=20.0,
     grind=50.0,
     grinder_speed_rpm=100.0,
-    pours=(POUR, replace(POUR, temperature="boiling point", pause_s=30.0)),
+    pours=(
+        replace(POUR, water_ml=150.0),
+        replace(POUR, water_ml=150.0, temperature="boiling point", pause_s=30.0),
+    ),
     bypass_water_ml=40.0,
     bypass_temperature="room temperature",
 )

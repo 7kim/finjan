@@ -7,6 +7,7 @@ profile that made it; no other profile can read or change it, and the guest
 keeps none. Every value is fake, and nothing reaches a machine.
 """
 
+import math
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -86,6 +87,15 @@ def _with(change: dict[str, Any]) -> dict[str, Any]:
     return recipe
 
 
+def _adding_up(recipe: dict[str, Any]) -> dict[str, Any]:
+    """``recipe`` with a last pour, or pours, that bring the water to dose times ratio (#118)."""
+    first = recipe["pours"][0]
+    left = recipe["dose_g"] * recipe["ratio"] - first["water_ml"]
+    parts = math.ceil(left / 240)
+    rest = [{**recipe["pours"][1], "water_ml": left / parts} for _ in range(parts)]
+    return {**recipe, "pours": [first, *rest]}
+
+
 def _make(client: TestClient, recipe: dict[str, Any], profile: str = "hakim") -> Any:  # noqa: ANN401 - JSON
     return client.post(MADE.format(profile=profile), json=recipe)
 
@@ -98,7 +108,7 @@ AT_THE_EDGE: list[dict[str, Any]] = [
     {"dose_g": 18},
     {"dripper": "other", "dose_g": 25},
     {"dripper": "xpod", "dose_g": 15},
-    {"dripper": "tea", "dose_g": 1},
+    {"dripper": "tea", "dose_g": 1, "pours.0.water_ml": 10},
     {"ratio": 5},
     {"ratio": 25},
     {"ratio": 16.5},
@@ -129,6 +139,9 @@ JUST_OUTSIDE: list[tuple[dict[str, Any], str]] = [
     ({"dripper": "xpod", "dose_g": 16}, "dose_g"),
     ({"ratio": 4.5}, "ratio"),
     ({"ratio": 25.5}, "ratio"),
+    # Pours that don't add up to dose times ratio (#118).
+    ({"ratio": 15}, "ratio"),
+    ({"pours.0.water_ml": 41}, "ratio"),
     ({"grind": 81}, "grind"),
     ({"grind": 12.5}, "grind"),
     ({"grinder_speed_rpm": 50}, "grinder_speed_rpm"),
@@ -154,7 +167,7 @@ JUST_OUTSIDE: list[tuple[dict[str, Any], str]] = [
 
 @pytest.mark.parametrize("change", AT_THE_EDGE, ids=str)
 def test_a_recipe_at_each_edge_saves(client: TestClient, change: dict[str, Any]) -> None:
-    answer = _make(client, _with(change))
+    answer = _make(client, _adding_up(_with(change)))
     assert answer.status_code == 201, answer.text
     assert answer.json()["profile"] == "hakim"
 
@@ -233,7 +246,13 @@ def test_a_change_replaces_the_recipe(client: TestClient) -> None:
     recipe_id = _make(client, GOOD).json()["id"]
     changed = client.put(
         f"{MADE.format(profile='hakim')}/{recipe_id}",
-        json=_with({"name": "Morning omni, finer", "grind": 55, "pours": GOOD["pours"][:1]}),
+        json=_with(
+            {
+                "name": "Morning omni, finer",
+                "grind": 55,
+                "pours": [{**GOOD["pours"][0], "water_ml": 240}],
+            }
+        ),
     )
     assert changed.status_code == 200, changed.text
     body = changed.json()
