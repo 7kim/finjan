@@ -161,7 +161,7 @@ def _idle(body: dict[str, Any]) -> None:
 def _recipe_list(body: dict[str, Any]) -> None:
     assert [r["name"] for r in body["recipes"]] == ["House omni", "Odd one"]
     # The hub adds up each recipe's water (#39); the odd one's values still add up.
-    assert body["recipes"][0]["water_ml"] == 520
+    assert body["recipes"][0]["water_ml"] == 340
     assert [r["brewable"] for r in body["recipes"]] == [True, False]
     assert body["last_sync"]["ok"] is True
 

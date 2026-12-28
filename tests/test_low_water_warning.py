@@ -41,6 +41,7 @@ BIG_ID = "big-1"
 BIG = replace(
     USUAL,
     name="Big mug",
+    ratio=20,
     pours=(
         *USUAL.pours,
         Pour(water_ml=60, temperature=92, pattern=PourPattern.CENTER, flow_ml_s=3.0),

@@ -107,7 +107,7 @@ RECIPE = Recipe(
         ),
     ),
 )
-OTHER = replace(RECIPE, name="Second one", dose_g=16.0)
+OTHER = replace(RECIPE, name="Second one", dose_g=16.0, ratio=15.0)
 
 
 class FakeAccounts:
