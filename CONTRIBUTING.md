@@ -185,6 +185,8 @@ An issue has exactly one type label and can have more than one area label.
 - A new decision record takes the next free number in `docs/decisions/`.
 - A new migration takes the next free revision in `src/finjan/core/storage/migrations/versions/`, and Alembic keeps one head.
 - The pull request says `Closes #N`.
+- One agent, one branch, one pull request. Before you change a file, run `gh pr list` and check that no open pull request changes it. If one does, wait for it to merge or agree with its author who goes first.
+- Before every push, check that the branch's pull request isn't merged. Never push to a merged branch: GitHub deletes it on merge, and a late push brings it back with commits that no pull request carries. Start a new branch from the latest `main` instead.
 - CI is green before the pull request is merged.
 
 ## Stages
