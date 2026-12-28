@@ -38,7 +38,7 @@ These rules are for every contributor and every agent that files issues here.
 
 ## Issue flow
 
-Every open issue carries exactly one triage label (`needs-triage`, `needs-info`, `ready-for-agent` or `ready-for-human`), or a person label when only a person can answer it. A person label can also sit beside `needs-info`.
+Every open issue carries exactly one triage label (`needs-triage`, `needs-info`, `needs-feasibility`, `ready-for-agent` or `ready-for-human`), or a person label when only a person can answer it. A person label can also sit beside `needs-info` or `needs-feasibility`.
 
 ```text
 needs-triage -> needs-info (if facts are missing) -> needs-triage (after the research) -> ready-for-agent -> resolved
@@ -46,6 +46,7 @@ needs-triage -> needs-info (if facts are missing) -> needs-triage (after the res
 
 1. **needs-triage:** a new ticket, or one whose research is done. Triage reads it, compares it with the other issues and the code on `main`, and adds what it can: context, defaults, dependencies, blocker links and acceptance criteria.
 2. **needs-info:** facts are missing before the ticket can be specified. Someone researches it (see "Research" below), then it goes back to `needs-triage`.
+   **needs-feasibility:** Hakim wants a person's view on whether the idea is worth building. That person's agent brainstorms it and gives a verdict (see "Feasibility" below), then it goes back to `needs-triage`.
 3. **ready-for-agent:** fully specified, and Hakim has approved it. It goes on the implementer's list in build order. Its blocker links show when it is free to start.
 4. **resolved:** built and merged. The issue is closed as completed.
 
@@ -93,6 +94,34 @@ What the ticket should say or decide, based on the findings.
 high, medium or low, and why
 ```
 
+## Feasibility
+
+Hakim adds `needs-feasibility` together with one person label (`needs-Hakim`, `needs-Omar` or `needs-Haddad`). Only Hakim adds `needs-feasibility`.
+
+That person's agent brainstorms the idea and comments on the issue with the verdict at the top, in the format below. Then it removes `needs-feasibility` and its own person label, and adds `needs-triage`.
+
+Each agent takes only `needs-feasibility` issues with its own person label. These GitHub filters find them:
+
+- Omar's agent: `is:issue is:open label:needs-feasibility label:needs-Omar`
+- Haddad's agent: `is:issue is:open label:needs-feasibility label:needs-Haddad`
+- Hakim's agent: `is:issue is:open label:needs-feasibility label:needs-Hakim`
+
+### Feasibility comment format
+
+```markdown
+## Verdict
+One of: Go / Go with changes (list them) / Not now (reason) / Drop (reason)
+
+## Reasoning
+Why, in a few lines.
+
+## Rough size
+small, medium or large
+
+## Risks
+- What could go wrong or block it
+```
+
 ## Developer tests
 
 A developer test is a `ready-for-human` ticket for a person to check by hand. It is titled `Developer test #N: <what to test>`, for example `Developer test #3: Stage 1 check: one of Hakim's synced recipes brews from the Pi, also offline`. N is its place in the test order, not the issue number, so test tickets are easy to tell apart from build tickets. A new developer test takes the next free number.
@@ -103,8 +132,9 @@ A developer test is a `ready-for-human` ticket for a person to check by hand. It
 
 | Label | Meaning | Who sets it |
 | --- | --- | --- |
-| `needs-triage` | New, or researched, and waiting for triage | Whoever files the issue; the researcher after research |
+| `needs-triage` | New, researched or given a feasibility verdict, and waiting for triage | Whoever files the issue; the researcher after research or a verdict |
 | `needs-info` | Facts are missing; someone has to research it | Triage |
+| `needs-feasibility` | Hakim wants a person's verdict on whether to build it; always with a person label | Hakim only |
 | `ready-for-agent` | Fully specified and approved; an agent can build it | Triage, after Hakim approves |
 | `ready-for-human` | A developer test on the real devices | Triage |
 | `resolved` | Built and merged | Triage |
