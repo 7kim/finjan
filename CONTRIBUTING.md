@@ -105,6 +105,10 @@ Each agent researches only `needs-info` issues that carry its own person label, 
 - Haddad's agent: `is:issue is:open label:needs-info label:needs-haddad`
 - Hakim's agent: `is:issue is:open label:needs-info label:needs-hakim`, and also `needs-info` issues with no person label: `is:issue is:open label:needs-info -label:needs-omar -label:needs-haddad`
 
+### Developer test tickets
+
+A ticket for a person to test (`ready-for-human`) is titled `Developer test #N: <what to test>`, for example `Developer test #3: brew from the Pi screen`. N is its place in the test order, not the issue number, so test tickets are easy to tell apart from build tickets.
+
 ### Research comment format
 
 Every research comment uses these sections, in this order:
