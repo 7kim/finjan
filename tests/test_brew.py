@@ -30,7 +30,15 @@ from finjan.core.recipes import Bypass, DripperType, Pour, PourPattern, Recipe
 from finjan.core.storage import BrewRow, SyncedRecipeRow, migrate
 from finjan.core.sync.local import DEFAULT_PROFILE, recipe_to_json
 from finjan.driver.interface import BrewErrorReason, CommandRefusal, MachineDriver
-from finjan.driver.simulator import SimulatedDriver, SimulatedStudio, simulated_link_factory
+from finjan.driver.link import NotificationHandler
+from finjan.driver.recipe import BrewPlan
+from finjan.driver.simulator import (
+    BrewTiming,
+    SimulatedDriver,
+    SimulatedLink,
+    SimulatedStudio,
+    simulated_link_factory,
+)
 from finjan.driver.xbloom_driver import XBloomDriver
 
 RECIPE_ID = "acct-1"
@@ -145,6 +153,53 @@ def test_the_recipe_sent_is_the_checked_local_copy(db: Engine) -> None:
 
     with Session(db) as session:
         assert session.get_one(BrewRow, run.brew_id).recipe == recipe_to_json(USUAL)
+
+
+class SlowLink(SimulatedLink):
+    """A simulated link that waits for each answer, as the real one does."""
+
+    def __init__(self, studio: SimulatedStudio, on_notification: NotificationHandler) -> None:
+        super().__init__(studio, on_notification)
+        self.names: list[str] = []
+        """The recipes sent over this link, in order."""
+
+    async def send_recipe(self, plan: BrewPlan, timeout_s: float) -> None:
+        self.names.append(plan.name)
+        await asyncio.sleep(0.02)
+        await super().send_recipe(plan, timeout_s)
+
+    async def send_start(self, timeout_s: float) -> None:
+        await asyncio.sleep(0.02)
+        await super().send_start(timeout_s)
+
+
+def test_two_brews_at_once_brew_the_one_history_names(db: Engine) -> None:
+    """The second gets the busy refusal and the first is followed to its end (#116)."""
+    small = replace(USUAL, name="Small cup", pours=(replace(USUAL.pours[0], water_ml=240),))
+    keep_local_copy(db)
+    keep_local_copy(db, small, recipe_id="acct-2")
+    # Slow enough that the first brew still runs when the second asks.
+    studio = SimulatedStudio(timing=BrewTiming(wall_s_per_s=0.005))
+    links: list[SlowLink] = []
+
+    def make(on_notification: NotificationHandler) -> SlowLink:
+        links.append(SlowLink(studio, on_notification))
+        return links[-1]
+
+    async def scenario() -> tuple[BrewRecord, BrewRecord]:
+        both = brewer(db, XBloomDriver(make))
+        first, second = await asyncio.gather(both.brew(RECIPE_ID), both.brew("acct-2"))
+        assert studio.brewing
+        assert studio.has_link(links[0])
+        async with asyncio.timeout(5):
+            return await first.ended(), await second.ended()
+
+    first, second = asyncio.run(scenario())
+    assert first.status is BrewStatus.FINISHED
+    assert second.status is BrewStatus.FAILED
+    assert second.failure is BrewFailure.MACHINE_BUSY
+    assert studio.received == ["load_recipe", "start"]
+    assert links[0].names == [first.recipe_name] == [USUAL.name]
 
 
 def test_history_lists_newest_first_and_by_profile(db: Engine) -> None:

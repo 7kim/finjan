@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Mapping
 
 import pytest
 
+from finjan.driver.brew_events import ENJOY
 from finjan.driver.interface import (
     CommandRefusal,
     EventKind,
@@ -17,8 +18,9 @@ from finjan.driver.interface import (
     RecipeFormatError,
     RecipeNotSupportedError,
 )
+from finjan.driver.link import NotificationHandler
 from finjan.driver.xbloom_driver import XBloomDriver
-from tests.fake_link import FakeLinkFactory, LinkScript
+from tests.fake_link import FakeLink, FakeLinkFactory, LinkScript
 from tests.sim_helpers import RECIPE
 
 NO_WATER = 0x000040
@@ -114,6 +116,75 @@ def test_a_second_load_replaces_the_first() -> None:
         await driver.load_recipe({**RECIPE, "name": "Second"})
         await driver.start()
         assert [plan.name for plan in factory.links[0].plans] == ["Hakim's usual", "Second"]
+
+    asyncio.run(scenario())
+
+
+# --- One start for each loaded recipe (#116) ----------------------------------------
+
+
+class SlowStartLink(FakeLink):
+    """A link whose start waits for its answer, as the real one does."""
+
+    async def send_start(self, timeout_s: float) -> None:
+        await asyncio.sleep(0.02)
+        await super().send_start(timeout_s)
+
+
+def test_two_starts_at_once_send_one_and_keep_the_running_brew() -> None:
+    links: list[FakeLink] = []
+
+    def make(on_notification: NotificationHandler) -> FakeLink:
+        links.append(SlowStartLink(LinkScript(), on_notification))
+        return links[-1]
+
+    async def scenario() -> None:
+        driver = XBloomDriver(make)
+        await driver.load_recipe(RECIPE)
+        first, second = await asyncio.gather(driver.start(), driver.start(), return_exceptions=True)
+        assert first is None
+        assert isinstance(second, NothingLoadedError)
+        assert links[0].sent == ["load_recipe", "start"]
+        assert links[0].is_connected
+        assert driver.status().machine_state is MachineState.BUSY
+
+    asyncio.run(scenario())
+
+
+def test_a_start_during_a_brew_is_refused_and_the_brew_is_still_followed() -> None:
+    factory = FakeLinkFactory()
+
+    async def scenario() -> None:
+        driver = XBloomDriver(factory)
+        await driver.load_recipe(RECIPE)
+        await driver.start()
+        await driver.load_recipe({**RECIPE, "name": "Second"})
+        link = factory.links[0]
+        # Were the start sent, the busy machine would refuse it.
+        link.script.refuse["start"] = BUSY
+        with pytest.raises(MachineRefusedError) as caught:
+            await driver.start()
+        assert caught.value.reason is CommandRefusal.MACHINE_BUSY
+        assert link.sent == ["load_recipe", "start", "load_recipe"]
+        assert link.is_connected
+        stream = driver.events()
+        await link.notify({"cmd": ENJOY})
+        assert EventKind.BREW_FINISHED in [event.kind for event in await drain(stream)]
+
+    asyncio.run(scenario())
+
+
+def test_a_recipe_lost_with_the_link_is_not_started_on_a_new_one() -> None:
+    factory = FakeLinkFactory()
+
+    async def scenario() -> None:
+        driver = XBloomDriver(factory)
+        await driver.load_recipe(RECIPE)
+        factory.links[0].drop()
+        with pytest.raises(NothingLoadedError):
+            await driver.start()
+        assert all("start" not in link.sent for link in factory.links)
+        assert factory.open_links == []
 
     asyncio.run(scenario())
 
