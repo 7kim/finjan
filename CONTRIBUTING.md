@@ -46,9 +46,9 @@ needs-triage -> needs-info (if facts are missing) -> needs-triage (after the res
 
 1. **needs-triage:** a new ticket, or one whose research is done. Triage reads it, compares it with the other issues and the code on `main`, and adds what it can: context, defaults, dependencies, blocker links and acceptance criteria.
 2. **needs-info:** facts are missing before the ticket can be specified. Someone researches it (see "Research" below), then it goes back to `needs-triage`.
-   **needs-feasibility:** Hakim wants a person's view on whether the idea is worth building. That person's agent brainstorms it and gives a verdict (see "Feasibility" below), then it goes back to `needs-triage`.
-3. **ready-for-agent:** fully specified, and Hakim has approved it. It goes on the implementer's list in build order. Its blocker links show when it is free to start.
-4. **resolved:** built and merged. The issue is closed as completed.
+3. **needs-feasibility:** Hakim wants a person's view on whether the idea is worth building. That person's agent brainstorms it and gives a verdict (see "Feasibility" below), then it goes back to `needs-triage`.
+4. **ready-for-agent:** fully specified, and Hakim has approved it. It goes on the implementer's list in build order. Its blocker links show when it is free to start.
+5. **resolved:** built and merged. The issue is closed as completed.
 
 Two other kinds of ticket sit outside that line:
 
