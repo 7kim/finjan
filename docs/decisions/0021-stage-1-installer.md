@@ -20,7 +20,7 @@
 
 ## Why
 
-- A script in the repo is versioned and reviewed with the hub it installs. Running it from a clone avoids hosting anything, since the repo is private.
+- A script in the repo is versioned and reviewed with the hub it installs. Running it from a clone avoids hosting anything.
 - A system user with its home in `/var/lib` keeps the hub away from the desktop user and lets the existing default paths work unchanged.
 - Root-owned code in `/opt` means a bug in the hub can't rewrite the hub.
 - Asking for the login in the installer, on the Pi, keeps it out of the repo, the shell history and any chat (NFR-10). Refusing to overwrite means a second run can't lose it.
@@ -32,5 +32,5 @@
 - **To check on a real Pi** (Hakim): flash Raspberry Pi OS Lite (64-bit), run the installer, then kill the hub process and watch it restart, reboot, and check the screen opens full screen and responds to touch. If the Touch Display 2 shows sideways, the screen needs a rotation setting; that isn't set yet.
 - On Raspberry Pi OS with the desktop, the desktop's login screen can take the display. The installer warns about it and changes nothing; the docs say to flash Lite.
 - The hub reports no machine until the ticket that wires the real xBloom Studio over Bluetooth sets `FINJAN_MACHINE` (decision 0013). `FINJAN_MACHINE=simulator` in `hub.env` tries the whole flow with no machine.
-- The container dry run uses amd64. An arm64 run waits for a runner that the private repo's plan offers.
+- The container dry run uses amd64. There is no arm64 run yet.
 - If Hakim changes the split in #6, this record gets a new one that replaces it.
