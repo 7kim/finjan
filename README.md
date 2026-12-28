@@ -98,3 +98,4 @@ Every surface uses one API, under `/api/v1` (FR-48, NFR-25). Its OpenAPI documen
 
 - [docs/decisions/](docs/decisions/): a short record of each design decision
 - [CHANGELOG.md](CHANGELOG.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md): how issues move through the triage labels
