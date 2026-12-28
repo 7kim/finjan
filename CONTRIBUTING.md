@@ -72,6 +72,70 @@ At any step a ticket can leave the flow instead:
 
 An issue can have more than one area label.
 
+## Labels and ticket flow for contributors and their agents
+
+Hakim, Omar and Haddad each work with their own agent. This section says how a ticket moves between them and what each agent may do.
+
+### Label meanings
+
+- `needs-triage`: a new ticket, or one whose research is done, waiting for Hakim to read it.
+- `needs-info`: facts are missing before the ticket can be specified. Someone has to research it.
+- `ready-for-agent`: fully specified. An agent can build it.
+- `needs-hakim`: the research is Hakim's own. His agent picks it up.
+- `needs-omar`: Hakim asks Omar for the research. Omar's agent picks it up.
+- `needs-haddad`: Hakim asks Haddad for the research. Haddad's agent picks it up.
+
+Only Hakim adds `needs-hakim`, `needs-omar` and `needs-haddad`.
+
+### Flow
+
+```text
+needs-triage -> needs-info (if facts are missing) -> needs-triage (after the research) -> ready-for-agent
+```
+
+When Hakim needs research from Omar or Haddad, he sets `needs-info` and adds `needs-omar` or `needs-haddad`. That person's agent researches the question, comments on the issue, sets the label back to `needs-triage` and removes its own person label.
+
+### Which issues each agent looks for
+
+Each agent searches for its own open research requests with these GitHub filters:
+
+- Omar's agent: `is:issue is:open label:needs-info label:needs-omar`
+- Haddad's agent: `is:issue is:open label:needs-info label:needs-haddad`
+- Hakim's agent: `is:issue is:open label:needs-info label:needs-hakim`, and also `needs-info` issues with no person label: `is:issue is:open label:needs-info -label:needs-omar -label:needs-haddad`
+
+### Research comment format
+
+Every research comment uses these sections, in this order:
+
+```markdown
+## Findings
+What you found, as facts.
+
+## Proposed answer
+What the ticket should say or decide, based on the findings.
+
+## Sources
+- Links or files you used
+
+## Confidence
+high, medium or low, and why
+```
+
+### Agent rules
+
+- Comment only. Never edit an issue's body.
+- Never close an issue.
+- Build only tickets labelled `ready-for-agent`.
+
+### Build rules
+
+- Branch from the latest `main`, named `issue-<n>-<short-name>`, for example `issue-52-oldest-roast-first`.
+- Every new word on a screen comes in Arabic and English (`src/finjan/api/i18n/strings.js`; the i18n tests fail when one is missing).
+- A new decision record takes the next free number in `docs/decisions/`.
+- A new migration takes the next free revision in `src/finjan/core/storage/migrations/versions/`, and Alembic keeps one head.
+- The pull request says `Closes #N`.
+- CI is green before the pull request is merged.
+
 ## Stages
 
 Build stages live in the milestones (Stage 1 to Stage 6), not in labels. [#1](https://github.com/7kim/finjan/issues/1) lists every ticket by stage.
