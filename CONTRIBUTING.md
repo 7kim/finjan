@@ -38,7 +38,7 @@ These rules are for every contributor and every agent that files issues here.
 
 ## Issue flow
 
-Every open issue carries exactly one triage label (`needs-triage`, `needs-info`, `needs-feasibility`, `ready-for-agent` or `ready-for-human`), or a person label when only a person can answer it. A person label can also sit beside `needs-info` or `needs-feasibility`.
+Every open issue carries exactly one triage label (`needs-triage`, `needs-info`, `needs-feasibility`, `ready-for-agent` or `ready-for-human`), or a person label that Hakim added when only a person can answer it. A person label can also sit beside `needs-info` or `needs-feasibility`.
 
 ```text
 needs-triage -> needs-info (if facts are missing) -> needs-triage (after the research) -> ready-for-agent -> resolved
@@ -53,7 +53,7 @@ needs-triage -> needs-info (if facts are missing) -> needs-triage (after the res
 Two other kinds of ticket sit outside that line:
 
 - **ready-for-human:** a developer test: something a person checks by hand on the real devices (the xBloom Studio, the Pi and the iPhones). See "Developer tests" below.
-- **A person label** (`needs-Hakim`, `needs-Omar`, `needs-Haddad`): only that person, or their agent on their word, can answer it. Decisions and Hakim's own steps carry `needs-Hakim`.
+- **A person label** (`needs-Hakim`, `needs-Omar`, `needs-Haddad`): only that person, or their agent on their word, can answer it. Only Hakim adds person labels. When triage hits a question only a person can answer, such as a decision or one of Hakim's own steps, it leaves the ticket in `needs-triage` and asks Hakim, who adds the person label.
 
 At any step a ticket can leave the flow instead:
 
