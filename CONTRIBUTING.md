@@ -63,9 +63,12 @@ At any step a ticket can leave the flow instead:
 
 ## Research
 
-- **`needs-info` with no person label:** finjan-researcher, Hakim's research agent, picks it up.
-- **`needs-info` with `needs-Omar` or `needs-Haddad`:** that person's agent picks it up. Only Hakim adds these two labels. When triage sets `needs-info`, it asks Hakim who should research it.
-- **`needs-info` with `needs-Hakim`:** Hakim or his agent researches it.
+The person label beside `needs-info` says who researches it:
+
+- **`needs-info` with `needs-Hakim`:** finjan-researcher, Hakim's research agent, picks it up.
+- **`needs-info` with `needs-Omar` or `needs-Haddad`:** that person's agent picks it up.
+
+Only Hakim adds person labels (`needs-Hakim`, `needs-Omar`, `needs-Haddad`). No agent ever adds one: not triage, not finjan-researcher and not the contributors' agents. When triage sets `needs-info`, it asks Hakim, who adds the person label.
 
 The researcher comments its findings on the issue in the format below, removes `needs-info` and its own person label (if any), and adds `needs-triage`. Triage then re-triages the ticket, and Hakim approves it before it becomes `ready-for-agent`.
 
@@ -73,8 +76,7 @@ Each agent researches only `needs-info` issues meant for it, and skips issues la
 
 - Omar's agent: `is:issue is:open label:needs-info label:needs-Omar`
 - Haddad's agent: `is:issue is:open label:needs-info label:needs-Haddad`
-- Hakim's agent: `is:issue is:open label:needs-info label:needs-Hakim`
-- finjan-researcher: `is:issue is:open label:needs-info -label:needs-Hakim -label:needs-Omar -label:needs-Haddad`
+- finjan-researcher (Hakim's agent): `is:issue is:open label:needs-info label:needs-Hakim`
 
 ### Research comment format
 
@@ -155,7 +157,7 @@ A developer test is a `ready-for-human` ticket for a person to check by hand. It
 
 | Label | Meaning | Who sets it |
 | --- | --- | --- |
-| `needs-Hakim` | Hakim or his agent answers this | Triage or Hakim |
+| `needs-Hakim` | Hakim or his agent answers this | Hakim only |
 | `needs-Omar` | Omar or his agent answers this | Hakim only |
 | `needs-Haddad` | alhaddad9 or their agent answers this | Hakim only |
 
