@@ -2,8 +2,7 @@
 
 Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone web app, and later an AI barista called Gahwaji.
 
-> **This repository must stay private and must never be published.**
-> Finjan reuses code from projects that have no license or a paid tier (R-11, NFR-29). Do not make this repository public, fork it to a public account, or push its code anywhere public.
+> **This repository is public.** Never add secrets, personal data, or code from a project whose license doesn't allow it to be published, such as one with no license or a paid tier ([0005](docs/decisions/0005-reused-code-notes.md)). Code Finjan copied from other projects is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Finjan itself has no open source license yet, so all rights are reserved.
 
 ## Status
 

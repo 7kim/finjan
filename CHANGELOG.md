@@ -172,6 +172,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Changed
 
+- The repo is public. Only code whose license allows publishing may be copied in, and `THIRD_PARTY_NOTICES.md` carries xbloom-py's MIT license text (decision 0005).
 - README: what Finjan does today, its status (simulator only until the real machine is wired in), and how to try it.
 
 ### Fixed

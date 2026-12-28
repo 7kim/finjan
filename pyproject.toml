@@ -1,10 +1,10 @@
 [project]
 name = "finjan"
 version = "0.1.0"
-description = "Finjan hub: runs Hakim's xBloom Studio from a Raspberry Pi. Private, never published."
+description = "Finjan hub: runs Hakim's xBloom Studio from a Raspberry Pi."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Proprietary. Private repository, never published." }
+license = { text = "All rights reserved. Copied code: see THIRD_PARTY_NOTICES.md." }
 classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     # Pinned on purpose (Q-14, R-12). Update only after a test on the machine.

@@ -102,7 +102,7 @@ Code copied from a project in section 10 of the spec carries a one-line note abo
 # From xbloom-hub (https://github.com/OWNER/xbloom-hub), commit abc1234, path/to/file.py
 ```
 
-No credits or license files are needed, because Finjan stays private (R-11). See [decision 0005](decisions/0005-reused-code-notes.md).
+This repo is public, so copy only code whose license allows that, and add the project's copyright and license text to [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) in the same pull request. See [decision 0005](decisions/0005-reused-code-notes.md).
 
 ## The Pi touchscreen
 
@@ -137,7 +137,7 @@ cd finjan
 sudo ./deploy/pi/install.sh
 ```
 
-The repo is private, so git asks for your GitHub login or a token. The installer:
+The installer:
 
 1. installs the packages the hub needs (Python, BlueZ, and cage and Chromium for the screen),
 2. makes the `finjan` user, which runs the hub (home `/var/lib/finjan`, in the `bluetooth` group), and the `finjan-screen` user, which runs the screen and can't read the secrets,
