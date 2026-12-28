@@ -7,12 +7,12 @@ from xbloom import spec as xbloom_spec
 
 from finjan.core.recipes import DripperType, Limit, machine_limits, parse_limits
 
-# Spec section 9 (27 Dec 2026), as (min, max, step).
+# Spec section 9 (27 Dec 2026), as (min, max, step), with doses in whole grams (#119).
 SPEC_SECTION_9: dict[str, tuple[float, float, float | None]] = {
-    "dose.omni": (5, 18, 0.5),
-    "dose.other": (5, 25, None),
+    "dose.omni": (5, 18, 1),
+    "dose.other": (5, 25, 1),
     "dose.xpod": (15, 15, None),
-    "dose.tea": (1, 5, None),
+    "dose.tea": (1, 5, 1),
     "ratio": (5, 25, 0.5),
     "grind": (1, 80, 1),
     "grinder_speed": (60, 120, 10),

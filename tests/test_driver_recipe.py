@@ -145,6 +145,7 @@ def test_bypass_water_is_not_sent_without_it() -> None:
     [
         ({"dose_g": None}, "dose"),
         ({"dose_g": 0}, "dose"),
+        ({"dose_g": 15.5}, "dose as a whole number"),
         ({"dose_g": True}, "dose"),
         ({"dose_g": float("nan")}, "dose"),
         ({"grind": 4.5}, "grind"),

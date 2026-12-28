@@ -143,9 +143,9 @@ const REFUSED = {
     error: {
       code: "recipe_outside_limits",
       message: "Recipe 'X' from button was refused at save: …",
-      details: ["dose for the omni dripper is 19 g; allowed 5 to 18 g in 0.5 g steps"],
+      details: ["dose for the omni dripper is 19 g; allowed 5 to 18 g, whole numbers"],
       fields: [
-        { field: "dose_g", message: "dose for the omni dripper is 19 g; allowed 5 to 18 g in 0.5 g steps" },
+        { field: "dose_g", message: "dose for the omni dripper is 19 g; allowed 5 to 18 g, whole numbers" },
         { field: "pours.1.water_ml", message: "pour 2 water is 241 ml; allowed 1 to 240 ml" },
       ],
     },
@@ -154,7 +154,7 @@ const REFUSED = {
 
 test("a failing value is shown next to its field, in the hub's words", () => {
   const shown = saveProblem(REFUSED, "en");
-  assert.equal(shown.fields.get("dose_g"), "dose for the omni dripper is 19 g; allowed 5 to 18 g in 0.5 g steps");
+  assert.equal(shown.fields.get("dose_g"), "dose for the omni dripper is 19 g; allowed 5 to 18 g, whole numbers");
   assert.equal(shown.fields.get("pours.1.water_ml"), "pour 2 water is 241 ml; allowed 1 to 240 ml");
   assert.equal(shown.message, "Some settings need a change. Each one says what, next to it.");
 });

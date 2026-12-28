@@ -170,7 +170,7 @@ def test_recipe_outside_the_limits_is_kept_as_not_brewable(db: Engine) -> None:
     local = get_local_recipe(db, "2")
     assert not local.brewable
     assert local.not_brewable_reason == (
-        "dose for the omni dripper is 20 g; allowed 5 to 18 g in 0.5 g steps"
+        "dose for the omni dripper is 20 g; allowed 5 to 18 g, whole numbers"
     )
 
 
