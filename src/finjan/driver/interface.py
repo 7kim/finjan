@@ -61,6 +61,15 @@ class MachineStatus:
     water_low: bool | None = None
     """True when the machine's low-water switch reads low. None when not known."""
 
+    def without_link(self, link: LinkState, detail: str | None = None) -> "MachineStatus":
+        """This status once the link isn't up: only the firmware is still known (#132)."""
+        return MachineStatus(
+            link=link,
+            firmware_version=self.firmware_version,
+            firmware_tested=self.firmware_tested,
+            detail=detail,
+        )
+
 
 class EventKind(StrEnum):
     """What a :class:`MachineEvent` reports.
