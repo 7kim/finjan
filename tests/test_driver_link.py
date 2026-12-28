@@ -14,7 +14,12 @@ from finjan.driver.interface import (
     MachineNotFoundError,
     MachineUnavailableError,
 )
-from finjan.driver.link import XBloomLink, classify_connect_error, xbloom_link_factory
+from finjan.driver.link import (
+    LinkNoReplyError,
+    XBloomLink,
+    classify_connect_error,
+    xbloom_link_factory,
+)
 from finjan.driver.xbloom_driver import XBloomDriver
 
 
@@ -115,6 +120,19 @@ def test_the_xbloom_link_passes_on_no_reply(monkeypatch: pytest.MonkeyPatch) -> 
     link = XBloomLink("XBLOOM TEST", ignore)
     monkeypatch.setattr(link, "_client", FakeClient(None))
     assert asyncio.run(link.read_machine_info(1.0)) is None
+
+
+def test_a_bluetooth_error_during_a_command_is_no_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The link dropped mid-command, so whether the machine took it is unknown (#117)."""
+
+    async def broken(*_args: object, **_kwargs: object) -> bool:
+        raise OSError("Not connected")
+
+    link = XBloomLink("XBLOOM TEST", ignore)
+    monkeypatch.setattr(link._client, "send_command", broken)
+    with pytest.raises(LinkNoReplyError) as caught:
+        asyncio.run(link.send_start(1.0))
+    assert caught.value.step == "execute"
 
 
 def test_closing_an_unopened_xbloom_link_does_nothing() -> None:

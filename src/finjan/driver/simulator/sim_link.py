@@ -73,6 +73,8 @@ class SimulatedLink:
             "fw_version": version,
             "model": MODEL,
             "water_enough": 0 if self._studio.water_low else 1,
+            "system_status": 3 if self._studio.brewing else 0,
+            "ui_state": 35 if self._studio.brewing else 1,
         }
 
     async def send_recipe(self, plan: BrewPlan, timeout_s: float) -> None:
