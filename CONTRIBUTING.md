@@ -96,6 +96,8 @@ high, medium or low, and why
 
 ## Feasibility
 
+Some tickets need a "should we build this at all?" answer before anyone specifies them.
+
 Hakim adds `needs-feasibility` together with one person label (`needs-Hakim`, `needs-Omar` or `needs-Haddad`). Only Hakim adds `needs-feasibility`.
 
 That person's agent brainstorms the idea and comments on the issue with the verdict at the top, in the format below. Then it removes `needs-feasibility` and its own person label, and adds `needs-triage`.
