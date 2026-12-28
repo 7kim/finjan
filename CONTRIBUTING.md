@@ -87,6 +87,8 @@ Hakim, Omar and Haddad each work with their own agent. This section says how a t
 
 Only Hakim adds `needs-hakim`, `needs-omar` and `needs-haddad`.
 
+When triage sets `needs-info`, it asks Hakim which person label to add: `needs-hakim`, `needs-omar` or `needs-haddad`.
+
 ### Flow
 
 ```text
@@ -97,7 +99,7 @@ When Hakim needs research from Omar or Haddad, he sets `needs-info` and adds `ne
 
 ### Which issues each agent looks for
 
-Each agent searches for its own open research requests with these GitHub filters:
+Each agent researches only `needs-info` issues that carry its own person label, and skips issues labelled for someone else. Hakim's agent never researches `needs-omar` or `needs-haddad` issues. Each agent finds its own open research requests with these GitHub filters:
 
 - Omar's agent: `is:issue is:open label:needs-info label:needs-omar`
 - Haddad's agent: `is:issue is:open label:needs-info label:needs-haddad`
