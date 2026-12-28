@@ -12,18 +12,21 @@
 #   step       optional: the value must sit on this grid, counted from min
 #   unit       shown in error messages
 #   verified   false until #7 has tested this limit on the machine
+#
+# Doses are whole grams: the machine's dose command carries nothing smaller (#119).
 
 [dose.omni]
 # xbloom-ble allows 1 g; Finjan uses xbloom-py's stricter 5 g (spec section 9).
 min = 5.0
 max = 18.0
-step = 0.5
+step = 1
 unit = " g"
 verified = false
 
 [dose.other]
 min = 5.0
 max = 25.0
+step = 1
 unit = " g"
 verified = false
 
@@ -37,6 +40,7 @@ verified = false
 [dose.tea]
 min = 1.0
 max = 5.0
+step = 1
 unit = " g"
 verified = false
 

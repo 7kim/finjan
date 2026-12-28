@@ -165,17 +165,16 @@ def _pour(number: int, pour: Pour, limits: MachineLimits) -> list[LimitViolation
 
 WATER_SLACK_ML = 1.0
 """The pours must come to less than this much from dose times ratio. The machine
-counts that product cut to whole ml, so 15.5 g at 1:15.5 (240.25 ml) is 240 ml."""
+counts that product cut to whole ml, so 15 g at 1:15.5 (232.5 ml) is 232 ml."""
 
 
 def _pours_match_ratio(recipe: Recipe) -> list[LimitViolation]:
     """The ratio must be the one the pours make, or the machine brews other water (#118).
 
     The machine takes its ratio from the pours and the dose, and only up to
-    1:25.5: above that xbloom-py scales every pour down without saying so. With
-    a whole-gram dose, a ratio inside the limits that matches the pours can't
-    reach that; half-gram doses are rounded on the way out and still can (#119).
-    Bypass water isn't part of the ratio.
+    1:25.5: above that xbloom-py scales every pour down without saying so. A
+    ratio inside the limits that matches the pours can't reach that. Bypass
+    water isn't part of the ratio.
     """
     water = sum(pour.water_ml for pour in recipe.pours)
     expected = recipe.dose_g * recipe.ratio

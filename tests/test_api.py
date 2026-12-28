@@ -99,7 +99,7 @@ RECIPE = Recipe(
 )
 REFUSED = RecipeRefusedError(
     RECIPE,
-    (LimitViolation("dose for the omni dripper", "20 g", "5 to 18 g in 0.5 g steps"),),
+    (LimitViolation("dose for the omni dripper", "20 g", "5 to 18 g, whole numbers"),),
     CheckPoint.SEND,
     RecipeSource.BUTTON,
 )
@@ -214,7 +214,7 @@ def test_each_core_error_keeps_its_code_and_message(
 def test_limits_error_lists_each_failed_setting() -> None:
     body = TestClient(app_raising(REFUSED)).get("/boom").json()
     assert body["error"]["details"] == [
-        "dose for the omni dripper is 20 g; allowed 5 to 18 g in 0.5 g steps"
+        "dose for the omni dripper is 20 g; allowed 5 to 18 g, whole numbers"
     ]
 
 
