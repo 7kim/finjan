@@ -48,10 +48,44 @@ FAULTS: Mapping[int, BrewErrorReason] = {
 }
 """The machine's faults that end a brew. Low water is :data:`LACK_OF_WATER` reading 0."""
 
+MACHINE_ACTIVITY = 8023
+"""The machine changed screen, ``activity``."""
+
+# How the status reply says whether a brew runs. From xbloom-studio
+# (https://github.com/Alshekhi/xbloom-studio), custom_components/xbloom/__init__.py
+# brew_state_on_reconnect, changed; screen 69 is from ha-xbloom's docs/en/protocol.md.
+STATUS_OVER = frozenset({0, 4})
+STATUS_BREWING = frozenset({3, 12})
+SCREENS_OVER = frozenset({1, 36, 65})
+"""Home (two modes) and brew done."""
+SCREENS_BREWING = frozenset({12, 30, 31, 34, 35, 69})
+"""Short of water, gear moving, paused, grinding, pouring and tea steeping."""
+
 WATER_STARTED_ML = 1.0
 """Poured water above this much counts as watering started."""
 WEIGHT_STEP_G = 0.1
 """A weight reading is passed on when it moved at least this much."""
+
+
+def says_brewing(info: Mapping[str, object]) -> bool:
+    """True when the machine's status reply says a brew is running, whoever started it.
+
+    The system status decides, and the screen only when that code isn't known.
+    A reply with neither known is not read as brewing: the machine itself still
+    refuses a recipe while it brews.
+    """
+    status = info.get("system_status")
+    if status in STATUS_OVER:
+        return False
+    return status in STATUS_BREWING or info.get("ui_state") in SCREENS_BREWING
+
+
+def says_brew_over(decoded: Mapping[str, object]) -> bool:
+    """True when a notification says the brew that was running has ended."""
+    cmd = decoded.get("cmd")
+    if cmd == MACHINE_ACTIVITY:
+        return decoded.get("activity") in SCREENS_OVER
+    return cmd in (ENJOY, BREW_ABANDONED) or cmd in FAULTS
 
 
 class BrewTracker:

@@ -176,4 +176,6 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Fixed
 
+- A Bluetooth drop during a brew is noticed within half a second on the real driver, so the brew is saved as failed with `link_lost` instead of staying `started` for ever. A link that stays up but sends nothing for 15 seconds during a brew counts as dropped too, and a Bluetooth error in the middle of a command is reported as no answer (#117).
+- After a restart that cut a brew short, the hub asks the machine whether it is still brewing. While it is, the Pi and the iPhone show the machine as busy and another brew is refused; the old brew is still never resumed (#117).
 - Two brews asked for at nearly the same time no longer brew the wrong recipe or lose the running brew: each loaded recipe is started once, the second brew is refused as busy with nothing sent, and the first is followed to its end (#116).

@@ -22,7 +22,7 @@ from finjan.core.brewing.history import (
     get_brew,
     list_brews,
 )
-from finjan.core.brewing.restart import interrupt_unfinished_brews
+from finjan.core.brewing.restart import interrupt_unfinished_brews, wait_out_running_brew
 from finjan.core.brewing.water import LOW_WATER_LEFT_ML, low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 
@@ -46,5 +46,6 @@ __all__ = [
     "list_brews",
     "low_water_warning",
     "no_ready_check",
+    "wait_out_running_brew",
     "warns_on_low_water",
 ]
