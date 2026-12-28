@@ -7,6 +7,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- `FINJAN_MACHINE=xbloom` runs the hub on the real xBloom Studio over Bluetooth, found by its name in `FINJAN_BLUETOOTH_NAME`; with no name the hub stops with exit code 78. docs/setup.md says how to find the name and make the first brews. Tested over a simulated link only, not on the real machine yet (#162).
 - Live brew screen on the Pi and the iPhone (FR-04, #36): while a brew runs, both show its pour, weight, time left and the recipe's **target** temperature, as the machine reports them, from the live stream. When the machine stops reporting, or the screen loses the hub, they say so and show no numbers.
 - **Stop the brew**: anyone at the Pi's own touchscreen can stop any running brew (`POST /api/v1/profiles/{profile_id}/brews/{brew_id}/stop`), and a signed-in iPhone stops only its own person's brew (`POST /api/v1/phone/brews/{brew_id}/stop`). The hub sends one stop and never retries it; a stopped brew keeps `stop_reason` `person`, and the log gets `brew_stopped` (#36).
 - New error codes `brew_not_running`, `not_your_brew_to_stop` and `brew_not_stopped`, every new word in English and Arabic, and decision 0036 (#36).

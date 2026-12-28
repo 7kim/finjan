@@ -78,7 +78,7 @@ The brother's recipes sync the same way, from his own account, into his own list
 
 ## The hub API
 
-`uv run finjan-hub` starts the hub: it loads the secrets file, brings the database up to date, starts the recipe sync and serves the API on `http://127.0.0.1:8000/api/v1` (`FINJAN_HOST` and `FINJAN_PORT` change it). Try `curl http://127.0.0.1:8000/api/v1/health`. Set `FINJAN_MACHINE=simulator` to run it on the simulated xBloom Studio; unset, it reports no machine.
+`uv run finjan-hub` starts the hub: it loads the secrets file, brings the database up to date, starts the recipe sync and serves the API on `http://127.0.0.1:8000/api/v1` (`FINJAN_HOST` and `FINJAN_PORT` change it). Try `curl http://127.0.0.1:8000/api/v1/health`. Set `FINJAN_MACHINE=simulator` to run it on the simulated xBloom Studio, or `xbloom` for [the real one](#connecting-the-real-xbloom-studio); unset, it reports no machine.
 
 Every route is under `/api/v1`, takes and returns typed models in `src/finjan/api/models.py`, and calls only `finjan.core.hub.Hub`. Every error has one shape, `{"error": {"code", "message", "details"}}`, with a stable code from `finjan.core.errors`.
 
@@ -143,7 +143,7 @@ The installer:
 2. makes the `finjan` user, which runs the hub (home `/var/lib/finjan`, in the `bluetooth` group), and the `finjan-screen` user, which runs the screen and can't read the secrets,
 3. copies the hub to `/opt/finjan` and installs it from `uv.lock`, with no dev tools; the code belongs to root,
 4. asks for Hakim's xBloom email and password and writes them to `/var/lib/finjan/.config/finjan/secrets.toml` (mode 600). The password isn't shown, and the login stays on the Pi,
-5. writes `/etc/finjan/hub.env` for settings with no secrets (`FINJAN_MACHINE`, `FINJAN_PORT`),
+5. writes `/etc/finjan/hub.env` for settings with no secrets (`FINJAN_MACHINE`, `FINJAN_BLUETOOTH_NAME`, `FINJAN_PORT`),
 6. installs Tailscale, asks for a Tailscale auth key (not shown, Enter skips it), keeps it in the same secrets file, and adds the Pi to the tailnet as `finjan` (see [Tailscale](#tailscale-the-tailnet-and-the-iphones)),
 7. once the Pi is on the tailnet, opens the hub to the home network and the tailnet only, behind its own firewall (`finjan-firewall.service`),
 8. installs and starts `finjan-hub.service` and `finjan-screen.service`, both on boot.
@@ -162,9 +162,34 @@ sudo -u finjan env HOME=/var/lib/finjan /opt/finjan/venv/bin/finjan-secrets-chec
 
 The hub restarts by itself 5 seconds after a crash, with no limit. A bad secrets file stops it with exit code 78 and one line in the journal saying how to fix it; it isn't restarted. Fix the file, then `sudo systemctl restart finjan-hub`.
 
-Until the real machine is wired in, the hub reports no machine. To try the whole flow with the simulated xBloom Studio, put `FINJAN_MACHINE=simulator` in `/etc/finjan/hub.env` and restart the hub.
+Until you set a machine, the hub reports none. To try the whole flow with the simulated xBloom Studio, put `FINJAN_MACHINE=simulator` in `/etc/finjan/hub.env` and restart the hub. For the real one, see [Connecting the real xBloom Studio](#connecting-the-real-xbloom-studio).
 
 **Testing the installer without a Pi:** `make installer` runs shellcheck on the scripts, then runs the installer several times in a fresh Debian container with a fake login, a fake Tailscale key and a mock `tailscale` that never reaches Tailscale, and checks the result, the firewall included. It needs Docker, and CI runs it in the `Pi installer dry run` job. The units and scripts are in `deploy/pi/`. See [decision 0021](decisions/0021-stage-1-installer.md) and [decision 0023](decisions/0023-installer-tailscale.md).
+
+### Connecting the real xBloom Studio
+
+The hub finds the machine by its Bluetooth name (#162). The steps below haven't been tried on the real machine yet.
+
+1. Turn the xBloom Studio on, near the Pi. Close the xBloom app on every phone: the machine takes one Bluetooth connection at a time, and it usually can't be found while a phone holds it.
+2. On the Pi, find its name. It looks like `XBLOOM ABC123`:
+
+   ```sh
+   bluetoothctl --timeout 20 scan on | grep -i xbloom
+   ```
+
+   If nothing shows, check that Bluetooth is on with `bluetoothctl show` (it should say `Powered: yes`; `bluetoothctl power on` turns it on), then scan again. If the machine shows under another name, leave out the `grep` to see every device.
+3. Put both lines in `/etc/finjan/hub.env` (`sudo nano /etc/finjan/hub.env`), with the name exactly as it showed, on a line of its own with no comment after it. Take out any other `FINJAN_MACHINE` line:
+
+   ```sh
+   FINJAN_MACHINE=xbloom
+   FINJAN_BLUETOOTH_NAME=XBLOOM ABC123
+   ```
+
+4. Restart the hub: `sudo systemctl restart finjan-hub`. With no name, it stops with exit code 78 and one line in the journal saying so.
+
+The hub connects only when it needs the machine and lets go after each brew, so the phone app still works in between. `connected` in `curl http://127.0.0.1:8000/api/v1/machine` is therefore usually false, and the firmware shows after the first connect.
+
+**The first brews: stand by the machine.** Start with a recipe that only pours water (grind 0), with a cup in place. Check that it loads, starts, shows live on the Pi and stops from the Pi, and that the machine status then shows the firmware. Only then brew with beans. If something goes wrong, stop the brew at the machine and read `journalctl -u finjan-hub`. To go back, set `FINJAN_MACHINE=simulator` or take both lines out, and restart the hub.
 
 ### Tailscale: the tailnet and the iPhones
 

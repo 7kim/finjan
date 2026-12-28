@@ -6,7 +6,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 
 ## Status
 
-- **Simulator only for now.** The Bluetooth driver for the real xBloom Studio is built, but the hub isn't set up to use it yet. `FINJAN_MACHINE=simulator` brews on a simulated machine; unset, the hub reports no machine.
+- **Not tried on the real machine yet.** `FINJAN_MACHINE=xbloom` with the machine's Bluetooth name runs the hub on the real xBloom Studio ([how](docs/setup.md#connecting-the-real-xbloom-studio)), but so far it has only been tested over a simulated link. `FINJAN_MACHINE=simulator` brews on a simulated machine; unset, the hub reports no machine.
 - **Built:** the stage 1 and most of the stage 2 features below, plus bean bags and cup ratings from stage 3. The checks on the real machine and iPhones ([#22](https://github.com/7kim/finjan/issues/22), [#50](https://github.com/7kim/finjan/issues/50)) are still to do.
 - **Not built yet:** the morning schedule, insights, Gahwaji the AI barista, the MCP server, and voice. The [build index](https://github.com/7kim/finjan/issues/1) lists every ticket by stage, and the [open issues](https://github.com/7kim/finjan/issues) include known bugs.
 
