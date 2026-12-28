@@ -227,7 +227,7 @@
           "recipes"
         ],
         "summary": "Sync the recipes now",
-        "description": "Waits for a timed sync already running, then syncs. When it fails, the local recipes are unchanged and still brew.",
+        "description": "Waits for a timed sync already running, then syncs. When it fails, or reads only part of the account, the local recipes are kept and still brew.",
         "operationId": "syncRecipesNow",
         "parameters": [
           {
@@ -2085,7 +2085,7 @@
           "profiles"
         ],
         "summary": "Sync one profile's recipes now",
-        "description": "Signs in to this profile's own xBloom account and syncs its recipes into its own list. Waits for a run of this profile's already going. When it fails, this profile's local recipes are unchanged and still brew, and no other profile's sync is touched.",
+        "description": "Signs in to this profile's own xBloom account and syncs its recipes into its own list. Waits for a run of this profile's already going. When it fails, this profile's local recipes are kept and still brew, and no other profile's sync is touched.",
         "operationId": "syncProfileRecipesNow",
         "parameters": [
           {

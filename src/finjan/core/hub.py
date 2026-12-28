@@ -489,7 +489,8 @@ class Hub:
         """Sync a profile's recipes now, for a person who asked. Hakim's by default.
 
         Raises :class:`~finjan.core.errors.SyncFailedError` with the reason when
-        the run fails. The local copies are unchanged then, and still brew.
+        the run fails, or reads only part of the account (that part is saved,
+        #120). The local copies are kept then, and still brew.
         Raises the profile's errors (not found, the guest, no xBloom account)
         before any sync starts. Either way, the log gets one entry, for the
         profile synced.
