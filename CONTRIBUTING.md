@@ -11,7 +11,8 @@ These rules are for every contributor and every agent that files issues here.
 3. **Labels when you file:** `needs-triage` only from the triage set, plus exactly one type label (`type: feature`, `type: decision` or `bug`) and at least one area label.
 4. **Labels you never add yourself:** `needs-info`, `ready-for-agent`, `ready-for-human`, `resolved`, `merged`, `duplicate` and `wontfix`. The maintainer and triage set these.
 5. **Milestone:** put the issue in a milestone only if you know its stage. Otherwise leave it empty.
-6. **Body:** use these sections, in this order:
+6. **Blockers:** an open issue this one can't be built without goes in as a GitHub "blocked by" link (under Relationships on the issue), not only as text in "Depends on". The link clears itself when the blocker closes, so the implementer can see what is free to start.
+7. **Body:** use these sections, in this order:
 
    ```markdown
    ## Goal
