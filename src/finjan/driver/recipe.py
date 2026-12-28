@@ -112,7 +112,8 @@ def plan_recipe(recipe: RecipeData) -> BrewPlan:
             "Finjan can't send bypass water to the xBloom Studio yet, so this recipe "
             "would brew without it. Remove the bypass to brew it from Finjan."
         )
-    dose = _positive(recipe, "dose_g", "the dose")
+    # The dose command carries whole grams; xbloom-py would round a half gram silently (#119).
+    dose = _whole(recipe, "dose_g", "the dose", minimum=1)
     grind = _whole(recipe, "grind", "the grind setting", minimum=0)
     speed = 0
     if grind > 0:
