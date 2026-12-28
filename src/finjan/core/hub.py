@@ -59,10 +59,10 @@ surface and the AI are never guessed.
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import NoReturn, Protocol
+from typing import Any, NoReturn, Protocol
 
 from sqlalchemy import Engine
 from sqlalchemy.exc import NoResultFound
@@ -396,6 +396,7 @@ class Hub:
         backup: BackupRunner | None = None,
         restore: RestoreTester | None = None,
         shares: SharedRecipes | None = None,
+        at_start: Callable[[], Coroutine[Any, Any, None]] | None = None,
         clock: Callable[[], datetime] = _now,
         schedule: NextBrewSource = NO_SCHEDULE,
         beans: BeansLeftSource | None = None,
@@ -417,6 +418,9 @@ class Hub:
         """The weekly restore test (#49). None in tests and on a hub that doesn't run it."""
         self._shares = shares
         """Where shared recipes are read (#45). None reads as xBloom being unavailable."""
+        self._at_start = at_start
+        """Run once when the background work starts: the check for a brew still
+        running after a restart (#117). None when there is nothing to check."""
         self._noting: set[asyncio.Task[None]] = set()
         self._waiting_entries: dict[int, int] = {}
         """Log entry ids of brew requests still waiting for their brew, by request id."""
@@ -1453,9 +1457,11 @@ class Hub:
 
         The recipe sync timer (FR-12) and, when the hub has them, the daily
         backup (#48) and the weekly restore test (#49). None stops another:
-        each catches its own failures.
+        each catches its own failures. ``at_start`` runs once beside them.
         """
-        timed = [self._sync.run_on_timer()]
+        timed: list[Coroutine[Any, Any, None]] = [self._sync.run_on_timer()]
+        if self._at_start is not None:
+            timed.append(self._at_start())
         if self._backup is not None:
             timed.append(self._backup.run_daily())
         if self._restore is not None:

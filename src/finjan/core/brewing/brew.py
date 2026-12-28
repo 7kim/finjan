@@ -354,6 +354,9 @@ class Brewer:
         the start, so the first event of the brew is already checked.
         """
         driver = self._driver
+        # A machine already known to be brewing isn't touched: the hub may be
+        # holding the link until a brew from before a restart ends (#117).
+        self._check_screen(record, driver.status().machine_state)
         try:
             status = await driver.connect()
         except MachineHeldError as err:

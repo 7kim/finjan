@@ -205,6 +205,10 @@ class XBloomLink:
         except CommandRefused as err:
             reply = self._client.replies.get(code) if code is not None else None
             raise LinkRefusedError(step, (refusal_code(reply) or 0) if reply else 0) from err
+        except Exception as err:
+            # The Bluetooth stack's own error, as when the link drops mid-command:
+            # the frame may or may not have arrived (#117).
+            raise LinkNoReplyError(step) from err
         if not accepted:
             # No answer, or no way to read answers on this link: either way the
             # machine's side is unknown.

@@ -13,6 +13,7 @@
   - `MachineHeldError` when the error says the link is busy or in use (the same words xbloom-py reads as busy), or that another program on the hub holds it;
   - `MachineNotFoundError` when no machine answered. Its message names the xBloom app as one likely cause, because a machine held by a phone usually stops advertising and so looks the same as one that is off;
   - `MachineConnectError` for anything else.
+- While a link is open the driver checks it every 0.5 s, so a drop sends `LINK_LOST` without anyone calling `status()`. During a brew, 15 s with no notification counts as a drop too (xbloom-py's `LINK_SILENT_S`), and the silent link is closed. One check covers both, so the link needs no disconnect callback (#117).
 - Only `finjan.driver.link` imports xbloom-py's Bluetooth client. The layer check enforces it.
 
 ## Why
