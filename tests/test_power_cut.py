@@ -226,7 +226,9 @@ def test_the_hub_closes_off_an_unfinished_brew_before_it_serves(
     monkeypatch.setenv("FINJAN_MACHINE", "simulator")
     seen: dict[str, BrewStatus] = {}
 
-    def fake_run(_app: FastAPI, **_kwargs: Any) -> None:  # noqa: ANN401
+    def fake_run(app: FastAPI, **_kwargs: Any) -> None:  # noqa: ANN401
+        # And the hub will ask the machine whether it still brews it (#117).
+        assert app.state.hub._at_start is not None
         seen["status_when_serving"] = get_brew(create_db_engine(database), brew_id).status
 
     monkeypatch.setattr(uvicorn, "run", fake_run)

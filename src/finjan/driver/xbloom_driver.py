@@ -20,6 +20,10 @@ is started, for up to ``loaded_hold_s``, and a running brew keeps it until the
 brew ends, so its events are heard. Every command goes out once: a refusal or
 a missing answer is reported, never re-sent (NFR-04). Each loaded recipe is
 started once, and nothing is started while a brew runs (#116).
+
+While a link is open the driver watches it, so a drop is reported as it happens
+and not when someone next asks. During a brew, a link that stays up but carries
+nothing for ``silent_after_s`` counts as dropped too (#117).
 """
 
 import asyncio
@@ -29,7 +33,13 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
 
-from finjan.driver.brew_events import LACK_OF_WATER, MACHINE_INFO, BrewTracker
+from finjan.driver.brew_events import (
+    LACK_OF_WATER,
+    MACHINE_INFO,
+    BrewTracker,
+    says_brew_over,
+    says_brewing,
+)
 from finjan.driver.events import EventHub
 from finjan.driver.firmware import check_firmware
 from finjan.driver.interface import (
@@ -61,6 +71,9 @@ LOAD_RECIPE = "load_recipe"
 START = "start"
 STOP = "stop"
 
+CLOSE_TIMEOUT_S = 10.0
+"""The longest a link is given to close: one that fell silent may never answer."""
+
 
 class XBloomDriver:
     """:class:`~finjan.driver.interface.MachineDriver` for the real xBloom Studio.
@@ -78,6 +91,10 @@ class XBloomDriver:
         loaded_hold_s: How long a loaded recipe keeps the link open waiting
             for ``start``. After that the link is let go; the machine may keep
             the recipe, but the driver no longer counts on it.
+        watch_every_s: How often an open link is checked for a drop.
+        silent_after_s: How long the machine may send nothing during a brew
+            before the link counts as dropped. It reports its water count about
+            every 200 ms; 15 s is xbloom-py's limit (``LINK_SILENT_S``).
         clock: Seconds, for brew timings. Tests pass a fake one.
     """
 
@@ -89,6 +106,8 @@ class XBloomDriver:
         firmware_timeout_s: float = 3.0,
         command_timeout_s: float = 3.0,
         loaded_hold_s: float = 120.0,
+        watch_every_s: float = 0.5,
+        silent_after_s: float = 15.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._link_factory = link_factory
@@ -104,6 +123,10 @@ class XBloomDriver:
         self._command_lock = asyncio.Lock()
         self._loaded: BrewPlan | None = None
         self._loaded_task: asyncio.Task[None] | None = None
+        self._watch_every_s = watch_every_s
+        self._silent_after_s = silent_after_s
+        self._watch_task: asyncio.Task[None] | None = None
+        self._last_heard = 0.0
         self._brew = BrewTracker(clock)
         self._events = EventHub()
         self._status = MachineStatus(link=LinkState.DISCONNECTED)
@@ -164,6 +187,7 @@ class XBloomDriver:
         # Followed from before the start goes out, so a notification that
         # comes on the heels of the machine's answer is heard as this brew's.
         self._brew.begin(plan)
+        self._heard()
         try:
             await link.send_start(self._command_timeout_s)
         except LinkRefusedError as err:
@@ -240,8 +264,9 @@ class XBloomDriver:
             if self._link is not None and self._link.is_connected:
                 return
             if self._link is not None:
-                await self._close_quietly(self._link)
-                self._lost()
+                dropped = self._link
+                self._lost()  # first, so nothing else reports the same drop
+                await self._close_quietly(dropped)
             self._set_status(MachineStatus(link=LinkState.CONNECTING))
             link = self._link_factory(self._on_notification)
             try:
@@ -260,9 +285,16 @@ class XBloomDriver:
                     link=LinkState.CONNECTED,
                     firmware_version=firmware,
                     firmware_tested=check_firmware(firmware),
+                    machine_state=(
+                        MachineState.BUSY if info is not None and says_brewing(info) else None
+                    ),
                     water_low=water == 0 if water in (0, 1) else None,
                 )
             )
+            self._heard()
+            if self._watch_task is not None:
+                self._watch_task.cancel()
+            self._watch_task = asyncio.create_task(self._watch(link))
             log.info("Connected to the xBloom Studio")
             self._events.emit(MachineEvent(EventKind.CONNECTED))
             self._events.emit(
@@ -296,9 +328,35 @@ class XBloomDriver:
     @staticmethod
     async def _close_quietly(link: BleLink) -> None:
         try:
-            await link.close()
+            async with asyncio.timeout(CLOSE_TIMEOUT_S):
+                await link.close()
         except Exception as err:  # the link is given up either way
             log.debug("Closing the Bluetooth link failed: %r", err)
+
+    def _heard(self) -> None:
+        self._last_heard = asyncio.get_running_loop().time()
+
+    @property
+    def _silent(self) -> bool:
+        """A brew is running, but the machine has sent nothing for too long."""
+        if not self._brew.active and self._status.machine_state is not MachineState.BUSY:
+            return False
+        return asyncio.get_running_loop().time() - self._last_heard > self._silent_after_s
+
+    async def _watch(self, link: BleLink) -> None:
+        """Report ``link`` as lost when it drops or falls silent, while it is the open one."""
+        while self._link is link:
+            self.status()  # reports a drop
+            if self._link is link and self._silent:
+                async with self._lock:
+                    if self._link is not link:
+                        return
+                    log.warning("The xBloom Studio sent nothing for %g s", self._silent_after_s)
+                    self._lost()
+                    # Let go of it, or the machine can't be reached on a new link.
+                    await self._close_quietly(link)
+                return
+            await asyncio.sleep(self._watch_every_s)
 
     def _lost(self) -> None:
         self._link = None
@@ -386,7 +444,10 @@ class XBloomDriver:
             self._set_status(dataclasses.replace(self._status, water_low=low))
 
     async def _on_notification(self, decoded: Mapping[str, object]) -> None:
+        self._heard()
         self._events.emit(MachineEvent(EventKind.MACHINE_NOTICE, dict(decoded)))
+        if self._status.machine_state is MachineState.BUSY and says_brew_over(decoded):
+            self._set_status(dataclasses.replace(self._status, machine_state=None))
         cmd = decoded.get("cmd")
         water = decoded.get("water_enough")
         if cmd in (LACK_OF_WATER, MACHINE_INFO) and water in (0, 1):

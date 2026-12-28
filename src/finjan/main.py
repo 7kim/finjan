@@ -14,13 +14,14 @@ import logging
 import os
 import sys
 from dataclasses import dataclass
+from functools import partial
 
 import uvicorn
 from sqlalchemy import Engine
 
 from finjan.api.app import create_app
 from finjan.core.backup import BackupRunner, RestoreTester
-from finjan.core.brewing import interrupt_unfinished_brews
+from finjan.core.brewing import interrupt_unfinished_brews, wait_out_running_brew
 from finjan.core.brewing.live import LiveBrew
 from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
@@ -143,7 +144,7 @@ def main() -> None:
     migrate(engine)
     # A brew the last run left unfinished, as after a power cut, is closed off
     # before anything can brew, and never resumed (#40, decision 0025).
-    interrupt_unfinished_brews(engine)
+    interrupted = interrupt_unfinished_brews(engine)
     name_the_brother(engine)
     account = XBloomAccount()
     hub = Hub(
@@ -162,6 +163,8 @@ def main() -> None:
         restore=RestoreTester(engine, secrets),
         # A friend's recipe, read from its xBloom share link, with no sign-in (#45).
         shares=XBloomSharedRecipes(),
+        # The machine may still be brewing what the last run left (#117).
+        at_start=partial(wait_out_running_brew, driver) if driver and interrupted else None,
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
     uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)
