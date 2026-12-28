@@ -5,14 +5,16 @@ the recipes the profile made or changed in Finjan to its account (#44,
 ``finjan.core.sync.write``), then pulls every recipe, puts each through the
 limits check and saves a local copy of each. A recipe that fails the check is
 kept, marked as not brewable with the reason. If the run fails, the local
-copies stay as they were and the failure is logged. See
+copies stay as they were and the failure is logged. If only part of the account
+could be read, that part is saved, nothing is marked as gone, and the run is
+recorded as failed with the reason (#120). See
 ``docs/decisions/0010-recipe-sync.md`` and ``0041-write-made-recipes-to-xbloom.md``.
 """
 
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -27,7 +29,13 @@ from finjan.core.storage import RecipeSyncRunRow, SyncedRecipeRow
 from finjan.core.sync.convert import recipe_from_account
 from finjan.core.sync.local import DEFAULT_PROFILE, recipe_to_json
 from finjan.core.sync.write import WriteRun, write_waiting_recipes
-from finjan.driver.account import AccountError, AccountRecipe, RecipeAccount, RecipeWriter
+from finjan.driver.account import (
+    AccountError,
+    AccountPartlyReadError,
+    AccountRecipe,
+    RecipeAccount,
+    RecipeWriter,
+)
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +58,10 @@ class SyncResult:
     trigger: SyncTrigger
     ok: bool
     error: str | None = None
-    """Why the run failed, for a person. ``None`` when it worked."""
+    """Why the run failed, for a person. ``None`` when it worked.
+
+    A run that read only part of the account is failed too, but has counts:
+    what it read is saved (#120)."""
     fetched: int = 0
     added: int = 0
     updated: int = 0
@@ -107,8 +118,13 @@ def _apply(  # noqa: PLR0913 - the run's parts, and what its writes did
     now: datetime,
     *,
     writes: WriteRun,
+    missed: str | None,
 ) -> SyncResult:
-    """Save every recipe in one transaction, so a failure leaves the copies as they were."""
+    """Save every recipe in one transaction, so a failure leaves the copies as they were.
+
+    ``missed`` says what couldn't be read of the account. A recipe that isn't in
+    ``checked`` may be there then, so none is marked as gone.
+    """
     added = updated = unchanged = gone = 0
     with Session(engine) as session, session.begin():
         rows = {
@@ -156,13 +172,16 @@ def _apply(  # noqa: PLR0913 - the run's parts, and what its writes did
             updated += 1
         for row in rows.values():
             if row.in_account:
+                if missed is not None:
+                    continue
                 row.in_account = False
                 row.changed_at = now
             gone += 1
     return SyncResult(
         profile=profile,
         trigger=trigger,
-        ok=True,
+        ok=missed is None,
+        error=missed,
         fetched=len(checked),
         added=added,
         updated=updated,
@@ -227,6 +246,12 @@ def _log_result(result: SyncResult, checked: list[_Checked]) -> None:
                 item.name,
                 item.reason,
             )
+    if result.error is not None:
+        log.warning(
+            "Recipe sync for %s: %s What was read is saved, and no recipe is marked as gone.",
+            result.profile,
+            result.error,
+        )
     log.info(
         "Recipe sync for %s (%s): %d recipes, %d new, %d changed, %d unchanged, "
         "%d not brewable, %d no longer in the account; %d written to it, %d not written",
@@ -315,9 +340,13 @@ class RecipeSyncer:
                 login.password.reveal(),
                 now=started,
             )
+        missed: str | None = None
+        fetched: Sequence[AccountRecipe]
         try:
             # The password leaves Finjan here, on its way to xBloom.
             fetched = await self._account.fetch_recipes(login.email, login.password.reveal())
+        except AccountPartlyReadError as partly:
+            fetched, missed = partly.recipes, str(partly)
         except AccountError as error:
             return _failed(profile, trigger, str(error), writes)
         except Exception as error:
@@ -328,7 +357,9 @@ class RecipeSyncer:
         by_id = {recipe.account_id: recipe for recipe in fetched}
         try:
             checked = [_check(recipe) for recipe in by_id.values()]
-            result = _apply(self._engine, profile, trigger, checked, started, writes=writes)
+            result = _apply(
+                self._engine, profile, trigger, checked, started, writes=writes, missed=missed
+            )
         except Exception as error:
             log.exception("Recipe sync for %s: the local copies couldn't be saved", profile)
             return _failed(

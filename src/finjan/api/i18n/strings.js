@@ -401,7 +401,7 @@ export const STRINGS = {
     "hub.low_water_warning_ml":
       "The water tank reads low, with less left than this brew needs ({ml}). Fill the tank and brew again, or brew it anyway: the machine may run out part way.",
     "hub.sync_failed":
-      "The recipe sync didn't work. Your recipes on the hub are unchanged and still brew.",
+      "The recipe sync didn't finish. Your recipes on the hub are kept and still brew.",
     "hub.brew_request_not_found": "No brew request in the queue has that number.",
     "hub.not_your_brew_request": "Only the person who asked for this brew can cancel it.",
     "hub.brew_request_not_waiting": "This brew has started or left the queue, so it can't be cancelled.",
@@ -857,7 +857,7 @@ export const STRINGS = {
       "خزان الماء منخفض، وقد لا يكفي لهذا التحضير. املأ الخزان وحضّر مرة أخرى، أو حضّره على أي حال.",
     "hub.low_water_warning_ml":
       "خزان الماء منخفض، وما بقي فيه أقل مما يحتاجه هذا التحضير ({ml}). املأ الخزان وحضّر مرة أخرى، أو حضّره على أي حال: قد ينفد الماء في منتصف التحضير.",
-    "hub.sync_failed": "لم تنجح مزامنة الوصفات. وصفاتك على المركز لم تتغيّر وما زال بالإمكان تحضيرها.",
+    "hub.sync_failed": "لم تكتمل مزامنة الوصفات. وصفاتك على المركز محفوظة وما زال بالإمكان تحضيرها.",
     "hub.brew_request_not_found": "لا يوجد طلب تحضير بهذا الرقم في قائمة الانتظار.",
     "hub.not_your_brew_request": "لا يلغي هذا التحضير إلا من طلبه.",
     "hub.brew_request_not_waiting": "بدأ هذا التحضير أو خرج من قائمة الانتظار، لذلك لا يمكن إلغاؤه.",

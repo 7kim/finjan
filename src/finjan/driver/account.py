@@ -74,9 +74,19 @@ class RecipeAccount(Protocol):
     async def fetch_recipes(self, email: str, password: str) -> Sequence[AccountRecipe]:
         """Sign in and return every recipe in the account.
 
-        Raises :class:`AccountSignInError` or :class:`AccountUnavailableError`.
+        Raises :class:`AccountSignInError`, :class:`AccountUnavailableError`, or
+        :class:`AccountPartlyReadError` with the recipes it did read.
         """
         ...
+
+
+class AccountPartlyReadError(AccountError):
+    """Only part of the account could be read, so a recipe not in it may still be there (#120)."""
+
+    def __init__(self, reason: str, recipes: Sequence[AccountRecipe]) -> None:
+        super().__init__(reason)
+        self.recipes = tuple(recipes)
+        """What could be read."""
 
 
 @dataclass(frozen=True)

@@ -70,7 +70,7 @@ def test_failed_sync_with_no_reason_still_says_so(engine: Engine) -> None:
     hub = Hub(
         engine, FakeSync(SyncResult("hakim", SyncTrigger.ON_DEMAND, ok=False)), NoMachineDriver()
     )
-    with pytest.raises(SyncFailedError, match="unchanged"):
+    with pytest.raises(SyncFailedError, match="are kept"):
         asyncio.run(hub.sync_now(source=PI))
 
 

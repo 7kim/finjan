@@ -20,10 +20,12 @@ import aiohttp
 from xbloom import spec
 from xbloom.cloud import XBloomAuthError, XBloomCloudClient
 from xbloom.exceptions import XBloomError
+from xbloom.models import Recipe
 
 from finjan.driver.account import (
     BOILING_POINT,
     ROOM_TEMPERATURE,
+    AccountPartlyReadError,
     AccountPour,
     AccountRecipe,
     AccountSignInError,
@@ -56,6 +58,48 @@ def _default_session(timeout_s: float) -> SessionFactory:
         return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout_s))
 
     return make
+
+
+_PAGE_SIZE = 100
+"""How many recipes xbloom-py asks a list for. It never asks for the next page."""
+_LISTS = {
+    "tuMyTeaRecipeCreated.tuhtml": "recipes made in the account",
+    "tuMyRecipeShared.tuhtml": "recipes saved from share links",
+}
+
+
+class _WatchedClient(XBloomCloudClient):
+    """xbloom-py's client, noting each recipe it leaves out of the list (#120).
+
+    It logs and goes on when the shared list fails or a recipe can't be parsed,
+    so its answer alone looks like the whole account.
+    """
+
+    def __init__(self, session: aiohttp.ClientSession) -> None:
+        super().__init__(session)
+        self.missed: list[str] = []
+        self._sent = 0
+
+    async def _post_encrypted(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+        answer: dict[str, Any] = await super()._post_encrypted(endpoint, payload)
+        self._sent = len(answer.get("list") or [])
+        return answer
+
+    async def _list_endpoint(
+        self, endpoint: str, member_id: int, token: str, *, action: str
+    ) -> list[Recipe]:
+        what = _LISTS[endpoint]
+        try:
+            read = await super()._list_endpoint(endpoint, member_id, token, action=action)
+        except (XBloomError, aiohttp.ClientError) as error:
+            self.missed.append(f"the {what} couldn't be listed ({error})")
+            raise
+        if skipped := self._sent - len(read):
+            recipes = "1 recipe" if skipped == 1 else f"{skipped} recipes"
+            self.missed.append(f"{recipes} of the {what} couldn't be read")
+        if self._sent >= _PAGE_SIZE:
+            self.missed.append(f"only the first {_PAGE_SIZE} {what} are read")
+        return read
 
 
 class XBloomAccount:
@@ -143,7 +187,7 @@ class XBloomAccount:
         """Sign in, list the created and saved recipes, then close the connection."""
         try:
             async with self._session_factory() as http, asyncio.timeout(self._timeout_s):
-                client = XBloomCloudClient(http)
+                client = _WatchedClient(http)
                 login = await client.login(email, password)
                 raws = await client.list_recipes(int(login["memberId"]), str(login["token"]))
         except XBloomAuthError as error:
@@ -161,7 +205,11 @@ class XBloomAccount:
         except (KeyError, TypeError, ValueError) as error:
             msg = f"xBloom gave an answer Finjan can't read ({type(error).__name__}: {error})."
             raise AccountUnavailableError(msg) from None
-        return [account_recipe(raw) for raw in raws]
+        recipes = [account_recipe(raw) for raw in raws]
+        if client.missed:
+            msg = f"Only part of the xBloom account could be read: {'; '.join(client.missed)}."
+            raise AccountPartlyReadError(msg, recipes)
+        return recipes
 
 
 def _temperature(degrees: float) -> Temperature:

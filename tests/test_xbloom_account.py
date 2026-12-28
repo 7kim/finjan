@@ -11,6 +11,7 @@ from finjan.core.recipes import DripperType, PourPattern, SpecialTemperature
 from finjan.driver.account import (
     BOILING_POINT,
     ROOM_TEMPERATURE,
+    AccountPartlyReadError,
     AccountRecipe,
     AccountSignInError,
     AccountUnavailableError,
@@ -20,6 +21,7 @@ from tests.fake_xbloom_http import (
     FAKE_EMAIL,
     FAKE_PASSWORD,
     FakeXBloomHttp,
+    canned,
     canned_answers,
     fake_account,
 )
@@ -148,11 +150,48 @@ def test_no_answer_times_out() -> None:
         fetch(FakeXBloomHttp(answers), timeout_s=0.05)
 
 
-def test_shared_list_failure_keeps_the_own_recipes() -> None:
+# --- Only part of the account could be read (#120) --------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        ({"result": "fail", "info": "server busy"}, "server busy"),
+        (aiohttp.ClientConnectionError("connection reset"), "connection reset"),
+    ],
+)
+def test_shared_list_failure_says_so_and_keeps_the_own_recipes(answer: Any, why: str) -> None:  # noqa: ANN401 - an answer or an error
     # xbloom-py leaves out the shared list when only that call fails.
     answers = canned_answers()
-    answers["tuMyRecipeShared.tuhtml"] = {"result": "fail", "info": "server busy"}
-    assert set(by_id(fetch(FakeXBloomHttp(answers)))) == {"101", "102", "103", "104"}
+    answers["tuMyRecipeShared.tuhtml"] = answer
+    with pytest.raises(AccountPartlyReadError, match=f"saved from share links.*{why}") as raised:
+        fetch(FakeXBloomHttp(answers))
+    assert set(by_id(list(raised.value.recipes))) == {"101", "102", "103", "104"}
+
+
+def test_a_recipe_xbloom_py_skips_is_a_partly_read_account() -> None:
+    answers = canned_answers()
+    created = canned("tuMyTeaRecipeCreated.tuhtml")
+    created["list"][0] = {"tableId": 101}  # nothing else of it
+    answers["tuMyTeaRecipeCreated.tuhtml"] = created
+    with pytest.raises(AccountPartlyReadError, match="1 recipe") as raised:
+        fetch(FakeXBloomHttp(answers))
+    assert set(by_id(list(raised.value.recipes))) == {"102", "103", "104", "201"}
+
+
+@pytest.mark.parametrize(("count", "whole"), [(99, True), (100, False)])
+def test_a_full_page_may_have_more_behind_it(count: int, whole: bool) -> None:
+    answers = canned_answers()
+    created = canned("tuMyTeaRecipeCreated.tuhtml")
+    created["list"] = [{**created["list"][0], "tableId": 1000 + n} for n in range(count)]
+    answers["tuMyTeaRecipeCreated.tuhtml"] = created
+    http = FakeXBloomHttp(answers)
+    if whole:
+        assert len(fetch(http)) == count + 1
+        return
+    with pytest.raises(AccountPartlyReadError, match="first 100") as raised:
+        fetch(http)
+    assert len(raised.value.recipes) == count + 1
 
 
 def test_the_real_session_is_refused_in_tests() -> None:

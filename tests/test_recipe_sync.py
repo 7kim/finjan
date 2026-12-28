@@ -52,6 +52,7 @@ from tests.fake_xbloom_http import (
     FAKE_EMAIL,
     FAKE_PASSWORD,
     FakeXBloomHttp,
+    canned,
     canned_answers,
     fake_account,
 )
@@ -308,6 +309,45 @@ def test_failed_sync_leaves_the_local_copies_usable(
     run = last_sync_run(db)
     assert run is not None
     assert (run.ok, run.error) == (False, result.error)
+
+
+def test_a_partly_read_account_marks_nothing_as_gone(
+    db: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The shared list fails while the account's own list works (#120)."""
+    clock = Clock()
+    answers = canned_answers()
+
+    def run() -> SyncResult:
+        account = fake_account(FakeXBloomHttp(answers))
+        return asyncio.run(RecipeSyncer(db, SECRETS, account, now=clock).sync_now())
+
+    assert run().ok
+    saved_tea = get_local_recipe(db, "201")
+
+    shared = answers.pop("tuMyRecipeShared.tuhtml")
+    created = canned("tuMyTeaRecipeCreated.tuhtml")
+    created["list"][0]["theName"] = "Renamed"
+    answers["tuMyTeaRecipeCreated.tuhtml"] = created
+    clock.now = T0 + timedelta(minutes=30)
+    with caplog.at_level(logging.WARNING, logger="finjan.core.sync"):
+        result = run()
+
+    assert get_local_recipe(db, "201") == saved_tea  # still in the account, not touched
+    assert get_local_recipe(db, "101").name == "Renamed"  # what was read is saved
+    assert not result.ok
+    assert "saved from share links" in (result.error or "")
+    assert (result.fetched, result.updated, result.gone_from_account) == (4, 1, 0)
+    recorded = last_sync_run(db)
+    assert recorded is not None
+    assert (recorded.ok, recorded.error, recorded.fetched) == (False, result.error, 4)
+    assert "saved from share links" in caplog.text
+
+    # The next whole sync still notices a recipe that really left.
+    assert isinstance(shared, dict)
+    answers["tuMyRecipeShared.tuhtml"] = {**shared, "list": []}
+    assert run().gone_from_account == 1
+    assert not get_local_recipe(db, "201").in_account
 
 
 def test_missing_login_fails_with_a_clear_message(db: Engine) -> None:
