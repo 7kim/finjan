@@ -25,7 +25,7 @@ FR-01 asks for the result of every brew in history, with the machine's reason wh
 
 ## What follows
 
-- One brew at a time and the queue are #17. `Brewer` doesn't serialise brews; a second brew while one runs gets the machine's busy refusal.
+- One brew at a time and the queue are #17. `Brewer` doesn't queue brews; a second brew while one runs gets the busy refusal. Since #116 `Brewer` lets one brew at a time go from the machine's checks to its start, so two brews asked for together can't load over each other: the first brews, and the second is refused as busy with nothing sent.
 - Who asked and from which surface go into the activity log (#27); the history row has the profile only.
 - A brew whose events stop coming has no time limit yet; a power cut mid-brew is #40.
 - Check on the real brew (#22): that the machine refuses a recipe off the standby screen with `not_on_home_screen`, and the fault messages match what the machine shows.
