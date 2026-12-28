@@ -21,7 +21,7 @@ Group=finjan
 # database is ~/.local/share/finjan/finjan.sqlite3.
 WorkingDirectory=/var/lib/finjan
 Environment=HOME=/var/lib/finjan
-# FINJAN_MACHINE, FINJAN_HOST and FINJAN_PORT, if set. No secrets in it.
+# FINJAN_MACHINE, FINJAN_BLUETOOTH_NAME, FINJAN_HOST and FINJAN_PORT, if set. No secrets in it.
 EnvironmentFile=-/etc/finjan/hub.env
 Environment=PYTHONUNBUFFERED=1
 # finjan-hub loads the secrets and turns on log redaction before anything else.
@@ -30,6 +30,8 @@ Restart=on-failure
 RestartSec=5
 RestartPreventExitStatus=78
 
+# The hub reaches Bluetooth through BlueZ on the system D-Bus, a local socket, so
+# don't add RestrictAddressFamilies without AF_UNIX.
 # The hub only writes in its own home. The code in /opt/finjan is read-only to it.
 NoNewPrivileges=yes
 PrivateTmp=yes

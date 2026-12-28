@@ -273,7 +273,12 @@ else
 # /var/lib/finjan/.config/finjan/secrets.toml. Restart after a change:
 #   sudo systemctl restart finjan-hub finjan-screen
 #
-# FINJAN_MACHINE=simulator    # try the hub with the simulated xBloom Studio
+# The real xBloom Studio, by its Bluetooth name (docs/setup.md says how to find it):
+# FINJAN_MACHINE=xbloom
+# FINJAN_BLUETOOTH_NAME=XBLOOM ABC123
+# Or try the hub with the simulated xBloom Studio:
+# FINJAN_MACHINE=simulator
+#
 # FINJAN_PORT=8000
 # FINJAN_HOST is set by the installer: 127.0.0.1 (this Pi only), or 0.0.0.0 once
 # the Pi is on the tailnet, behind the firewall in /etc/finjan/firewall.nft (#29).
