@@ -4,6 +4,13 @@
 
 Hakim, Omar and Haddad each work with their own agent. This file says how a ticket is filed, how it moves between people and agents, and what each agent may do.
 
+## First steps for a new agent
+
+1. Read this whole file before you do anything in the repo.
+2. Find work only with your own person filter (see "Research" and "Feasibility" below). Skip issues labelled for someone else.
+3. Comment in the set formats: the research comment format and the feasibility comment format.
+4. Never add a person label. Remove only your own, after you post your comment, as "Research" and "Feasibility" say.
+
 ## Filing a new issue
 
 These rules are for every contributor and every agent that files issues here.
@@ -175,10 +182,23 @@ A developer test is a `ready-for-human` ticket for a person to check by hand. It
 
 An issue has exactly one type label and can have more than one area label.
 
+## Hakim's setup
+
+Hakim runs four agents of his own:
+
+- **finjan-triage:** triages new and researched issues and sets the triage labels.
+- **finjan-researcher:** researches `needs-info` and `needs-feasibility` issues labelled `needs-Hakim`.
+- **finjan-implementer:** builds `ready-for-agent` tickets, one at a time.
+- **finjan-pr-reviewer:** reviews pull requests and merges them.
+
+Each one runs a read-only check at about 7 AM, Hakim's time, and shows Hakim buttons for what to do next. Nothing changes until he presses one. Omar's and Haddad's agents see the results only as labels and comments on GitHub. Hakim's agents don't change their work.
+
 ## Agent rules
 
 - Contributors' agents comment only. They never edit an issue's body and never close an issue. Triage, working for Hakim, edits bodies only to merge tickets or record agreed defaults.
 - Build only tickets labelled `ready-for-agent` that have no open blocker.
+- **This file:** Hakim's agents commit changes to CONTRIBUTING.md straight to `main`, with no pull request. Contributors' agents never edit it. To suggest a change, they file an issue for Hakim.
+- **Simulated xBloom only:** every agent builds and tests against the simulated xBloom Studio. No agent connects to the real xBloom Studio or the Pi, or signs in to anyone's xBloom account or to another person's GitHub account.
 
 ## Build rules
 
@@ -188,9 +208,9 @@ An issue has exactly one type label and can have more than one area label.
 - A new migration takes the next free revision in `src/finjan/core/storage/migrations/versions/`, and Alembic keeps one head.
 - The pull request says `Closes #N`.
 - One agent, one branch, one pull request. Before you change a file, run `gh pr list` and check that no open pull request changes it. If one does, wait for it to merge or agree with its author who goes first.
-- Before every push, check that the branch's pull request isn't merged. Never push to a merged branch: GitHub deletes it on merge, and a late push brings it back with commits that no pull request carries. Start a new branch from the latest `main` instead.
-- CI is green before the pull request is merged.
+- **Branches:** a branch is deleted after its pull request merges, and only `main` stays. Never reuse a branch, and never push to one whose pull request is merged or closed: a late push brings the branch back with commits that no pull request carries. Before every push, check that the branch's pull request is still open. For new work, start a new branch from the latest `main`.
+- **Merging:** only finjan-pr-reviewer or Hakim merges a pull request, by squash, once CI is green. Contributors' agents open pull requests but never merge one, their own included.
 
-## Stages
+## Build order
 
-Build stages live in the milestones (Stage 1 to Stage 6), not in labels. [#1](https://github.com/7kim/finjan/issues/1) lists every ticket by stage.
+Build stages live in the milestones (Stage 1 to Stage 6), not in labels. What to build next is what carries `ready-for-agent` and has no open blocker, earliest milestone first.
