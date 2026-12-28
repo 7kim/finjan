@@ -267,7 +267,7 @@ class XBloomDriver:
                 dropped = self._link
                 self._lost()  # first, so nothing else reports the same drop
                 await self._close_quietly(dropped)
-            self._set_status(MachineStatus(link=LinkState.CONNECTING))
+            self._set_status(self._status.without_link(LinkState.CONNECTING))
             link = self._link_factory(self._on_notification)
             try:
                 await link.open()
@@ -321,7 +321,7 @@ class XBloomDriver:
             if link is None:
                 return
             await self._close_quietly(link)
-            self._set_status(MachineStatus(link=LinkState.DISCONNECTED))
+            self._set_status(self._status.without_link(LinkState.DISCONNECTED))
             log.info("Let go of the xBloom Studio's Bluetooth link")
             self._events.emit(MachineEvent(EventKind.DISCONNECTED))
 
@@ -365,16 +365,15 @@ class XBloomDriver:
         self._drop_loaded()
         self._brew.forget()
         self._set_status(
-            MachineStatus(
-                link=LinkState.DISCONNECTED,
-                detail="The Bluetooth link to the xBloom Studio dropped.",
+            self._status.without_link(
+                LinkState.DISCONNECTED, "The Bluetooth link to the xBloom Studio dropped."
             )
         )
         log.warning("The Bluetooth link to the xBloom Studio dropped")
         self._events.emit(MachineEvent(EventKind.LINK_LOST))
 
     def _fail(self, failure: MachineUnavailableError, err: BaseException) -> None:
-        self._set_status(MachineStatus(link=failure.state, detail=str(failure)))
+        self._set_status(self._status.without_link(failure.state, str(failure)))
         log.warning("Connecting to the xBloom Studio failed (%s): %r", failure.state, err)
         self._events.emit(
             MachineEvent(
