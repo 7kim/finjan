@@ -1,6 +1,6 @@
 # 0023: The installer puts the Pi on the tailnet, and a firewall keeps the hub to the tailnet and the home network
 
-- Status: Accepted; follows the working default for #6 (Tailscale in stage 2). To check on a real Pi and an iPhone.
+- Status: Accepted; Hakim confirmed Tailscale in stage 2 in #6 on 29 Dec 2026. To check on a real Pi and an iPhone.
 - Date: 27 Dec 2026
 - Ticket: #29. Spec: FR-47, NFR-08, NFR-20, Q-10
 

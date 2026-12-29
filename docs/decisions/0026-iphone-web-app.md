@@ -1,6 +1,6 @@
 # 0026: The iPhone app is a web app the hub serves at /app/, and each phone signs in once with a code from the Pi
 
-- Status: Accepted; the sign-in (Q-12, #25) and the tailnet-only rule are working defaults for Hakim to confirm. To check on both real iPhones.
+- Status: Accepted; Hakim confirmed the one-time code sign-in in #25 on 29 Dec 2026. The tailnet-only rule is a working default for Hakim to confirm. To check on both real iPhones.
 - Date: 27 Dec 2026
 - Ticket: #30. Spec: NFR-18, FR-49, NFR-08, Q-12
 

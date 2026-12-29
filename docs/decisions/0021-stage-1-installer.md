@@ -1,6 +1,6 @@
 # 0021: The stage 1 installer is one script, run from a clone on the Pi
 
-- Status: Accepted; follows the working default for #6 until Hakim confirms the split. To check on a real Pi.
+- Status: Accepted; Hakim confirmed the stage 1 and stage 2 split in #6 on 29 Dec 2026. To check on a real Pi.
 - Date: 27 Dec 2026
 - Ticket: #21. Spec: FR-47, NFR-13, NFR-10, Q-10
 
