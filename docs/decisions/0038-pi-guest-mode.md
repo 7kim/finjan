@@ -1,6 +1,6 @@
 # 0038: Guest mode on the Pi is a Guest button with a short menu Hakim picks, and guest brews count in nobody's history
 
-- Status: Accepted; Q-03 (#23) is still open, so keeping guest mode, whose history counts guest brews, the menu's size, who picks it and where are working defaults for Hakim to confirm. To check on the real Pi.
+- Status: Accepted; Hakim confirmed in #23 on 29 Dec 2026 that guest mode stays on the Pi, with a short menu he picks, and guest brews count in nobody's history. The menu's size and where it is picked are working defaults for Hakim to confirm. To check on the real Pi.
 - Date: 27 Dec 2026
 - Ticket: #38. Spec: FR-06, US-06, Q-03, FR-03, FR-51, NFR-17, NFR-19
 - Source: the Finjan product spec (version 2, approved 27 Dec 2026), issues #38, #23 and #1, and decision records 0017, 0018, 0024, 0029 and 0032.

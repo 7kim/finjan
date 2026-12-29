@@ -1,6 +1,6 @@
 # 0003: Q-14, build on xbloom-py as a pinned library
 
-- Status: **Working default, waiting on Hakim's decision in #4**
+- Status: **Accepted**. Hakim confirmed it in #4 on 29 Dec 2026.
 - Date: 27 Dec 2026
 - Ticket: #4, #8. Spec: Q-14, R-12, NFR-29
 

@@ -1,6 +1,6 @@
 # 0020: The basic Pi touchscreen is one plain page the hub serves, calling API v1 like any surface
 
-- Status: Accepted; the layout, the polling and the URL are working defaults until the stage 2 screens are designed (Q-04, #24)
+- Status: Accepted; Hakim confirmed the plain layout in #24 on 29 Dec 2026. The polling and the URL are working defaults.
 - Date: 27 Dec 2026
 - Ticket: #20. Spec: FR-01, NFR-19, NFR-04, NFR-05, NFR-07, NFR-22, NFR-23, NFR-17
 

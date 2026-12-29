@@ -1,6 +1,6 @@
 # 0002: Q-11, start stage 1 fresh
 
-- Status: **Working default, waiting on Hakim's decision in #3**
+- Status: **Accepted**. Hakim confirmed it in #3 on 29 Dec 2026.
 - Date: 27 Dec 2026
 - Ticket: #3, #8. Spec: Q-11
 
