@@ -81,7 +81,7 @@ from finjan.core.activity import (
     record_activity,
 )
 from finjan.core.ai import AiConnection, AiConnections, AiProvider, ConnectableAi
-from finjan.core.ai.chat import BREWS_TOLD, ChatFacts
+from finjan.core.ai.chat import BREWS_TOLD, LOG_TOLD, ChatFacts
 from finjan.core.backup import (
     BackupRunner,
     BackupStatus,
@@ -1603,6 +1603,7 @@ class Hub:
             stats=listed.stats,
             made=self.made_recipes(profile_id),
             brews=self.profile_brews(profile_id, limit=BREWS_TOLD),
+            log=self.activity(profile=profile_id, limit=LOG_TOLD),
             scores=cup_scores(self._engine, profile_id),
             totals=[self.insights(profile_id, period) for period in InsightPeriod],
             beans=self.bean_stock(),
