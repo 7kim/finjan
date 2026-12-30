@@ -7,9 +7,10 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from finjan.core.storage.database import Base
+from finjan.core.storage.water_tables import WaterRow
 
 
 class BrewRow(Base):
@@ -52,3 +53,7 @@ class BrewRow(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the brew finished, stopped or failed, or when the hub found it interrupted
     on its next start (#40). None while it runs."""
+    water: Mapped[WaterRow | None] = relationship(
+        secondary="brew_waters", lazy="joined", viewonly=True, uselist=False
+    )
+    """The water it was noted with (#54). None before it started, or with none in use."""

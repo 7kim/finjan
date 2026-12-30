@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from finjan.core.storage import BrewRow
+from finjan.core.storage import BrewRow, BrewWaterRow
 
 
 class BrewStatus(StrEnum):
@@ -105,6 +105,9 @@ class BrewRecord:
     ended_at: datetime | None
     stop_reason: StopReason | None = None
     """Why Finjan stopped the brew, or tried to. None when Finjan didn't stop it."""
+    water_id: int | None = None
+    """The water it was noted with when it started (#54), or None."""
+    water_name: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -139,6 +142,8 @@ def _record(row: BrewRow) -> BrewRecord:
         requested_at=_utc(row.requested_at),
         started_at=_utc_or_none(row.started_at),
         ended_at=_utc_or_none(row.ended_at),
+        water_id=None if row.water is None else row.water.id,
+        water_name=None if row.water is None else row.water.name,
     )
 
 
@@ -177,10 +182,15 @@ def get_brew(engine: Engine, brew_id: int) -> BrewRecord:
         return _record(session.get_one(BrewRow, brew_id))
 
 
-def list_brews(engine: Engine, profile: str | None = None, limit: int = 50) -> list[BrewRecord]:
-    """The newest brews first, for one profile or for everyone."""
+def list_brews(
+    engine: Engine, profile: str | None = None, limit: int = 50, water_id: int | None = None
+) -> list[BrewRecord]:
+    """The newest brews first, for one profile or for everyone, with any water or one."""
     query = select(BrewRow).order_by(BrewRow.id.desc()).limit(limit)
     if profile is not None:
         query = query.where(BrewRow.profile == profile)
+    if water_id is not None:
+        brewed = select(BrewWaterRow.brew_id).where(BrewWaterRow.water_id == water_id)
+        query = query.where(BrewRow.id.in_(brewed))
     with Session(engine) as session:
         return [_record(row) for row in session.scalars(query)]

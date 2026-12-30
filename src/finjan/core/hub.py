@@ -214,6 +214,14 @@ from finjan.core.sync import (
     last_sync_run,
     list_local_recipes,
 )
+from finjan.core.waters import (
+    Water,
+    add_water,
+    list_waters,
+    remove_water,
+    rename_water,
+    use_water,
+)
 from finjan.driver.interface import MachineDriver
 from finjan.driver.shared import SharedRecipes
 
@@ -762,9 +770,10 @@ class Hub:
             logged.brew_id = None if view.brew is None else view.brew.id
             return view
 
-    def brews(self, limit: int = 50) -> list[BrewRecord]:
-        """Brew history, newest first, for everyone: each brew's result or reason."""
-        return list_brews(self._engine, limit=limit)
+    def brews(self, limit: int = 50, water_id: int | None = None) -> list[BrewRecord]:
+        """Brew history, newest first, for everyone: each brew's result or reason.
+        With ``water_id``, only the brews noted with that water (#54)."""
+        return list_brews(self._engine, limit=limit, water_id=water_id)
 
     def brew(self, brew_id: int) -> BrewRecord:
         """One brew from history. Raises :class:`~finjan.core.errors.BrewNotFoundError`."""
@@ -912,6 +921,50 @@ class Hub:
             ActivityAction.LOW_BEANS_LEVEL_SET, source, profile, _Logged(detail=f"{grams:g} g")
         ):
             return set_low_level(self._engine, grams, profile, clock=self._clock)
+
+    # --- Waters (#54) -------------------------------------------------------
+
+    def waters(self) -> list[Water]:
+        """The shared list of waters, with the one in use marked."""
+        return list_waters(self._engine)
+
+    def add_water(
+        self, name: str, profile_id: str | None = None, *, source: ActivitySource
+    ) -> list[Water]:
+        """Add a water to the list. Raises :class:`~finjan.core.waters.WaterInvalidError`."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(ActivityAction.WATER_ADDED, source, profile, _Logged(detail=name)):
+            return add_water(self._engine, name, profile)
+
+    def rename_water(
+        self, water_id: int, name: str, profile_id: str | None = None, *, source: ActivitySource
+    ) -> list[Water]:
+        """Give a water another name, on past brews too. Raises ``WaterNotFoundError`` or
+        ``WaterInvalidError``."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.WATER_RENAMED, source, profile, _Logged(detail=f"#{water_id} {name}")
+        ):
+            return rename_water(self._engine, water_id, name, profile)
+
+    def remove_water(
+        self, water_id: int, profile_id: str | None = None, *, source: ActivitySource
+    ) -> list[Water]:
+        """Take a water off the list. Past brews keep it. Raises ``WaterNotFoundError``."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.WATER_REMOVED, source, profile, _Logged(detail=f"#{water_id}")
+        ):
+            return remove_water(self._engine, water_id, profile)
+
+    def use_water(
+        self, water_id: int | None, profile_id: str | None = None, *, source: ActivitySource
+    ) -> list[Water]:
+        """Note every brew from now on with this water, or with none."""
+        profile = self._profile if profile_id is None else profile_id
+        detail = "none" if water_id is None else f"#{water_id}"
+        with self._logged(ActivityAction.WATER_CHOSEN, source, profile, _Logged(detail=detail)):
+            return use_water(self._engine, water_id, profile)
 
     # --- Profiles (#26) -----------------------------------------------------
 
@@ -1146,10 +1199,13 @@ class Hub:
         ):
             return remove_from_guest_menu(self._engine, profile_id, recipe_id)
 
-    def profile_brews(self, profile_id: str, limit: int = 50) -> list[BrewRecord]:
-        """One profile's brew history, newest first. The guest keeps none (Q-03)."""
+    def profile_brews(
+        self, profile_id: str, limit: int = 50, water_id: int | None = None
+    ) -> list[BrewRecord]:
+        """One profile's brew history, newest first, with any water or one (#54).
+        The guest keeps none (Q-03)."""
         require_profile_with_data(self._engine, profile_id)
-        return list_brews(self._engine, profile=profile_id, limit=limit)
+        return list_brews(self._engine, profile=profile_id, limit=limit, water_id=water_id)
 
     # --- Phones (#30) -----------------------------------------------------
 

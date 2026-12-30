@@ -86,6 +86,9 @@ from finjan.api.models import (
     ThisPhone,
     UsualBrewStart,
     UsualChoice,
+    WaterChoice,
+    WaterList,
+    WaterName,
 )
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
@@ -447,14 +450,18 @@ async def answer_ready_check(
     operation_id="listBrews",
     tags=["brews"],
     summary="Brew history, newest first",
-    description="Every brew Finjan was asked for, with its result or the reason it failed.",
+    description="Every brew Finjan was asked for, with its result or the reason it failed. "
+    "`water_id` keeps only the brews noted with one water.",
     responses=documented(ErrorCode.INVALID_REQUEST),
 )
 def list_brews(
     hub: HubDep,
     limit: Annotated[int, Query(ge=1, le=200, description="How many brews to return.")] = 50,
+    water_id: Annotated[
+        int | None, Query(ge=1, description="Only the brews noted with this water (#54).")
+    ] = None,
 ) -> BrewHistory:
-    return BrewHistory(brews=[Brew.from_core(record) for record in hub.brews(limit)])
+    return BrewHistory(brews=[Brew.from_core(record) for record in hub.brews(limit, water_id)])
 
 
 @router.get(
@@ -615,16 +622,20 @@ def set_language(
     operation_id="listProfileBrews",
     tags=["profiles"],
     summary="One profile's brew history, newest first",
-    description="Only the brews that belong to this profile. The guest keeps no history.",
+    description="Only the brews that belong to this profile. The guest keeps no history. "
+    "`water_id` keeps only the brews noted with one water.",
     responses=documented(*_PROFILE_READ_ERRORS),
 )
 def list_profile_brews(
     hub: HubDep,
     profile_id: ProfileId,
     limit: Annotated[int, Query(ge=1, le=200, description="How many brews to return.")] = 50,
+    water_id: Annotated[
+        int | None, Query(ge=1, description="Only the brews noted with this water (#54).")
+    ] = None,
 ) -> BrewHistory:
     return BrewHistory(
-        brews=[Brew.from_core(record) for record in hub.profile_brews(profile_id, limit)]
+        brews=[Brew.from_core(record) for record in hub.profile_brews(profile_id, limit, water_id)]
     )
 
 
@@ -850,6 +861,84 @@ def set_low_beans_level(hub: HubDep, source: SourceDep, body: LowBeansLevel) -> 
     return BeanStockState.from_core(
         hub.set_low_beans_level(body.grams, body.profile_id, source=source)
     )
+
+
+# --- Waters (#54) ------------------------------------------------------------
+
+WaterId = Annotated[int, Path(ge=1, description="The water's id in Finjan.")]
+
+
+@router.get(
+    "/waters",
+    operation_id="listWaters",
+    tags=["waters"],
+    summary="The shared list of waters, and the one in use",
+    description="Each brew is noted with the water in use when the machine starts it. "
+    "With none in use, brews are saved without one.",
+    responses=documented(),
+)
+def list_waters(hub: HubDep) -> WaterList:
+    return WaterList.from_core(hub.waters())
+
+
+@router.post(
+    "/waters",
+    operation_id="addWater",
+    tags=["waters"],
+    summary="Add a water to the list",
+    description="The first water on the list becomes the one in use. A name that was on the list "
+    "before comes back as the same water, with its past brews. An empty or too long name, or "
+    "one already on the list, is `water_invalid`.",
+    status_code=201,
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.WATER_INVALID),
+)
+def add_water(hub: HubDep, source: SourceDep, body: WaterName) -> WaterList:
+    return WaterList.from_core(hub.add_water(body.name, body.profile_id, source=source))
+
+
+@router.put(
+    "/waters/in-use",
+    operation_id="chooseWater",
+    tags=["waters"],
+    summary="Choose the water every brew is noted with, or none",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.WATER_NOT_FOUND),
+)
+def choose_water(hub: HubDep, source: SourceDep, body: WaterChoice) -> WaterList:
+    return WaterList.from_core(hub.use_water(body.water_id, body.profile_id, source=source))
+
+
+@router.put(
+    "/waters/{water_id}",
+    operation_id="renameWater",
+    tags=["waters"],
+    summary="Rename a water",
+    description="It stays the same water, so past brews show the new name.",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.WATER_NOT_FOUND, ErrorCode.WATER_INVALID),
+)
+def rename_water(hub: HubDep, source: SourceDep, water_id: WaterId, body: WaterName) -> WaterList:
+    return WaterList.from_core(
+        hub.rename_water(water_id, body.name, body.profile_id, source=source)
+    )
+
+
+@router.delete(
+    "/waters/{water_id}",
+    operation_id="removeWater",
+    tags=["waters"],
+    summary="Take a water off the list",
+    description="Past brews keep it, and `water_id` still finds them. If it was in use, "
+    "none is afterwards.",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.WATER_NOT_FOUND),
+)
+def remove_water(
+    hub: HubDep,
+    source: SourceDep,
+    water_id: WaterId,
+    profile_id: Annotated[
+        str | None, Query(max_length=32, description="The profile doing it, for the activity log.")
+    ] = None,
+) -> WaterList:
+    return WaterList.from_core(hub.remove_water(water_id, profile_id, source=source))
 
 
 # --- Recipe versions (#43) --------------------------------------------------

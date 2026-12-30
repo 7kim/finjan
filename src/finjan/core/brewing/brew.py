@@ -63,6 +63,7 @@ from finjan.core.sync.local import (
     recipe_for_brewing,
     recipe_to_json,
 )
+from finjan.core.waters import note_water
 from finjan.driver.interface import (
     BrewErrorReason,
     CommandRefusal,
@@ -379,6 +380,7 @@ class Brewer:
             raise
         update_brew(self._engine, record.id, status=BrewStatus.STARTED, started_at=self._clock())
         self._take_beans(record, checked)
+        self._note_water(record)
         # The driver keeps the link while the brew runs, so its events are heard.
         await driver.disconnect()
         log.info("Brew %s of %r started", record.id, checked.recipe.name)
@@ -395,6 +397,13 @@ class Brewer:
             take_dose(self._engine, record.id, checked.recipe, clock=self._clock)
         except Exception:
             log.exception("Brew %s started, but its beans couldn't be counted", record.id)
+
+    def _note_water(self, record: BrewRecord) -> None:
+        """Note the started brew with the water in use (#54). It never stops a brew either."""
+        try:
+            note_water(self._engine, record.id)
+        except Exception:
+            log.exception("Brew %s started, but its water couldn't be noted", record.id)
 
     def _check_screen(self, record: BrewRecord, state: MachineState | None) -> None:
         if state is MachineState.NOT_ON_STANDBY:
