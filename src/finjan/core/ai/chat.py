@@ -130,6 +130,8 @@ before changing more. One cup is never proof, so say it is a likely fix.
 another setting. taste_of_5 is what they scored, 1 a little to 5 a lot, so a missing one is \
 unknown, not low.
 - If the machine's limits stop a change, choose another setting.
+- For a new bean, tell them they can tap "Dial in a bean" above the chat: three test cups with \
+different grinds, and the best becomes the bean's recipe. You can't start it.
 
 Brewing notes, for questions about taste. They are general guides:
 - Sour, thin or salty usually means too little was extracted: grind finer, use hotter water, or \

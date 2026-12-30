@@ -143,6 +143,7 @@ class ErrorCode(StrEnum):
     CARD_CLOSED = "card_closed"
     """That card can't be confirmed or undone any more (#71)."""
     UNDO_TOO_LATE = "undo_too_late"
+    DIAL_IN_NOT_NOW = "dial_in_not_now"
     """What a card saved was used, changed or written to xBloom since (#71)."""
     AI_NOT_CONNECTED = "ai_not_connected"
     """No AI has a key saved, so there is none to chat with (#69)."""
@@ -633,6 +634,12 @@ class UndoTooLateError(CoreError):
         super().__init__(
             "It's too late to undo this: it was used, changed or written to xBloom since."
         )
+
+
+class DialInNotNowError(CoreError):
+    """A step of a dial-in whose turn it isn't, or that this bag or recipe can't take (#93)."""
+
+    code = ErrorCode.DIAL_IN_NOT_NOW
 
 
 class ToolInputInvalidError(CoreError, ValueError):

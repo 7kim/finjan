@@ -7,6 +7,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Dial-in mode (FR-20, #93): **Dial in a bean**, under Beans and in Gahwaji's skills, takes three test cups of the bag in use that differ only in grind, with a rating after each, and saves the best as the bean's recipe on Confirm. It needs no AI. New: `/phone/dial-in`, `/phone/dial-in/brews` and `/phone/dial-in/recipe`, the error code `dial_in_not_now`, and migration 0039. Decision 0066.
 - Recipe coach (FR-19, #92): tell Gahwaji a coffee was too sour, bitter, weak or strong, and a card offers one small change to the grind, temperature or ratio, inside the limits and saved only on Confirm. Finjan works out the change, not the AI. **Fix the taste** is a new skill button, cards have `adjusts`, and the AI is told the person's taste scores. Decision 0065.
 - Taste scores (#178): after a finished brew the Pi and the iPhone ask how sweet, acidic, bitter and full the cup was, each 1 to 5 or skipped. **My cups** lists a person's own last 10 cups, to change or remove their scores. `PUT /api/v1/brews/{brew_id}/taste`, `GET /api/v1/profiles/{profile_id}/cups`, `PUT /api/v1/phone/brews/{brew_id}/taste`, `GET /api/v1/phone/cups` and migration 0038. Decision 0064.
 - On the Pi, **Done** stays on screen under a long result, and the buttons beside a person's name wrap instead of overlapping (#178).

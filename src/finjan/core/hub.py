@@ -60,13 +60,14 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any, NoReturn, Protocol
 
 from sqlalchemy import Engine
 from sqlalchemy.exc import NoResultFound
 
+from finjan.core import dial_in
 from finjan.core.about import HubInfo, hub_info
 from finjan.core.activity import (
     DONE,
@@ -134,12 +135,14 @@ from finjan.core.care import (
     snooze,
 )
 from finjan.core.decaf import DecafAdvice, decaf_advice
+from finjan.core.dial_in import DialIn
 from finjan.core.errors import (
     AiNotConnectedError,
     BrewNotFoundError,
     BrewNotStartedError,
     ConfirmNeededError,
     CoreError,
+    DialInNotNowError,
     ErrorCode,
     IdempotencyKeyReusedError,
     NameTapOnlyOnThePiError,
@@ -254,6 +257,7 @@ from finjan.core.sync import (
     last_sync_run,
     list_local_recipes,
 )
+from finjan.core.sync.local import recipe_from_json
 from finjan.core.tank import Tank, set_tank, tank
 from finjan.core.taste import (
     TasteNote,
@@ -990,6 +994,101 @@ class Hub:
         """As :meth:`save_cup_taste`, from a phone: only its own profile's brews."""
         self._own_cup(secret, brew_id, ActivityAction.CUP_TASTE_SAVED, source)
         return self.save_cup_taste(brew_id, taste, source=source)
+
+    # --- Dial-in mode (#93) ---------------------------------------------------
+
+    def dial_in(self, profile_id: str) -> tuple[DialIn, Recipe | None] | None:
+        """The person's open dial-in, with the recipe of the cup to brew now, if there is one."""
+        require_profile_with_data(self._engine, profile_id)
+        found = dial_in.current(self._engine, profile_id)
+        if found is None:
+            return None
+        cup = found.to_brew
+        if cup is None:
+            return found, None
+        saved = get_local_recipe(self._engine, found.recipe_id, profile_id).recipe
+        return found, scale_recipe(saved, OneTimeChange(found.dose_g, found.ratio, cup.grind))
+
+    def _open_dial_in(self, profile_id: str) -> DialIn:
+        found = dial_in.current(self._engine, profile_id)
+        if found is None:
+            raise DialInNotNowError("There is no dial-in open. Start one first.")
+        return found
+
+    def start_dial_in(self, profile_id: str, recipe_id: str, *, source: ActivitySource) -> None:
+        """Start three test cups of the bag in use, from one of the person's own recipes.
+
+        Raises the recipe's errors (not found, not brewable), or ``DialInNotNowError`` with
+        no bag in use or a recipe that doesn't grind.
+        """
+        with self._logged(
+            ActivityAction.DIAL_IN_STARTED, source, profile_id, _Logged(recipe_id=recipe_id)
+        ) as logged:
+            require_profile_with_data(self._engine, profile_id)
+            local = get_local_recipe(self._engine, recipe_id, profile_id)
+            if not local.brewable:
+                raise RecipeNotBrewableError(local.name, local.not_brewable_reason or "unknown")
+            bag = self.bean_stock().in_use
+            if bag is None:
+                raise DialInNotNowError("No bag is in use. Choose the beans to dial in first.")
+            logged.detail = bag.name
+            now = self._clock()
+            dial_in.start(self._engine, profile_id, recipe_id, local.recipe, bag_id=bag.id, now=now)
+
+    async def brew_dial_in_cup(
+        self,
+        profile_id: str,
+        key: str,
+        *,
+        source: ActivitySource,
+        ready: ReadyAnswer | None = None,
+    ) -> StartedBrewRequest:
+        """Brew the dial-in's next test cup: an ordinary brew, with its ready check.
+
+        The hub picks the grind, so nobody can send one. Raises as :meth:`start_brew`, and
+        ``DialInNotNowError`` when no cup is next or another bag is in use.
+        """
+        found = self._open_dial_in(profile_id)
+        kept = find_key(self._engine, profile_id, key, self._clock())
+        cup = found.cups[-1]
+        if kept is None:
+            if cup.brew_id is not None:
+                raise DialInNotNowError("Rate the last cup first.")
+            bag = self.bean_stock().in_use
+            if bag is None or bag.id != found.bag_id:
+                raise DialInNotNowError(f"Another bag is in use. Choose {found.bean} first.")
+            queue = self.brew_queue()
+            asked = [*queue.waiting, *([] if queue.running is None else [queue.running])]
+            if any(view.request.profile == profile_id for view in asked):
+                raise DialInNotNowError("Your last brew isn't over yet.")
+            dial_in.keep_plan(self._engine, found)
+        change = OneTimeChange(found.dose_g, found.ratio, cup.grind)
+        return await self.start_brew(
+            found.recipe_id, key, profile_id, source=source, ready=ready, change=change
+        )
+
+    def save_dial_in(self, profile_id: str, *, source: ActivitySource) -> MadeRecipe:
+        """Save the best test cup as the bean's own recipe, named after it, and end there.
+
+        Raises ``DialInNotNowError`` until all three cups are rated.
+        """
+        found = self._open_dial_in(profile_id)
+        if found.best is None:
+            raise DialInNotNowError("Brew and rate all three cups first.")
+        brew_id = found.cups[found.best].brew_id
+        assert brew_id is not None  # noqa: S101 - a rated cup was brewed
+        sent = self.brew(brew_id).recipe
+        assert sent is not None  # noqa: S101 - it was found by what was sent
+        best = replace(recipe_from_json(sent), name=found.bean)
+        made = self.make_recipe(profile_id, best, source=source)
+        dial_in.close(self._engine, profile_id, made.id)
+        return made
+
+    def stop_dial_in(self, profile_id: str, *, source: ActivitySource) -> None:
+        """End the dial-in with nothing saved. Its cups stay in history."""
+        with self._logged(ActivityAction.DIAL_IN_STOPPED, source, profile_id):
+            self._open_dial_in(profile_id)
+            dial_in.close(self._engine, profile_id)
 
     # --- The Pi's idle screen (#37) -------------------------------------------
 

@@ -134,6 +134,9 @@ class ActivityAction(StrEnum):
     """A person quieted a due care reminder for some days (#58)."""
     CARE_RULE_SET = "care_rule_set"
     """A person changed how often a care task comes round (#58)."""
+    DIAL_IN_STARTED = "dial_in_started"
+    """A person started test cups of the bag in use (#93)."""
+    DIAL_IN_STOPPED = "dial_in_stopped"
     CUP_RATED = "cup_rated"
     """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
     A skip writes nothing."""

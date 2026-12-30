@@ -64,6 +64,8 @@ from finjan.api.models import (
     CupScore,
     CupTaste,
     DecafAdvice,
+    DialInStart,
+    DialInState,
     GuestMenu,
     Health,
     IdleScreenState,
@@ -1965,6 +1967,144 @@ async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a sepa
 ) -> BrewRequest:
     ready = None if body.ready is None else body.ready.to_core()
     started = await hub.brew_usual(secret, idempotency_key, source=source, ready=ready)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
+_DIAL_IN_ERRORS = (
+    ErrorCode.NOT_OVER_TAILSCALE,
+    ErrorCode.PHONE_NOT_SIGNED_IN,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+@router.get(
+    "/phone/dial-in",
+    operation_id="getDialIn",
+    tags=["phones", "brews"],
+    summary="Where this person's dial-in stands",
+    description="Over the tailnet only. The cups so far, what to brew next, and the best cup "
+    "once all three are rated (#93).",
+    responses=documented(*_DIAL_IN_ERRORS),
+    dependencies=OVER_TAILNET,
+)
+def get_dial_in(hub: HubDep, secret: PhoneSecret = None) -> DialInState:
+    return DialInState.from_core(hub.dial_in(hub.this_phone(secret)[1].id))
+
+
+@router.post(
+    "/phone/dial-in",
+    operation_id="startDialIn",
+    tags=["phones", "brews"],
+    summary="Start three test cups of the bag in use",
+    description="Over the tailnet only. The first cup is the recipe as saved; the others "
+    "change only its grind. It takes the place of a dial-in still open. Nothing is brewed.",
+    responses=documented(
+        *_DIAL_IN_ERRORS,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_NOT_BREWABLE,
+        ErrorCode.DIAL_IN_NOT_NOW,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def start_dial_in(
+    hub: HubDep, source: SourceDep, body: DialInStart, secret: PhoneSecret = None
+) -> DialInState:
+    profile = hub.this_phone(secret)[1].id
+    hub.start_dial_in(profile, body.recipe_id, source=source)
+    return DialInState.from_core(hub.dial_in(profile))
+
+
+@router.delete(
+    "/phone/dial-in",
+    operation_id="stopDialIn",
+    tags=["phones", "brews"],
+    summary="Stop the dial-in and save nothing",
+    description="Over the tailnet only. The cups stay in history. It doesn't stop a brew.",
+    responses=documented(
+        *_DIAL_IN_ERRORS, ErrorCode.INVALID_ACTIVITY_SOURCE, ErrorCode.DIAL_IN_NOT_NOW
+    ),
+    dependencies=OVER_TAILNET,
+)
+def stop_dial_in(hub: HubDep, source: SourceDep, secret: PhoneSecret = None) -> DialInState:
+    profile = hub.this_phone(secret)[1].id
+    hub.stop_dial_in(profile, source=source)
+    return DialInState.from_core(hub.dial_in(profile))
+
+
+@router.post(
+    "/phone/dial-in/recipe",
+    operation_id="saveDialIn",
+    tags=["phones", "recipes"],
+    summary="Save the best test cup as the bean's recipe",
+    description="Over the tailnet only. Saves a new recipe named after the beans, once all "
+    "three cups are rated, and ends the dial-in. It is then written to this person's own "
+    "xBloom account, as every recipe made in Finjan.",
+    status_code=201,
+    responses=documented(
+        *_DIAL_IN_ERRORS,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.DIAL_IN_NOT_NOW,
+        ErrorCode.RECIPE_OUTSIDE_LIMITS,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def save_dial_in(
+    hub: HubDep, source: SourceDep, background: BackgroundTasks, secret: PhoneSecret = None
+) -> MadeRecipe:
+    profile = hub.this_phone(secret)[1].id
+    made = hub.save_dial_in(profile, source=source)
+    background.add_task(hub.write_to_xbloom, profile)
+    return MadeRecipe.from_core(made)
+
+
+def _dial_in_brew_responses() -> dict[int | str, dict[str, Any]]:
+    codes = {
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.DIAL_IN_NOT_NOW,
+        *_START_ERRORS,
+    } - {ErrorCode.RECIPE_NOT_FOUND}  # Its recipe always has a local copy: copies are kept.
+    responses = documented(*sorted(codes))
+    responses[202] = _start_responses()[202]
+    return responses
+
+
+@router.post(
+    "/phone/dial-in/brews",
+    operation_id="brewDialInCup",
+    tags=["phones", "brews"],
+    summary="Brew the dial-in's next test cup",
+    description="Over the tailnet only. As `POST /phone/usual/brews`, with the same ready "
+    "check and `Idempotency-Key`. The hub picks the recipe and the grind.",
+    status_code=202,
+    responses=_dial_in_brew_responses(),
+    dependencies=OVER_TAILNET,
+)
+async def brew_dial_in_cup(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    body: UsualBrewStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this brew. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> BrewRequest:
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.brew_dial_in_cup(
+        hub.this_phone(secret)[1].id, idempotency_key, source=source, ready=ready
+    )
     if started.replayed:
         response.headers[REPLAYED] = "true"
     return BrewRequest.from_core(started.view)
