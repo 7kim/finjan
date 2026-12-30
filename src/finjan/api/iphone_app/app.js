@@ -64,6 +64,7 @@ import {
 import { showBeans } from "./beans.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
+import { showTank } from "./tank.js";
 import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
 import { showRating } from "./rating.js";
@@ -221,6 +222,14 @@ async function showHome(thisPhone) {
   });
   // The shared waters, and the one each brew is noted with (#54).
   const waters = showWaters({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
+  // The water left in the tank, and how many of the usual it allows (#166).
+  const tank = showTank({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    usual: () => thisPhone.usual,
+    lang: () => state.lang,
+  });
   // Looking after the machine: what is due, and when each task was last done (#58).
   const care = showCare({
     call,
@@ -257,6 +266,7 @@ async function showHome(thisPhone) {
     beans.redraw();
     waters.redraw();
     care.redraw();
+    tank.redraw();
     shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;

@@ -111,6 +111,8 @@ class ActivityAction(StrEnum):
     """A person took a water off the list (#54)."""
     WATER_CHOSEN = "water_chosen"
     """A person chose the water every brew is noted with, or none (#54)."""
+    TANK_FILLED = "tank_filled"
+    """A person said how much water went in the tank, or is in it (#166)."""
     CARE_DONE = "care_done"
     """A person marked a care task done, or entered or corrected its date (#58)."""
     CARE_SNOOZED = "care_snoozed"

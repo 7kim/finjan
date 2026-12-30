@@ -63,12 +63,13 @@ import {
   sortRecipes,
   takesBeans,
   unreachableView,
+  tankLeft,
   usualRecipe,
 } from "./logic.js";
 import { careList } from "../i18n/care.js";
 import { livePanel } from "../i18n/live.js";
 import { showRating } from "./rating.js";
-import { applyLanguage, bagLine, bagStatus, otherLanguage, t } from "../i18n/strings.js";
+import { applyLanguage, bagLine, bagStatus, formatMl, otherLanguage, t, tankLines } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
@@ -79,7 +80,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm", "beans", "care", "guest-home", "guest-settings"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "beans", "care", "tank", "guest-home", "guest-settings"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -115,6 +116,7 @@ const state = {
   list: null, // the hub's last answer for the list, for its sort note
   busy: false,
   selected: null,
+  tank: null, // the hub's last answer for the water in the tank (#166)
   stock: null, // the hub's last answer for the bean bags (#52)
   brew: null, // { recipe, key, requestId, ready }
   rating: null, // the offer to rate the finished brew's cup (#55)
@@ -172,6 +174,58 @@ const live = livePanel({
 // Looking after the machine (#58): shared, and done in the name of whoever tapped.
 const care = careList({ call, $, lang: () => state.lang, profileId: () => state.person?.id ?? null });
 
+// The water in the tank (#166), an estimate. The Pi has no keyboard, so a refill is one
+// of a few amounts; a tap adds again, and the iPhone takes any amount.
+const REFILLS_ML = [100, 250, 500];
+
+function renderTank(problem = null) {
+  const tank = state.tank;
+  const enough = (id, recipe) => {
+    const line = recipe && tank ? tankLines(tank, recipe, state.lang).join(" ") : "";
+    $(id).textContent = line;
+    $(id).hidden = line === "";
+  };
+  enough("usual-water", usualRecipe(state.person, state.recipes));
+  enough("confirm-water", state.selected?.brewable ? state.selected : null);
+  $("tank-line").textContent = tankLines(tank, null, state.lang).join(" ");
+  $("tank-note").textContent = problem ? t(state.lang, problem) : "";
+  $("tank-note").hidden = problem === null;
+  if (!tank) return $("tank-buttons").replaceChildren();
+  const button = (textContent, body) => {
+    const made = document.createElement("button");
+    Object.assign(made, { type: "button", className: "button secondary", textContent });
+    made.addEventListener("click", () => {
+      for (const one of $("tank-buttons").children) one.disabled = true;
+      loadTank({ method: "PUT", body: { ...body, profile_id: state.person?.id ?? null } });
+    });
+    return made;
+  };
+  $("tank-buttons").replaceChildren(
+    button(t(state.lang, "tank.full"), { ml: tank.full_ml, added: false }),
+    ...REFILLS_ML.map((ml) =>
+      button(t(state.lang, "tank.add", { ml: formatMl(ml, state.lang) }), { ml, added: true }),
+    ),
+  );
+}
+
+/** Read the estimate, or with ``options`` record a refill, and show the hub's answer. */
+async function loadTank(options) {
+  let answer = null;
+  try {
+    answer = await call("/tank", options);
+  } catch {
+    answer = null;
+  }
+  const taken = Boolean(answer?.ok && answer.data);
+  if (taken) state.tank = answer.data;
+  renderTank(taken ? null : options ? "beans.not_saved" : "tank.unread");
+}
+
+function openTank() {
+  show("tank");
+  loadTank();
+}
+
 function openCare() {
   show("care");
   care.load();
@@ -180,7 +234,7 @@ function openCare() {
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "care", "turn", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "care", "tank", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
   live.redraw();
@@ -346,6 +400,7 @@ function pickPerson(profile) {
   renderRecipes();
   $("sync-note").hidden = true;
   show("home");
+  loadTank();
   loadPerson();
   loadRecipes();
 }
@@ -402,6 +457,7 @@ function renderIdle() {
   const beans = beansLine(state.idle, state.lang);
   $("beans-line").hidden = beans === null;
   $("beans-left").textContent = beans ? beans.text : "";
+  $("tank-left").textContent = tankLeft(state.idle?.tank, state.lang);
   const careDue = careDueLine(state.idle, state.lang);
   $("care-line").hidden = careDue === null;
   $("care-due").textContent = careDue ?? "";
@@ -473,6 +529,7 @@ function renderRecipes() {
   for (const item of shown) item.children[0].classList.add("usual-recipe");
   $("usual").replaceChildren(...shown);
   $("no-usual").hidden = usual !== null || state.recipes.length === 0;
+  renderTank();
 }
 
 // The chosen button shows at once (NFR-19), and the hub's order when it answers.
@@ -605,8 +662,10 @@ function openRecipe(recipe) {
   $("brew").hidden = !recipe.brewable;
   $("confirm-busy").hidden = !state.busy || !recipe.brewable;
   renderBeans();
+  renderTank();
   show("confirm");
   loadBeans();
+  loadTank();
 }
 
 // --- The beans for this brew (#52): the bag in use, and choosing another ----
@@ -911,6 +970,7 @@ function backHome() {
   }
   show("home");
   refreshStatus();
+  loadTank();
   loadRecipes();
 }
 
@@ -958,6 +1018,7 @@ function showLanguage(lang) {
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   renderBeans();
   care.redraw();
+  renderTank();
   if (!$("guest-settings").hidden) renderGuestChoices();
   if (!$("turn").hidden) $("turn-note").hidden = true;
   if (!$("progress").hidden && state.redraw) state.redraw();
@@ -1007,6 +1068,8 @@ function start() {
   $("language").addEventListener("click", switchLanguage);
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
+  $("open-tank").addEventListener("click", openTank);
+  $("tank-back").addEventListener("click", backHome);
   $("open-care").addEventListener("click", openCare);
   $("care-back").addEventListener("click", backHome);
   $("change-beans").addEventListener("click", openBeans);

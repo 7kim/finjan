@@ -3219,6 +3219,128 @@
         }
       }
     },
+    "/api/v1/tank": {
+      "get": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "About how much water is left in the tank",
+        "description": "An estimate: the last amount a person gave, less the water of each brew started since. Once the low-water switch reads low it is at most about 270 ml.",
+        "operationId": "getTank",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TankWater"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "Record a refill, or correct how much the tank holds",
+        "description": "It never counts more than a full tank.",
+        "operationId": "setTank",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TankChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TankWater"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/care": {
       "get": {
         "tags": [
@@ -6867,6 +6989,7 @@
           "water_renamed",
           "water_removed",
           "water_chosen",
+          "tank_filled",
           "care_done",
           "care_snoozed",
           "care_rule_set",
@@ -8731,6 +8854,10 @@
             "type": "array",
             "title": "Care",
             "description": "The care tasks due now and not snoozed (#58)."
+          },
+          "tank": {
+            "$ref": "#/components/schemas/TankWater",
+            "description": "The estimated water left in the tank (#166)."
           }
         },
         "additionalProperties": false,
@@ -8738,7 +8865,8 @@
         "required": [
           "next_brew",
           "beans",
-          "care"
+          "care",
+          "tank"
         ],
         "title": "IdleScreenState",
         "description": "What the Pi's idle screen shows besides its own clock (FR-05)."
@@ -11115,6 +11243,81 @@
         ],
         "title": "SyncTrigger",
         "description": "What started a sync run."
+      },
+      "TankChange": {
+        "properties": {
+          "ml": {
+            "type": "number",
+            "maximum": 946.0,
+            "minimum": 0.0,
+            "title": "Ml",
+            "description": "The amount of water."
+          },
+          "added": {
+            "type": "boolean",
+            "title": "Added",
+            "description": "True when this much was poured in; false when the tank holds this much now, as after filling it to the top."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "Who says so."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ml",
+          "added"
+        ],
+        "title": "TankChange",
+        "description": "A refill, or a correction."
+      },
+      "TankWater": {
+        "properties": {
+          "left_ml": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Ml",
+            "description": "About how much is left. `null` until a person says how much is in the tank."
+          },
+          "uncertain": {
+            "type": "boolean",
+            "title": "Uncertain",
+            "description": "True when a brew ended early since, so it may have taken less than counted."
+          },
+          "full_ml": {
+            "type": "integer",
+            "title": "Full Ml",
+            "description": "What a full tank holds.",
+            "examples": [
+              946
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "left_ml",
+          "uncertain",
+          "full_ml"
+        ],
+        "title": "TankWater",
+        "description": "The water in the machine's tank, as an estimate: the machine has no gauge (#166)."
       },
       "ThisPhone": {
         "properties": {

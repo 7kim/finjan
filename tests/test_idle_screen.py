@@ -28,10 +28,13 @@ from finjan.core.machine import NoMachineDriver
 from finjan.core.profiles import BROTHER, HAKIM
 from finjan.core.storage import migrate
 from finjan.core.sync import SyncResult, SyncTrigger
+from finjan.core.tank import Tank
 from tests.fake_hub import FAKE_INFO, FakeSync
 
 NOW = datetime(2026, 12, 27, 21, 30, tzinfo=UTC)
 TOMORROW_7 = datetime(2026, 12, 28, 3, 0, tzinfo=UTC)  # 7:00 in Dubai
+
+NO_WATER_NOTED = {"left_ml": None, "uncertain": False, "full_ml": 946}
 
 
 class Schedule:
@@ -77,7 +80,7 @@ def brew_at(at: datetime, profile: str = HAKIM) -> ScheduledBrew:
 def test_until_the_schedule_and_bean_bags_arrive_nothing_is_scheduled_or_counted(
     engine: Engine,
 ) -> None:
-    assert make_hub(engine).idle_screen() == IdleScreen(next_brew=None, beans=None)
+    assert make_hub(engine).idle_screen() == IdleScreen(next_brew=None, beans=None, tank=Tank())
 
 
 def test_the_next_brew_comes_from_the_schedule_with_the_persons_name(engine: Engine) -> None:
@@ -142,6 +145,7 @@ def test_the_api_gives_the_next_brew_and_the_beans_left(client: TestClient) -> N
         # A count below zero never shows as one.
         "beans": {"grams": 0.0, "low": True},
         "care": [],
+        "tank": NO_WATER_NOTED,
     }
 
 
@@ -156,4 +160,4 @@ def test_reading_the_idle_screen_needs_no_surface_and_logs_nothing(
 def test_the_api_says_nothing_scheduled_and_no_beans_by_default(engine: Engine) -> None:
     with TestClient(create_app(make_hub(engine), run_background=False)) as test_client:
         idle = test_client.get(f"{API_PREFIX}/idle").json()
-        assert idle == {"next_brew": None, "beans": None, "care": []}
+        assert idle == {"next_brew": None, "beans": None, "care": [], "tank": NO_WATER_NOTED}
