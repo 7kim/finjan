@@ -6761,6 +6761,222 @@
         }
       }
     },
+    "/api/v1/phone/taste-notes": {
+      "get": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Read what Gahwaji remembers of this person's taste",
+        "description": "Over the tailnet only. The person comes from the phone, so nobody reads another's notes. Gahwaji saves one only from a card its person confirmed.",
+        "operationId": "listTasteNotes",
+        "parameters": [
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteNotes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phone/taste-notes/{note_id}": {
+      "delete": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Delete one of this person's taste notes",
+        "description": "Over the tailnet only. The note is deleted for good, and later questions to Gahwaji go without it. Older backups keep it until they are replaced.",
+        "operationId": "deleteTasteNote",
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The note's `id`.",
+              "title": "Note Id"
+            },
+            "description": "The note's `id`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteNotes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `taste_note_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone/cards/{card_id}/confirm": {
       "post": {
         "tags": [
@@ -6879,7 +7095,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Codes: `bean_bag_invalid`, `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
+            "description": "Unprocessable Entity. Codes: `bean_bag_invalid`, `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`, `taste_note_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -8379,6 +8595,8 @@
           "brew_stopped",
           "recipe_made",
           "recipe_changed",
+          "taste_note_saved",
+          "taste_note_deleted",
           "recipe_undone",
           "bean_bag_undone",
           "bean_bag_added",
@@ -9794,14 +10012,15 @@
             "enum": [
               "brew",
               "save_recipe",
-              "add_beans"
+              "add_beans",
+              "remember_taste"
             ],
             "title": "Action"
           },
           "name": {
             "type": "string",
             "title": "Name",
-            "description": "The recipe's or the beans' name."
+            "description": "The recipe's or the beans' name, or the taste note."
           },
           "recipe_id": {
             "anyOf": [
@@ -10633,6 +10852,8 @@
           "guest_menu_full",
           "owner_only",
           "owner_setup_invalid",
+          "taste_note_not_found",
+          "taste_note_invalid",
           "confirm_needed",
           "card_closed",
           "undo_too_late",
@@ -13366,6 +13587,50 @@
         ],
         "title": "TankWater",
         "description": "The water in the machine's tank, as an estimate: the machine has no gauge (#166)."
+      },
+      "TasteNote": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "note",
+          "saved_at"
+        ],
+        "title": "TasteNote",
+        "description": "One thing Gahwaji remembers about this person's taste (#74)."
+      },
+      "TasteNotes": {
+        "properties": {
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/TasteNote"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "This person's own, oldest first."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "notes"
+        ],
+        "title": "TasteNotes"
       },
       "ThisPhone": {
         "properties": {

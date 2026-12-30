@@ -3985,6 +3985,44 @@ def _card_for_a_lost_recipe(running: RunningHub) -> dict[str, str]:
     return params
 
 
+TASTE_NOTES = f"{API_PREFIX}/phone/taste-notes"
+TASTE_NOTE = TASTE_NOTES + "/{note_id}"
+
+
+def _a_note(running: RunningHub) -> dict[str, str]:
+    saved = running.seeded.hub.add_taste_note("hakim", "Likes light coffee", source=PI_SOURCE)
+    return {"note_id": str(saved.id)}
+
+
+def _taste_cases() -> list[Case]:
+    """What Gahwaji remembers of this phone's person (#74)."""
+    long_cookie = {"Cookie": f"{PHONE_COOKIE}=" + "x" * 129}
+
+    def delete(name: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {
+            "before": _a_note,
+            "phone_cookie": True,
+            "source": FROM_IPHONE,
+            **other,
+        }
+        return Case(f"delete a taste note: {name}", "delete", TASTE_NOTE, status, **given)
+
+    return [
+        Case("taste notes", "get", TASTE_NOTES, 200, before=_a_note, phone_cookie=True),
+        Case("signed out taste notes", "get", TASTE_NOTES, 401),
+        Case("taste notes on home network", "get", TASTE_NOTES, 403, headers=HOME_NETWORK),
+        Case("taste notes with a bad cookie", "get", TASTE_NOTES, 422, headers=long_cookie),
+        delete("own", 200),
+        delete("signed out", 401, phone_cookie=False),
+        delete("home network", 403, headers=HOME_NETWORK),
+        delete("unknown", 404, before=None, params={"note_id": "999999"}),
+        delete("no surface", 422, source={}),
+    ]
+
+
+CASES += _taste_cases()
+
+
 def _card_cases() -> list[Case]:
     def confirm(name: str, status: int, code: str | None = None, **other: Any) -> Case:  # noqa: ANN401
         given: dict[str, Any] = {

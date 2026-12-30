@@ -100,6 +100,7 @@ from finjan.api.models import (
     SyncRunSummary,
     TankChange,
     TankWater,
+    TasteNotes,
     ThisPhone,
     UsualBrewStart,
     UsualChoice,
@@ -1739,6 +1740,46 @@ async def chat_with_gahwaji(
     return ChatAnswer.from_core(await gahwaji.chat(secret, body.to_core()))
 
 
+_TASTE_ERRORS = (ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN)
+
+
+@router.get(
+    "/phone/taste-notes",
+    operation_id="listTasteNotes",
+    tags=["phones"],
+    summary="Read what Gahwaji remembers of this person's taste",
+    description="Over the tailnet only. The person comes from the phone, so nobody reads "
+    "another's notes. Gahwaji saves one only from a card its person confirmed.",
+    dependencies=OVER_TAILNET,
+    responses=documented(*_TASTE_ERRORS, ErrorCode.INVALID_REQUEST),
+)
+def list_taste_notes(hub: HubDep, secret: PhoneSecret = None) -> TasteNotes:
+    return TasteNotes.from_core(hub.taste_notes(hub.this_phone(secret)[1].id))
+
+
+@router.delete(
+    "/phone/taste-notes/{note_id}",
+    operation_id="deleteTasteNote",
+    tags=["phones"],
+    summary="Delete one of this person's taste notes",
+    description="Over the tailnet only. The note is deleted for good, and later questions to "
+    "Gahwaji go without it. Older backups keep it until they are replaced.",
+    dependencies=OVER_TAILNET,
+    responses=documented(
+        *_TASTE_ERRORS, ErrorCode.TASTE_NOTE_NOT_FOUND, ErrorCode.INVALID_ACTIVITY_SOURCE
+    ),
+)
+def delete_taste_note(
+    hub: HubDep,
+    source: SourceDep,
+    note_id: Annotated[int, Path(ge=1, description="The note's `id`.")],
+    secret: PhoneSecret = None,
+) -> TasteNotes:
+    profile = hub.this_phone(secret)[1].id
+    hub.delete_taste_note(profile, note_id, source=source)
+    return TasteNotes.from_core(hub.taste_notes(profile))
+
+
 CardId = Annotated[str, Path(min_length=1, max_length=64, description="The card's `id`.")]
 
 
@@ -1750,6 +1791,7 @@ def _confirm_responses() -> dict[int | str, dict[str, Any]]:
         *_START_ERRORS,
         *_MADE_RECIPE_SAVE_ERRORS,
         ErrorCode.BEAN_BAG_INVALID,
+        ErrorCode.TASTE_NOTE_INVALID,
     }
     return documented(*sorted(codes))
 

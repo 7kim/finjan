@@ -245,6 +245,13 @@ from finjan.core.sync import (
     list_local_recipes,
 )
 from finjan.core.tank import Tank, set_tank, tank
+from finjan.core.taste import (
+    TasteNote,
+    add_taste_note,
+    check_taste_note,
+    delete_taste_note,
+    list_taste_notes,
+)
 from finjan.core.waters import (
     Water,
     add_water,
@@ -1116,6 +1123,28 @@ class Hub:
         """The shared list of waters, with the one in use marked."""
         return list_waters(self._engine)
 
+    def taste_notes(self, profile_id: str) -> list[TasteNote]:
+        """What Gahwaji remembers of one person's taste (#74). Raises the profile's errors."""
+        return list_taste_notes(self._engine, profile_id)
+
+    def check_taste_note(self, profile_id: str, note: str) -> str:
+        """The note as it would be saved. Raises ``TasteNoteInvalidError``."""
+        return check_taste_note(self._engine, profile_id, note)
+
+    def add_taste_note(self, profile_id: str, note: str, *, source: ActivitySource) -> TasteNote:
+        """Remember one thing this person likes or doesn't. The log gets only its number,
+        because the Pi's log page shows everyone's entries."""
+        with self._logged(ActivityAction.TASTE_NOTE_SAVED, source, profile_id) as logged:
+            saved = add_taste_note(self._engine, profile_id, note, clock=self._clock)
+            logged.detail = f"#{saved.id}"
+            return saved
+
+    def delete_taste_note(self, profile_id: str, note_id: int, *, source: ActivitySource) -> None:
+        """Forget one of this person's own notes. Raises ``TasteNoteNotFoundError``."""
+        noted = _Logged(detail=f"#{note_id}")
+        with self._logged(ActivityAction.TASTE_NOTE_DELETED, source, profile_id, noted):
+            delete_taste_note(self._engine, profile_id, note_id)
+
     def add_water(
         self, name: str, profile_id: str | None = None, *, source: ActivitySource
     ) -> list[Water]:
@@ -1604,6 +1633,7 @@ class Hub:
             made=self.made_recipes(profile_id),
             brews=self.profile_brews(profile_id, limit=BREWS_TOLD),
             log=self.activity(profile=profile_id, limit=LOG_TOLD),
+            taste=self.taste_notes(profile_id),
             scores=cup_scores(self._engine, profile_id),
             totals=[self.insights(profile_id, period) for period in InsightPeriod],
             beans=self.bean_stock(),

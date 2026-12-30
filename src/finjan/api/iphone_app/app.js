@@ -66,6 +66,7 @@ import { decafNote } from "../i18n/decaf.js";
 import { showBeans } from "./beans.js";
 import { showAi } from "./ai.js";
 import { showChat } from "./chat.js";
+import { showTaste } from "./taste.js";
 import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
@@ -194,6 +195,7 @@ function unreachable() {
 function showSignIn(message = null) {
   state.phone = null;
   chat.forget();
+  taste.forget();
   state.redraw = () => {
     $("signin-message").textContent = message ? message(state.lang) : "";
   };
@@ -677,13 +679,19 @@ const chat = showChat({
     };
     openCheck({ turn: false });
   },
+  onSaved: () => taste.load(),
 });
+const taste = showTaste({ call, $, lang: () => state.lang, problem });
 
 function openChat() {
   if (!state.phone) return;
   stopStatus();
   chat.open(state.phone.profile.id);
-  state.redraw = chat.redraw;
+  taste.open(state.phone.profile.id);
+  state.redraw = () => {
+    chat.redraw();
+    taste.redraw();
+  };
   show("chat");
 }
 
