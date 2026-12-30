@@ -105,6 +105,8 @@ class BeanBag:
     """How many brews took their dose from it."""
     rest_from_days: int | None
     rest_to_days: int | None
+    decaf: bool
+    """True once a person marked it as decaf (#78)."""
     today: date
     """The household's day the status is for: the Pi's own local date."""
 
@@ -152,6 +154,13 @@ class BeanStock:
         """The bag to use next: the oldest open one that has finished resting (#52)."""
         rested = (RestStatus.READY, RestStatus.PAST)
         return next((b for b in self.bags if b.grams_left > 0 and b.status in rested), None)
+
+    @property
+    def decaf(self) -> BeanBag | None:
+        """The decaf bag to use: the one in use, or the oldest with beans left (#78)."""
+        if self.in_use is not None and self.in_use.decaf:
+            return self.in_use
+        return next((bag for bag in self.bags if bag.decaf and bag.grams_left > 0), None)
 
     @property
     def grams_left(self) -> float | None:

@@ -162,6 +162,15 @@
           <button id="water-save" class="button secondary" type="button"></button>
           <button id="water-cancel" class="button secondary" type="button" data-i18n="editor.cancel" hidden>Cancel</button>
         </div>
+        <div id="cut-off-panel" class="panel">
+          <h3 data-i18n="decaf.title">Caffeine cut-off</h3>
+          <p class="note" data-i18n="decaf.note">After this hour, Finjan suggests decaf before you brew. It never stops a brew.</p>
+          <div class="field">
+            <label for="cut-off-hour" class="label" data-i18n="decaf.label">Suggest decaf after</label>
+            <select id="cut-off-hour"></select>
+          </div>
+          <p id="cut-off-note" class="note" role="status" aria-live="polite" hidden></p>
+        </div>
         <div id="care-panel" class="panel">
           <h3 data-i18n="care.title">Machine care</h3>
           <p class="note" data-i18n="care.only_reminds">These are only reminders. Finjan never starts a cleaning by itself.</p>
@@ -234,6 +243,8 @@
         <p id="check-recipe" class="usual-name" dir="auto"></p>
         <p id="check-change" dir="auto" hidden></p>
         <button id="check-bag" class="button secondary" type="button" dir="auto" hidden></button>
+        <p id="decaf-note" class="note" role="status" aria-live="polite" dir="auto" hidden></p>
+        <button id="decaf-use" class="button secondary" type="button" data-i18n="beans.use" hidden>Use this bag</button>
         <p class="note" data-i18n="view.asking_message">Put in fresh beans, a filter, water and a cup, then tick each one.</p>
         <fieldset class="ticks">
           <label class="tick" for="ready-beans"><input id="ready-beans" type="checkbox" name="ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>

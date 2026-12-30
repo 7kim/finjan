@@ -49,6 +49,7 @@ def _profile(session: Session, row: ProfileRow) -> Profile:
         xbloom_login=row.xbloom_login,
         owner_named=row.owner_named,
         xbloom_sync_after_id=row.xbloom_sync_after_id,
+        caffeine_cut_off_hour=row.caffeine_cut_off_hour,
     )
 
 
@@ -183,6 +184,15 @@ def set_language(engine: Engine, profile_id: str, language: Language) -> Profile
     with Session(engine) as session:
         row = _row_that_keeps_data(session, profile_id)
         row.language = Language(language).value
+        session.commit()
+        return _profile(session, row)
+
+
+def set_caffeine_cut_off(engine: Engine, profile_id: str, hour: int | None) -> Profile:
+    """Set the hour at home after which Finjan suggests decaf (#78), or None for never."""
+    with Session(engine) as session:
+        row = _row_that_keeps_data(session, profile_id)
+        row.caffeine_cut_off_hour = hour
         session.commit()
         return _profile(session, row)
 

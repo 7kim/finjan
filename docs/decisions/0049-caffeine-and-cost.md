@@ -20,7 +20,7 @@ Lindsey and others measured filter brews of two Ethiopian coffees at 15 g of wat
 
 ## Known limits
 
-- **Decaf shows as normal coffee**, because a bag can't be marked decaf yet. #78 (suggest decaf) needs that mark.
+- **Decaf shows as normal coffee** until its bag is marked decaf ([0053](0053-decaf-after-the-cut-off.md)).
 - **Robusta has about twice the caffeine**, and a bag doesn't say what it is.
 - **A brew stopped early** counts its whole dose. That is right for the cost, and too high for the caffeine.
 

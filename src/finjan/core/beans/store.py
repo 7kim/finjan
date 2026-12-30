@@ -70,6 +70,7 @@ def _bag(row: BeanBagRow, stock: BeanStockRow, brews: int, today: date) -> BeanB
         brews=brews,
         rest_from_days=row.rest_from_days,
         rest_to_days=row.rest_to_days,
+        decaf=row.decaf,
         today=today,
     )
 
@@ -131,6 +132,21 @@ def set_rest(  # noqa: PLR0913 - the bag, its two ends and who set them
         row = _own_bag(session, bag_id)
         check_rest(from_days, to_days)
         row.rest_from_days, row.rest_to_days = from_days, to_days
+    return get_bag(engine, bag_id, clock=clock)
+
+
+def set_decaf(
+    engine: Engine,
+    bag_id: int,
+    profile_id: str,
+    *,
+    decaf: bool,
+    clock: Callable[[], datetime] = _now,
+) -> BeanBag:
+    """Mark a bag as decaf, or not (#78). Nothing else about it changes."""
+    require_profile(engine, profile_id)
+    with Session(engine) as session, session.begin():
+        _own_bag(session, bag_id).decaf = decaf
     return get_bag(engine, bag_id, clock=clock)
 
 

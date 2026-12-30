@@ -62,7 +62,9 @@ import {
   usualView,
 } from "./logic.js";
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
+import { decafNote } from "../i18n/decaf.js";
 import { showBeans } from "./beans.js";
+import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
 import { showTank } from "./tank.js";
@@ -245,6 +247,8 @@ async function showHome(thisPhone) {
     usual: () => thisPhone.usual,
     lang: () => state.lang,
   });
+  // The hour after which Finjan suggests decaf to this person (#78).
+  const cutOff = showCutOff({ call, $, profile: thisPhone.profile, lang: () => state.lang });
   // Looking after the machine: what is due, and when each task was last done (#58).
   const care = showCare({
     call,
@@ -285,6 +289,7 @@ async function showHome(thisPhone) {
     beans.redraw();
     waters.redraw();
     care.redraw();
+    cutOff.redraw();
     tank.redraw();
     shared.redraw();
   };
@@ -404,6 +409,9 @@ function openAdjust(recipe, dose = null) {
   return adjust.open(recipe, dose);
 }
 
+// A suggestion after this person's caffeine cut-off (#78).
+const decaf = decafNote({ call, $, lang: () => state.lang, onUsed: () => offerBag() });
+
 /** On the usual's ready check: offer what is left when the bag in use is short for it. */
 async function offerBag() {
   $("check-bag").hidden = true;
@@ -442,6 +450,7 @@ function openCheck({ turn }) {
   state.redraw = () => {
     $("check-title").textContent = t(state.lang, turn ? "pi.turn_title" : "ready.legend");
     if (!$("check-note").hidden) $("check-note").textContent = t(state.lang, "pi.sending");
+    decaf.redraw();
   };
   state.redraw();
   $("check-recipe").textContent = brewingName();
@@ -454,6 +463,9 @@ function openCheck({ turn }) {
   $("check-note").hidden = true;
   show("check");
   offerBag();
+  const recipe = brewing();
+  if (recipe && state.phone) decaf.load(state.phone.profile.id, recipe.id);
+  else decaf.hide();
 }
 
 // The progress screen takes a function that gives its view, so a language
