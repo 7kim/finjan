@@ -19,6 +19,23 @@ const PROBLEMS = {
   undo_too_late: "hub.undo_too_late",
 };
 
+/** Gahwaji's 8 skills (#72). One with no blanks waits for its own ticket, and says so. */
+export const SKILLS = [
+  { id: "coffee", blanks: ["recipe"] },
+  { id: "recipe", blanks: ["beans", "taste"] },
+  { id: "dial_in" }, // #93
+  { id: "beans", blanks: ["weight", "name", "roasted"] },
+  { id: "schedule" }, // #65
+  { id: "report" }, // #96
+  { id: "care", blanks: ["task"] },
+  { id: "problem", blanks: ["what"] },
+];
+
+/** A skill's sentence cut at its blanks: text, then a blank's name, then text, and so on. */
+export function sentenceParts(id, lang = "en") {
+  return t(lang, `skill.${id}.sentence`).split(/\{(\w+)\}/);
+}
+
 function temperature(value, lang) {
   if (typeof value === "number") return t(lang, "unit.celsius", { value: formatNumber(value) });
   return t(lang, value === "boiling point" ? "editor.temp_boiling" : "editor.temp_room");
@@ -87,6 +104,10 @@ export function showChat({ call, $, lang, problem, onBrew = () => {} }) {
   let turns = [];
   let waiting = false;
   let note = null;
+  let menu = true; // the skill buttons show
+  let skill = null; // the one whose sentence shows
+  let drawn = null; // that sentence, as it stands on the page
+  let parts = [];
 
   function button(key, kind, tap) {
     const made = document.createElement("button");
@@ -183,7 +204,54 @@ export function showChat({ call, $, lang, problem, onBrew = () => {} }) {
     if (await act(`/phone/cards/${turn.card.id}/undo`, {})) settle(turn, "undone");
   }
 
+  function pick(id) {
+    menu = id === null;
+    skill = id;
+    redraw();
+    if (id !== null) parts.find((part) => part.blank)?.focus?.();
+  }
+
+  function drawSkills() {
+    $("skills").hidden = !menu;
+    $("skills").replaceChildren(
+      ...SKILLS.map(({ id, blanks }) => {
+        const made = button(`skill.${id}`, "secondary", () => pick(id));
+        if (!blanks) {
+          made.textContent = t(lang(), "skill.coming", { name: t(lang(), `skill.${id}`) });
+          made.disabled = true;
+        }
+        return made;
+      }),
+    );
+    $("skills-open").hidden = menu;
+    $("skills-open").disabled = Boolean(waiting);
+    $("skill-form").hidden = skill === null;
+    const wanted = skill && `${skill} ${lang()}`;
+    if (wanted === drawn) return; // what was typed in the blanks stays
+    drawn = wanted;
+    parts = skill === null ? [] : sentenceParts(skill, lang()).map((text, at) => {
+      if (at % 2 === 0) {
+        const words = document.createElement("span");
+        words.textContent = text;
+        return words;
+      }
+      const blank = document.createElement("input");
+      blank.blank = true;
+      blank.type = "text";
+      blank.required = true;
+      blank.maxLength = 200;
+      blank.dir = "auto";
+      blank.placeholder = t(lang(), `skill.${skill}.${text}`);
+      blank.ariaLabel = blank.placeholder;
+      blank.size = blank.placeholder.length;
+      blank.value = "";
+      return blank;
+    });
+    $("skill-sentence").replaceChildren(...parts);
+  }
+
   function redraw() {
+    drawSkills();
     const shown = turns.map((turn) => {
       const { role, text } = turn;
       const item = document.createElement("li");
@@ -213,14 +281,28 @@ export function showChat({ call, $, lang, problem, onBrew = () => {} }) {
     turns = [];
     waiting = false;
     note = null;
+    menu = true;
+    skill = null;
     $("chat-text").value = "";
     redraw();
   }
 
-  async function send(event) {
+  function send(event) {
     event.preventDefault();
-    const text = $("chat-text").value.trim();
+    return ask($("chat-text").value.trim());
+  }
+
+  /** The filled-in sentence is a question like any other. */
+  function sendSkill(event) {
+    event.preventDefault();
+    if (parts.some((part) => part.blank && !part.value.trim())) return undefined;
+    return ask(parts.map((part) => (part.blank ? part.value.trim() : part.textContent)).join(""));
+  }
+
+  async function ask(text) {
     if (!text || waiting) return;
+    menu = false;
+    skill = null;
     // A new question closes a card nobody confirmed, so an old one is never tapped by mistake.
     for (const turn of turns) if (turn.fate === "waiting") turn.fate = "stopped";
     const asked = [...turns, { role: "user", text }];
@@ -259,6 +341,8 @@ export function showChat({ call, $, lang, problem, onBrew = () => {} }) {
   }
 
   $("chat-form").onsubmit = send;
+  $("skill-form").onsubmit = sendSkill;
+  $("skills-open").onclick = () => pick(null);
   $("chat-new").onclick = forget;
   return {
     redraw,
