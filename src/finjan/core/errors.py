@@ -101,6 +101,10 @@ class ErrorCode(StrEnum):
     BEAN_BAG_INVALID = "bean_bag_invalid"
     """A bag of beans, or the low level, has a field that can't be right, such as a
     weight of 0 g; ``fields`` names each one (#51)."""
+    WATER_NOT_FOUND = "water_not_found"
+    """The list of waters has none with that id (#54)."""
+    WATER_INVALID = "water_invalid"
+    """A water's name is empty, too long or already on the list (#54)."""
     BREW_NOT_RATEABLE = "brew_not_rateable"
     """The brew can't be rated: it never started on the machine, or it hasn't ended yet
     (#55, FR-29)."""

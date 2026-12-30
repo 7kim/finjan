@@ -116,6 +116,20 @@
           <button id="low-save" class="button secondary" type="button" data-i18n="beans.low_save">Save the level</button>
           <p id="low-note" class="note" role="status" aria-live="polite" hidden></p>
         </div>
+        <div id="water-panel" class="panel">
+          <h3 data-i18n="app.water_title">Water</h3>
+          <p id="water-line" class="note" role="status" aria-live="polite"></p>
+          <p id="water-message" class="message" role="alert" hidden></p>
+          <button id="water-stop" class="button secondary" type="button" data-i18n="water.stop" hidden>Don't note a water</button>
+          <ul id="waters" class="recipes" data-i18n-label="app.water_title" aria-label="Water"></ul>
+          <div class="field">
+            <label for="field-water_name" class="label" data-i18n="water.name">Water name, such as a brand or Filter jug</label>
+            <input id="field-water_name" type="text" maxlength="100" dir="auto" autocomplete="off" aria-describedby="error-water_name">
+            <p id="error-water_name" class="message field-message" role="alert" hidden></p>
+          </div>
+          <button id="water-save" class="button secondary" type="button"></button>
+          <button id="water-cancel" class="button secondary" type="button" data-i18n="editor.cancel" hidden>Cancel</button>
+        </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>

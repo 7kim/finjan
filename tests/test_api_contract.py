@@ -2668,6 +2668,125 @@ BEAN_CASES = [
 
 CASES += BEAN_CASES
 
+# --- Waters (#54) ---------------------------------------------------------------
+
+WATERS = f"{API_PREFIX}/waters"
+A_WATER = f"{API_PREFIX}/waters/{{water_id}}"
+WATER_IN_USE = f"{API_PREFIX}/waters/in-use"
+
+
+def _waters(names: list[str], in_use: int | None) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert [water["name"] for water in body["waters"]] == names
+        assert body["in_use_water_id"] == in_use
+
+    return check
+
+
+CASES += [
+    Case("read the waters before any", "get", WATERS, 200, check=_waters([], None)),
+    Case(
+        "add a water",
+        "post",
+        WATERS,
+        201,
+        json={"name": "Filter jug", "profile_id": "brother"},
+        source=FROM_IPHONE,
+        check=_waters(["Filter jug"], 1),
+    ),
+    Case(
+        "add the same water again",
+        "post",
+        WATERS,
+        422,
+        json={"name": "filter jug"},
+        check=_error("water_invalid"),
+    ),
+    Case(
+        "add a water for an unknown profile",
+        "post",
+        WATERS,
+        404,
+        json={"name": "Bottled", "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "rename the water",
+        "put",
+        A_WATER,
+        200,
+        {"water_id": "1"},
+        json={"name": "Jug"},
+        check=_waters(["Jug"], 1),
+    ),
+    Case(
+        "rename the water to nothing",
+        "put",
+        A_WATER,
+        422,
+        {"water_id": "1"},
+        json={"name": " "},
+        check=_error("water_invalid"),
+    ),
+    Case(
+        "rename water 999",
+        "put",
+        A_WATER,
+        404,
+        {"water_id": "999"},
+        json={"name": "Jug"},
+        check=_error("water_not_found"),
+    ),
+    Case(
+        "use no water",
+        "put",
+        WATER_IN_USE,
+        200,
+        json={"water_id": None},
+        check=_waters(["Jug"], None),
+    ),
+    Case(
+        "use water 999",
+        "put",
+        WATER_IN_USE,
+        404,
+        json={"water_id": 999},
+        check=_error("water_not_found"),
+    ),
+    Case(
+        "use water 0",
+        "put",
+        WATER_IN_USE,
+        422,
+        json={"water_id": 0},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "remove the water",
+        "delete",
+        A_WATER,
+        200,
+        {"water_id": "1"},
+        check=_waters([], None),
+    ),
+    Case(
+        "remove it again",
+        "delete",
+        A_WATER,
+        404,
+        {"water_id": "1"},
+        check=_error("water_not_found"),
+    ),
+    Case(
+        "remove water 0",
+        "delete",
+        A_WATER,
+        422,
+        {"water_id": "0"},
+        check=_error("invalid_request"),
+    ),
+]
+
 
 # --- Recipes from a share link or its QR code (#45) -------------------------
 

@@ -85,6 +85,7 @@ from finjan.core.sync import (
     SyncRun,
     SyncTrigger,
 )
+from finjan.core.waters import WaterInvalidError, WaterNotFoundError
 from finjan.driver.firmware import TESTED_FIRMWARE
 from finjan.driver.simulator import SimulatedDriver
 from tests.fake_hub import FAKE_INFO, FAKE_PASSWORD, FROM_PI, FakeSync, seeded_hub
@@ -157,6 +158,8 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
         ErrorCode.BEAN_BAG_INVALID,
         422,
     ),
+    (WaterNotFoundError(7), ErrorCode.WATER_NOT_FOUND, 404),
+    (WaterInvalidError("is already on the list"), ErrorCode.WATER_INVALID, 422),
     (ShareLinkInvalidError("Not a share link."), ErrorCode.SHARE_LINK_INVALID, 422),
     (SharedRecipeNotFoundError("No recipe there."), ErrorCode.SHARED_RECIPE_NOT_FOUND, 404),
     (XBloomUnavailableError("xBloom is down."), ErrorCode.XBLOOM_UNAVAILABLE, 502),

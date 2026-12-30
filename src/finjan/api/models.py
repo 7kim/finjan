@@ -64,6 +64,7 @@ from finjan.core.recipes import (
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
+from finjan.core.waters import Water as CoreWater
 
 
 class ApiModel(BaseModel):
@@ -455,6 +456,13 @@ class BrewStart(ApiModel):
     )
 
 
+class Water(ApiModel):
+    """One water, such as a bottled brand or the filter jug. Shared by every profile."""
+
+    id: int = Field(description="The water's id in Finjan.")
+    name: str
+
+
 class Brew(ApiModel):
     """One brew in history: what was asked for, how far it got, and its result or reason."""
 
@@ -502,6 +510,10 @@ class Brew(ApiModel):
         description="When it finished, stopped or failed, or when the hub found it "
         "interrupted on its next start (UTC); `null` while it runs."
     )
+    water: Water | None = Field(
+        description="The water in use when it started (#54); `null` when none was, and for a "
+        "brew that never started."
+    )
 
     @classmethod
     def from_core(cls, record: BrewRecord) -> Self:
@@ -524,6 +536,9 @@ class Brew(ApiModel):
             requested_at=_utc(record.requested_at),
             started_at=None if record.started_at is None else _utc(record.started_at),
             ended_at=None if record.ended_at is None else _utc(record.ended_at),
+            water=None
+            if record.water_id is None or record.water_name is None
+            else Water(id=record.water_id, name=record.water_name),
         )
 
 
@@ -885,6 +900,22 @@ class BeanStockState(ApiModel):
         )
 
 
+class WaterList(ApiModel):
+    """The shared list of waters, in the order they were added."""
+
+    waters: list[Water]
+    in_use_water_id: int | None = Field(
+        description="The water every brew is noted with; `null` for none."
+    )
+
+    @classmethod
+    def from_core(cls, waters: list[CoreWater]) -> Self:
+        return cls(
+            waters=[Water(id=water.id, name=water.name) for water in waters],
+            in_use_water_id=next((water.id for water in waters if water.in_use), None),
+        )
+
+
 _WHO = (
     "The profile doing it, for the activity log, such as `hakim` (the default). Beans are "
     "shared, so the bag is everyone's whoever adds it."
@@ -936,6 +967,20 @@ class BeanBagResting(ApiModel):
 
     rest_from_days: int | None = Field(description=_REST_FROM)
     rest_to_days: int | None = Field(description=_REST_TO)
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class WaterName(ApiModel):
+    """A water as a person typed it in."""
+
+    name: str = Field(max_length=400, description="1 to 100 characters, and not on the list yet.")
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class WaterChoice(ApiModel):
+    """The water every brew should be noted with."""
+
+    water_id: int | None = Field(ge=1, description="The water's id, or `null` for none.")
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
 
