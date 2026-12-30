@@ -1,8 +1,8 @@
 """The daily backup (#48, FR-50): export, scan, commit on top, push, record.
 
 :class:`BackupRunner` runs one backup at a time, once a day from the hub's
-background work and on demand from ``finjan-backup``. Every run, ok or failed,
-is one row in ``backup_runs``; a failure is logged too, and shown on the Pi's
+background work and on demand from ``finjan-backup``. Every run that starts, ok or
+failed, is one row in ``backup_runs``; a failure is logged too, and shown on the Pi's
 log page and by ``GET /api/v1/backup``. See ``docs/decisions/0027-daily-backup.md``.
 """
 
@@ -156,7 +156,10 @@ class BackupRunner:
         self._sleep = sleep
 
     def run_once(self, trigger: BackupTrigger) -> BackupRun:
-        """Run one backup now and record it. Never raises: a failure is returned."""
+        """Run one backup now and record it. Never raises: a failure is returned.
+
+        A run refused because another is going never started, so it isn't recorded (#141).
+        """
         started = self._now()
         size: int | None = None
         commit: str | None = None
@@ -187,6 +190,9 @@ class BackupRunner:
             commit=commit,
             size_bytes=size,
         )
+        if code is BackupErrorCode.BUSY:
+            log.info("Backup: %s", error)
+            return run
         _record(self._engine, run)
         if run.ok:
             log.info("Backup: pushed %s (%d bytes) to the backup repo", commit, size or 0)

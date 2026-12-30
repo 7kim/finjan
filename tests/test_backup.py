@@ -611,21 +611,27 @@ def test_a_git_message_never_keeps_a_secret(
     assert "[redacted]" in run.error
 
 
-def test_a_second_run_at_the_same_time_waits_its_turn(
-    make_runner: Callable[..., BackupRunner], tmp_path: Path
+def test_a_run_refused_as_busy_doesnt_read_as_a_failed_backup(
+    make_runner: Callable[..., BackupRunner], tmp_path: Path, engine: Engine, clock: Clock
 ) -> None:
     import fcntl
 
     runner = make_runner()
+    worked = runner.run_once(BackupTrigger.DAILY)
+    assert worked.ok, worked.error
+    clock.at += timedelta(seconds=1)
     lock = tmp_path / "state" / ".backup.git.lock"
-    lock.parent.mkdir(parents=True)
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
     try:
         run = runner.run_once(BackupTrigger.BY_HAND)
     finally:
         os.close(fd)
-    assert run.error_code is BackupErrorCode.BUSY
+    assert run.error_code is BackupErrorCode.BUSY  # the person who ran it is told
+    status = backup_status(engine)
+    assert status.runs == [worked]
+    assert not status.failing
+    assert runner.next_wait() == BACKUP_INTERVAL - timedelta(seconds=1)
 
 
 def test_an_export_that_fails_is_recorded(
