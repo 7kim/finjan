@@ -96,6 +96,7 @@ read_hub_port() {
     if [ -f "$CONFIG_DIR/hub.env" ]; then
         # Like systemd, use the last assignment. Never source hub.env as shell.
         while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
             if [[ $line =~ $assignment ]]; then
                 setting="${line#*=}"
             fi
@@ -404,26 +405,46 @@ fi
 # --- Who reaches the hub ------------------------------------------------------
 
 hub_open=0
+firewall_port="$hub_port"
+if [ "$on_tailnet" -eq 1 ]; then
+    hub_open=1
+elif [ -f "$HUB_DROPIN_DIR/tailnet.conf" ] && [ "$with_tailscale" -eq 1 ]; then
+    if ! grep -Eq "^[[:blank:]]*tcp dport $hub_port counter drop[[:blank:]]*$" \
+        "$CONFIG_DIR/firewall.nft"; then
+        # Preserve the old rules, but block all hub starts until they can be updated.
+        firewall_port=0
+    else
+        warn "keeping the hub open to the local network and the tailnet, as an earlier run set it."
+    fi
+    hub_open=1
+fi
+
+if [ "$systemd_running" -eq 1 ] && [ -f "$UNIT_DIR/finjan-hub.service" ] &&
+    { [ "$hub_open" -eq 1 ] || [ -f "$UNIT_DIR/finjan-firewall.service" ]; }; then
+    # Keep the old listener stopped while its firewall changes, even if restart is skipped.
+    systemctl stop finjan-hub.service
+fi
+
 if [ "$on_tailnet" -eq 1 ]; then
     say "Letting the local network and the tailnet reach the hub on port $hub_port"
     sed "s/@PORT@/$hub_port/g" "$script_dir/finjan-firewall.nft" >"$CONFIG_DIR/firewall.nft.new"
     chmod 644 "$CONFIG_DIR/firewall.nft.new"
     mv "$CONFIG_DIR/firewall.nft.new" "$CONFIG_DIR/firewall.nft"
     install -m 644 "$script_dir/finjan-firewall.service" "$UNIT_DIR/finjan-firewall.service"
-    hub_open=1
-elif [ -f "$HUB_DROPIN_DIR/tailnet.conf" ] && [ "$with_tailscale" -eq 1 ]; then
-    if ! grep -Eq "^[[:blank:]]*tcp dport $hub_port counter drop[[:blank:]]*$"         "$CONFIG_DIR/firewall.nft"; then
-        fail "the installed firewall does not guard port $hub_port. Reconnect to Tailscale and rerun the installer, or run it with --no-tailscale."
-    fi
-    warn "keeping the hub open to the local network and the tailnet, as an earlier run set it."
-    hub_open=1
 fi
 
 if [ "$hub_open" -eq 1 ]; then
     install -d -m 755 "$HUB_DROPIN_DIR"
-    sed "s/@PORT@/$hub_port/g" "$script_dir/finjan-hub-tailnet.conf" >"$HUB_DROPIN_DIR/tailnet.conf.new"
+    sed "s/@PORT@/$firewall_port/g" "$script_dir/finjan-hub-tailnet.conf" >"$HUB_DROPIN_DIR/tailnet.conf.new"
     chmod 644 "$HUB_DROPIN_DIR/tailnet.conf.new"
     mv "$HUB_DROPIN_DIR/tailnet.conf.new" "$HUB_DROPIN_DIR/tailnet.conf"
+fi
+
+if [ "$firewall_port" -eq 0 ]; then
+    if [ "$systemd_running" -eq 1 ]; then
+        systemctl daemon-reload
+    fi
+    fail "the installed firewall does not guard port $hub_port. Reconnect to Tailscale and rerun the installer, or run it with --no-tailscale."
 fi
 
 # --- Start on boot ------------------------------------------------------------
