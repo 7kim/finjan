@@ -62,6 +62,7 @@ import {
   usualView,
 } from "./logic.js";
 import { showBeans } from "./beans.js";
+import { showInsights } from "./insights.js";
 import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
 import { showRating } from "./rating.js";
@@ -195,6 +196,8 @@ async function showHome(thisPhone) {
   let queue = null; // who is brewing and who waits (#33), once read
   // This phone's own recipes, in the order it last chose (#46). Never a picker.
   const recipes = showRecipes({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
+  // This person's own coffee by recipe and by bean (#56).
+  const insights = showInsights({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
   // The recipes this person made in Finjan, and the editor (#42).
   const made = showMadeRecipes({
     call,
@@ -238,6 +241,7 @@ async function showHome(thisPhone) {
         ? t(state.lang, "machine.checking")
         : machineLine(machine, state.lang, queue);
     recipes.redraw();
+    insights.redraw();
     made.redraw();
     beans.redraw();
     waters.redraw();

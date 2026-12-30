@@ -229,6 +229,19 @@ export const STRINGS = {
     "recipe.brewed": { one: "Brewed once", other: "Brewed {count} times" },
     "recipe.rated": "Rated {rating}",
     "recipe.cant_brew": "Can't brew",
+    "insights.title": "Your coffee",
+    "insights.period_label": "Period",
+    "insights.week": "Week",
+    "insights.month": "Month",
+    "insights.three_months": "3 months",
+    "insights.total": "{cups}, {from} to {to}",
+    "insights.cups": { one: "1 cup", other: "{count} cups" },
+    "insights.by_recipe": "By recipe",
+    "insights.by_bean": "By bean",
+    "insights.no_bean": "No bag noted",
+    "insights.water": "Water",
+    "insights.any_water": "Any water",
+    "insights.unread": "Finjan couldn't read your coffee just now.",
     "app.recipes_title": "Your recipes",
     "app.no_recipes": "No recipes yet. They show here once your xBloom recipes are synced.",
     "app.recipes_unread": "Finjan couldn't read your recipes just now.",
@@ -745,6 +758,26 @@ export const STRINGS = {
     },
     "recipe.rated": "التقييم {rating}",
     "recipe.cant_brew": "لا يمكن تحضيرها",
+    "insights.title": "قهوتك",
+    "insights.period_label": "الفترة",
+    "insights.week": "أسبوع",
+    "insights.month": "شهر",
+    "insights.three_months": "3 أشهر",
+    "insights.total": "{cups}، من {from} إلى {to}",
+    "insights.cups": {
+      zero: "لا أكواب",
+      one: "كوب واحد",
+      two: "كوبان",
+      few: "{count} أكواب",
+      many: "{count} كوبًا",
+      other: "{count} كوب",
+    },
+    "insights.by_recipe": "حسب الوصفة",
+    "insights.by_bean": "حسب البن",
+    "insights.no_bean": "لم يُسجَّل كيس",
+    "insights.water": "الماء",
+    "insights.any_water": "أي ماء",
+    "insights.unread": "تعذّر على فنجان قراءة قهوتك الآن.",
     "app.recipes_title": "وصفاتك",
     "app.no_recipes": "لا توجد وصفات بعد. ستظهر هنا بعد مزامنة وصفاتك من xBloom.",
     "app.recipes_unread": "تعذّر على فنجان قراءة وصفاتك الآن.",
@@ -1162,7 +1195,7 @@ export function formatDay(when, language = DEFAULT_LANGUAGE) {
 }
 
 /** A date from the hub, such as 2026-12-20, as a day in words. Noon keeps it that day anywhere near. */
-const plainDay = (date, language) => formatDay(`${date}T12:00:00Z`, language);
+export const plainDay = (date, language) => formatDay(`${date}T12:00:00Z`, language);
 
 /** What a bag has left of its weight, and its roast date when known (#51). */
 export function bagLine(bag, language = DEFAULT_LANGUAGE) {

@@ -152,6 +152,7 @@ from finjan.core.idle import (
     NextBrew,
     NextBrewSource,
 )
+from finjan.core.insights import InsightPeriod, Insights, insights
 from finjan.core.machine import MachineStatus, MachineStatusSource
 from finjan.core.made_recipes import (
     MadeRecipe,
@@ -1206,6 +1207,14 @@ class Hub:
         The guest keeps none (Q-03)."""
         require_profile_with_data(self._engine, profile_id)
         return list_brews(self._engine, profile=profile_id, limit=limit, water_id=water_id)
+
+    def insights(
+        self, profile_id: str, period: InsightPeriod, water_id: int | None = None
+    ) -> Insights:
+        """One profile's own cups by recipe and by bean, with any water or one (#56).
+        The guest keeps none (Q-03)."""
+        require_profile_with_data(self._engine, profile_id)
+        return insights(self._engine, profile_id, period, self._clock(), water_id)
 
     # --- Phones (#30) -----------------------------------------------------
 

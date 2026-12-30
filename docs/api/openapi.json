@@ -2029,6 +2029,113 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/insights": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "One profile's coffee by recipe and by bean",
+        "description": "The cups this profile brewed in the last 7 days, 30 days or 90 days, today included. A cup counts once the machine started it. `water_id` keeps only the cups noted with one water. The guest keeps none.",
+        "operationId": "getProfileInsights",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/InsightPeriod",
+              "description": "How far back.",
+              "default": "week"
+            },
+            "description": "How far back."
+          },
+          {
+            "name": "water_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the cups noted with this water.",
+              "title": "Water Id"
+            },
+            "description": "Only the cups noted with this water."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileInsights"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/recipes": {
       "get": {
         "tags": [
@@ -7628,6 +7735,48 @@
         "title": "BypassDraft",
         "description": "Water added straight to the cup, not through the coffee."
       },
+      "CupGroup": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "`null` for the cups that took no beans from a bag."
+          },
+          "cups": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Cups"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "The mean of its cups' scores, 1 to 5; `null` when none was rated."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "cups",
+          "rating"
+        ],
+        "title": "CupGroup",
+        "description": "The cups of one recipe, or of one bean."
+      },
       "CupRating": {
         "properties": {
           "brew_id": {
@@ -7931,6 +8080,16 @@
         ],
         "title": "IdleScreenState",
         "description": "What the Pi's idle screen shows besides its own clock (FR-05)."
+      },
+      "InsightPeriod": {
+        "type": "string",
+        "enum": [
+          "week",
+          "month",
+          "three_months"
+        ],
+        "title": "InsightPeriod",
+        "description": "How far back to look. Each ends today and counts whole days at home."
       },
       "Language": {
         "type": "string",
@@ -8891,6 +9050,68 @@
         ],
         "title": "Profile",
         "description": "One profile and what it keeps of its own. Beans, the machine and the schedule\nare shared, so they aren't here."
+      },
+      "ProfileInsights": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/InsightPeriod"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day",
+            "description": "The first day counted, in the Pi's time zone."
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day",
+            "description": "Today, in the Pi's time zone."
+          },
+          "cups": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cups",
+            "description": "Brews the machine started, however they ended."
+          },
+          "by_recipe": {
+            "items": {
+              "$ref": "#/components/schemas/CupGroup"
+            },
+            "type": "array",
+            "title": "By Recipe",
+            "description": "Most cups first."
+          },
+          "by_bean": {
+            "items": {
+              "$ref": "#/components/schemas/CupGroup"
+            },
+            "type": "array",
+            "title": "By Bean",
+            "description": "By the bean's name, so two bags of one coffee count together."
+          },
+          "waters": {
+            "items": {
+              "$ref": "#/components/schemas/Water"
+            },
+            "type": "array",
+            "title": "Waters",
+            "description": "Every water this profile ever brewed with, in any period, to filter by."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "period",
+          "first_day",
+          "last_day",
+          "cups",
+          "by_recipe",
+          "by_bean",
+          "waters"
+        ],
+        "title": "ProfileInsights",
+        "description": "One profile's own cups in one period."
       },
       "ProfileList": {
         "properties": {
