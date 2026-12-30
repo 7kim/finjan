@@ -88,6 +88,8 @@ from finjan.api.models import (
     SignInCodeAsk,
     SyncOutcome,
     SyncRunSummary,
+    TankChange,
+    TankWater,
     ThisPhone,
     UsualBrewStart,
     UsualChoice,
@@ -888,6 +890,36 @@ def choose_bean_bag(hub: HubDep, source: SourceDep, body: BeanBagChoice) -> Bean
 def set_low_beans_level(hub: HubDep, source: SourceDep, body: LowBeansLevel) -> BeanStockState:
     return BeanStockState.from_core(
         hub.set_low_beans_level(body.grams, body.profile_id, source=source)
+    )
+
+
+# --- The water in the tank (#166) ---------------------------------------------
+
+
+@router.get(
+    "/tank",
+    operation_id="getTank",
+    tags=["machine"],
+    summary="About how much water is left in the tank",
+    description="An estimate: the last amount a person gave, less the water of each brew "
+    "started since. Once the low-water switch reads low it is at most about 270 ml.",
+    responses=documented(),
+)
+def get_tank(hub: HubDep) -> TankWater:
+    return TankWater.from_core(hub.tank())
+
+
+@router.put(
+    "/tank",
+    operation_id="setTank",
+    tags=["machine"],
+    summary="Record a refill, or correct how much the tank holds",
+    description="It never counts more than a full tank.",
+    responses=documented(*_BEAN_WRITE_ERRORS),
+)
+def set_tank(hub: HubDep, source: SourceDep, body: TankChange) -> TankWater:
+    return TankWater.from_core(
+        hub.set_tank(body.ml, body.profile_id, added=body.added, source=source)
     )
 
 

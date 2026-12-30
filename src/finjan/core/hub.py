@@ -223,6 +223,7 @@ from finjan.core.sync import (
     last_sync_run,
     list_local_recipes,
 )
+from finjan.core.tank import Tank, set_tank, tank
 from finjan.core.waters import (
     Water,
     add_water,
@@ -856,7 +857,29 @@ class Hub:
                     recipe_name=scheduled.recipe_name,
                 )
         care = tuple(status.task for status in self.care() if status.reminds)
-        return IdleScreen(next_brew=next_brew, beans=self._beans.beans_left(), care=care)
+        return IdleScreen(
+            next_brew=next_brew, beans=self._beans.beans_left(), care=care, tank=self.tank()
+        )
+
+    # --- The water in the tank (#166) ---------------------------------------
+
+    def tank(self) -> Tank:
+        """The water left in the tank, as an estimate."""
+        return tank(self._engine)
+
+    def set_tank(
+        self, ml: float, profile_id: str | None = None, *, added: bool, source: ActivitySource
+    ) -> Tank:
+        """Record a refill, or correct how much the tank holds. The log keeps both amounts."""
+        profile = self._profile if profile_id is None else profile_id
+        what = f"added {ml:g} ml" if added else f"holds {ml:g} ml"
+        with self._logged(
+            ActivityAction.TANK_FILLED, source, profile, _Logged(detail=what)
+        ) as logged:
+            before, after = set_tank(self._engine, ml, profile, added=added, clock=self._clock)
+            was = "unknown" if before.left_ml is None else f"{before.left_ml:g} ml"
+            logged.detail = f"{what}: now {after.left_ml:g} ml, was {was}"
+        return after
 
     # --- Machine care (#58) -------------------------------------------------
 

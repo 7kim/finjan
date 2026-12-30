@@ -34,6 +34,7 @@ screen:
 	node --check src/finjan/api/i18n/live.js
 	node --check src/finjan/api/i18n/care.js
 	node --check src/finjan/api/iphone_app/care.js
+	node --check src/finjan/api/iphone_app/tank.js
 	node --check src/finjan/api/iphone_app/made.js
 	node --check src/finjan/api/iphone_app/editor_logic.js
 	node --check src/finjan/api/iphone_app/beans.js

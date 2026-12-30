@@ -120,6 +120,7 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/profiles",  # the names on "Who's brewing?" (#32)
         "/profiles/",  # the owner's language before anyone taps a name (#31)
         "/idle",  # the next scheduled brew and the beans left on the idle screen (#37)
+        "/tank",  # the water left, and a refill (#166)
         "/beans",  # every bag, for the confirm screen and Choose beans (#52)
         "/beans/in-use",  # choosing another bag (#52)
         "/guest/menu",  # the short menu Hakim picked for guests (#38)

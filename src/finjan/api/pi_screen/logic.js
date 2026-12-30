@@ -51,6 +51,12 @@ export function people(profiles) {
 /** How often the idle screen's clock is redrawn, in ms. */
 export const CLOCK_MS = 1000;
 
+/** The water left in the tank, short, for the idle screen: about so much, or unknown (#166). */
+export function tankLeft(tank, lang = "en") {
+  if (typeof tank?.left_ml !== "number") return t(lang, "pi.idle_tank_unknown");
+  return t(lang, "tank.about", { ml: formatMl(tank.left_ml, lang) });
+}
+
 /** The care tasks due now, by name, or null to leave the line out (#58). */
 export function careDueLine(idle, lang = "en") {
   const due = idle?.care ?? [];

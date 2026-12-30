@@ -135,6 +135,19 @@
           <button id="low-save" class="button secondary" type="button" data-i18n="beans.low_save">Save the level</button>
           <p id="low-note" class="note" role="status" aria-live="polite" hidden></p>
         </div>
+        <div id="tank-panel" class="panel">
+          <h3 data-i18n="tank.title">Water tank</h3>
+          <ul id="tank-lines" class="lines" aria-live="polite"></ul>
+          <p id="tank-message" class="message" role="alert" hidden></p>
+          <button id="tank-full" class="button secondary" type="button" data-i18n="tank.full">I filled it to the top</button>
+          <div class="field">
+            <label for="tank-ml" class="label" data-i18n="tank.amount">Amount of water (ml)</label>
+            <input id="tank-ml" class="number" type="text" inputmode="numeric" autocomplete="off" aria-describedby="tank-error">
+            <p id="tank-error" class="message field-message" role="alert" hidden></p>
+          </div>
+          <button id="tank-added" class="button secondary" type="button" data-i18n="tank.added">I added this much</button>
+          <button id="tank-holds" class="button secondary" type="button" data-i18n="tank.holds">It holds this much now</button>
+        </div>
         <div id="water-panel" class="panel">
           <h3 data-i18n="app.water_title">Water</h3>
           <p id="water-line" class="note" role="status" aria-live="polite"></p>

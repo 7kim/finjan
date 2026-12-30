@@ -159,9 +159,12 @@ def _machine(body: dict[str, Any]) -> None:
     }
 
 
+_NO_WATER_NOTED = {"left_ml": None, "uncertain": False, "full_ml": 946}
+
+
 def _idle(body: dict[str, Any]) -> None:
     # Nothing is scheduled until #65, and no bag of beans is added yet (#37, #51).
-    assert body == {"next_brew": None, "beans": None, "care": []}
+    assert body == {"next_brew": None, "beans": None, "care": [], "tank": _NO_WATER_NOTED}
 
 
 def _recipe_list(body: dict[str, Any]) -> None:
@@ -2832,6 +2835,49 @@ CASES += [
         422,
         {"water_id": "0"},
         check=_error("invalid_request"),
+    ),
+]
+
+
+# --- The water in the tank (#166) ----------------------------------------------
+
+TANK = f"{API_PREFIX}/tank"
+
+
+def _tank(left_ml: int | None) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        assert (body["left_ml"], body["full_ml"]) == (left_ml, 946)
+
+    return check
+
+
+CASES += [
+    Case("read the tank before any refill", "get", TANK, 200, check=_tank(None)),
+    Case(
+        "say how much the tank holds",
+        "put",
+        TANK,
+        200,
+        json={"ml": 400, "added": False, "profile_id": "brother"},
+        source=FROM_IPHONE,
+        check=_tank(400),
+    ),
+    Case("add water", "put", TANK, 200, json={"ml": 100.5, "added": True}, check=_tank(500)),
+    Case(
+        "add more than a tank holds",
+        "put",
+        TANK,
+        422,
+        json={"ml": 947, "added": True},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "fill the tank for an unknown profile",
+        "put",
+        TANK,
+        404,
+        json={"ml": 1, "added": True, "profile_id": "cousin"},
+        check=_error("profile_not_found"),
     ),
 ]
 

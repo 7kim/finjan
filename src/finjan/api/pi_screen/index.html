@@ -45,6 +45,10 @@
               <span class="label" data-i18n="pi.idle_beans">Beans left</span>
               <span id="beans-left" class="value"></span>
             </p>
+            <p class="idle-line">
+              <span class="label" data-i18n="pi.idle_tank">Water left</span>
+              <span id="tank-left" class="value"></span>
+            </p>
             <p id="care-line" class="idle-line" hidden>
               <span class="label" data-i18n="pi.idle_care">Machine care due</span>
               <span id="care-due" class="value is-low"></span>
@@ -85,11 +89,13 @@
         <div class="row">
           <h2 id="hello"></h2>
           <button id="open-guest-settings" class="button secondary" type="button" data-i18n="pi.guest_settings" hidden>Guest menu</button>
+          <button id="open-tank" class="button secondary" type="button" data-i18n="tank.title">Water tank</button>
           <button id="open-care" class="button secondary" type="button" data-i18n="care.title">Machine care</button>
           <button id="not-me" class="button secondary" type="button" data-i18n="pi.not_me">Not you?</button>
         </div>
         <div id="usual-panel" class="usual">
           <p class="label" data-i18n="pi.your_usual">Your usual</p>
+          <p id="usual-water" class="note" dir="auto" hidden></p>
           <ul id="usual" class="recipes" data-i18n-label="pi.your_usual" aria-label="Your usual"></ul>
           <p id="no-usual" class="note" data-i18n="pi.no_usual" hidden>No usual yet. Open one of your recipes and tap Make this my usual.</p>
         </div>
@@ -115,6 +121,7 @@
           </div>
           <button id="change-beans" class="button secondary" type="button" data-i18n="pi.beans_change">Change beans</button>
         </div>
+        <p id="confirm-water" class="note" dir="auto" hidden></p>
         <fieldset id="confirm-check" class="ready-check">
           <legend data-i18n="ready.legend">Ready to brew?</legend>
           <label class="check"><input id="confirm-ready-beans" type="checkbox" name="confirm-ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
@@ -139,6 +146,16 @@
         <p class="note" data-i18n="pi.beans_note">Every brew takes its beans from the bag in use. The resting days are only advice.</p>
         <p id="beans-note" class="note" role="status" aria-live="polite" hidden></p>
         <ul id="bean-choices" class="recipes" data-i18n-label="pi.beans_title" aria-label="Choose beans"></ul>
+      </section>
+
+      <section id="tank" class="view" hidden>
+        <div class="row">
+          <h2 data-i18n="tank.title">Water tank</h2>
+          <button id="tank-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+        </div>
+        <p id="tank-line" role="status" aria-live="polite"></p>
+        <p id="tank-note" class="note" role="alert" hidden></p>
+        <div id="tank-buttons" class="actions"></div>
       </section>
 
       <section id="care" class="view" hidden>
