@@ -548,3 +548,66 @@ main {
   text-align: center;
   touch-action: none;
 }
+
+/* How a cup tasted (#178): each taste with five scores and Skip. */
+.taste-rows {
+  display: grid;
+  gap: 12px;
+}
+
+.taste-row {
+  display: grid;
+  grid-template-columns: 6em 1fr 5em;
+  align-items: center;
+  gap: 8px;
+}
+
+.cup {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.cup .name {
+  font-weight: 600;
+}
+
+.cup .detail {
+  color: var(--muted);
+}
+
+.cup > span {
+  justify-self: start;
+}
+
+.taste-row .scores {
+  gap: 8px;
+}
+
+.taste-row > .button {
+  padding: 12px 0;
+}
+
+#cups-list {
+  grid-template-columns: 1fr;
+}
+
+/* The person's name on its own line, so five buttons fit under it. */
+.home-row {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.home-row h2 {
+  flex-basis: 100%;
+}
+
+/* The scores can be taller than the screen: Done stays in reach (#178). */
+#progress .actions {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--bg);
+}

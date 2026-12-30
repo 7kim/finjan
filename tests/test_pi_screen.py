@@ -133,6 +133,7 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/recipes/sync",
         "/usual",
         "/language",
+        "/cups",  # the last cups and how they tasted (#178)
     }
     # Save as new after changing a recipe for one cup (#171).
     assert 'call(mine("/made-recipes"), {' in script

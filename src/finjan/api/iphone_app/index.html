@@ -92,6 +92,13 @@
             </div>
           </div>
         </div>
+        <div id="cups-panel" class="panel">
+          <h3 data-i18n="cup_taste.title">My cups</h3>
+          <p class="note" data-i18n="cup_taste.about">Your last cups, and how they tasted.</p>
+          <p id="cups-message" class="note" role="status" aria-live="polite" hidden></p>
+          <ul id="cups-list" class="recipes" data-i18n-label="cup_taste.title" aria-label="My cups"></ul>
+        </div>
+
         <div id="made-panel" class="panel">
           <h3 data-i18n="app.made_title">Recipes you made</h3>
           <p id="made-message" class="message" role="alert" hidden></p>
@@ -311,6 +318,13 @@
           <p class="scale"><span data-i18n="rating.low">Didn't like it</span><span data-i18n="rating.high">Loved it</span></p>
           <p id="rating-note" class="note" role="status" aria-live="polite" hidden></p>
           <button id="rating-skip" class="button secondary" type="button" data-i18n="rating.skip">Skip</button>
+        </div>
+        <div id="cup-taste" class="rating" hidden>
+          <p class="rating-ask" data-i18n="cup_taste.ask">What did it taste like?</p>
+          <p class="note" data-i18n="cup_taste.scale">1 is a little, 5 is a lot. Score any you like.</p>
+          <div id="cup-taste-rows" class="taste-rows"></div>
+          <p id="cup-taste-note" class="note" role="status" aria-live="polite" hidden></p>
+          <button id="cup-taste-skip" class="button secondary" type="button" data-i18n="cup_taste.skip_all">Skip taste</button>
         </div>
         <button id="brew-anyway" class="button primary" type="button" data-i18n="action.brew_anyway" hidden>Brew anyway</button>
         <button id="brew-retry" class="button primary" type="button" data-i18n="action.try_again" hidden>Try again</button>

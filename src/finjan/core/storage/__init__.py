@@ -23,7 +23,7 @@ from finjan.core.storage.database import (
 from finjan.core.storage.guest_tables import GuestMenuRow
 from finjan.core.storage.phone_tables import PhoneRow, PhoneSignInCodeRow
 from finjan.core.storage.profile_tables import ProfileFavouriteRow, ProfileRow
-from finjan.core.storage.rating_tables import CupRatingRow
+from finjan.core.storage.rating_tables import CupRatingRow, CupTasteRow
 from finjan.core.storage.recipe_tables import (
     MadeRecipeRow,
     MadeRecipeVersionRow,
@@ -48,6 +48,7 @@ __all__ = [
     "BrewWaterRow",
     "CareTaskRow",
     "CupRatingRow",
+    "CupTasteRow",
     "GuestMenuRow",
     "MadeRecipeRow",
     "MadeRecipeVersionRow",

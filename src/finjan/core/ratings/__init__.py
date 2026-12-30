@@ -7,6 +7,8 @@ brewed the cup, and the guest keeps none (Q-03). A profile's ratings feed its
 recipe list's rating sort (#46, decision 0031), as the mean score of its own
 rated cups of each recipe.
 
+A person can also say how the cup tasted, in up to four scores (#178).
+
 See ``docs/decisions/0034-cup-ratings.md``.
 """
 
@@ -19,13 +21,18 @@ from finjan.core.ratings.store import (
     profile_ratings,
     rate_brew,
 )
+from finjan.core.ratings.taste import Cup, CupTaste, recent_cups, save_cup_taste
 
 __all__ = [
     "HIGHEST_SCORE",
     "LOWEST_SCORE",
+    "Cup",
     "CupRating",
+    "CupTaste",
     "cup_scores",
     "get_rating",
     "profile_ratings",
     "rate_brew",
+    "recent_cups",
+    "save_cup_taste",
 ]

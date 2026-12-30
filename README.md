@@ -30,6 +30,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 - The live brew, with its pour, weight and time left, and a button to stop it. A phone stops only its own person's brew ([0036](docs/decisions/0036-live-brew-screen.md)).
 - Whose brew is running and who is waiting ([0035](docs/decisions/0035-queue-names-on-every-surface.md)).
 - Rate a cup from 1 to 5 in one tap, or skip ([0034](docs/decisions/0034-cup-ratings.md)).
+- Score how it tasted, and look back at your last cups ([0064](docs/decisions/0064-taste-scores.md)).
 - Arabic, laid out right to left, and English, set for each profile ([0029](docs/decisions/0029-arabic-and-english.md)).
 
 **Recipes**
