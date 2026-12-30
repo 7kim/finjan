@@ -5,6 +5,7 @@ import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from finjan.core.secrets.edit import secrets_edit_lock
 from finjan.core.secrets.loader import _parse, _read_checked
@@ -28,6 +29,17 @@ def _replace(path: Path, text: str) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def _toml(document: dict[str, Any]) -> str:
+    """A checked secrets document as TOML text: the logins first, then the other tables."""
+    logins = document.get("xbloom", {})
+    tables = [(f"xbloom.{name}", values) for name, values in logins.items()]
+    tables.extend((name, values) for name, values in document.items() if name != "xbloom")
+    return "\n".join(
+        f"[{name}]\n" + "".join(f"{key} = {toml_string(value)}\n" for key, value in values.items())
+        for name, values in tables
+    )
+
+
 def save_xbloom_login(
     path: Path, slot: str, login: XBloomLogin, *, after_replace: Callable[[], object]
 ) -> None:
@@ -40,14 +52,7 @@ def save_xbloom_login(
             "password": login.password.reveal(),
         }
         _parse(document, path)
-        tables = [(f"xbloom.{name}", values) for name, values in document.pop("xbloom").items()]
-        tables.extend(document.items())
-        updated = "\n".join(
-            f"[{name}]\n"
-            + "".join(f"{key} = {toml_string(value)}\n" for key, value in values.items())
-            for name, values in tables
-        )
-        _replace(path, updated)
+        _replace(path, _toml(document))
         try:
             after_replace()
         except Exception:

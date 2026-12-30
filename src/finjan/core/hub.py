@@ -79,6 +79,7 @@ from finjan.core.activity import (
     note_brew,
     record_activity,
 )
+from finjan.core.ai import AiConnection, AiConnections, ConnectableAi
 from finjan.core.backup import (
     BackupRunner,
     BackupStatus,
@@ -461,8 +462,11 @@ class Hub:
         clock: Callable[[], datetime] = _now,
         schedule: NextBrewSource = NO_SCHEDULE,
         beans: BeansLeftSource | None = None,
+        ai: AiConnections | None = None,
     ) -> None:
         self._engine = engine
+        self._ai = ai
+        """The AI keys (#67). None on a hub with no secrets file: none can be saved."""
         self._sync = sync
         # The queue's busy state joins the machine's own (decision 0014).
         self._machine = machine if queue is None else QueueMachineStatus(queue, machine)
@@ -1506,6 +1510,36 @@ class Hub:
                 raise OwnerSetupInvalidError("This hub can't save xBloom accounts.")
             await self._sync.set_account(profile.id, email, password)
             return self._setup_status(require_profile_with_data(self._engine, profile_id))
+
+    def ai_connections(self, secret: str | None) -> list[AiConnection]:
+        """Which AIs have a key saved, for the owner's phone (#67). Never the keys."""
+        self._setup_owner(secret)
+        return self._ai_or_refuse().status()
+
+    async def connect_ai(
+        self, secret: str | None, ai: ConnectableAi, key: str, *, source: ActivitySource
+    ) -> list[AiConnection]:
+        """Test an AI key and save it for the whole hub, as the owner (#67, FR-46)."""
+        owner = self._setup_owner(secret)
+        with self._logged(ActivityAction.AI_KEY_SAVED, source, owner.id):
+            connections = self._ai_or_refuse()
+            await connections.connect(ai, key)
+            return connections.status()
+
+    def disconnect_ai(
+        self, secret: str | None, ai: ConnectableAi, *, source: ActivitySource
+    ) -> list[AiConnection]:
+        """Take an AI key off the hub, as the owner (#67)."""
+        owner = self._setup_owner(secret)
+        with self._logged(ActivityAction.AI_KEY_REMOVED, source, owner.id):
+            connections = self._ai_or_refuse()
+            connections.disconnect(ai)
+            return connections.status()
+
+    def _ai_or_refuse(self) -> AiConnections:
+        if self._ai is None:
+            raise OwnerSetupInvalidError("This hub can't save AI keys.")
+        return self._ai
 
     def usual_recipe(self, profile_id: str) -> LocalRecipe | None:
         """The local copy of the profile's usual, or None when it has no usual (#34).

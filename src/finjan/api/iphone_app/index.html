@@ -211,6 +211,18 @@
         </form>
         <p id="setup-message" role="status" class="note"></p>
         <p id="setup-save-error" dir="auto" class="note" role="alert" hidden></p>
+        <form id="ai-form" class="panel stack" autocomplete="off">
+          <h3 data-i18n="ai.title">AI for the whole hub</h3>
+          <label for="ai-provider" class="label" data-i18n="ai.provider">AI</label>
+          <select id="ai-provider"></select>
+          <p id="ai-status"></p>
+          <p id="ai-about" class="note"></p>
+          <label for="ai-key" class="label" data-i18n="ai.key">API key</label>
+          <input id="ai-key" type="password" dir="ltr" maxlength="512" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button id="ai-save" class="button primary" type="submit" data-i18n="ai.save">Test and save</button>
+          <button id="ai-remove" class="button secondary" type="button" data-i18n="ai.remove" hidden>Remove this key</button>
+          <p id="ai-message" role="status" class="note"></p>
+        </form>
         <button id="setup-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
       </section>
 

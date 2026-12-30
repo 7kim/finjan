@@ -64,6 +64,7 @@ import {
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { decafNote } from "../i18n/decaf.js";
 import { showBeans } from "./beans.js";
+import { showAi } from "./ai.js";
 import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
@@ -656,7 +657,11 @@ async function openSetup() {
     setup.profiles = data.profiles;
     setupOptions(setup.profiles[0]?.id ?? "");
     stopStatus();
-    state.redraw = setupStatus;
+    const ai = showAi({ call, $, lang: () => state.lang, problem });
+    state.redraw = () => {
+      setupStatus();
+      ai.redraw();
+    };
     show("setup");
   } catch {
     if (state.phone === viewer && !$("home").hidden) unreachable();

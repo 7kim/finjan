@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivityAction, AiName, Surface
 from finjan.core.activity import ActivityEntry as CoreActivityEntry
+from finjan.core.ai import AiConnection as CoreAiConnection
+from finjan.core.ai import ConnectableAi
 from finjan.core.backup import (
     BackupErrorCode,
     BackupRun,
@@ -1414,6 +1416,37 @@ class SetupName(ApiModel):
 class SetupAccount(ApiModel):
     email: SecretStr = Field(min_length=3, max_length=254)
     password: SecretStr = Field(min_length=1, max_length=1024)
+
+
+class AiConnection(ApiModel):
+    """One AI a key can be saved for. Never says the key."""
+
+    ai: ConnectableAi = Field(description="`gemini`, the default, or `claude`.")
+    connected: bool = Field(description="A key is saved for this AI.")
+    in_use: bool = Field(
+        description="This is the AI that answers. With both connected, it is Gemini."
+    )
+
+
+class AiSetup(ApiModel):
+    """The hub's AI keys: one set for every profile."""
+
+    connections: list[AiConnection]
+
+    @classmethod
+    def from_core(cls, connections: list[CoreAiConnection]) -> Self:
+        return cls(
+            connections=[
+                AiConnection(ai=found.ai, connected=found.connected, in_use=found.in_use)
+                for found in connections
+            ]
+        )
+
+
+class AiKey(ApiModel):
+    key: SecretStr = Field(
+        min_length=1, max_length=512, description="An API key. Never a subscription sign-in."
+    )
 
 
 class UsualChoice(ApiModel):

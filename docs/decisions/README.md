@@ -57,3 +57,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0051](0051-tank-water.md) | The water left in the tank is an estimate, from what a person filled and what each brew planned | Accepted; the 946 ml tank and the 270 ml cap are still to be measured on the machine |
 | [0052](0052-one-time-changes.md) | One cup can change the dose and ratio, and the hub scales every pour | Accepted; the taste of a scaled cup is still to be tried on the machine |
 | [0053](0053-decaf-after-the-cut-off.md) | After a person's caffeine cut-off, Finjan suggests decaf and never stops a brew | Accepted; the 5:00 end of the evening and 3% for decaf are working defaults |
+| [0054](0054-bring-your-own-ai.md) | One AI key for the hub, Gemini by default or Claude, tested when saved and used through one interface | Accepted; no working key has been tried yet |

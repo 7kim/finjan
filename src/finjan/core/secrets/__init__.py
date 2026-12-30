@@ -15,6 +15,7 @@ Only core may import this package. The API and the MCP server are kept out of
 it by the layer check, so they can never read or return a secret.
 """
 
+from finjan.core.secrets.ai_keys import save_ai_key
 from finjan.core.secrets.loader import (
     SECRETS_FILE_NAME,
     SECRETS_PATH_ENV,
@@ -58,5 +59,6 @@ __all__ = [
     "load_secrets",
     "load_secrets_or_exit",
     "redact",
+    "save_ai_key",
     "uninstall_log_redaction",
 ]
