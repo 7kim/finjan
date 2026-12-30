@@ -9,6 +9,7 @@ A code never changes once it is released: a surface or a script may act on
 it. Add a new code rather than reuse one for something else.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -593,6 +594,19 @@ class AiNotConnectedError(CoreError):
 
     def __init__(self) -> None:
         super().__init__("No AI is connected yet. The owner can save a key in Setup.")
+
+
+class ToolInputInvalidError(CoreError, ValueError):
+    """An AI asked for a tool Finjan doesn't have, or filled one in wrongly (#70). Nothing ran."""
+
+    code = ErrorCode.INVALID_REQUEST
+
+    def __init__(self, problems: Sequence[FieldProblem]) -> None:
+        super().__init__(
+            "The tool's input isn't right: "
+            + "; ".join(f"{problem.field}: {problem.message}" for problem in problems),
+            fields=tuple(problems),
+        )
 
 
 class AiLimitReachedError(CoreError):

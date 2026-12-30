@@ -1558,25 +1558,32 @@ class Hub:
         provider = None if self._ai is None else self._ai.provider()
         if provider is None:
             raise AiNotConnectedError
-        listed = self.profile_recipes(profile.id)
-        facts = ChatFacts(
-            profile=profile,
-            now=self._clock(),
-            recipes=listed.recipes,
-            stats=listed.stats,
-            made=self.made_recipes(profile.id),
-            brews=self.profile_brews(profile.id, limit=BREWS_TOLD),
-            scores=cup_scores(self._engine, profile.id),
-            totals=[self.insights(profile.id, period) for period in InsightPeriod],
-            beans=self.bean_stock(),
-            waters=self.waters(),
-            tank=self.tank(),
-        )
+        facts = self.chat_facts(profile.id)
         try:
             async with asyncio.timeout(CHAT_TIMEOUT_S):
                 return await provider.reply(messages, system=chat_instructions(facts))
         except TimeoutError:
             raise AiUnavailableError from None
+
+    def chat_facts(self, profile_id: str) -> ChatFacts:
+        """One person's own data and what the household shares, for an AI to answer from.
+
+        Raises the profile's errors (not found, the guest).
+        """
+        listed = self.profile_recipes(profile_id)
+        return ChatFacts(
+            profile=self.profile(profile_id),
+            now=self._clock(),
+            recipes=listed.recipes,
+            stats=listed.stats,
+            made=self.made_recipes(profile_id),
+            brews=self.profile_brews(profile_id, limit=BREWS_TOLD),
+            scores=cup_scores(self._engine, profile_id),
+            totals=[self.insights(profile_id, period) for period in InsightPeriod],
+            beans=self.bean_stock(),
+            waters=self.waters(),
+            tank=self.tank(),
+        )
 
     def usual_recipe(self, profile_id: str) -> LocalRecipe | None:
         """The local copy of the profile's usual, or None when it has no usual (#34).

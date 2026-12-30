@@ -41,7 +41,8 @@ use {language}.
 - Be short, warm and direct. Write plain text: no Markdown, tables or headings. A simple list \
 with one item on each line is fine.
 - For anything about their recipes, brews, ratings, beans, water or costs, use only the data \
-below. If it isn't there, say you don't have it. Never guess a number.
+below. If it isn't there, say you don't have it. Never guess a number. The ids \
+are for Finjan: never say them.
 - Use the totals for counts over a week, a month or three months. The list of brews holds only \
 the newest {brews}.
 - Caffeine, cost, grams left and tank water are estimates. Say so when you give one.
@@ -93,7 +94,7 @@ def chat_instructions(facts: ChatFacts) -> str:
     return _INSTRUCTIONS.format(
         language=_LANGUAGES[facts.profile.language],
         brews=BREWS_TOLD,
-        data=json.dumps(_data(facts), ensure_ascii=False, separators=(",", ":")),
+        data=json.dumps(told(facts), ensure_ascii=False, separators=(",", ":")),
     )
 
 
@@ -137,10 +138,13 @@ def _groups(groups: Sequence[CupGroup]) -> list[dict[str, Any]]:
     ]
 
 
-def _data(facts: ChatFacts) -> dict[str, Any]:
+def told(facts: ChatFacts) -> dict[str, Any]:
+    """The data an AI is given, as JSON values. The tools give parts of it (#70)."""
+
     def synced(local: LocalRecipe) -> dict[str, Any]:
         stats = facts.stats.get(local.account_recipe_id, NO_STATS)
         return _known(
+            id=local.account_recipe_id,
             **_recipe(local.recipe),
             usual=local.account_recipe_id == facts.profile.usual_recipe_id or None,
             favourite=stats.favourite or None,
@@ -153,7 +157,9 @@ def _data(facts: ChatFacts) -> dict[str, Any]:
     return {
         "now": _when(facts.now),
         "recipes": [synced(local) for local in facts.recipes],
-        "recipes_made_in_finjan": [_recipe(made.recipe) for made in facts.made],
+        "recipes_made_in_finjan": [
+            {"made_id": made.id, **_recipe(made.recipe)} for made in facts.made
+        ],
         "newest_brews": [
             _known(
                 at=_when(brew.started_at or brew.requested_at),
