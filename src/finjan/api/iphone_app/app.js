@@ -62,6 +62,7 @@ import {
   usualView,
 } from "./logic.js";
 import { showBeans } from "./beans.js";
+import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
 import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
@@ -213,6 +214,8 @@ async function showHome(thisPhone) {
     show,
     home: start,
   });
+  // The shared waters, and the one each brew is noted with (#54).
+  const waters = showWaters({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
   // A friend's recipe, from an xBloom share link or its QR code (#45).
   const shared = showSharedRecipes({
     call,
@@ -237,6 +240,7 @@ async function showHome(thisPhone) {
     recipes.redraw();
     made.redraw();
     beans.redraw();
+    waters.redraw();
     shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;

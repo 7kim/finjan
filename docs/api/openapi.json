@@ -474,7 +474,7 @@
           "brews"
         ],
         "summary": "Brew history, newest first",
-        "description": "Every brew Finjan was asked for, with its result or the reason it failed.",
+        "description": "Every brew Finjan was asked for, with its result or the reason it failed. `water_id` keeps only the brews noted with one water.",
         "operationId": "listBrews",
         "parameters": [
           {
@@ -490,6 +490,25 @@
               "title": "Limit"
             },
             "description": "How many brews to return."
+          },
+          {
+            "name": "water_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the brews noted with this water (#54).",
+              "title": "Water Id"
+            },
+            "description": "Only the brews noted with this water (#54)."
           }
         ],
         "responses": {
@@ -1728,7 +1747,7 @@
           "profiles"
         ],
         "summary": "One profile's brew history, newest first",
-        "description": "Only the brews that belong to this profile. The guest keeps no history.",
+        "description": "Only the brews that belong to this profile. The guest keeps no history. `water_id` keeps only the brews noted with one water.",
         "operationId": "listProfileBrews",
         "parameters": [
           {
@@ -1757,6 +1776,25 @@
               "title": "Limit"
             },
             "description": "How many brews to return."
+          },
+          {
+            "name": "water_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the brews noted with this water (#54).",
+              "title": "Water Id"
+            },
+            "description": "Only the brews noted with this water (#54)."
           }
         ],
         "responses": {
@@ -3053,6 +3091,434 @@
           },
           "422": {
             "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `bean_bag_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waters": {
+      "get": {
+        "tags": [
+          "waters"
+        ],
+        "summary": "The shared list of waters, and the one in use",
+        "description": "Each brew is noted with the water in use when the machine starts it. With none in use, brews are saved without one.",
+        "operationId": "listWaters",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaterList"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "waters"
+        ],
+        "summary": "Add a water to the list",
+        "description": "The first water on the list becomes the one in use. A name that was on the list before comes back as the same water, with its past brews. An empty or too long name, or one already on the list, is `water_invalid`.",
+        "operationId": "addWater",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaterName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaterList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `water_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waters/in-use": {
+      "put": {
+        "tags": [
+          "waters"
+        ],
+        "summary": "Choose the water every brew is noted with, or none",
+        "operationId": "chooseWater",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaterChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaterList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `water_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waters/{water_id}": {
+      "put": {
+        "tags": [
+          "waters"
+        ],
+        "summary": "Rename a water",
+        "description": "It stays the same water, so past brews show the new name.",
+        "operationId": "renameWater",
+        "parameters": [
+          {
+            "name": "water_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The water's id in Finjan.",
+              "title": "Water Id"
+            },
+            "description": "The water's id in Finjan."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaterName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaterList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `water_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `water_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "waters"
+        ],
+        "summary": "Take a water off the list",
+        "description": "Past brews keep it, and `water_id` still finds them. If it was in use, none is afterwards.",
+        "operationId": "removeWater",
+        "parameters": [
+          {
+            "name": "water_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The water's id in Finjan.",
+              "title": "Water Id"
+            },
+            "description": "The water's id in Finjan."
+          },
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The profile doing it, for the activity log.",
+              "title": "Profile Id"
+            },
+            "description": "The profile doing it, for the activity log."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaterList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `water_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
             "content": {
               "application/json": {
                 "schema": {
@@ -5952,6 +6418,10 @@
           "bean_bag_chosen",
           "bean_bag_resting_set",
           "low_beans_level_set",
+          "water_added",
+          "water_renamed",
+          "water_removed",
+          "water_chosen",
           "cup_rated",
           "recipe_version_restored",
           "recipe_added_from_link",
@@ -6860,6 +7330,17 @@
             ],
             "title": "Ended At",
             "description": "When it finished, stopped or failed, or when the hub found it interrupted on its next start (UTC); `null` while it runs."
+          },
+          "water": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Water"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The water in use when it started (#54); `null` when none was, and for a brew that never started."
           }
         },
         "additionalProperties": false,
@@ -6882,7 +7363,8 @@
           "firmware_warning",
           "requested_at",
           "started_at",
-          "ended_at"
+          "ended_at",
+          "water"
         ],
         "title": "Brew",
         "description": "One brew in history: what was asked for, how far it got, and its result or reason."
@@ -7295,6 +7777,8 @@
           "brew_not_stopped",
           "bean_bag_not_found",
           "bean_bag_invalid",
+          "water_not_found",
+          "water_invalid",
           "brew_not_rateable",
           "not_your_brew",
           "rating_out_of_range",
@@ -9766,6 +10250,125 @@
         ],
         "title": "UsualChoice",
         "description": "The recipe to make a profile's usual."
+      },
+      "Water": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The water's id in Finjan."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Water",
+        "description": "One water, such as a bottled brand or the filter jug. Shared by every profile."
+      },
+      "WaterChoice": {
+        "properties": {
+          "water_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Id",
+            "description": "The water's id, or `null` for none."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "water_id"
+        ],
+        "title": "WaterChoice",
+        "description": "The water every brew should be noted with."
+      },
+      "WaterList": {
+        "properties": {
+          "waters": {
+            "items": {
+              "$ref": "#/components/schemas/Water"
+            },
+            "type": "array",
+            "title": "Waters"
+          },
+          "in_use_water_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Use Water Id",
+            "description": "The water every brew is noted with; `null` for none."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "waters",
+          "in_use_water_id"
+        ],
+        "title": "WaterList",
+        "description": "The shared list of waters, in the order they were added."
+      },
+      "WaterName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 400,
+            "title": "Name",
+            "description": "1 to 100 characters, and not on the list yet."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "WaterName",
+        "description": "A water as a person typed it in."
       },
       "XBloomState": {
         "type": "string",
