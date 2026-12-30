@@ -135,7 +135,7 @@ from finjan.core.care import (
     set_care_rule,
     snooze,
 )
-from finjan.core.decaf import DecafAdvice, decaf_advice
+from finjan.core.decaf import DecafAdvice, decaf_advice, is_late
 from finjan.core.dial_in import DialIn
 from finjan.core.errors import (
     AiNotConnectedError,
@@ -202,6 +202,7 @@ from finjan.core.phones import (
     remove_phone,
     sign_out_phone,
 )
+from finjan.core.picks import Picks, cups_around, pick
 from finjan.core.profiles import (
     GUEST,
     Language,
@@ -1537,6 +1538,20 @@ class Hub:
         hour = self._clock().astimezone().hour
         return decaf_advice(recipe.dripper, self.bean_stock(), profile.caffeine_cut_off_hour, hour)
 
+    def picks(self, profile_id: str) -> Picks:
+        """One to three of the person's own recipes to brew now (#95). It needs no AI."""
+        profile = require_profile_with_data(self._engine, profile_id)
+        listed = self.profile_recipes(profile_id)
+        hour = self._clock().astimezone().hour
+        return pick(
+            listed.recipes,
+            listed.stats,
+            usual=profile.usual_recipe_id,
+            around_now=cups_around(self._engine, profile_id, hour),
+            stock=self.bean_stock(),
+            late=is_late(profile.caffeine_cut_off_hour, hour),
+        )
+
     # --- Recipes made in Finjan (#42) ---------------------------------------
 
     def made_recipes(self, profile_id: str) -> list[MadeRecipe]:
@@ -1914,6 +1929,7 @@ class Hub:
             now=self._clock(),
             recipes=listed.recipes,
             stats=listed.stats,
+            picks=self.picks(profile_id),
             made=self.made_recipes(profile_id),
             brews=self.profile_brews(profile_id, limit=BREWS_TOLD),
             log=self.activity(profile=profile_id, limit=LOG_TOLD),

@@ -71,3 +71,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0065](0065-recipe-coach.md) | A taste complaint gets one small change, and Finjan makes it, not the AI | Accepted; not tried with a real AI yet |
 | [0066](0066-dial-in-mode.md) | A bean is dialled in with three cups that differ only in grind, planned by Finjan from each rating | Accepted; not tried with real beans yet |
 | [0067](0067-send-to-the-pi.md) | A recipe sent from the iPhone waits 15 minutes on the Pi for its own person, and only the Pi brews it | Accepted; not tried on the real Pi and iPhones yet |
+| [0068](0068-what-should-i-brew.md) | "What should I brew?" is answered by the hub, from ratings, beans, the hour and the caffeine cut-off, with no AI | Accepted; the weights are to be tuned with real ratings |

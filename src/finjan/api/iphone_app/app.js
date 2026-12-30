@@ -69,6 +69,7 @@ import { showAi } from "./ai.js";
 import { showChat } from "./chat.js";
 import { showTaste } from "./taste.js";
 import { showDialIn } from "./dial_in.js";
+import { showPicks } from "./picks.js";
 import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
@@ -107,6 +108,7 @@ const VIEWS = [
   "setup",
   "chat",
   "dial-in",
+  "picks",
 ];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
@@ -704,7 +706,7 @@ const chat = showChat({
     openCheck({ turn: false });
   },
   onSaved: () => taste.load(),
-  onOpen: () => openDialIn(),
+  onOpen: (skill) => (skill === "picks" ? openPicks() : openDialIn()),
 });
 const taste = showTaste({ call, $, lang: () => state.lang, problem });
 
@@ -744,6 +746,26 @@ function openDialIn() {
   state.redraw = dialIn.redraw;
   show("dial-in");
   return dialIn.open(state.phone.profile.id);
+}
+
+// What should I brew? (#95). A pick brews as saved, through the usual ready check.
+const picks = showPicks({
+  call,
+  $,
+  lang: () => state.lang,
+  onBrew(pick) {
+    state.once = { recipe: { id: pick.recipe_id, name: pick.name, water_ml: pick.water_ml }, change: null, pick: true };
+    openCheck({ turn: false });
+  },
+});
+
+function openPicks() {
+  if (!state.phone) return undefined;
+  stopStatus();
+  state.once = null;
+  state.redraw = picks.redraw;
+  show("picks");
+  return picks.open(state.phone.profile.id);
 }
 
 async function openSetup() {
@@ -876,6 +898,7 @@ $("check-brew").addEventListener("click", () => tapCheck(false));
 $("check-skip").addEventListener("click", () => tapCheck(true));
 $("check-back").addEventListener("click", () => {
   if (state.once?.dialIn) return openDialIn();
+  if (state.once?.pick) return openPicks();
   if (!state.once?.card) return start();
   state.once = null;
   return openChat();
@@ -900,6 +923,8 @@ $("open-chat").addEventListener("click", openChat);
 $("chat-back").addEventListener("click", start);
 $("open-dial-in").addEventListener("click", openDialIn);
 $("dial-in-back").addEventListener("click", start);
+$("open-picks").addEventListener("click", openPicks);
+$("picks-back").addEventListener("click", start);
 $("setup-profile").addEventListener("change", setupFields);
 $("setup-name-form").addEventListener("submit", (event) => saveSetup(event, "name"));
 $("setup-account-form").addEventListener("submit", (event) => saveSetup(event, "xbloom"));

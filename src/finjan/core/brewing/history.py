@@ -125,13 +125,13 @@ class BrewRecord:
         return self.status in (BrewStatus.STARTED, BrewStatus.FINISHED)
 
 
-def _utc(moment: datetime) -> datetime:
+def utc(moment: datetime) -> datetime:
     # SQLite keeps no time zone; every time Finjan writes is UTC.
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
 def _utc_or_none(moment: datetime | None) -> datetime | None:
-    return None if moment is None else _utc(moment)
+    return None if moment is None else utc(moment)
 
 
 def _record(row: BrewRow) -> BrewRecord:
@@ -150,7 +150,7 @@ def _record(row: BrewRow) -> BrewRecord:
         grams=row.grams,
         seconds=row.seconds,
         firmware_version=row.firmware_version,
-        requested_at=_utc(row.requested_at),
+        requested_at=utc(row.requested_at),
         started_at=_utc_or_none(row.started_at),
         ended_at=_utc_or_none(row.ended_at),
         water_id=None if row.water is None else row.water.id,

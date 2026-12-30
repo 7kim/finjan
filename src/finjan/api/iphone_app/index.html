@@ -64,6 +64,7 @@
           <p id="usual-note" class="note"></p>
           <button id="brew" class="button primary" type="button" data-i18n="pi.brew">Brew</button>
         </div>
+        <button id="open-picks" class="button secondary" type="button" data-i18n="picks.title">What should I brew?</button>
         <button id="open-chat" class="button secondary" type="button" data-i18n="chat.open">Ask Gahwaji</button>
         <div id="sent-panel" class="panel" hidden>
           <h3 data-i18n="sent.title">Waiting on the Pi</h3>
@@ -233,6 +234,15 @@
         </section>
         <button id="chat-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
         <p class="note" data-i18n="chat.privacy">Your questions go to the AI chosen in Setup, Google Gemini or Claude, with your recipes, brews, ratings, taste scores, beans, taste notes and your activity around a failed brew, but not your name. On Gemini's free tier, Google can use them to improve its products. Finjan doesn't keep the chat.</p>
+      </section>
+
+      <section id="picks" class="view" hidden>
+        <h2 data-i18n="picks.title">What should I brew?</h2>
+        <p class="note" data-i18n="picks.about">From your ratings, the beans you have and the time of day.</p>
+        <p id="picks-message" class="message" role="alert" hidden></p>
+        <p id="picks-none" role="status" hidden></p>
+        <ul id="picks-list" class="recipes" data-i18n-label="picks.title" aria-label="What should I brew?"></ul>
+        <button id="picks-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
       </section>
 
       <section id="dial-in" class="view" hidden>
