@@ -144,6 +144,8 @@ class ErrorCode(StrEnum):
     """That card can't be confirmed or undone any more (#71)."""
     UNDO_TOO_LATE = "undo_too_late"
     DIAL_IN_NOT_NOW = "dial_in_not_now"
+    RECIPE_CHANGED = "recipe_changed"
+    SENT_RECIPE_GONE = "sent_recipe_gone"
     """What a card saved was used, changed or written to xBloom since (#71)."""
     AI_NOT_CONNECTED = "ai_not_connected"
     """No AI has a key saved, so there is none to chat with (#69)."""
@@ -640,6 +642,24 @@ class DialInNotNowError(CoreError):
     """A step of a dial-in whose turn it isn't, or that this bag or recipe can't take (#93)."""
 
     code = ErrorCode.DIAL_IN_NOT_NOW
+
+
+class RecipeChangedError(CoreError):
+    """The recipe changed since the phone read it, so it isn't the version on screen (#179)."""
+
+    code = ErrorCode.RECIPE_CHANGED
+
+    def __init__(self) -> None:
+        super().__init__("This recipe changed since your phone read it. Check it, then send again.")
+
+
+class SentRecipeGoneError(CoreError):
+    """No recipe waits on the Pi, or not this one: brewed, cancelled, replaced or out of time."""
+
+    code = ErrorCode.SENT_RECIPE_GONE
+
+    def __init__(self) -> None:
+        super().__init__("That recipe isn't waiting on the Pi any more. Send it again.")
 
 
 class ToolInputInvalidError(CoreError, ValueError):

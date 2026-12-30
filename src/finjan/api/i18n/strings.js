@@ -407,6 +407,18 @@ export const STRINGS = {
     "app.no_made": "No recipes made in Finjan yet.",
     "app.made_unread": "Finjan couldn't read the recipes you made just now.",
     "adjust.open": "Change for one cup",
+    "sent.send": "Send to the Pi",
+    "sent.title": "Waiting on the Pi",
+    "sent.until": "On the Pi, tap your name, then this recipe. It waits until {time}. Nothing brews before you tap Brew there.",
+    "sent.cancel": "Cancel",
+    "sent.cancelled": "Cancelled. The Pi doesn't show it any more.",
+    "sent.gone": "It isn't waiting on the Pi any more: it was brewed, or its time ran out.",
+    "sent.changed": "This recipe changed since your phone read it. The list is up to date now, so send it again.",
+    "sent.failed": "That didn't reach the Pi. Try again.",
+    "sent.pi_title": "Sent from your iPhone",
+    "sent.version": "Version of {date}, {time}",
+    "sent.newer": "You sent this version. The saved recipe has changed since, so send it again to brew the newer one.",
+    "sent.left": "That recipe isn't waiting any more. Send it again from your iPhone.",
     "adjust.title": "Change {name} for one cup",
     "adjust.note": "Your saved recipe stays as it is. Every pour changes by the same share.",
     "adjust.dose": "Dose",
@@ -758,6 +770,8 @@ export const STRINGS = {
     "hub.taste_note_invalid": "The taste note can't be saved.",
     "hub.confirm_needed": "A person has to confirm this first. Nothing happened.",
     "hub.card_closed": "This card can't be used any more. Ask Gahwaji again.",
+    "hub.recipe_changed": "This recipe changed since your phone read it. Check it, then send again.",
+    "hub.sent_recipe_gone": "That recipe isn't waiting on the Pi any more. Send it again.",
     "hub.dial_in_not_now": "That can't be done now. Check that the bag is in use, that the recipe grinds beans, and that your last cup is over and rated.",
     "hub.undo_too_late": "It's too late to undo this: it was used, changed or written to xBloom since.",
     "hub.ai_not_connected": "No AI is connected yet. The owner can save a key in Setup.",
@@ -1184,6 +1198,18 @@ export const STRINGS = {
     "app.no_made": "لم تصنع أي وصفة في فنجان بعد.",
     "app.made_unread": "تعذّر على فنجان قراءة الوصفات التي صنعتها الآن.",
     "adjust.open": "غيّر لكوب واحد",
+    "sent.send": "أرسلها إلى شاشة Pi",
+    "sent.title": "تنتظر على شاشة Pi",
+    "sent.until": "على شاشة Pi اضغط اسمك ثم هذه الوصفة. تنتظر حتى {time}. لا يبدأ أي تحضير قبل أن تضغط «حضّر» هناك.",
+    "sent.cancel": "إلغاء",
+    "sent.cancelled": "أُلغيت. لم تعد تظهر على شاشة Pi.",
+    "sent.gone": "لم تعد تنتظر على شاشة Pi: حُضّرت أو انتهى وقتها.",
+    "sent.changed": "تغيّرت هذه الوصفة منذ قرأها هاتفك. القائمة محدّثة الآن، فأرسلها من جديد.",
+    "sent.failed": "لم تصل إلى شاشة Pi. حاول مرة أخرى.",
+    "sent.pi_title": "أُرسلت من هاتفك",
+    "sent.version": "نسخة {date}، {time}",
+    "sent.newer": "هذه هي النسخة التي أرسلتها. تغيّرت الوصفة المحفوظة بعدها، فأرسلها من جديد لتحضير الأحدث.",
+    "sent.left": "لم تعد هذه الوصفة تنتظر. أرسلها من هاتفك مرة أخرى.",
     "adjust.title": "غيّر {name} لكوب واحد",
     "adjust.note": "تبقى وصفتك المحفوظة كما هي. تتغير كل الصبّات بالنسبة نفسها.",
     "adjust.dose": "الجرعة",
@@ -1533,6 +1559,8 @@ export const STRINGS = {
     "hub.taste_note_invalid": "تعذّر حفظ ملاحظة الذوق.",
     "hub.confirm_needed": "يجب أن يؤكد شخص هذا أولًا. لم يحدث شيء.",
     "hub.card_closed": "لم يعد بالإمكان استخدام هذه البطاقة. اسأل قهوجي مجددًا.",
+    "hub.recipe_changed": "تغيّرت هذه الوصفة منذ قرأها هاتفك. راجعها ثم أرسلها من جديد.",
+    "hub.sent_recipe_gone": "لم تعد هذه الوصفة تنتظر على شاشة Pi. أرسلها من جديد.",
     "hub.dial_in_not_now": "لا يمكن ذلك الآن. تأكد أن الكيس مستخدم، وأن الوصفة تطحن الحبوب، وأن كوبك الأخير انتهى وقُيّم.",
     "hub.undo_too_late": "فات أوان التراجع: استُخدم هذا أو تغيّر أو كُتب إلى xBloom منذ ذلك الحين.",
     "hub.ai_not_connected": "لا يوجد ذكاء اصطناعي متصل بعد. يمكن للمالك حفظ مفتاح في الإعداد.",
@@ -1680,6 +1708,12 @@ export function formatDay(when, language = DEFAULT_LANGUAGE) {
     month: "short",
     year: "numeric",
   });
+}
+
+/** A time of day in this screen's own time zone, 24 hours: 07:05, the same in both languages. */
+export function formatClock(when) {
+  const date = new Date(when);
+  return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
 /** A date from the hub, such as 2026-12-20, as a day in words. Noon keeps it that day anywhere near. */

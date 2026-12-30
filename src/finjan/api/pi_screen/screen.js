@@ -80,12 +80,14 @@ import { careList } from "../i18n/care.js";
 import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
 import { livePanel } from "../i18n/live.js";
+import { recipeLines } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
 import {
   applyLanguage,
   bagLine,
   bagStatus,
   changeLine,
+  formatDay,
   formatGrams,
   formatMl,
   formatNumber,
@@ -139,6 +141,8 @@ const state = {
   list: null, // the hub's last answer for the list, for its sort note
   busy: false,
   selected: null,
+  sent: null, // the recipe waiting here from the person's iPhone (#179)
+  sentOpen: null, // the same, while the confirm screen shows it
   change: null, // another dose and ratio for this one cup (#171)
   bagDose: null, // the dose that would finish the bag in use, when it is short
   tank: null, // the hub's last answer for the water in the tank (#166)
@@ -346,7 +350,7 @@ function isGuest() {
 
 function renderGuestMenu() {
   const shown = guestRecipes(state.guestMenu);
-  $("guest-menu").replaceChildren(...shown.map(recipeButton));
+  $("guest-menu").replaceChildren(...shown.map((recipe) => recipeButton(recipe)));
   $("guest-empty").hidden = shown.length > 0;
 }
 
@@ -439,7 +443,10 @@ function pickPerson(profile) {
   greet();
   renderRecipes();
   $("sync-note").hidden = true;
+  $("sent-left").hidden = true;
+  renderSent();
   show("home");
+  loadSent();
   loadTank();
   loadPerson();
   loadRecipes();
@@ -467,6 +474,9 @@ function backToPeople() {
   state.redraw = null;
   state.brew = null;
   state.selected = null;
+  state.sent = null;
+  state.sentOpen = null;
+  renderSent();
   state.person = null;
   state.recipes = [];
   state.list = null;
@@ -613,7 +623,7 @@ function wake() {
 
 // --- Home: the person's usual, their recipes and the busy state -----------
 
-function recipeButton(recipe) {
+function recipeButton(recipe, open = () => openRecipe(recipe)) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = recipe.brewable ? "recipe" : "recipe not-brewable";
@@ -625,7 +635,7 @@ function recipeButton(recipe) {
   detail.className = "detail";
   detail.textContent = recipeDetail(recipe, state.sort, state.lang);
   button.append(name, detail);
-  button.addEventListener("click", () => openRecipe(recipe));
+  button.addEventListener("click", open);
   const item = document.createElement("li");
   item.append(button);
   return item;
@@ -646,7 +656,7 @@ function renderSorts() {
 
 function renderRecipes() {
   const list = $("recipes");
-  list.replaceChildren(...sortRecipes(state.recipes, state.sort).map(recipeButton));
+  list.replaceChildren(...sortRecipes(state.recipes, state.sort).map((recipe) => recipeButton(recipe)));
   $("no-recipes").hidden = state.recipes.length > 0;
   const note = sortNote(state.list, state.lang);
   $("sort-note").textContent = note ?? "";
@@ -658,6 +668,56 @@ function renderRecipes() {
   $("usual").replaceChildren(...shown);
   $("no-usual").hidden = usual !== null || state.recipes.length === 0;
   renderTank();
+}
+
+// --- A recipe sent from the person's iPhone (#179, decision 0067) -----------
+
+/** The sent recipe, in the shape the confirm screen and the water check read. */
+const sentAsRecipe = (sent) => ({
+  id: sent.recipe_id,
+  name: sent.name,
+  dripper: sent.recipe.dripper,
+  brewable: true,
+  water_ml: sent.water_ml,
+});
+
+function renderSent() {
+  const { sent } = state;
+  $("sent-panel").hidden = sent === null;
+  if (sent === null) return $("sent").replaceChildren();
+  const item = recipeButton(sentAsRecipe(sent), () => openSent(sent));
+  item.children[0].classList.add("usual-recipe");
+  return $("sent").replaceChildren(item);
+}
+
+function openSent(sent) {
+  $("sent-left").hidden = true;
+  openRecipe(sentAsRecipe(sent), null, sent);
+}
+
+/** What waits for the person who tapped their name. Never asked for on the names or for a guest. */
+async function loadSent() {
+  const { person } = state;
+  if (!person?.keeps_data) return;
+  let answer;
+  try {
+    answer = await call(mine("/sent-recipe"));
+  } catch {
+    return; // The busy line already says when the hub can't be reached.
+  }
+  // By id: the person may have been read again meanwhile, or gone.
+  if (!answer.ok || !answer.data || state.person?.id !== person.id) return;
+  state.sent = answer.data.sent;
+  renderSent();
+  if (state.view !== "confirm" || state.sentOpen === null) return;
+  if (state.sent?.id === state.sentOpen.id) {
+    state.sentOpen = state.sent;
+    describeRecipe(state.selected);
+    return;
+  }
+  // Cancelled, replaced or out of time while it was open: it can't be brewed.
+  backHome();
+  $("sent-left").hidden = false;
 }
 
 // The chosen button shows at once (NFR-19), and the hub's order when it answers.
@@ -688,6 +748,7 @@ async function loadRecipes() {
 }
 
 async function refreshStatus() {
+  if (state.view === "home" || state.view === "confirm") loadSent();
   try {
     const [machine, queue, history] = await Promise.all([
       call("/machine"),
@@ -769,6 +830,21 @@ function describeRecipe(recipe) {
   $("confirm-detail").textContent = recipe.brewable
     ? dripperLabel(recipe.dripper, state.lang)
     : `${t(state.lang, "pi.cant_brew")} ${recipe.not_brewable_reason ?? ""}`.trim();
+  // One sent from the iPhone shows its version and all it would brew (#179).
+  const sent = state.sentOpen;
+  $("confirm-newer").hidden = !sent?.newer_version;
+  $("confirm-lines").hidden = sent === null;
+  if (sent === null) return;
+  const { version } = sent;
+  $("confirm-detail").textContent = t(state.lang, "sent.version", {
+    date: formatDay(version, state.lang),
+    time: formatClock(version),
+  });
+  $("confirm-lines").replaceChildren(
+    ...recipeLines(sent.recipe, sent.water_ml, state.lang).map((textContent) =>
+      Object.assign(document.createElement("li"), { textContent }),
+    ),
+  );
 }
 
 function showMakeUsual() {
@@ -776,11 +852,12 @@ function showMakeUsual() {
   const isUsual = Boolean(recipe && state.person && state.person.usual_recipe_id === recipe.id);
   // The guest keeps no usual (Q-03).
   const keeps = Boolean(state.person && state.person.keeps_data);
-  $("make-usual").hidden = !recipe || !recipe.brewable || isUsual || !keeps;
+  $("make-usual").hidden = !recipe || !recipe.brewable || isUsual || !keeps || state.sentOpen !== null;
 }
 
-function openRecipe(recipe, change = null) {
+function openRecipe(recipe, change = null, sent = null) {
   state.selected = recipe;
+  state.sentOpen = sent;
   state.change = change;
   state.bagDose = null;
   resetChecklist("confirm-ready", "brew");
@@ -805,7 +882,9 @@ function openRecipe(recipe, change = null) {
 
 // --- Another dose or ratio for one cup (#171) -------------------------------
 
-const canAdjust = () => Boolean(state.selected?.brewable && state.person?.keeps_data);
+const keepsCups = () => Boolean(state.selected?.brewable && state.person?.keeps_data);
+// A sent recipe brews exactly as it was sent (#179).
+const canAdjust = () => keepsCups() && state.sentOpen === null;
 
 function renderChange() {
   $("open-adjust").hidden = !canAdjust();
@@ -856,7 +935,7 @@ const decaf = decafNote({
 });
 
 function loadDecaf() {
-  if (canAdjust()) decaf.load(state.person.id, state.selected.id);
+  if (keepsCups()) decaf.load(state.person.id, state.selected.id);
   else decaf.hide();
 }
 
@@ -1082,9 +1161,13 @@ async function startBrew() {
   state.redraw = () => renderProgress(starting());
   state.redraw();
   try {
-    const answer = await call(`/profiles/${encodeURIComponent(state.brew.profile)}/brews`, {
+    const { sentId, ready } = state.brew;
+    const path = sentId === null ? "/brews" : "/sent-recipe/brews";
+    const answer = await call(`/profiles/${encodeURIComponent(state.brew.profile)}${path}`, {
       method: "POST",
-      body: { recipe_id: recipe.id, ready: state.brew.ready, ...(change && { one_time: change }) },
+      body: sentId === null
+        ? { recipe_id: recipe.id, ready, ...(change && { one_time: change }) }
+        : { sent_id: sentId, ready },
       headers: { "Idempotency-Key": key },
       timeoutMs: START_TIMEOUT_MS,
     });
@@ -1132,6 +1215,7 @@ function tapBrew(override) {
   state.brew = {
     profile: state.person.id,
     recipe: state.selected,
+    sentId: state.sentOpen?.id ?? null,
     change: state.change,
     key: newIdempotencyKey(),
     ready: readyAnswer(ticked("confirm-ready"), override),
@@ -1190,6 +1274,7 @@ function backHome() {
     return;
   }
   show("home");
+  $("sent-left").hidden = true;
   refreshStatus();
   loadTank();
   loadRecipes();
@@ -1237,6 +1322,7 @@ function showLanguage(lang) {
   renderLink();
   renderSorts();
   renderRecipes();
+  renderSent();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   renderBeans();
   care.redraw();

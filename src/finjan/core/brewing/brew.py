@@ -263,7 +263,11 @@ class Brewer:
         saved in history. ``await run.ended()`` gives how the brew ended.
         """
         record = add_brew(
-            self._engine, profile, account_recipe_id, self._clock(), one_time=change is not None
+            self._engine,
+            profile,
+            account_recipe_id,
+            self._clock(),
+            one_time=change is not None and change.recipe is None,
         )
         try:
             checked = self._checked_recipe(record, change)

@@ -148,7 +148,7 @@ async function openApp({ bag = null, decaf = null } = {}) {
 
 async function openAdjust(app) {
   const [item] = app.els.get("recipes").children;
-  item.children.at(-1).fire("click");
+  item.children.find((child) => child.textContent === "Change for one cup").fire("click");
   await settle();
   assert.equal(app.els.get("adjust").hidden, false);
 }

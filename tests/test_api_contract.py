@@ -19,7 +19,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -4386,6 +4386,108 @@ def _beans_name(body: dict[str, Any]) -> None:
 
 
 CASES += _dial_in_cases()
+
+
+PHONE_SENT = f"{API_PREFIX}/phone/sent-recipe"
+PI_SENT = f"{API_PREFIX}/profiles/{{profile_id}}/sent-recipe"
+
+
+def _send_to_the_pi(running: RunningHub) -> None:
+    hub = running.seeded.hub
+    version = hub.recipe("r-1").changed_at.replace(tzinfo=UTC)
+    hub.send_recipe("hakim", "r-1", version, source=IPHONE_SOURCE)
+    # Each case names the sent recipe by one known id.
+    hub._sent["hakim"] = replace(hub._sent["hakim"], id=1)
+
+
+def _nothing_sent(running: RunningHub) -> None:
+    running.seeded.hub._sent.clear()
+
+
+def _sent_recipe_cases() -> list[Case]:
+    """A recipe sent from the iPhone to the Pi (#179)."""
+    phone: dict[str, Any] = {"phone_cookie": True, "source": FROM_IPHONE}
+    sent = {"before": _then(_send_to_the_pi)}
+    old = {"recipe_id": "r-1", "version": "2020-01-01T00:00:00Z"}
+
+    def error(code: str) -> dict[str, Any]:
+        return {"check": _error(code)}
+
+    def note_version(running: RunningHub) -> None:
+        changed = running.seeded.hub.recipe("r-1").changed_at.replace(tzinfo=UTC)
+        SEEN["version"] = {"recipe_id": "r-1", "version": changed.isoformat()}
+
+    def on_phone(name: str, method: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        return Case(f"sent recipe: {name}", method, PHONE_SENT, status, **{**phone, **other})
+
+    def at_the_pi(name: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        return Case(f"sent recipe: {name}", "get", PI_SENT, status, **{"params": HAKIM, **other})
+
+    def brew(name: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {
+            "params": HAKIM,
+            "headers": _key(f"sent-{name}".replace(" ", "-")),
+            "json": {"sent_id": 1, "ready": READY_BODY},
+            **sent,
+            **other,
+        }
+        return Case(f"sent recipe: {name}", "post", f"{PI_SENT}/brews", status, **given)
+
+    def machine(step: Callable[[Any], None]) -> dict[str, Any]:
+        return {"before": _then(_send_to_the_pi, lambda running: step(running.seeded.studio))}
+
+    signed_out: dict[str, Any] = {"phone_cookie": False, **error("phone_not_signed_in")}
+    home: dict[str, Any] = {"headers": HOME_NETWORK, **error("not_over_tailscale")}
+    long_cookie = {"Cookie": f"{PHONE_COOKIE}=" + "x" * 129}
+    guest, cousin = {"profile_id": "guest"}, {"profile_id": "cousin"}
+    too_long = {"profile_id": "x" * 33}
+    return [
+        on_phone("nothing waits", "get", 200, before=_nothing_sent, check=_nothing_waits),
+        on_phone("read it", "get", 200, **sent, check=_waits),
+        on_phone("bad cookie", "get", 422, phone_cookie=False, headers=long_cookie),
+        on_phone(
+            "send it", "put", 200, before=note_version, body=lambda: SEEN["version"], check=_waits
+        ),
+        on_phone("send an old version", "put", 409, json=old, **error("recipe_changed")),
+        on_phone("send no such recipe", "put", 404, json={**old, "recipe_id": "nope"}),
+        on_phone("send one that can't brew", "put", 409, json={**old, "recipe_id": "r-2"}),
+        on_phone("send no version", "put", 422, json={"recipe_id": "r-1"}),
+        on_phone("cancel", "delete", 200, **sent, check=_nothing_waits),
+        on_phone("cancel nothing", "delete", 409, **error("sent_recipe_gone")),
+        on_phone("cancel with no surface", "delete", 422, source={}),
+        *(
+            on_phone(f"{method} {why}", method, status, **given, **more)
+            for method, more in (("get", {}), ("put", {"json": old}), ("delete", {}))
+            for why, status, given in (("signed out", 401, signed_out), ("at home", 403, home))
+        ),
+        at_the_pi("the Pi reads it", 200, **sent, check=_waits),
+        at_the_pi("the Pi reads the guest's", 409, params=guest, **error("profile_keeps_nothing")),
+        at_the_pi("the Pi reads a stranger's", 404, params=cousin, **error("profile_not_found")),
+        at_the_pi("the Pi reads a bad id", 422, params=too_long),
+        at_the_pi("a phone reads the Pi's", 403, headers=OVER_TAILNET, **error("pi_only")),
+        brew("brew an old one", 409, json={"sent_id": 2}, **error("sent_recipe_gone")),
+        brew("brew with no check", 409, json={"sent_id": 1}, **error("not_ready")),
+        brew("brew, switched off", 503, **machine(lambda studio: studio.switch_off())),
+        brew(
+            "brew, no reply", 504, **machine(lambda studio: studio.stay_silent_next("load_recipe"))
+        ),
+        brew("brew, broken driver", 502, before=_then(_send_to_the_pi, _break_the_driver_once)),
+        brew("brew a stranger's", 404, params=cousin, **error("profile_not_found")),
+        brew("brew with no key", 422, headers={"Idempotency-Key": ""}),
+        brew("a phone brews it", 403, headers={**_key("sent-x"), **OVER_TAILNET}),
+        brew("brew it", 202),
+    ]
+
+
+def _nothing_waits(body: dict[str, Any]) -> None:
+    assert body == {"sent": None}
+
+
+def _waits(body: dict[str, Any]) -> None:
+    assert (body["sent"]["recipe_id"], body["sent"]["newer_version"]) == ("r-1", False)
+
+
+CASES += _sent_recipe_cases()
 
 
 def _card_cases() -> list[Case]:

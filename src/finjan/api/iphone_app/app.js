@@ -77,6 +77,7 @@ import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
 import { canRate, showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
+import { showSent } from "./sent.js";
 import { livePanel } from "../i18n/live.js";
 import { showSharedRecipes } from "./shared.js";
 import {
@@ -230,7 +231,10 @@ async function showHome(thisPhone) {
     profileId: thisPhone.profile.id,
     lang: () => state.lang,
     onAdjust: openAdjust,
+    onSend: (recipe) => sent.send(recipe),
   });
+  // The recipe waiting on the Pi for this person (#179).
+  const sent = showSent({ call, $, lang: () => state.lang, onStale: recipes.load });
   // This person's own coffee by recipe and by bean (#56).
   const insights = showInsights({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
   // This person's last cups, to say how one tasted or change it (#178).
@@ -301,6 +305,7 @@ async function showHome(thisPhone) {
         ? t(state.lang, "machine.checking")
         : machineLine(machine, state.lang, queue);
     recipes.redraw();
+    sent.redraw();
     insights.redraw();
     cups.redraw();
     made.redraw();
@@ -337,6 +342,7 @@ async function showHome(thisPhone) {
       reading = false;
     }
     if (state.redraw !== homeRedraw || $("home").hidden) return;
+    sent.refresh();
     state.redraw();
     // Only while the app is on screen: a phone in a pocket reads nothing, and
     // reads again as soon as it is opened.

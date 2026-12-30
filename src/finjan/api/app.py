@@ -91,8 +91,11 @@ from finjan.api.models import (
     RecipeDetail,
     RecipeDraft,
     RecipeList,
+    RecipeSend,
     RecipeSummary,
     RestoreTestState,
+    SentRecipeBrew,
+    SentRecipeState,
     SetupAccount,
     SetupName,
     SetupProfile,
@@ -1920,6 +1923,138 @@ async def undo_card(
     return CardResult(brew=None, can_undo=False, next=None)
 
 
+_PHONE_READ_ERRORS = (
+    ErrorCode.NOT_OVER_TAILSCALE,
+    ErrorCode.PHONE_NOT_SIGNED_IN,
+    ErrorCode.INVALID_REQUEST,
+)
+
+
+# --- A recipe sent from the iPhone to the Pi (#179) ---------------------------
+
+
+@router.get(
+    "/phone/sent-recipe",
+    operation_id="getSentRecipe",
+    tags=["phones", "recipes"],
+    summary="The recipe this person sent to the Pi, while it waits there",
+    description="Over the tailnet only.",
+    responses=documented(*_PHONE_READ_ERRORS),
+    dependencies=OVER_TAILNET,
+)
+def get_sent_recipe(hub: HubDep, secret: PhoneSecret = None) -> SentRecipeState:
+    return SentRecipeState.from_core(hub.sent_recipe(hub.this_phone(secret)[1].id))
+
+
+@router.put(
+    "/phone/sent-recipe",
+    operation_id="sendRecipe",
+    tags=["phones", "recipes"],
+    summary="Send one of this person's recipes to the Pi",
+    description="Over the tailnet only. It waits on the Pi for 15 minutes, in place of one sent "
+    "before, and shows only once this person taps their name there. It starts nothing and holds "
+    "no place in the queue.",
+    responses=documented(
+        *_PHONE_READ_ERRORS,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_NOT_BREWABLE,
+        ErrorCode.RECIPE_CHANGED,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def send_recipe(
+    hub: HubDep, source: SourceDep, body: RecipeSend, secret: PhoneSecret = None
+) -> SentRecipeState:
+    profile = hub.this_phone(secret)[1].id
+    hub.send_recipe(profile, body.recipe_id, body.version, source=source)
+    return SentRecipeState.from_core(hub.sent_recipe(profile))
+
+
+@router.delete(
+    "/phone/sent-recipe",
+    operation_id="cancelSentRecipe",
+    tags=["phones", "recipes"],
+    summary="Take this person's waiting recipe off the Pi",
+    description="Over the tailnet only. It doesn't stop a brew.",
+    responses=documented(
+        *_PHONE_READ_ERRORS, ErrorCode.INVALID_ACTIVITY_SOURCE, ErrorCode.SENT_RECIPE_GONE
+    ),
+    dependencies=OVER_TAILNET,
+)
+def cancel_sent_recipe(
+    hub: HubDep, source: SourceDep, secret: PhoneSecret = None
+) -> SentRecipeState:
+    profile = hub.this_phone(secret)[1].id
+    hub.cancel_sent_recipe(profile, source=source)
+    return SentRecipeState.from_core(hub.sent_recipe(profile))
+
+
+@router.get(
+    "/profiles/{profile_id}/sent-recipe",
+    operation_id="getSentRecipeForProfile",
+    tags=["profiles", "recipes"],
+    summary="The recipe waiting on the Pi for the person who tapped their name",
+    description="Only from the Pi itself. The guest has none.",
+    responses=documented(ErrorCode.PI_ONLY, *_PROFILE_READ_ERRORS),
+    dependencies=PI_ONLY,
+)
+def get_sent_recipe_for_profile(hub: HubDep, profile_id: ProfileId) -> SentRecipeState:
+    return SentRecipeState.from_core(hub.sent_recipe(profile_id))
+
+
+def _sent_brew_responses() -> dict[int | str, dict[str, Any]]:
+    codes = {
+        ErrorCode.PI_ONLY,
+        *_PROFILE_READ_ERRORS,
+        ErrorCode.SENT_RECIPE_GONE,
+        *_START_ERRORS,
+    } - {ErrorCode.RECIPE_NOT_FOUND}  # A sent recipe always has a local copy: copies are kept.
+    responses = documented(*sorted(codes))
+    responses[202] = _start_responses()[202]
+    return responses
+
+
+@router.post(
+    "/profiles/{profile_id}/sent-recipe/brews",
+    operation_id="brewSentRecipe",
+    tags=["brews"],
+    summary="Brew the recipe waiting on the Pi, as it was sent",
+    description="Only from the Pi's own touchscreen. The same as `POST /profiles/{profile_id}"
+    "/brews`, for the version that was sent, even if the recipe changed since. One that was "
+    "brewed, cancelled, replaced or is out of time is refused with `sent_recipe_gone`. A brew "
+    "that didn't start leaves it waiting.",
+    status_code=202,
+    responses=_sent_brew_responses(),
+    dependencies=PI_ONLY,
+)
+async def brew_sent_recipe(  # noqa: PLR0913, PLR0917 - each part of the request
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: SentRecipeBrew,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the client makes up for this brew, such as a UUID. Send "
+            "the same key when retrying the same request.",
+        ),
+    ],
+) -> BrewRequest:
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.brew_sent_recipe(
+        profile_id, body.sent_id, idempotency_key, source=source, ready=ready
+    )
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
 def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:
     codes = {
         ErrorCode.NOT_OVER_TAILSCALE,
@@ -1972,13 +2107,6 @@ async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a sepa
     return BrewRequest.from_core(started.view)
 
 
-_DIAL_IN_ERRORS = (
-    ErrorCode.NOT_OVER_TAILSCALE,
-    ErrorCode.PHONE_NOT_SIGNED_IN,
-    ErrorCode.INVALID_REQUEST,
-)
-
-
 @router.get(
     "/phone/dial-in",
     operation_id="getDialIn",
@@ -1986,7 +2114,7 @@ _DIAL_IN_ERRORS = (
     summary="Where this person's dial-in stands",
     description="Over the tailnet only. The cups so far, what to brew next, and the best cup "
     "once all three are rated (#93).",
-    responses=documented(*_DIAL_IN_ERRORS),
+    responses=documented(*_PHONE_READ_ERRORS),
     dependencies=OVER_TAILNET,
 )
 def get_dial_in(hub: HubDep, secret: PhoneSecret = None) -> DialInState:
@@ -2001,7 +2129,7 @@ def get_dial_in(hub: HubDep, secret: PhoneSecret = None) -> DialInState:
     description="Over the tailnet only. The first cup is the recipe as saved; the others "
     "change only its grind. It takes the place of a dial-in still open. Nothing is brewed.",
     responses=documented(
-        *_DIAL_IN_ERRORS,
+        *_PHONE_READ_ERRORS,
         ErrorCode.INVALID_ACTIVITY_SOURCE,
         ErrorCode.RECIPE_NOT_FOUND,
         ErrorCode.RECIPE_NOT_BREWABLE,
@@ -2024,7 +2152,7 @@ def start_dial_in(
     summary="Stop the dial-in and save nothing",
     description="Over the tailnet only. The cups stay in history. It doesn't stop a brew.",
     responses=documented(
-        *_DIAL_IN_ERRORS, ErrorCode.INVALID_ACTIVITY_SOURCE, ErrorCode.DIAL_IN_NOT_NOW
+        *_PHONE_READ_ERRORS, ErrorCode.INVALID_ACTIVITY_SOURCE, ErrorCode.DIAL_IN_NOT_NOW
     ),
     dependencies=OVER_TAILNET,
 )
@@ -2044,7 +2172,7 @@ def stop_dial_in(hub: HubDep, source: SourceDep, secret: PhoneSecret = None) -> 
     "xBloom account, as every recipe made in Finjan.",
     status_code=201,
     responses=documented(
-        *_DIAL_IN_ERRORS,
+        *_PHONE_READ_ERRORS,
         ErrorCode.INVALID_ACTIVITY_SOURCE,
         ErrorCode.DIAL_IN_NOT_NOW,
         ErrorCode.RECIPE_OUTSIDE_LIMITS,
