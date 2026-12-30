@@ -704,6 +704,70 @@ test("a queued brew asks the ready check again when its turn comes", async () =>
   }
 });
 
+test("after a lost ready answer, Brew retries only once a poll confirms the same turn", async () => {
+  const asking = { ...WAITING, status: "running", position: 0, ready_check_answer_by: "2026-12-27T08:05:00Z" };
+  let answerAttempts = 0;
+  let reads = 0;
+  let resolveOldRead;
+  const fake = hub(
+    async () => jsonAnswer(202, WAITING),
+    async () => {
+      answerAttempts += 1;
+      if (answerAttempts === 1) throw new TypeError("network down");
+      return jsonAnswer(200, { ...FINISHED, request_id: 7 });
+    },
+    async () => {
+      reads += 1;
+      if (reads === 2) return new Promise((resolve) => { resolveOldRead = resolve; });
+      return jsonAnswer(200, asking);
+    },
+  );
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Brother");
+  const { timers, restore } = holdTimers();
+  try {
+    recipeButton(page, "Brother's V60").tap();
+    tickAll(page);
+    $("brew").tap();
+    await settle();
+    await timers.at(-1)();
+    tickAll(page, "turn-ready");
+
+    // A read issued before the submission cannot tell us whether the hub accepted it.
+    const oldRead = timers.at(-1)();
+    $("turn-brew").tap();
+    await settle();
+    const recheck = timers.at(-1);
+    resolveOldRead(jsonAnswer(200, asking));
+    await oldRead;
+    assert.equal($("turn-brew").disabled, true);
+    assert.equal($("turn-skip").disabled, true);
+    assert.equal($("turn-ready-cup").disabled, true);
+    $("turn-skip").tap();
+    assert.equal(answerAttempts, 1);
+
+    await recheck();
+    assert.equal($("turn-brew").disabled, false);
+    assert.equal($("turn-skip").disabled, false);
+    assert.equal($("turn-ready-cup").disabled, false);
+    assert.equal($("turn-note").hidden, true);
+    assert.equal(answerAttempts, 1);
+
+    $("turn-brew").tap();
+    await settle();
+    assert.equal($("result-title").textContent, "Finished");
+    const sent = posts(fake);
+    assert.equal(sent.length, 3);
+    for (const retry of sent.slice(1)) {
+      assert.equal(retry.url, "/api/v1/queue/7/ready");
+      assert.deepEqual(JSON.parse(retry.body), ALL_IN_PLACE);
+    }
+  } finally {
+    restore();
+  }
+});
+
 test("cancelling a waiting brew cancels it for the person who tapped", async () => {
   const cancels = [];
   const fake = hub(
