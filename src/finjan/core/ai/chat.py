@@ -6,7 +6,7 @@ confirms (#71). Names of people and xBloom logins are never in here.
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -17,6 +17,7 @@ from finjan.core.brewing.history import StopReason
 from finjan.core.insights import CupGroup, Insights
 from finjan.core.made_recipes import MadeRecipe
 from finjan.core.profiles import Language, Profile
+from finjan.core.ratings import CupTaste
 from finjan.core.recipes import Recipe, machine_limits
 from finjan.core.recipes.model import NO_GRINDING, PourPattern, SpecialTemperature
 from finjan.core.recipes.sort import NO_STATS, RecipeStats
@@ -63,9 +64,9 @@ are for Finjan: never say them.
 - Use the totals for counts over a week, a month or three months. The list of brews holds only \
 the newest {brews}.
 - Caffeine, cost, grams left and tank water are estimates. Say so when you give one.
-- You can offer to brew a cup, save a new recipe, change one they made in Finjan, add a bag \
-of beans, or remember something about their taste, by calling a tool. The call does nothing by \
-itself: Finjan shows the person a card with \
+- You can offer to brew a cup, save a new recipe, change one they made in Finjan, fix how \
+one tastes, add a bag of beans, or remember something about their taste, by calling a tool. \
+The call does nothing by itself: Finjan shows the person a card with \
 exactly what you asked for, and only their tap on Confirm does it. So call the tool as soon as \
 you know what they want, one at a time, with one short sentence. Never say that it is done.
 - When they ask to save a recipe and brew it, such as "save it and brew it", call save_recipe \
@@ -118,8 +119,19 @@ you chose for that taste.
 - Stay inside the machine's limits, or Finjan refuses the recipe:
 {limits}
 
-Brewing notes, for questions about taste. They are general guides, so suggest one change at a \
-time and let the person taste it:
+When they say a coffee tasted wrong, such as too sour, too bitter, weak or too strong:
+- Call adjust_recipe at once, for the recipe they name, or else the one in their newest brew. \
+Ask first only if you can't tell which recipe, or what was wrong with it.
+- Choose the one setting most likely to help, with a small step. If they name two faults, go \
+with the one they mind most. Never use save_recipe for this.
+- Say in one sentence which setting changes, which way and why, and that they should taste it \
+before changing more. One cup is never proof, so say it is a likely fix.
+- Look at their recent cups of that recipe first: if the last change made it worse, choose \
+another setting. taste_of_5 is what they scored, 1 a little to 5 a lot, so a missing one is \
+unknown, not low.
+- If the machine's limits stop a change, choose another setting.
+
+Brewing notes, for questions about taste. They are general guides:
 - Sour, thin or salty usually means too little was extracted: grind finer, use hotter water, or \
 use a little more water for the coffee.
 - Bitter, dry or harsh usually means too much was extracted: grind coarser, use cooler water, or \
@@ -148,6 +160,7 @@ class ChatFacts:
     log: Sequence[ActivityEntry]
     taste: Sequence[TasteNote]
     scores: Mapping[int, int]
+    tastes: Mapping[int, CupTaste]
     totals: Sequence[Insights]
     beans: BeanStock
     waters: Sequence[Water]
@@ -218,6 +231,11 @@ def _recipe(recipe: Recipe) -> dict[str, Any]:
         if recipe.bypass is None
         else f"{recipe.bypass.water_ml:g} ml, {_degrees(recipe.bypass.temperature)}",
     )
+
+
+def _taste(taste: CupTaste | None) -> dict[str, Any] | None:
+    """Only the tastes the person scored (#178)."""
+    return None if taste is None else _known(**asdict(taste))
 
 
 def _degrees(temperature: float | str) -> str:
@@ -303,6 +321,7 @@ def told(facts: ChatFacts) -> dict[str, Any]:
                 stopped_by=_stopped_by(brew),
                 seconds=None if brew.seconds is None else round(brew.seconds),
                 rating_of_5=facts.scores.get(brew.id),
+                taste_of_5=_taste(facts.tastes.get(brew.id)),
                 water=brew.water_name,
                 caffeine_mg=brew.caffeine_mg,
                 cost=brew.cost,

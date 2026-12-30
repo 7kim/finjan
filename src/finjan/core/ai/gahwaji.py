@@ -17,18 +17,22 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
+from pydantic import TypeAdapter
+
 from finjan.core.activity import ActivitySource, Surface
 from finjan.core.ai.chat import CHAT_TIMEOUT_S, chat_instructions
 from finjan.core.ai.provider import AiCall, AiMessage, AiTool
 from finjan.core.ai.tools import (
     TOOLS,
     AddBeansInput,
+    AdjustRecipeInput,
     BrewInput,
     RememberTasteInput,
     Result,
     SaveRecipeInput,
     ToolCaller,
     check_input,
+    coached,
     one_time_change,
     run_tool,
 )
@@ -46,6 +50,7 @@ from finjan.core.hub import BrewRequestView, Hub
 from finjan.core.made_recipes import MadeRecipe, XBloomState
 from finjan.core.ready import ReadyAnswer
 from finjan.core.recipes import Recipe, RecipeSource, check_before_save
+from finjan.core.recipes.coach import Adjustment
 from finjan.core.recipes.scale import OneTimeChange
 from finjan.core.taste import TasteNoteNotFoundError
 
@@ -85,6 +90,8 @@ class Card:
     """Set when the brew has another dose and ratio for this one cup."""
     changes: MadeRecipe | None = None
     """The recipe that would be changed, as it was when the card was made."""
+    adjusts: Adjustment | None = None
+    """The one setting the coach would change in it, or in a copy of it (#92)."""
     bag: BagDraft | None = None
     note: str | None = None
     """What would be remembered."""
@@ -164,6 +171,12 @@ class Gahwaji:
     def _propose(self, profile: str, source: ActivitySource, call: AiCall) -> Card:
         """A card for what the AI asked, once the hub's own checks would take it."""
         tool, given = check_input(call.tool, call.given)
+        adjusts = None
+        if isinstance(given, AdjustRecipeInput):
+            # From here it is an ordinary save of exactly the recipe on the card, with its Undo.
+            save, adjusts = coached(self._hub, profile, given)
+            call = AiCall("save_recipe", TypeAdapter(SaveRecipeInput).dump_python(save))
+            tool, given = check_input(call.tool, call.given)
         now = self._hub.now()
         card = Card(
             id=secrets.token_urlsafe(16),
@@ -172,6 +185,7 @@ class Gahwaji:
             tool=cast("CardAction", tool.name),
             given=call.given,
             expires_at=now + CARD_LASTS,
+            adjusts=adjusts,
         )
         match given:
             case BrewInput():

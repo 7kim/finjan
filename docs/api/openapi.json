@@ -10613,6 +10613,17 @@
             "title": "Changes",
             "description": "The saved recipe this would change, by its name now; `null` otherwise."
           },
+          "adjusts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardAdjustment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one setting the recipe coach would change (#92); `null` otherwise."
+          },
           "bag": {
             "anyOf": [
               {
@@ -10640,11 +10651,38 @@
           "water_ml",
           "one_time",
           "changes",
+          "adjusts",
           "bag",
           "then_brew"
         ],
         "title": "Card",
         "description": "What Gahwaji would do. Nothing happens until its person confirms it."
+      },
+      "CardAdjustment": {
+        "properties": {
+          "setting": {
+            "type": "string",
+            "enum": [
+              "grind",
+              "temperature",
+              "ratio"
+            ],
+            "title": "Setting"
+          },
+          "by": {
+            "type": "number",
+            "title": "By",
+            "description": "Grind steps, degrees Celsius for every pour, or the N in 1:N. Below 0 is finer, cooler or less water."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "setting",
+          "by"
+        ],
+        "title": "CardAdjustment",
+        "description": "The one change a taste complaint gets. `recipe` already has it."
       },
       "CardBag": {
         "properties": {

@@ -215,6 +215,14 @@ test("a card shows everything it would save or brew, in both languages", () => {
   assert.match(cardLines(SAVE, "ar").join(" "), /الطحن 60/);
 });
 
+test("the coach's card says the one change first, in both languages", () => {
+  const first = (setting, by, lang) => cardLines({ ...SAVE, adjusts: { setting, by } }, lang)[0];
+  assert.equal(first("grind", -3), "Only the grind changes: 63 to 60, finer");
+  assert.equal(first("temperature", 2), "Only the temperature changes: 2 °C hotter");
+  assert.equal(first("ratio", 1.5), "Only the ratio changes: 1:14.5 to 1:16, more water");
+  assert.equal(first("grind", 3, "ar"), "يتغيّر الطحن فقط: من 57 إلى 60، أخشن");
+});
+
 test("a save happens only on Confirm, once, and Undo takes it back", async () => {
   const lostReply = new Error("no reply");
   const { sent, ask, tap, names, $ } = page([offered(SAVE), lostReply, done(true), done(false)]);
@@ -265,10 +273,10 @@ test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
   assert.deepEqual(names(), []);
 });
 
-test("the 8 skills show first, and those that wait for a later ticket say so", () => {
+test("the 9 skills show first, and those that wait for a later ticket say so", () => {
   const { $ } = page([]);
   const skills = $("skills").children;
-  assert.equal(skills.length, 8);
+  assert.equal(skills.length, 9);
   assert.deepEqual(
     skills.filter(({ disabled }) => disabled).map(({ textContent }) => textContent),
     ["Dial in a bean (coming)", "Schedule (coming)", "My report (coming)"],
