@@ -572,3 +572,35 @@ h3 {
 .card.over {
   border-color: var(--line);
 }
+
+/* Gahwaji's skills, and a sentence with blanks (#72). */
+.skills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.skills[hidden] {
+  display: none;
+}
+
+.sentence {
+  margin: 0;
+}
+
+.sentence input {
+  margin: 4px 2px;
+  min-height: var(--touch-target);
+  max-width: 100%;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.sentence input:focus {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}

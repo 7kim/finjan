@@ -193,10 +193,16 @@
 
       <section id="chat" class="view" hidden>
         <h2 data-i18n="surface.gahwaji">Gahwaji</h2>
-        <p id="chat-empty" class="note" data-i18n="chat.empty">Ask about your recipes, your brews or your beans, in Arabic or English. Gahwaji can also brew, save a recipe or add beans: it shows you a card first, and nothing happens until you tap Confirm.</p>
+        <p id="chat-empty" class="note" data-i18n="chat.empty">Pick a skill, or type a question in Arabic or English. Before Gahwaji brews or saves anything it shows you a card, and nothing happens until you tap Confirm.</p>
         <ul id="chat-turns" class="turns" role="log" data-i18n-label="chat.log" aria-label="Your chat with Gahwaji"></ul>
         <p id="chat-wait" class="note" role="status" aria-live="polite"></p>
         <p id="chat-message" class="message" role="alert" hidden></p>
+        <div id="skills" class="skills" role="group" data-i18n-label="skill.label" aria-label="What Gahwaji can do"></div>
+        <form id="skill-form" class="panel stack" autocomplete="off" hidden>
+          <p id="skill-sentence" class="sentence"></p>
+          <button class="button primary" type="submit" data-i18n="chat.send">Send</button>
+        </form>
+        <button id="skills-open" class="button secondary" type="button" data-i18n="skill.open" hidden>Show the skills</button>
         <form id="chat-form" class="stack">
           <label for="chat-text" class="label" data-i18n="chat.label">Your question</label>
           <textarea id="chat-text" rows="3" maxlength="2000" dir="auto"></textarea>

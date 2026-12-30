@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cardLines, showChat } from "../../src/finjan/api/iphone_app/chat.js";
+import { t } from "../../src/finjan/api/i18n/strings.js";
+import { SKILLS, cardLines, sentenceParts, showChat } from "../../src/finjan/api/iphone_app/chat.js";
 
 globalThis.document = {
   createElement: () => ({
@@ -260,4 +261,50 @@ test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
   chat.confirmed("c-2");
   chat.redraw();
   assert.deepEqual(names(), []);
+});
+
+test("the 8 skills show first, and those that wait for a later ticket say so", () => {
+  const { $ } = page([]);
+  const skills = $("skills").children;
+  assert.equal(skills.length, 8);
+  assert.deepEqual(
+    skills.filter(({ disabled }) => disabled).map(({ textContent }) => textContent),
+    ["Dial in a bean (coming)", "Schedule (coming)", "My report (coming)"],
+  );
+});
+
+test("every skill's sentence has its blanks and a hint for each, in both languages", () => {
+  for (const { id, blanks } of SKILLS.filter((one) => one.blanks)) {
+    for (const lang of ["en", "ar"]) {
+      const found = sentenceParts(id, lang).filter((_, at) => at % 2 === 1);
+      assert.deepEqual(found.sort(), [...blanks].sort());
+      for (const blank of blanks) assert.notEqual(t(lang, `skill.${id}.${blank}`), "");
+    }
+  }
+});
+
+test("a skill hides the buttons, and its filled sentence is asked", async () => {
+  const { $, sent, speak, chat, ask } = page([good("Added."), good("Hi.")]);
+  const submit = () => $("skill-form").onsubmit({ preventDefault() {} });
+  $("skills").children.find(({ textContent }) => textContent === "Add beans").onclick();
+  assert.equal($("skills").hidden, true);
+  assert.equal($("skill-form").hidden, false);
+  const blanks = () => $("skill-sentence").children.filter(({ blank }) => blank);
+  blanks()[0].value = "250";
+  await submit();
+  assert.equal(sent.length, 0); // two blanks are still empty
+  chat.redraw();
+  assert.equal(blanks()[0].value, "250");
+  blanks()[1].value = " Guji ";
+  blanks()[2].value = "20 December";
+  await submit();
+  assert.equal(sent[0].body.messages[0].text, "Add a 250 g bag of Guji, roasted on 20 December.");
+  assert.equal($("skill-form").hidden, true);
+  assert.equal($("skills").hidden, true);
+  await ask("Typing works too");
+  assert.equal(sent.length, 2);
+  speak("ar");
+  $("skills-open").onclick();
+  assert.equal($("skills").hidden, false);
+  assert.equal($("skills").children[0].textContent, "حضّر قهوتي");
 });
