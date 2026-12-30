@@ -20,6 +20,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -730,12 +731,14 @@ def test_the_warning_says_never_before_a_pass(
 
 def test_the_command_runs_the_test_by_hand(  # noqa: PLR0913, PLR0917 - fixtures
     back_up: Callable[[], None],
+    clock: Clock,
     live: Engine,
     remote: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.setattr(commands, "RestoreTester", partial(RestoreTester, now=clock))
     back_up()
     secrets = tmp_path / "config" / "secrets.toml"
     secrets.parent.mkdir(mode=0o700)
