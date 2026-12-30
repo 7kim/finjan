@@ -17,7 +17,8 @@ from finjan.core.brewing.history import StopReason
 from finjan.core.insights import CupGroup, Insights
 from finjan.core.made_recipes import MadeRecipe
 from finjan.core.profiles import Language, Profile
-from finjan.core.recipes import Recipe
+from finjan.core.recipes import Recipe, machine_limits
+from finjan.core.recipes.model import NO_GRINDING, PourPattern, SpecialTemperature
 from finjan.core.recipes.sort import NO_STATS, RecipeStats
 from finjan.core.sync import LocalRecipe
 from finjan.core.tank import Tank
@@ -95,6 +96,18 @@ machine before brewing again.
 - not_ready: something in the ready check wasn't in place, or nobody answered it.
 - Don't offer to brew again until they ask.
 
+When someone describes how a coffee should taste, or asks for a new recipe:
+- Make the recipe yourself with the brewing notes below and call save_recipe. Ask a question \
+first only if you can't tell what they want to drink.
+- Start from their best rated recipe for the same dripper if they have one, or else from 15 g at \
+1:16, medium grind, water at 92 C and a first pour of three times the coffee with a 30 s pause. \
+Use the dripper of their usual, or omni.
+- Give it a short name in their language that says how it tastes, and say in one sentence what \
+you chose for that taste.
+- If the beans they mean are listed, use their roast and rest to choose.
+- Stay inside the machine's limits, or Finjan refuses the recipe:
+{limits}
+
 Brewing notes, for questions about taste. They are general guides, so suggest one change at a \
 time and let the person taste it:
 - Sour, thin or salty usually means too little was extracted: grind finer, use hotter water, or \
@@ -135,7 +148,35 @@ def chat_instructions(facts: ChatFacts) -> str:
     return _INSTRUCTIONS.format(
         language=_LANGUAGES[facts.profile.language],
         brews=BREWS_TOLD,
+        limits=_limits(),
         data=json.dumps(told(facts), ensure_ascii=False, separators=(",", ":")),
+    )
+
+
+def _limits() -> str:
+    """The limits every recipe is checked against (#75), from the same file as the check."""
+    limits = machine_limits()
+    settings = {
+        **{f"dose_g for {dripper}": limit for dripper, limit in limits.dose.items()},
+        "ratio, the N in 1:N": limits.ratio,
+        "grind": limits.grind,
+        "grinder_speed_rpm": limits.grinder_speed,
+        "number of pours": limits.pours,
+        "water_ml of each pour": limits.pour_water,
+        "temperature": limits.temperature,
+        "flow_ml_s": limits.flow,
+        "pause_s": limits.pause,
+        "water_ml of the bypass": limits.bypass_water,
+    }
+    return "\n".join(
+        [
+            *(f"  {name}: {limit.describe()}" for name, limit in settings.items()),
+            f"  A grind of {NO_GRINDING} skips the grinder. A temperature can also be "
+            f'"{SpecialTemperature.ROOM}" or "{SpecialTemperature.BOILING}".',
+            "  The water of all the pours must add up to dose_g times ratio. The bypass isn't "
+            "part of that.",
+            f"  Only a pour with the {PourPattern.SPIRAL} pattern can shake.",
+        ]
     )
 
 
