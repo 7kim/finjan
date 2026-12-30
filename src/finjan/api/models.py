@@ -78,6 +78,7 @@ from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
 from finjan.core.sync.local import recipe_from_json
 from finjan.core.tank import TANK_ML, Tank
+from finjan.core.taste import TasteNote as CoreTasteNote
 from finjan.core.waters import Water as CoreWater
 
 
@@ -2021,8 +2022,8 @@ class Card(ApiModel):
     """What Gahwaji would do. Nothing happens until its person confirms it."""
 
     id: str
-    action: Literal["brew", "save_recipe", "add_beans"]
-    name: str = Field(description="The recipe's or the beans' name.")
+    action: Literal["brew", "save_recipe", "add_beans", "remember_taste"]
+    name: str = Field(description="The recipe's or the beans' name, or the taste note.")
     recipe_id: str | None = Field(description="The recipe to brew; `null` for the others.")
     recipe: RecipeSettings | None = Field(
         description="Everything that would be brewed or saved; `null` for beans."
@@ -2043,7 +2044,7 @@ class Card(ApiModel):
         return cls(
             id=card.id,
             action=card.tool,
-            name="" if named is None else named.name,
+            name=(card.note or "") if named is None else named.name,
             recipe_id=card.recipe_id,
             recipe=None if recipe is None else RecipeSettings.from_core(recipe),
             water_ml=None if recipe is None else recipe.water_ml,
@@ -2093,4 +2094,22 @@ class CardResult(ApiModel):
         return cls(
             brew=None if done.brew is None else BrewRequest.from_core(done.brew),
             can_undo=done.can_undo,
+        )
+
+
+class TasteNote(ApiModel):
+    """One thing Gahwaji remembers about this person's taste (#74)."""
+
+    id: int
+    note: str
+    saved_at: datetime
+
+
+class TasteNotes(ApiModel):
+    notes: list[TasteNote] = Field(description="This person's own, oldest first.")
+
+    @classmethod
+    def from_core(cls, notes: list[CoreTasteNote]) -> Self:
+        return cls(
+            notes=[TasteNote(id=n.id, note=n.note, saved_at=_utc(n.saved_at)) for n in notes]
         )

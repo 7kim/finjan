@@ -10,6 +10,7 @@ the person asks again.
 """
 
 import asyncio
+import contextlib
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from finjan.core.ai.tools import (
     TOOLS,
     AddBeansInput,
     BrewInput,
+    RememberTasteInput,
     Result,
     SaveRecipeInput,
     ToolCaller,
@@ -45,6 +47,7 @@ from finjan.core.made_recipes import MadeRecipe
 from finjan.core.ready import ReadyAnswer
 from finjan.core.recipes import Recipe, RecipeSource, check_before_save
 from finjan.core.recipes.scale import OneTimeChange
+from finjan.core.taste import TasteNoteNotFoundError
 
 CARD_LASTS = timedelta(minutes=15)
 """How long a card can be confirmed, and then undone."""
@@ -59,7 +62,7 @@ OFFERED = tuple(
 """The chat already tells the AI all that the reading tools would."""
 
 
-CardAction = Literal["brew", "save_recipe", "add_beans"]
+CardAction = Literal["brew", "save_recipe", "add_beans", "remember_taste"]
 """The tools that change something."""
 
 
@@ -83,6 +86,8 @@ class Card:
     changes: MadeRecipe | None = None
     """The recipe that would be changed, as it was when the card was made."""
     bag: BagDraft | None = None
+    note: str | None = None
+    """What would be remembered."""
     key: str | None = None
     """The one Confirm this card took. Another one is refused."""
     result: Result | None = None
@@ -177,6 +182,8 @@ class Gahwaji:
                     card.changes = self._hub.made_recipe(profile, given.made_id)
             case AddBeansInput():
                 card.bag = check_draft(given.bag, now.date())
+            case RememberTasteInput():
+                card.note = self._hub.check_taste_note(profile, given.note)
             case _:
                 raise ToolInputInvalidError([FieldProblem("tool", "it is told this already")])
         self._cards = {kept.id: kept for kept in self._cards.values() if kept.expires_at > now}
@@ -244,6 +251,9 @@ class Gahwaji:
             raise CardClosedError
         if card.tool == "add_beans":
             self._hub.undo_bean_bag(card.result["bag_id"], card.profile, source=source)
+        elif card.tool == "remember_taste":
+            with contextlib.suppress(TasteNoteNotFoundError):  # deleted from the list already
+                self._hub.delete_taste_note(card.profile, card.result["note_id"], source=source)
         elif card.changes is None:
             self._hub.undo_made_recipe(card.profile, card.result["made_id"], source=source)
         else:

@@ -94,6 +94,7 @@ from finjan.core.sync import (
     SyncRun,
     SyncTrigger,
 )
+from finjan.core.taste import TasteNoteInvalidError, TasteNoteNotFoundError
 from finjan.core.waters import WaterInvalidError, WaterNotFoundError
 from finjan.driver.firmware import TESTED_FIRMWARE
 from finjan.driver.simulator import SimulatedDriver
@@ -183,6 +184,8 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (GuestMenuFullError(6), ErrorCode.GUEST_MENU_FULL, 409),
     (OwnerOnlyError(), ErrorCode.OWNER_ONLY, 403),
     (OwnerSetupInvalidError("Not saved."), ErrorCode.OWNER_SETUP_INVALID, 422),
+    (TasteNoteNotFoundError(7), ErrorCode.TASTE_NOTE_NOT_FOUND, 404),
+    (TasteNoteInvalidError("is empty"), ErrorCode.TASTE_NOTE_INVALID, 422),
     (ConfirmNeededError(), ErrorCode.CONFIRM_NEEDED, 403),
     (CardClosedError(), ErrorCode.CARD_CLOSED, 409),
     (UndoTooLateError(), ErrorCode.UNDO_TOO_LATE, 409),

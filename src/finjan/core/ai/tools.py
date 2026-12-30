@@ -91,6 +91,13 @@ class AddBeansInput(_Input):
     bag: BagDraft
 
 
+@dataclass(frozen=True)
+class RememberTasteInput(_Input):
+    note: str
+    """One short fact about how this person likes their coffee, in their own language, such as
+    "Likes light, fruity coffee". Only taste: nothing about health, names or anyone else."""
+
+
 Result = dict[str, Any]
 
 
@@ -183,6 +190,11 @@ async def _add_beans(hub: Hub, caller: ToolCaller, given: AddBeansInput) -> Resu
     return {"bag_id": bag.id, "name": bag.name, "in_use": bag.in_use}
 
 
+async def _remember_taste(hub: Hub, caller: ToolCaller, given: RememberTasteInput) -> Result:
+    saved = hub.add_taste_note(caller.profile, given.note, source=caller.source)
+    return {"note_id": saved.id, "note": saved.note}
+
+
 _ALL: tuple[Tool[Any], ...] = (
     Tool(
         "read_recipes",
@@ -232,6 +244,14 @@ _ALL: tuple[Tool[Any], ...] = (
         "Add a new bag of beans to the household's shared stock.",
         AddBeansInput,
         _add_beans,
+        changes=True,
+    ),
+    Tool(
+        "remember_taste",
+        "Remember one lasting thing about this person's own taste in coffee, for their later "
+        "chats. Only they can see it or delete it.",
+        RememberTasteInput,
+        _remember_taste,
         changes=True,
     ),
 )

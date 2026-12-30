@@ -71,6 +71,7 @@ export function cardLines(card, lang = "en") {
       from !== null && t(lang, "card.rest", { from, to: card.bag.rest_to_days }),
     ].filter(Boolean);
   }
+  if (!card.recipe) return []; // a taste note is all in the card's name
   const { recipe } = card;
   return [
     t(lang, `dripper.${recipe.dripper}`),
@@ -99,7 +100,7 @@ function cardNote({ card, fate }) {
 }
 
 /** The chat. ``call``, ``$`` and ``lang`` as in beans.js; ``problem`` shows a lost sign-in. */
-export function showChat({ call, $, lang, problem, onBrew = () => {} }) {
+export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = () => {} }) {
   let owner = null; // whose conversation this is
   let turns = [];
   let waiting = false;
@@ -196,12 +197,20 @@ export function showChat({ call, $, lang, problem, onBrew = () => {} }) {
       body: {},
       headers: { "Idempotency-Key": turn.key },
     });
-    if (answer) settle(turn, "confirmed", answer.data.can_undo);
-    return undefined;
+    if (!answer) return undefined;
+    settle(turn, "confirmed", answer.data.can_undo);
+    return saved(turn);
   }
 
   async function undo(turn) {
-    if (await act(`/phone/cards/${turn.card.id}/undo`, {})) settle(turn, "undone");
+    if (!(await act(`/phone/cards/${turn.card.id}/undo`, {}))) return;
+    settle(turn, "undone");
+    saved(turn);
+  }
+
+  /** The list of what Gahwaji remembers is read again when a card changed it (#74). */
+  function saved({ card }) {
+    if (card.action === "remember_taste") onSaved();
   }
 
   function pick(id) {
