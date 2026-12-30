@@ -10,7 +10,7 @@ The export is two files and nothing else:
   restore test (#49) can check what it got.
 
 No code, settings or secrets go in: the secrets live in their own file, never
-in the database (decision 0007).
+in the database (decision 0007). Phone sign-in codes are left out (#142).
 """
 
 import hashlib
@@ -54,6 +54,8 @@ def export_database(engine: Engine, *, at: datetime) -> Export:
         snapshot = sqlite3.connect(":memory:")
         try:
             source.backup(snapshot)
+            # A 6-digit code can be worked out from its hash, and is no use in a restore (#142).
+            snapshot.execute("DELETE FROM phone_sign_in_codes")
             sql = "\n".join(snapshot.iterdump()) + "\n"
             tables = row_counts(snapshot)
         finally:

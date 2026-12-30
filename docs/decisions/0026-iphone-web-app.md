@@ -13,7 +13,7 @@
   - On the Pi, the new **Phones** page (`/phones`, linked from the touchscreen's top bar) has a "Sign in Hakim's phone" and a "Sign in Brother's phone" button. A tap shows a 6-digit code, once, large.
   - The app, opened from the Home Screen, asks for the code the first time. The number pad opens for it.
   - The hub then gives the phone a long random secret, kept in an HttpOnly cookie, `finjan_phone`, and keeps only its SHA-256. `GET /api/v1/phone` answers with the phone and its profile, so the app opens on "Hello, Hakim" and never shows a profile picker.
-  - A code works once, for 10 minutes, and stops working after 5 wrong tries. Making a new code ends any code still open, so there is only ever one code to guess. The database keeps only hashes of codes too, so the daily backup (#48) holds nothing that signs a phone in.
+  - A code works once, for 10 minutes, and stops working after 5 wrong tries. Making a new code ends any code still open, so there is only ever one code to guess. The database keeps only hashes of codes too. A 6-digit code can be worked out from its hash, so the daily backup (#48) leaves the codes out and holds nothing that signs a phone in (#142).
   - The guest has no phone of its own (`profile_keeps_nothing`): guest mode is on the Pi (Q-03, #23).
   - The cookie lasts 400 days, the longest a browser keeps one, and each time the app opens the hub sets it again, so a phone in daily use stays signed in.
 - **Signing out and replacing a phone** (asked by #25):
