@@ -186,6 +186,7 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
     # "/queue/" is followed by the id of the phone's own brew request (#34).
     # "/phone/setup" is the owner's Setup page; the hub refuses anyone else (#192).
     # "/phone/brews" is a recipe changed for one cup (#171); the usual names none.
+    # "/phone/cards/" is followed by the id of the card a person confirms (#71).
     # "/queue" alone is the busy state: who is brewing and each place (#33).
     assert called == {
         "/phone",
@@ -193,6 +194,7 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
         "/phone/setup",
         "/phone/setup/",
         "/machine",
+        "/phone/cards/",
         "/profiles/",
         "/queue",
         "/queue/",
@@ -345,4 +347,7 @@ def test_the_brew_names_no_profile() -> None:
         "body: once ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },"
         in script
     )
-    assert script.count("recipe_id") == 1
+    # A card's brew names only the card: what it brews is the hub's own copy (#71).
+    assert "body: { ready }," in script
+    assert script.count("recipe_id") == 2
+    assert "recipe: { id: card.recipe_id," in script

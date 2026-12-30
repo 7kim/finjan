@@ -45,7 +45,7 @@ def caller(
     key: str = "one",
     ready: ReadyAnswer | None = READY,
 ) -> ToolCaller:
-    return ToolCaller(profile, source, key, ready)
+    return ToolCaller(profile, source, key, ready, confirmed=True)
 
 
 def use(seeded: SeededHub, name: str, given: dict[str, Any], who: ToolCaller) -> dict[str, Any]:

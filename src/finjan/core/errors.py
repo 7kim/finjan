@@ -134,6 +134,12 @@ class ErrorCode(StrEnum):
     """Only the owner, Hakim, may do this, such as picking the guest menu (#38)."""
     OWNER_SETUP_INVALID = "owner_setup_invalid"
     """The name or xBloom login typed in Owner Setup couldn't be saved (#192)."""
+    CONFIRM_NEEDED = "confirm_needed"
+    """An AI asked for a change that no person confirmed (#71, FR-40)."""
+    CARD_CLOSED = "card_closed"
+    """That card can't be confirmed or undone any more (#71)."""
+    UNDO_TOO_LATE = "undo_too_late"
+    """What a card saved was used, changed or written to xBloom since (#71)."""
     AI_NOT_CONNECTED = "ai_not_connected"
     """No AI has a key saved, so there is none to chat with (#69)."""
     AI_KEY_REFUSED = "ai_key_refused"
@@ -594,6 +600,35 @@ class AiNotConnectedError(CoreError):
 
     def __init__(self) -> None:
         super().__init__("No AI is connected yet. The owner can save a key in Setup.")
+
+
+class ConfirmNeededError(CoreError):
+    """An AI asked for a change that no person confirmed (#71, FR-40). Nothing happened."""
+
+    code = ErrorCode.CONFIRM_NEEDED
+
+    def __init__(self) -> None:
+        super().__init__("A person has to confirm this first. Nothing happened.")
+
+
+class CardClosedError(CoreError):
+    """The card is too old, already used, or about a recipe that changed since (#71)."""
+
+    code = ErrorCode.CARD_CLOSED
+
+    def __init__(self) -> None:
+        super().__init__("This card can't be used any more. Ask Gahwaji again.")
+
+
+class UndoTooLateError(CoreError):
+    """What a card saved was used, changed or written to xBloom since (#71). It stays."""
+
+    code = ErrorCode.UNDO_TOO_LATE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "It's too late to undo this: it was used, changed or written to xBloom since."
+        )
 
 
 class ToolInputInvalidError(CoreError, ValueError):

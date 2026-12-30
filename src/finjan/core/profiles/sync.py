@@ -93,6 +93,11 @@ class ProfileSyncs:
             self._syncers[key] = found
         return found
 
+    def busy(self, profile: str) -> bool:
+        """True while this profile's recipes are being written or read."""
+        lock = self._profile_locks.get(profile)
+        return lock is not None and lock.locked()
+
     async def sync_now(self, profile: str = HAKIM) -> SyncResult:
         """Sync one profile's recipes now, for a person who asked. A failure is returned.
 

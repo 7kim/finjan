@@ -35,6 +35,7 @@ from finjan.core.beans.store import (
     set_low_level,
     set_rest,
     take_dose,
+    undo_new_bag,
 )
 
 __all__ = [
@@ -60,4 +61,5 @@ __all__ = [
     "set_low_level",
     "set_rest",
     "take_dose",
+    "undo_new_bag",
 ]

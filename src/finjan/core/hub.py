@@ -59,7 +59,7 @@ surface and the AI are never guessed.
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, NoReturn, Protocol
@@ -73,14 +73,15 @@ from finjan.core.activity import (
     ActivityAction,
     ActivityEntry,
     ActivitySource,
+    AiName,
     NewEntry,
     Surface,
     list_activity,
     note_brew,
     record_activity,
 )
-from finjan.core.ai import AiConnection, AiConnections, AiMessage, ConnectableAi
-from finjan.core.ai.chat import BREWS_TOLD, CHAT_TIMEOUT_S, ChatFacts, chat_instructions
+from finjan.core.ai import AiConnection, AiConnections, AiProvider, ConnectableAi
+from finjan.core.ai.chat import BREWS_TOLD, ChatFacts
 from finjan.core.backup import (
     BackupRunner,
     BackupStatus,
@@ -102,6 +103,7 @@ from finjan.core.beans import (
     set_decaf,
     set_low_level,
     set_rest,
+    undo_new_bag,
 )
 from finjan.core.brewing import (
     Brewer,
@@ -134,9 +136,9 @@ from finjan.core.care import (
 from finjan.core.decaf import DecafAdvice, decaf_advice
 from finjan.core.errors import (
     AiNotConnectedError,
-    AiUnavailableError,
     BrewNotFoundError,
     BrewNotStartedError,
+    ConfirmNeededError,
     CoreError,
     ErrorCode,
     IdempotencyKeyReusedError,
@@ -152,6 +154,7 @@ from finjan.core.errors import (
     SharedRecipeUnreadableError,
     SignInCodeWrongError,
     SyncFailedError,
+    UndoTooLateError,
 )
 from finjan.core.guest import (
     add_to_guest_menu,
@@ -179,6 +182,7 @@ from finjan.core.made_recipes import (
     list_versions,
     make_recipe,
     restore_version,
+    undo_new,
 )
 from finjan.core.phones import (
     Phone,
@@ -609,8 +613,12 @@ class Hub:
         source: ActivitySource,
         ready: ReadyAnswer | None = None,
         change: OneTimeChange | None = None,
+        confirmed: bool = False,
     ) -> StartedBrewRequest:
         """Ask for a brew of a synced recipe, once for each idempotency key.
+
+        ``confirmed`` says a person confirmed this brew on a card (#71). A brew that comes
+        through an AI is refused without it, and there is no setting to skip that (FR-40).
 
         ``ready`` is a person's ready check answer (#28): beans, filter, water
         and cup in place, or an override for this one brew. It counts when the
@@ -637,6 +645,7 @@ class Hub:
                 with the code for why. A retry with the key gets the same error.
             NoMachineError: The hub has no machine to brew on.
             ReadyCheckNeedsAPersonError: ``ready`` wasn't a person's to give.
+            ConfirmNeededError: An AI asked, and no person confirmed it.
         """
         require_profile(self._engine, profile)
         with self._logged(
@@ -645,6 +654,8 @@ class Hub:
             queue = self._brewing()
             if ready is not None:
                 accept_answer(ready, source)
+            if source.ai is not None and not confirmed:
+                raise ConfirmNeededError
             now = self._clock()
             kept = find_key(self._engine, profile, key, now)
             if kept is not None:
@@ -1239,6 +1250,29 @@ class Hub:
             logged.detail = _made_detail(made)
             return made
 
+    def undo_made_recipe(self, profile_id: str, recipe_id: int, *, source: ActivitySource) -> None:
+        """Take back a recipe only just made, while it is only in Finjan (#71).
+
+        Raises the recipe's not found, or ``UndoTooLateError`` once it was changed, was
+        written to xBloom, or is being written now.
+        """
+        with self._logged(
+            ActivityAction.RECIPE_UNDONE, source, profile_id, _Logged(detail=f"#{recipe_id}")
+        ) as logged:
+            if isinstance(self._sync, ProfileSyncs) and self._sync.busy(profile_id):
+                raise UndoTooLateError
+            logged.detail = f"#{recipe_id} {undo_new(self._engine, profile_id, recipe_id)}"
+
+    def undo_bean_bag(self, bag_id: int, profile_id: str, *, source: ActivitySource) -> None:
+        """Take back a bag only just added, before a brew used it (#71).
+
+        Raises the bag's not found, or ``UndoTooLateError``.
+        """
+        with self._logged(
+            ActivityAction.BEAN_BAG_UNDONE, source, profile_id, _Logged(detail=f"#{bag_id}")
+        ) as logged:
+            logged.detail = f"#{bag_id} {undo_new_bag(self._engine, bag_id)}"
+
     def change_recipe(
         self, profile_id: str, recipe_id: int, recipe: Recipe, *, source: ActivitySource
     ) -> MadeRecipe:
@@ -1544,26 +1578,17 @@ class Hub:
             raise OwnerSetupInvalidError("This hub can't save AI keys.")
         return self._ai
 
-    async def chat(self, secret: str | None, messages: Sequence[AiMessage]) -> str:
-        """Gahwaji's answer to the person this phone belongs to (#69, FR-37).
-
-        The AI in use is told this person's own data and what the household shares, and is
-        given nothing to act with. Finjan keeps none of the conversation.
-
-        Raises:
-            AiNotConnectedError: No AI has a key saved.
-            AiKeyRefusedError, AiLimitReachedError, AiUnavailableError: The AI didn't answer.
-        """
-        _, profile = self.this_phone(secret)
+    def ai_in_use(self) -> tuple[AiName, AiProvider]:
+        """The AI that answers, ready to ask. Raises ``AiNotConnectedError`` with none."""
+        ai = None if self._ai is None else self._ai.in_use()
         provider = None if self._ai is None else self._ai.provider()
-        if provider is None:
+        if ai is None or provider is None:
             raise AiNotConnectedError
-        facts = self.chat_facts(profile.id)
-        try:
-            async with asyncio.timeout(CHAT_TIMEOUT_S):
-                return await provider.reply(messages, system=chat_instructions(facts))
-        except TimeoutError:
-            raise AiUnavailableError from None
+        return ai, provider
+
+    def now(self) -> datetime:
+        """The hub's own clock."""
+        return self._clock()
 
     def chat_facts(self, profile_id: str) -> ChatFacts:
         """One person's own data and what the household shares, for an AI to answer from.

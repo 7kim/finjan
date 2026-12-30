@@ -35,6 +35,8 @@ from finjan.core.errors import (
     BrewNotFoundError,
     BrewNotRateableError,
     BrewNotStartedError,
+    CardClosedError,
+    ConfirmNeededError,
     CoreError,
     ErrorCode,
     FieldProblem,
@@ -68,6 +70,7 @@ from finjan.core.errors import (
     SignInCodeWrongError,
     SyncFailedError,
     ToolInputInvalidError,
+    UndoTooLateError,
     XBloomUnavailableError,
 )
 from finjan.core.hub import Hub
@@ -180,6 +183,9 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (GuestMenuFullError(6), ErrorCode.GUEST_MENU_FULL, 409),
     (OwnerOnlyError(), ErrorCode.OWNER_ONLY, 403),
     (OwnerSetupInvalidError("Not saved."), ErrorCode.OWNER_SETUP_INVALID, 422),
+    (ConfirmNeededError(), ErrorCode.CONFIRM_NEEDED, 403),
+    (CardClosedError(), ErrorCode.CARD_CLOSED, 409),
+    (UndoTooLateError(), ErrorCode.UNDO_TOO_LATE, 409),
     (AiNotConnectedError(), ErrorCode.AI_NOT_CONNECTED, 409),
     (
         ToolInputInvalidError([FieldProblem("recipe_id", "Field required")]),

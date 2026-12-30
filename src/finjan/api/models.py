@@ -16,6 +16,8 @@ from finjan.core.activity import ActivityAction, AiName, Surface
 from finjan.core.activity import ActivityEntry as CoreActivityEntry
 from finjan.core.ai import AiConnection as CoreAiConnection
 from finjan.core.ai import AiMessage, ConnectableAi
+from finjan.core.ai.gahwaji import Card as CoreCard
+from finjan.core.ai.gahwaji import ChatReply, Confirmed
 from finjan.core.backup import (
     BackupErrorCode,
     BackupRun,
@@ -1477,10 +1479,6 @@ class Chat(ApiModel):
         return [AiMessage(turn.role, turn.text) for turn in self.messages]
 
 
-class ChatAnswer(ApiModel):
-    text: str = Field(description="Gahwaji's answer, as plain text.")
-
-
 class UsualChoice(ApiModel):
     """The recipe to make a profile's usual."""
 
@@ -2001,4 +1999,98 @@ class RestoreTestState(ApiModel):
             failing=status.failing,
             last_ok_at=None if status.last_ok_at is None else _utc(status.last_ok_at),
             runs=[RestoreRunSummary.from_core(run) for run in status.runs],
+        )
+
+
+# --- Gahwaji's cards (#71) --------------------------------------------------------
+
+
+class CardBag(ApiModel):
+    """The bag a card would add."""
+
+    name: str
+    weight_g: float
+    origin: str | None
+    roast_date: date | None
+    price: float | None
+    rest_from_days: int | None
+    rest_to_days: int | None
+
+
+class Card(ApiModel):
+    """What Gahwaji would do. Nothing happens until its person confirms it."""
+
+    id: str
+    action: Literal["brew", "save_recipe", "add_beans"]
+    name: str = Field(description="The recipe's or the beans' name.")
+    recipe_id: str | None = Field(description="The recipe to brew; `null` for the others.")
+    recipe: RecipeSettings | None = Field(
+        description="Everything that would be brewed or saved; `null` for beans."
+    )
+    water_ml: float | None = Field(description="All the water a cup of `recipe` takes.")
+    one_time: OneTimeChange | None = Field(
+        description="Set when the brew has another dose and ratio, for this one cup only."
+    )
+    changes: str | None = Field(
+        description="The saved recipe this would change, by its name now; `null` otherwise."
+    )
+    bag: CardBag | None
+
+    @classmethod
+    def from_core(cls, card: CoreCard) -> Self:
+        recipe, bag = card.recipe, card.bag
+        named = recipe or bag
+        return cls(
+            id=card.id,
+            action=card.tool,
+            name="" if named is None else named.name,
+            recipe_id=card.recipe_id,
+            recipe=None if recipe is None else RecipeSettings.from_core(recipe),
+            water_ml=None if recipe is None else recipe.water_ml,
+            one_time=None
+            if card.change is None
+            else OneTimeChange(dose_g=card.change.dose_g, ratio=card.change.ratio),
+            changes=None if card.changes is None else card.changes.recipe.name,
+            bag=None
+            if bag is None
+            else CardBag(
+                name=bag.name,
+                weight_g=bag.weight_g,
+                origin=bag.origin,
+                roast_date=bag.roast_date,
+                price=bag.price,
+                rest_from_days=bag.rest_from_days,
+                rest_to_days=bag.rest_to_days,
+            ),
+        )
+
+
+class ChatAnswer(ApiModel):
+    text: str = Field(description="Gahwaji's answer, as plain text. Can be empty with a card.")
+    card: Card | None = Field(description="What it would do, for the person to confirm.")
+
+    @classmethod
+    def from_core(cls, reply: ChatReply) -> Self:
+        return cls(text=reply.text, card=None if reply.card is None else Card.from_core(reply.card))
+
+
+class CardConfirm(ApiModel):
+    """The person's tap on Confirm."""
+
+    ready: ReadyAnswer | None = Field(
+        default=None, description="For a brew: what the person says is in place."
+    )
+
+
+class CardResult(ApiModel):
+    """What became of a card."""
+
+    brew: BrewRequest | None = Field(description="The brew it asked for; `null` for the others.")
+    can_undo: bool
+
+    @classmethod
+    def from_core(cls, done: Confirmed) -> Self:
+        return cls(
+            brew=None if done.brew is None else BrewRequest.from_core(done.brew),
+            can_undo=done.can_undo,
         )

@@ -458,12 +458,14 @@ function openCheck({ turn }) {
   };
   state.redraw();
   $("check-recipe").textContent = brewingName();
-  $("check-change").textContent = state.once ? changeLine(state.once.change, state.lang) : "";
-  $("check-change").hidden = !state.once;
+  $("check-change").textContent = state.once?.change ? changeLine(state.once.change, state.lang) : "";
+  $("check-change").hidden = !state.once?.change;
   $("check-brew").disabled = true;
   $("check-skip").disabled = false;
   // A queued brew's turn has a time to answer by: leaving would let it run out.
   $("check-back").hidden = turn;
+  // A brew Gahwaji offered can't skip the check: the hub refuses it (#71).
+  $("check-skip").hidden = !turn && state.once?.card !== undefined;
   $("check-note").hidden = true;
   show("check");
   offerBag();
@@ -559,6 +561,17 @@ async function sendBrew() {
   try {
     const { ready } = state.brew;
     const once = state.once;
+    if (once?.card) {
+      const answer = await call(`/phone/cards/${once.card}/confirm`, {
+        method: "POST",
+        body: { ready },
+        headers: { "Idempotency-Key": state.brew.key },
+        timeoutMs: START_TIMEOUT_MS,
+      });
+      if (!answer.ok) return brewError(answer);
+      chat.confirmed(once.card);
+      return followRequest(answer.data.brew);
+    }
     const answer = await call(once ? "/phone/brews" : "/phone/usual/brews", {
       method: "POST",
       body: once ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },
@@ -650,7 +663,21 @@ function setupOptions(selected) {
 }
 
 // Kept while the app is open, so going home and back doesn't lose the conversation (#69).
-const chat = showChat({ call, $, lang: () => state.lang, problem });
+const chat = showChat({
+  call,
+  $,
+  lang: () => state.lang,
+  problem,
+  // Confirm on a brew's card goes through the same ready check as every brew (#71).
+  onBrew(card) {
+    state.once = {
+      recipe: { id: card.recipe_id, name: card.name, water_ml: card.water_ml },
+      change: card.one_time,
+      card: card.id,
+    };
+    openCheck({ turn: false });
+  },
+});
 
 function openChat() {
   if (!state.phone) return;
@@ -788,7 +815,11 @@ for (const item of READY_ITEMS) {
 }
 $("check-brew").addEventListener("click", () => tapCheck(false));
 $("check-skip").addEventListener("click", () => tapCheck(true));
-$("check-back").addEventListener("click", start);
+$("check-back").addEventListener("click", () => {
+  if (!state.once?.card) return start();
+  state.once = null;
+  return openChat();
+});
 $("adjust-back").addEventListener("click", start);
 // The same key again: the hub gives back the first request, never a second brew.
 $("brew-retry").addEventListener("click", sendBrew);

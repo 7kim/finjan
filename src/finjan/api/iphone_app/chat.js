@@ -1,27 +1,191 @@
 // The chat with Gahwaji (#69). The conversation lives only in this page: the hub keeps none
 // of it, so each question goes with the turns before it. "New chat" and closing Finjan forget it.
+//
+// What Gahwaji would do comes as a card (#71). Only a tap on Confirm does it, and the hub does
+// what its own copy of the card says.
 
-import { t } from "../i18n/strings.js";
+import { changeLine, formatGrams, formatMl, formatNumber, plainDay, t } from "../i18n/strings.js";
+import { newIdempotencyKey } from "./logic.js";
 
 const ANSWER_MS = 70000; // the hub gives up on a slow AI before this
 const MOST_TURNS = 21; // the hub takes no more, and the first is always the person's
-const MOST_TEXT = 20000;
+const MOST_TEXT = 19000; // the hub takes 20,000, and a card's note goes with it
 const PROBLEMS = {
   ai_not_connected: "hub.ai_not_connected",
   ai_key_refused: "chat.key_refused",
   ai_limit_reached: "chat.limit_reached",
   ai_unavailable: "hub.ai_unavailable",
+  card_closed: "hub.card_closed",
+  undo_too_late: "hub.undo_too_late",
 };
 
+function temperature(value, lang) {
+  if (typeof value === "number") return t(lang, "unit.celsius", { value: formatNumber(value) });
+  return t(lang, value === "boiling point" ? "editor.temp_boiling" : "editor.temp_room");
+}
+
+function pourLine(pour, number, lang) {
+  const line = t(lang, "card.pour", {
+    number,
+    ml: formatMl(pour.water_ml, lang),
+    temperature: temperature(pour.temperature, lang),
+    pattern: t(lang, `pattern.${pour.pattern}`),
+    flow: formatNumber(pour.flow_ml_s),
+  });
+  return [
+    line,
+    pour.agitate_before && t(lang, "card.shake_before"),
+    pour.agitate_after && t(lang, "card.shake_after"),
+    pour.pause_s > 0 && t(lang, "card.pause", { seconds: pour.pause_s }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Everything a card would brew or save, in words: what the person says yes to. */
+export function cardLines(card, lang = "en") {
+  if (card.bag) {
+    const { weight_g: weight, origin, roast_date: roasted, price, rest_from_days: from } = card.bag;
+    return [
+      formatGrams(weight, lang),
+      origin && t(lang, "card.origin", { origin }),
+      roasted && t(lang, "beans.roasted", { date: plainDay(roasted, lang) }),
+      price !== null && t(lang, "card.price", { price }),
+      from !== null && t(lang, "card.rest", { from, to: card.bag.rest_to_days }),
+    ].filter(Boolean);
+  }
+  const { recipe } = card;
+  return [
+    t(lang, `dripper.${recipe.dripper}`),
+    card.one_time
+      ? changeLine(card.one_time, lang)
+      : t(lang, "card.ratio", {
+          grams: formatGrams(recipe.dose_g, lang),
+          ratio: formatNumber(recipe.ratio),
+        }),
+    recipe.grind === 0
+      ? t(lang, "card.no_grind")
+      : t(lang, "card.grind", { grind: recipe.grind, rpm: recipe.grinder_speed_rpm }),
+    ...recipe.pours.map((pour, at) => pourLine(pour, at + 1, lang)),
+    recipe.bypass &&
+      t(lang, "card.bypass", {
+        ml: formatMl(recipe.bypass.water_ml, lang),
+        temperature: temperature(recipe.bypass.temperature, lang),
+      }),
+    t(lang, "card.water", { ml: formatMl(card.water_ml, lang) }),
+  ].filter(Boolean);
+}
+
+/** What Gahwaji is told became of its card. It is never shown, so it stays in English. */
+function cardNote({ card, fate }) {
+  return `[Finjan card: ${card.action} "${card.name}", ${fate}]`;
+}
+
 /** The chat. ``call``, ``$`` and ``lang`` as in beans.js; ``problem`` shows a lost sign-in. */
-export function showChat({ call, $, lang, problem }) {
+export function showChat({ call, $, lang, problem, onBrew = () => {} }) {
   let owner = null; // whose conversation this is
   let turns = [];
   let waiting = false;
   let note = null;
 
+  function button(key, kind, tap) {
+    const made = document.createElement("button");
+    made.type = "button";
+    made.className = `button ${kind}`;
+    made.textContent = t(lang(), key);
+    made.disabled = Boolean(waiting);
+    made.onclick = tap;
+    return made;
+  }
+
+  // ``fate``: waiting, confirmed, stopped or undone. Only the person's taps change it.
+  function cardBox(turn) {
+    const { card, fate } = turn;
+    const box = document.createElement("div");
+    box.className = fate === "waiting" ? "card" : "card over";
+    const what = document.createElement("strong");
+    what.dir = "auto";
+    what.textContent = card.changes
+      ? t(lang(), "card.change", { name: card.changes })
+      : t(lang(), `card.${card.action}`);
+    const name = document.createElement("span");
+    name.className = "usual-name";
+    name.dir = "auto";
+    name.textContent = card.name;
+    const lines = document.createElement("ul");
+    lines.className = "lines";
+    lines.append(
+      ...cardLines(card, lang()).map((text) => {
+        const line = document.createElement("li");
+        line.dir = "auto";
+        line.textContent = text;
+        return line;
+      }),
+    );
+    box.append(what, name, lines);
+    if (fate === "waiting") {
+      box.append(
+        button("card.confirm", "primary", () => confirm(turn)),
+        button("card.stop", "secondary", () => settle(turn, "stopped")),
+      );
+      return box;
+    }
+    const state = document.createElement("p");
+    state.className = "note";
+    const brewed = fate === "confirmed" && card.action === "brew";
+    state.textContent = t(lang(), brewed ? "card.confirmed_brew" : `card.${fate}`);
+    box.append(state);
+    if (turn.canUndo) box.append(button("card.undo", "secondary", () => undo(turn)));
+    return box;
+  }
+
+  function settle(turn, fate, canUndo = false) {
+    turn.fate = fate;
+    turn.canUndo = canUndo;
+    note = null;
+    redraw();
+  }
+
+  /** One request about a card. The answer, or null once the person was told why not. */
+  async function act(path, options) {
+    if (waiting) return null;
+    const here = owner;
+    waiting = "card.working";
+    note = null;
+    redraw();
+    let answer = null;
+    try {
+      answer = await call(path, { method: "POST", timeoutMs: ANSWER_MS, ...options });
+    } catch {
+      answer = null;
+    }
+    if (owner !== here) return null;
+    waiting = false;
+    if (answer?.ok) return answer;
+    note = PROBLEMS[answer?.data?.error?.code] ?? "chat.no_reply";
+    redraw();
+    if (answer?.status === 401 || answer?.status === 403) problem(answer.status, answer.data);
+    return null;
+  }
+
+  async function confirm(turn) {
+    if (turn.card.action === "brew") return onBrew(turn.card);
+    turn.key ??= newIdempotencyKey(); // a second try after no reply saves nothing twice
+    const answer = await act(`/phone/cards/${turn.card.id}/confirm`, {
+      body: {},
+      headers: { "Idempotency-Key": turn.key },
+    });
+    if (answer) settle(turn, "confirmed", answer.data.can_undo);
+    return undefined;
+  }
+
+  async function undo(turn) {
+    if (await act(`/phone/cards/${turn.card.id}/undo`, {})) settle(turn, "undone");
+  }
+
   function redraw() {
-    const shown = turns.map(({ role, text }) => {
+    const shown = turns.map((turn) => {
+      const { role, text } = turn;
       const item = document.createElement("li");
       item.className = `turn ${role}`;
       const who = document.createElement("span");
@@ -30,16 +194,18 @@ export function showChat({ call, $, lang, problem }) {
       const said = document.createElement("p");
       said.dir = "auto";
       said.textContent = text;
-      item.append(who, said);
+      item.append(who);
+      if (text) item.append(said);
+      if (turn.card) item.append(cardBox(turn));
       return item;
     });
     $("chat-turns").replaceChildren(...shown);
     $("chat-empty").hidden = turns.length > 0;
     $("chat-new").hidden = turns.length === 0;
-    $("chat-wait").textContent = waiting ? t(lang(), "chat.thinking") : "";
+    $("chat-wait").textContent = waiting ? t(lang(), waiting) : "";
     $("chat-message").textContent = note ? t(lang(), note) : "";
     $("chat-message").hidden = note === null;
-    for (const id of ["chat-text", "chat-send"]) $(id).disabled = waiting;
+    for (const id of ["chat-text", "chat-send"]) $(id).disabled = Boolean(waiting);
     return shown.at(-1);
   }
 
@@ -55,15 +221,20 @@ export function showChat({ call, $, lang, problem }) {
     event.preventDefault();
     const text = $("chat-text").value.trim();
     if (!text || waiting) return;
+    // A new question closes a card nobody confirmed, so an old one is never tapped by mistake.
+    for (const turn of turns) if (turn.fate === "waiting") turn.fate = "stopped";
     const asked = [...turns, { role: "user", text }];
     turns = asked;
-    waiting = true;
+    waiting = "chat.thinking";
     note = null;
     $("chat-text").value = "";
     redraw()?.scrollIntoView?.({ block: "nearest" });
     const messages = asked
       .slice(-MOST_TURNS)
-      .map((turn) => ({ role: turn.role, text: turn.text.slice(0, MOST_TEXT) }));
+      .map((turn) => ({
+        role: turn.role,
+        text: [turn.text.slice(0, MOST_TEXT), turn.card && cardNote(turn)].filter(Boolean).join("\n"),
+      }));
     let answer = null;
     try {
       answer = await call("/phone/chat", { method: "POST", body: { messages }, timeoutMs: ANSWER_MS });
@@ -74,7 +245,8 @@ export function showChat({ call, $, lang, problem }) {
     if (turns !== asked) return;
     waiting = false;
     if (answer?.ok) {
-      turns = [...asked, { role: "assistant", text: answer.data.text }];
+      const { text: said, card } = answer.data;
+      turns = [...asked, { role: "assistant", text: said, card, fate: card ? "waiting" : null }];
       redraw()?.scrollIntoView?.({ block: "start" });
       return;
     }
@@ -97,5 +269,10 @@ export function showChat({ call, $, lang, problem }) {
       redraw();
     },
     forget,
+    /** The hub took the brew this card offered. */
+    confirmed(cardId) {
+      const turn = turns.find(({ card }) => card?.id === cardId);
+      if (turn) turn.fate = "confirmed";
+    },
   };
 }

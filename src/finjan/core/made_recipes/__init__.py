@@ -23,6 +23,7 @@ from finjan.core.made_recipes.store import (
     list_versions,
     make_recipe,
     restore_version,
+    undo_new,
 )
 
 __all__ = [
@@ -39,4 +40,5 @@ __all__ = [
     "list_versions",
     "make_recipe",
     "restore_version",
+    "undo_new",
 ]

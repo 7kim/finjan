@@ -26,6 +26,7 @@ from finjan.core.beans.model import (
     check_low_level,
     check_rest,
 )
+from finjan.core.errors import UndoTooLateError
 from finjan.core.idle import BeansLeft
 from finjan.core.profiles import require_profile
 from finjan.core.recipes import Recipe
@@ -181,6 +182,27 @@ def add_bag(
             stock.bag_in_use = row.id
             stock.chosen_by = profile_id
         return _bag(row, stock, 0, _local_day(clock))
+
+
+def undo_new_bag(engine: Engine, bag_id: int) -> str:
+    """Take back a bag that was only just added, and give its name (#71).
+
+    Raises :class:`~finjan.core.errors.UndoTooLateError` once a brew took from it, or a
+    person chose it over another bag.
+    """
+    with Session(engine) as session, session.begin():
+        row = _own_bag(session, bag_id)
+        stock = _stock_row(session)
+        chosen = stock.bag_in_use == bag_id
+        others = session.scalar(select(func.count()).where(BeanBagRow.id != bag_id))
+        if _brews(session, bag_id) or (chosen and others):
+            raise UndoTooLateError
+        if chosen:
+            stock.bag_in_use = None
+            session.flush()
+        name = row.name
+        session.delete(row)
+        return name
 
 
 def choose_bag(

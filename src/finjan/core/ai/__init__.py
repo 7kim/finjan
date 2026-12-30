@@ -5,14 +5,17 @@ company's API themselves. See ``docs/decisions/0054-bring-your-own-ai.md``.
 """
 
 from finjan.core.ai.connections import AiConnection, AiConnections, Builders, ConnectableAi
-from finjan.core.ai.provider import AiMessage, AiProvider
+from finjan.core.ai.provider import AiCall, AiMessage, AiProvider, AiReply, AiTool
 from finjan.core.ai.providers import ClaudeProvider, GeminiProvider
 
 __all__ = [
+    "AiCall",
     "AiConnection",
     "AiConnections",
     "AiMessage",
     "AiProvider",
+    "AiReply",
+    "AiTool",
     "Builders",
     "ClaudeProvider",
     "ConnectableAi",
