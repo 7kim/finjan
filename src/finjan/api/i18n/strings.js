@@ -280,6 +280,38 @@ export const STRINGS = {
     "app.made_title": "Recipes you made",
     "app.no_made": "No recipes made in Finjan yet.",
     "app.made_unread": "Finjan couldn't read the recipes you made just now.",
+    "care.title": "Machine care",
+    "care.brush_grinder": "Brush the grinder",
+    "care.cleaning_tablets": "Clean the grinder with tablets",
+    "care.descale": "Descale the machine",
+    "care.clean_tank": "Clean the water tank",
+    "care.state_up_to_date": "Up to date",
+    "care.state_due": "Due now",
+    "care.state_overdue": "Overdue",
+    "care.state_unknown": "Not known yet",
+    "care.last_done": "Last done: {date}",
+    "care.never_said": "Last done: unknown",
+    "care.next_due": "Next due: {date}",
+    "care.due_since": "Due since: {date}",
+    "care.after_ground": "Next due: once the grinder has run",
+    "care.counted_brews": "Brews counted: {counted} of {count}",
+    "care.counted_grams": "Beans ground: {counted} of {count}",
+    "care.snoozed": "Reminder is back on {date}",
+    "care.done": "Done today",
+    "care.snooze": "Remind me in 3 days",
+    "care.edit": "Change the date or how often",
+    "care.date": "Last done on",
+    "care.every_brews": "Due every (brews)",
+    "care.every_grams": "Due every (g of beans)",
+    "care.every_days": "Due every (days)",
+    "care.every_months": "Due every (months)",
+    "care.whichever": "It's due at whichever comes first.",
+    "care.bad_done_on": "Pick today or an earlier date.",
+    "care.bad_count": "Type a whole number from 1 to 100000.",
+    "care.bad_interval": "Type a whole number: up to 365 days, or 24 months.",
+    "care.unread": "Finjan couldn't read the machine care just now.",
+    "care.only_reminds": "These are only reminders. Finjan never starts a cleaning by itself.",
+    "pi.idle_care": "Machine care due",
     "app.water_title": "Water",
     "water.in_use": "In use: {name}. Each brew is noted with it.",
     "water.none": "No water in use. Brews are saved without one.",
@@ -510,6 +542,7 @@ export const STRINGS = {
     "hub.brew_not_stopped":
       "Finjan sent the stop, but the machine didn't take it. Stop the brew at the machine now.",
     "hub.bean_bag_not_found": "Finjan has no bag of beans with that number.",
+    "hub.care_invalid": "That can't be saved. Check the date and the numbers.",
     "hub.water_not_found": "That water isn't on Finjan's list.",
     "hub.water_invalid": "Check the water's name: it is empty, too long or already on the list.",
     "hub.bean_bag_invalid": "Check the bag's details: one of them can't be right.",
@@ -820,6 +853,38 @@ export const STRINGS = {
     "app.made_title": "وصفات صنعتها",
     "app.no_made": "لم تصنع أي وصفة في فنجان بعد.",
     "app.made_unread": "تعذّر على فنجان قراءة الوصفات التي صنعتها الآن.",
+    "care.title": "العناية بالآلة",
+    "care.brush_grinder": "نظّف المطحنة بالفرشاة",
+    "care.cleaning_tablets": "نظّف المطحنة بالأقراص",
+    "care.descale": "أزل ترسبات الكلس من الآلة",
+    "care.clean_tank": "نظّف خزان الماء",
+    "care.state_up_to_date": "لا يلزم شيء الآن",
+    "care.state_due": "حان وقته",
+    "care.state_overdue": "تأخّر موعده",
+    "care.state_unknown": "غير معروف بعد",
+    "care.last_done": "آخر مرة: {date}",
+    "care.never_said": "آخر مرة: غير معروفة",
+    "care.next_due": "الموعد القادم: {date}",
+    "care.due_since": "مستحق منذ: {date}",
+    "care.after_ground": "الموعد القادم: بعد أن تعمل المطحنة",
+    "care.counted_brews": "التحضيرات المحسوبة: {counted} من {count}",
+    "care.counted_grams": "البن المطحون: {counted} من {count}",
+    "care.snoozed": "يعود التذكير في {date}",
+    "care.done": "تم اليوم",
+    "care.snooze": "ذكّرني بعد 3 أيام",
+    "care.edit": "غيّر التاريخ أو التكرار",
+    "care.date": "تاريخ آخر مرة",
+    "care.every_brews": "كل (عدد التحضيرات)",
+    "care.every_grams": "كل (غ من البن)",
+    "care.every_days": "كل (أيام)",
+    "care.every_months": "كل (أشهر)",
+    "care.whichever": "يحين موعده عند أيهما أسبق.",
+    "care.bad_done_on": "اختر اليوم أو تاريخًا سابقًا.",
+    "care.bad_count": "اكتب عددًا صحيحًا من 1 إلى 100000.",
+    "care.bad_interval": "اكتب عددًا صحيحًا: حتى 365 يومًا أو 24 شهرًا.",
+    "care.unread": "تعذّر على فنجان قراءة العناية بالآلة الآن.",
+    "care.only_reminds": "هذه تذكيرات فقط. لا يبدأ فنجان أي تنظيف بنفسه.",
+    "pi.idle_care": "عناية مستحقة للآلة",
     "app.water_title": "الماء",
     "water.in_use": "المستخدم الآن: {name}. يُسجَّل مع كل تحضير.",
     "water.none": "لا يوجد ماء مستخدم. تُحفظ التحضيرات من دونه.",
@@ -1046,6 +1111,7 @@ export const STRINGS = {
     "hub.not_your_brew_to_stop": "لا يوقف هذا التحضير من الهاتف إلا صاحبه. يمكن لأي أحد إيقافه من شاشة الـ Pi.",
     "hub.brew_not_stopped": "أرسل فنجان أمر الإيقاف، لكن الآلة لم تستجب له. أوقف التحضير من الآلة الآن.",
     "hub.bean_bag_not_found": "لا يوجد في فنجان كيس بن بهذا الرقم.",
+    "hub.care_invalid": "لا يمكن حفظ ذلك. تحقق من التاريخ والأعداد.",
     "hub.water_not_found": "هذا الماء ليس في قائمة فنجان.",
     "hub.water_invalid": "تحقق من اسم الماء: إنه فارغ أو طويل جدًا أو موجود في القائمة.",
     "hub.bean_bag_invalid": "تحقق من تفاصيل الكيس: أحدها غير صحيح.",
@@ -1225,6 +1291,25 @@ export function estimateLines(found, language = DEFAULT_LANGUAGE) {
   if (typeof found.estimated_cost === "number") {
     lines.push(line("estimate.cost", found.estimated_cost.toFixed(2), found.cost_cups));
   }
+  return lines;
+}
+
+/** A care task's lines under its name (#58): its state first, then its dates and count. */
+export function careLines(task, language = DEFAULT_LANGUAGE) {
+  const due = task.state === "due" || task.state === "overdue";
+  const day = (key, date) => t(language, key, { date: plainDay(date, language) });
+  const lines = [
+    t(language, `care.state_${task.state}`),
+    task.done_on ? day("care.last_done", task.done_on) : t(language, "care.never_said"),
+  ];
+  if (task.next_due) lines.push(day(due ? "care.due_since" : "care.next_due", task.next_due));
+  else if (task.task === "brush_grinder" && task.done_on) lines.push(t(language, "care.after_ground"));
+  if (task.count_unit) {
+    const amount = (n) => (task.count_unit === "grams" ? formatGrams(n, language) : formatNumber(n));
+    const values = { counted: amount(task.counted), count: amount(task.count) };
+    lines.push(t(language, `care.counted_${task.count_unit}`, values));
+  }
+  if (due && task.snoozed_until) lines.push(day("care.snoozed", task.snoozed_until));
   return lines;
 }
 

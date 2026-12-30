@@ -111,6 +111,12 @@ class ActivityAction(StrEnum):
     """A person took a water off the list (#54)."""
     WATER_CHOSEN = "water_chosen"
     """A person chose the water every brew is noted with, or none (#54)."""
+    CARE_DONE = "care_done"
+    """A person marked a care task done, or entered or corrected its date (#58)."""
+    CARE_SNOOZED = "care_snoozed"
+    """A person quieted a due care reminder for some days (#58)."""
+    CARE_RULE_SET = "care_rule_set"
+    """A person changed how often a care task comes round (#58)."""
     CUP_RATED = "cup_rated"
     """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
     A skip writes nothing."""

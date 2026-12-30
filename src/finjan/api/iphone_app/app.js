@@ -62,6 +62,7 @@ import {
   usualView,
 } from "./logic.js";
 import { showBeans } from "./beans.js";
+import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
 import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
@@ -84,6 +85,7 @@ const VIEWS = [
   "shared",
   "bag",
   "bag-rest",
+  "care-edit",
   "problem",
   "setup",
 ];
@@ -219,6 +221,15 @@ async function showHome(thisPhone) {
   });
   // The shared waters, and the one each brew is noted with (#54).
   const waters = showWaters({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
+  // Looking after the machine: what is due, and when each task was last done (#58).
+  const care = showCare({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+  });
   // A friend's recipe, from an xBloom share link or its QR code (#45).
   const shared = showSharedRecipes({
     call,
@@ -245,6 +256,7 @@ async function showHome(thisPhone) {
     made.redraw();
     beans.redraw();
     waters.redraw();
+    care.redraw();
     shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;

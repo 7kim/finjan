@@ -31,6 +31,7 @@ from finjan.core.beans import BeanStock as CoreBeanStock
 from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
+from finjan.core.care import CareState, CareStatus, CareTask, CountUnit, IntervalUnit
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.hub import QueuePerson as CoreQueuePerson
@@ -870,12 +871,14 @@ class IdleScreenState(ApiModel):
         description="The beans left in the bag in use (#51); `null` before the first bag "
         "is added, and the screen then leaves them out."
     )
+    care: list[CareTask] = Field(description="The care tasks due now and not snoozed (#58).")
 
     @classmethod
     def from_core(cls, idle: CoreIdleScreen) -> Self:
         return cls(
             next_brew=None if idle.next_brew is None else NextBrew.from_core(idle.next_brew),
             beans=None if idle.beans is None else BeansLeft.from_core(idle.beans),
+            care=list(idle.care),
         )
 
 
@@ -1050,6 +1053,83 @@ class WaterChoice(ApiModel):
     """The water every brew should be noted with."""
 
     water_id: int | None = Field(ge=1, description="The water's id, or `null` for none.")
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class CareTaskState(ApiModel):
+    """One job that keeps the machine healthy, as it stands today. A reminder only."""
+
+    task: CareTask
+    state: CareState = Field(
+        description="`up_to_date`, `due`, `overdue` (due for a week or more), or `unknown` while "
+        "nobody has said when it was last done and its count isn't reached."
+    )
+    reminds: bool = Field(description="True when it is due and not snoozed.")
+    done_on: date | None = Field(description="When it was last done; `null` if unknown.")
+    next_due: date | None = Field(
+        description="The day it is or became due; `null` while it waits only on its count, on "
+        "the grinder running, or on its first done date."
+    )
+    snoozed_until: date | None = Field(description="The day a snoozed reminder is back.")
+    counted: int | None = Field(
+        description="Brews or grams since it was last done, or since Finjan's first brew when "
+        "that is unknown; `null` for a task with no count."
+    )
+    count: int | None = Field(description="Due again at this many; `null` with no count.")
+    count_unit: CountUnit | None
+    interval: int | None = Field(description="Due again after this long; `null` with none.")
+    interval_unit: IntervalUnit | None
+
+    @classmethod
+    def from_core(cls, status: CareStatus) -> Self:
+        return cls(
+            task=status.task,
+            state=status.state,
+            reminds=status.reminds,
+            done_on=status.done_on,
+            next_due=status.next_due,
+            snoozed_until=status.snoozed_until,
+            counted=status.counted,
+            count=status.rule.count,
+            count_unit=status.rule.count_unit,
+            interval=status.rule.interval,
+            interval_unit=status.rule.interval_unit,
+        )
+
+
+class CareList(ApiModel):
+    """Every care task, shared by every profile."""
+
+    tasks: list[CareTaskState]
+
+    @classmethod
+    def from_core(cls, tasks: list[CareStatus]) -> Self:
+        return cls(tasks=[CareTaskState.from_core(status) for status in tasks])
+
+
+class CareDone(ApiModel):
+    """When a care task was last done."""
+
+    done_on: date | None = Field(
+        default=None, description="Today or earlier. Left out or `null`: done just now."
+    )
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class CareSnooze(ApiModel):
+    """How long to quiet a due reminder."""
+
+    days: int = Field(description="From 1 to 30.")
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class CareRuleChange(ApiModel):
+    """How often a care task comes round. A number left out or `null` stays as it is."""
+
+    count: int | None = Field(default=None, description="Brews or grams, from 1 to 100000.")
+    interval: int | None = Field(
+        default=None, description="1 to 365 for a task in days, 1 to 24 for one in months."
+    )
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
 
