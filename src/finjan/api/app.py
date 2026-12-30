@@ -51,6 +51,8 @@ from finjan.api.models import (
     BrewRequest,
     BrewStart,
     CaffeineCutOff,
+    CardConfirm,
+    CardResult,
     CareDone,
     CareList,
     CareRuleChange,
@@ -108,6 +110,7 @@ from finjan.api.models import (
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
 from finjan.core.ai import ConnectableAi
+from finjan.core.ai.gahwaji import Gahwaji
 from finjan.core.care import CareTask
 from finjan.core.errors import ErrorCode, QrCodeUnreadableError
 from finjan.core.guest import GUEST_MENU_SIZE
@@ -176,6 +179,14 @@ def _hub(request: Request) -> Hub:
 
 
 HubDep = Annotated[Hub, Depends(_hub)]
+
+
+def _gahwaji(request: Request) -> Gahwaji:
+    gahwaji: Gahwaji = request.app.state.gahwaji
+    return gahwaji
+
+
+GahwajiDep = Annotated[Gahwaji, Depends(_gahwaji)]
 """The running hub, for a route. It never shows in the OpenAPI document."""
 
 
@@ -1708,9 +1719,10 @@ def remove_ai_key(
     tags=["phones"],
     summary="Ask Gahwaji, as this phone's person",
     description="Over the tailnet only. Sends the conversation to the AI in use, with this "
-    "person's own recipes, brews and ratings and the shared beans, waters and tank. Gahwaji "
-    "only answers: it can't change or brew anything. The hub keeps and logs none of it, so "
-    "the app sends the whole conversation each time.",
+    "person's own recipes, brews and ratings and the shared beans, waters and tank. When "
+    "Gahwaji would brew or save something, `card` says exactly what, and nothing happens "
+    "until the person confirms it. The hub keeps and logs none of the conversation, so the "
+    "app sends all of it each time.",
     dependencies=OVER_TAILNET,
     responses=documented(
         ErrorCode.NOT_OVER_TAILSCALE,
@@ -1721,8 +1733,83 @@ def remove_ai_key(
         ErrorCode.AI_UNAVAILABLE,
     ),
 )
-async def chat_with_gahwaji(hub: HubDep, body: Chat, secret: PhoneSecret = None) -> ChatAnswer:
-    return ChatAnswer(text=await hub.chat(secret, body.to_core()))
+async def chat_with_gahwaji(
+    gahwaji: GahwajiDep, body: Chat, secret: PhoneSecret = None
+) -> ChatAnswer:
+    return ChatAnswer.from_core(await gahwaji.chat(secret, body.to_core()))
+
+
+CardId = Annotated[str, Path(min_length=1, max_length=64, description="The card's `id`.")]
+
+
+def _confirm_responses() -> dict[int | str, dict[str, Any]]:
+    codes = {
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.CARD_CLOSED,
+        *_START_ERRORS,
+        *_MADE_RECIPE_SAVE_ERRORS,
+        ErrorCode.BEAN_BAG_INVALID,
+    }
+    return documented(*sorted(codes))
+
+
+@router.post(
+    "/phone/cards/{card_id}/confirm",
+    operation_id="confirmCard",
+    tags=["phones"],
+    summary="Confirm what Gahwaji offered on a card",
+    description="Over the tailnet only, for the card's own person. Does exactly what the card "
+    "says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. "
+    "It is logged as Gahwaji's, with its AI. A retry with the same `Idempotency-Key` does "
+    "nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after "
+    "it was shown.",
+    dependencies=OVER_TAILNET,
+    responses=_confirm_responses(),
+)
+async def confirm_card(
+    gahwaji: GahwajiDep,
+    card_id: CardId,
+    body: CardConfirm,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this tap. Send it again when retrying.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> CardResult:
+    ready = None if body.ready is None else body.ready.to_core()
+    return CardResult.from_core(await gahwaji.confirm(secret, card_id, idempotency_key, ready))
+
+
+@router.post(
+    "/phone/cards/{card_id}/undo",
+    operation_id="undoCard",
+    tags=["phones"],
+    summary="Take back what a confirmed card saved",
+    description="Over the tailnet only, for the card's own person, within 15 minutes. A changed "
+    "recipe gets its earlier version back, as a new version. A new recipe or bag is removed, "
+    "unless it was changed, used or written to xBloom since (`undo_too_late`). A brew can't be "
+    "undone, only stopped.",
+    dependencies=OVER_TAILNET,
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.CARD_CLOSED,
+        ErrorCode.UNDO_TOO_LATE,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ),
+)
+async def undo_card(
+    gahwaji: GahwajiDep, source: SourceDep, card_id: CardId, secret: PhoneSecret = None
+) -> CardResult:
+    await gahwaji.undo(secret, card_id, source=source)
+    return CardResult(brew=None, can_undo=False)
 
 
 def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:
@@ -2200,6 +2287,7 @@ def create_app(hub: Hub, *, run_background: bool = True) -> FastAPI:
     """
     app = _build(run_background=run_background)
     app.state.hub = hub
+    app.state.gahwaji = Gahwaji(hub)
     return app
 
 

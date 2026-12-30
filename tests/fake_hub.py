@@ -6,6 +6,7 @@ Brews go through the real brew action and queue, on a simulated xBloom Studio.
 """
 
 import asyncio
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -15,7 +16,7 @@ from sqlalchemy import Engine
 
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivitySource, AiName, Surface
-from finjan.core.ai import AiConnections, AiMessage, Builders
+from finjan.core.ai import AiCall, AiConnections, AiMessage, AiReply, AiTool, Builders
 from finjan.core.brewing.live import STALE_AFTER_S, LiveBrew
 from finjan.core.errors import (
     AiKeyRefusedError,
@@ -207,12 +208,23 @@ class FakeAi:
     def __init__(self, key: Secret) -> None:
         self.key = key
 
-    async def reply(self, messages: Sequence[AiMessage], *, system: str | None = None) -> str:
+    async def reply(
+        self,
+        messages: Sequence[AiMessage],
+        *,
+        system: str | None = None,
+        tools: Sequence[AiTool] = (),
+    ) -> AiReply:
         self.told.append(system)
         failure = self.FAILURES.get(self.key.reveal()) or self.FAILURES.get(messages[-1].text)
         if failure is not None:
             raise failure
-        return f"Heard: {messages[-1].text}"
+        said = messages[-1].text
+        if tools and said.startswith("{"):
+            # A question that is a tool call, as JSON, makes the AI ask for it (#71).
+            asked = json.loads(said)
+            return AiReply("Here it is.", AiCall(asked["tool"], asked["given"]))
+        return AiReply(f"Heard: {said}")
 
 
 FAKE_AIS: Builders = {AiName.GEMINI: FakeAi, AiName.CLAUDE: FakeAi}

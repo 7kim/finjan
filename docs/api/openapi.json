@@ -6654,7 +6654,7 @@
           "phones"
         ],
         "summary": "Ask Gahwaji, as this phone's person",
-        "description": "Over the tailnet only. Sends the conversation to the AI in use, with this person's own recipes, brews and ratings and the shared beans, waters and tank. Gahwaji only answers: it can't change or brew anything. The hub keeps and logs none of it, so the app sends the whole conversation each time.",
+        "description": "Over the tailnet only. Sends the conversation to the AI in use, with this person's own recipes, brews and ratings and the shared beans, waters and tank. When Gahwaji would brew or save something, `card` says exactly what, and nothing happens until the person confirms it. The hub keeps and logs none of the conversation, so the app sends all of it each time.",
         "operationId": "chatWithGahwaji",
         "parameters": [
           {
@@ -6750,6 +6750,310 @@
           },
           "502": {
             "description": "Bad Gateway. Codes: `ai_limit_reached`, `ai_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phone/cards/{card_id}/confirm": {
+      "post": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Confirm what Gahwaji offered on a card",
+        "description": "Over the tailnet only, for the card's own person. Does exactly what the card says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. It is logged as Gahwaji's, with its AI. A retry with the same `Idempotency-Key` does nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after it was shown.",
+        "operationId": "confirmCard",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The card's `id`.",
+              "title": "Card Id"
+            },
+            "description": "The card's `id`."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this tap. Send it again when retrying.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this tap. Send it again when retrying."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `card_closed`, `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `profile_keeps_nothing`, `recipe_not_brewable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `bean_bag_invalid`, `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/phone/cards/{card_id}/undo": {
+      "post": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Take back what a confirmed card saved",
+        "description": "Over the tailnet only, for the card's own person, within 15 minutes. A changed recipe gets its earlier version back, as a new version. A new recipe or bag is removed, unless it was changed, used or written to xBloom since (`undo_too_late`). A brew can't be undone, only stopped.",
+        "operationId": "undoCard",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The card's `id`.",
+              "title": "Card Id"
+            },
+            "description": "The card's `id`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `card_closed`, `undo_too_late`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -8075,6 +8379,8 @@
           "brew_stopped",
           "recipe_made",
           "recipe_changed",
+          "recipe_undone",
+          "bean_bag_undone",
           "bean_bag_added",
           "bean_bag_chosen",
           "bean_bag_resting_set",
@@ -9477,6 +9783,238 @@
         "title": "CaffeineCutOff",
         "description": "The hour at home after which a person would rather have decaf."
       },
+      "Card": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "brew",
+              "save_recipe",
+              "add_beans"
+            ],
+            "title": "Action"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The recipe's or the beans' name."
+          },
+          "recipe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Id",
+            "description": "The recipe to brew; `null` for the others."
+          },
+          "recipe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Everything that would be brewed or saved; `null` for beans."
+          },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "All the water a cup of `recipe` takes."
+          },
+          "one_time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OneTimeChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the brew has another dose and ratio, for this one cup only."
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes",
+            "description": "The saved recipe this would change, by its name now; `null` otherwise."
+          },
+          "bag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardBag"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "name",
+          "recipe_id",
+          "recipe",
+          "water_ml",
+          "one_time",
+          "changes",
+          "bag"
+        ],
+        "title": "Card",
+        "description": "What Gahwaji would do. Nothing happens until its person confirms it."
+      },
+      "CardBag": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "weight_g": {
+            "type": "number",
+            "title": "Weight G"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "roast_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roast Date"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "rest_from_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest From Days"
+          },
+          "rest_to_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest To Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "weight_g",
+          "origin",
+          "roast_date",
+          "price",
+          "rest_from_days",
+          "rest_to_days"
+        ],
+        "title": "CardBag",
+        "description": "The bag a card would add."
+      },
+      "CardConfirm": {
+        "properties": {
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadyAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a brew: what the person says is in place."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CardConfirm",
+        "description": "The person's tap on Confirm."
+      },
+      "CardResult": {
+        "properties": {
+          "brew": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrewRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The brew it asked for; `null` for the others."
+          },
+          "can_undo": {
+            "type": "boolean",
+            "title": "Can Undo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "brew",
+          "can_undo"
+        ],
+        "title": "CardResult",
+        "description": "What became of a card."
+      },
       "CareDone": {
         "properties": {
           "done_on": {
@@ -9779,13 +10317,25 @@
           "text": {
             "type": "string",
             "title": "Text",
-            "description": "Gahwaji's answer, as plain text."
+            "description": "Gahwaji's answer, as plain text. Can be empty with a card."
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it would do, for the person to confirm."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "text"
+          "text",
+          "card"
         ],
         "title": "ChatAnswer"
       },
@@ -10083,6 +10633,9 @@
           "guest_menu_full",
           "owner_only",
           "owner_setup_invalid",
+          "confirm_needed",
+          "card_closed",
+          "undo_too_late",
           "ai_not_connected",
           "ai_key_refused",
           "ai_limit_reached",

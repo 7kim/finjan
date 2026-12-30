@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx2
 
-from finjan.core.ai.provider import AiMessage
+from finjan.core.ai.provider import AiCall, AiMessage, AiReply, AiTool
 from finjan.core.errors import AiKeyRefusedError, AiLimitReachedError, AiUnavailableError
 from finjan.core.secrets import Secret
 
@@ -37,7 +37,13 @@ class GeminiProvider:
         self._transport = transport
         """Only tests give one, so that they never reach Google."""
 
-    async def reply(self, messages: Sequence[AiMessage], *, system: str | None = None) -> str:
+    async def reply(
+        self,
+        messages: Sequence[AiMessage],
+        *,
+        system: str | None = None,
+        tools: Sequence[AiTool] = (),
+    ) -> AiReply:
         body: dict[str, Any] = {
             "contents": [
                 {
@@ -51,6 +57,19 @@ class GeminiProvider:
         }
         if system is not None:
             body["systemInstruction"] = {"parts": [{"text": system}]}
+        if tools:
+            body["tools"] = [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parametersJsonSchema": tool.schema,
+                        }
+                        for tool in tools
+                    ]
+                }
+            ]
         try:
             async with httpx2.AsyncClient(timeout=TIMEOUT_S, transport=self._transport) as client:
                 answer = await client.post(
@@ -66,17 +85,22 @@ class GeminiProvider:
             raise _gemini_error(answer)
         try:
             candidate = answer.json()["candidates"][0]
-            text = "".join(
-                part.get("text", "")
-                for part in candidate["content"]["parts"]
-                if not part.get("thought")
-            )
+            parts = candidate["content"]["parts"]
+            text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+            calls = [
+                AiCall(part["functionCall"]["name"], dict(part["functionCall"].get("args") or {}))
+                for part in parts
+                if "functionCall" in part
+            ]
         except (ValueError, LookupError, TypeError, AttributeError):
             # A blocked prompt or answer has no candidate, or one with no content.
             raise AiUnavailableError from None
-        if candidate.get("finishReason") not in {"STOP", "MAX_TOKENS"} or not text.strip():
+        finish = candidate.get("finishReason")
+        # Only the first: one card at a time. A cut-off answer's call may be cut off too.
+        call = calls[0] if calls and finish == "STOP" else None
+        if finish not in {"STOP", "MAX_TOKENS"} or not (text.strip() or call):
             raise AiUnavailableError
-        return text
+        return AiReply(text.strip(), call)
 
 
 def _gemini_error(
@@ -104,7 +128,13 @@ class ClaudeProvider:
         self._transport = transport
         """Only tests give one, so that they never reach Anthropic."""
 
-    async def reply(self, messages: Sequence[AiMessage], *, system: str | None = None) -> str:
+    async def reply(
+        self,
+        messages: Sequence[AiMessage],
+        *,
+        system: str | None = None,
+        tools: Sequence[AiTool] = (),
+    ) -> AiReply:
         # Loaded on first use: a hub with no Claude key never spends the Pi's memory on it.
         import anthropic  # noqa: PLC0415
 
@@ -132,6 +162,20 @@ class ClaudeProvider:
                     fallbacks="default",
                     system=anthropic.omit if system is None else system,
                     messages=turns,
+                    tools=[
+                        {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "input_schema": dict(tool.schema),
+                        }
+                        for tool in tools
+                    ]
+                    if tools
+                    else anthropic.omit,
+                    # One card at a time.
+                    tool_choice={"type": "auto", "disable_parallel_tool_use": True}
+                    if tools
+                    else anthropic.omit,
                 )
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
             log.warning("Claude answered with HTTP %d", error.status_code)
@@ -148,6 +192,14 @@ class ClaudeProvider:
             log.warning("Claude couldn't be reached: %s", type(error).__name__)
             raise AiUnavailableError from None
         text = "".join(block.text for block in answer.content if block.type == "text")
-        if answer.stop_reason not in {"end_turn", "max_tokens"} or not text.strip():
+        asked = [
+            AiCall(block.name, dict(block.input))
+            for block in answer.content
+            if block.type == "tool_use" and isinstance(block.input, dict)
+        ]
+        call = asked[0] if asked and answer.stop_reason == "tool_use" else None
+        if answer.stop_reason not in {"end_turn", "max_tokens", "tool_use"} or not (
+            text.strip() or call
+        ):
             raise AiUnavailableError
-        return text
+        return AiReply(text.strip(), call)

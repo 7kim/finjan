@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { showChat } from "../../src/finjan/api/iphone_app/chat.js";
+import { cardLines, showChat } from "../../src/finjan/api/iphone_app/chat.js";
 
 globalThis.document = {
   createElement: () => ({
@@ -31,13 +31,20 @@ function page(answers) {
   const sent = [];
   const lost = [];
   let lang = "en";
-  const call = async (path, { method, body }) => {
-    sent.push({ path, method, body });
+  const brews = [];
+  const call = async (path, { method, body, headers }) => {
+    sent.push(headers ? { path, method, body, headers } : { path, method, body });
     const answer = await answers.shift();
     if (answer instanceof Error) throw answer;
     return answer;
   };
-  const chat = showChat({ call, $, lang: () => lang, problem: (status) => lost.push(status) });
+  const chat = showChat({
+    call,
+    $,
+    lang: () => lang,
+    problem: (status) => lost.push(status),
+    onBrew: (card) => brews.push(card),
+  });
   chat.open("hakim");
   const ask = (text) => {
     $("chat-text").value = text;
@@ -45,7 +52,12 @@ function page(answers) {
   };
   const said = () =>
     $("chat-turns").children.map(({ children }) => children.map((part) => part.textContent));
-  return { $, chat, sent, lost, ask, said, speak: (to) => (lang = to) };
+  // The newest card's parts, and a tap on one of its buttons.
+  const box = () => $("chat-turns").children.at(-1).children.at(-1);
+  const buttons = () => box().children.filter(({ onclick }) => onclick);
+  const tap = (name) => buttons().find(({ textContent }) => textContent === name).onclick();
+  const names = () => buttons().map(({ textContent }) => textContent);
+  return { $, chat, sent, lost, ask, said, box, tap, names, brews, speak: (to) => (lang = to) };
 }
 
 test("each question goes with the turns before it, and both languages show", async () => {
@@ -112,7 +124,7 @@ test("a long chat sends only what the hub takes, starting with the person", asyn
   const { messages } = sent.at(-1).body;
   assert.equal(messages.length, 21);
   assert.equal(messages[0].role, "user");
-  assert.equal(messages[1].text.length, 20000);
+  assert.equal(messages[1].text.length, 19000);
 });
 
 test("a new chat or another person never sees the old one, or its late answer", async () => {
@@ -129,4 +141,123 @@ test("a new chat or another person never sees the old one, or its late answer", 
   await settle();
   assert.deepEqual(said(), []);
   assert.equal($("chat-send").disabled, false);
+});
+
+const RECIPE = {
+  dripper: "omni",
+  dose_g: 15,
+  ratio: 16,
+  grind: 60,
+  grinder_speed_rpm: 90,
+  pours: [
+    {
+      water_ml: 45,
+      temperature: 92,
+      pattern: "spiral",
+      flow_ml_s: 3.5,
+      pause_s: 30,
+      agitate_before: false,
+      agitate_after: true,
+    },
+    {
+      water_ml: 195,
+      temperature: "room temperature",
+      pattern: "center",
+      flow_ml_s: 3,
+      pause_s: 0,
+      agitate_before: false,
+      agitate_after: false,
+    },
+  ],
+  bypass: null,
+};
+const SAVE = {
+  id: "c-1",
+  action: "save_recipe",
+  name: "Morning",
+  recipe_id: null,
+  recipe: RECIPE,
+  water_ml: 240,
+  one_time: null,
+  changes: null,
+  bag: null,
+};
+const BREW = { ...SAVE, id: "c-2", action: "brew", recipe_id: "r-1" };
+const offered = (card) => ({ ok: true, status: 200, data: { text: "Here it is.", card } });
+const done = (can_undo) => ({ ok: true, status: 200, data: { brew: null, can_undo } });
+
+test("a card shows everything it would save or brew, in both languages", () => {
+  assert.deepEqual(cardLines(SAVE), [
+    "Omni dripper",
+    "15 g at 1:16",
+    "Grind 60, 90 RPM",
+    "Pour 1: 45 ml, 92 °C, Spiral, 3.5 ml/s · shake after · then wait 30 s",
+    "Pour 2: 195 ml, Room temperature, Centre, 3 ml/s",
+    "240 ml of water in all",
+  ]);
+  const cup = { ...BREW, one_time: { dose_g: 15, ratio: 16 }, recipe: { ...RECIPE, grind: 0 } };
+  assert.deepEqual(cardLines(cup).slice(1, 3), ["For this cup only: 15 g at 1:16", "No grinding"]);
+  const bag = {
+    name: "Guji",
+    weight_g: 250,
+    origin: "Ethiopia",
+    roast_date: "2026-12-01",
+    price: 60,
+    rest_from_days: 7,
+    rest_to_days: 30,
+  };
+  assert.equal(cardLines({ ...SAVE, recipe: null, bag }).length, 5);
+  const few = { ...bag, origin: null, roast_date: null, price: null, rest_from_days: null };
+  assert.deepEqual(cardLines({ ...SAVE, recipe: null, bag: few }), ["250 g"]);
+  assert.match(cardLines(SAVE, "ar").join(" "), /الطحن 60/);
+});
+
+test("a save happens only on Confirm, once, and Undo takes it back", async () => {
+  const lostReply = new Error("no reply");
+  const { sent, ask, tap, names, $ } = page([offered(SAVE), lostReply, done(true), done(false)]);
+  await ask("Save it");
+  assert.equal(sent.length, 1);
+  assert.deepEqual(names(), ["Confirm", "Stop"]);
+  await tap("Confirm");
+  assert.equal($("chat-message").hidden, false);
+  await tap("Confirm");
+  assert.equal(sent[1].path, "/phone/cards/c-1/confirm");
+  assert.equal(sent[1].headers["Idempotency-Key"], sent[2].headers["Idempotency-Key"]);
+  assert.deepEqual(names(), ["Undo"]);
+  await tap("Undo");
+  assert.equal(sent[3].path, "/phone/cards/c-1/undo");
+  assert.deepEqual(names(), []);
+});
+
+test("Stop asks the hub for nothing, and Gahwaji is told what became of the card", async () => {
+  const { sent, ask, tap, names } = page([offered(SAVE), good("Fine.")]);
+  await ask("Save it");
+  await tap("Stop");
+  assert.deepEqual(names(), []);
+  assert.equal(sent.length, 1);
+  await ask("Thanks");
+  assert.equal(
+    sent[1].body.messages[1].text,
+    'Here it is.\n[Finjan card: save_recipe "Morning", stopped]',
+  );
+});
+
+test("a new question closes a card nobody confirmed", async () => {
+  const { sent, ask, said } = page([offered(SAVE), good("Fine.")]);
+  await ask("Save it");
+  await ask("What is a V60?");
+  assert.match(sent[1].body.messages[1].text, /stopped\]$/);
+  assert.equal(said().length, 4);
+});
+
+test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
+  const { chat, sent, ask, tap, names, brews } = page([offered(BREW)]);
+  await ask("Brew it");
+  await tap("Confirm");
+  assert.deepEqual(brews, [BREW]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(names(), ["Confirm", "Stop"]);
+  chat.confirmed("c-2");
+  chat.redraw();
+  assert.deepEqual(names(), []);
 });
