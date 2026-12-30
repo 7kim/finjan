@@ -34,6 +34,7 @@ from finjan.core.brewing.queue import RequestStatus
 from finjan.core.care import CareState, CareStatus, CareTask, CountUnit, IntervalUnit
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
+from finjan.core.hub import OneTimeRecipe as CoreOneTimeRecipe
 from finjan.core.hub import QueuePerson as CoreQueuePerson
 from finjan.core.hub import SetupProfile as CoreSetupProfile
 from finjan.core.idle import BeansLeft as CoreBeansLeft
@@ -65,9 +66,11 @@ from finjan.core.recipes import (
     SpecialTemperature,
     Temperature,
 )
+from finjan.core.recipes import OneTimeChange as CoreOneTimeChange
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
+from finjan.core.sync.local import recipe_from_json
 from finjan.core.tank import TANK_ML, Tank
 from finjan.core.waters import Water as CoreWater
 
@@ -449,6 +452,67 @@ class ReadyAnswer(ApiModel):
         )
 
 
+class OneTimeChange(ApiModel):
+    """Another dose and ratio for one cup (#171). Every pour scales by the same factor, and
+    the saved recipe never changes. The hub checks the result against the machine's limits."""
+
+    dose_g: float = Field(
+        gt=0, le=100, allow_inf_nan=False, description="Coffee or tea in grams, whole."
+    )
+    ratio: float = Field(
+        gt=0, le=100, allow_inf_nan=False, description="The N in 1:N, water to coffee."
+    )
+
+    def to_core(self) -> CoreOneTimeChange:
+        return CoreOneTimeChange(self.dose_g, self.ratio)
+
+
+class OneTimePour(ApiModel):
+    """One pour of a changed recipe, and what rounding did to it."""
+
+    saved_ml: float = Field(description="The pour in the saved recipe.")
+    exact_ml: float = Field(description="Its share of the new water, before rounding.")
+    water_ml: float = Field(description="What the machine would pour, in whole ml.")
+
+
+class OneTimeRecipe(ApiModel):
+    """A recipe with another dose or ratio, to look at first. Nothing is saved or brewed."""
+
+    name: str = Field(description="The saved recipe's name.")
+    settings: RecipeSettings = Field(description="The changed settings, as they would be sent.")
+    water_ml: float = Field(description="All the water a cup of it takes from the tank.")
+    pours: list[OneTimePour]
+    problems: list[str] = Field(
+        description="Each setting outside the machine's limits. It can be brewed or saved only "
+        "when this is empty."
+    )
+    bag_dose_g: float | None = Field(
+        description="The dose that uses up the bag in use, when it has fewer grams left than "
+        "the saved recipe needs; `null` when it has enough, or when the recipe scaled to it "
+        "would be outside the limits."
+    )
+
+    @classmethod
+    def from_core(cls, found: CoreOneTimeRecipe) -> Self:
+        saved, recipe = found.saved, found.recipe
+        factor = recipe.dose_g * recipe.ratio / (saved.dose_g * saved.ratio)
+        return cls(
+            name=saved.name,
+            settings=RecipeSettings.from_core(recipe),
+            water_ml=recipe.water_ml,
+            pours=[
+                OneTimePour(
+                    saved_ml=before.water_ml,
+                    exact_ml=round(before.water_ml * factor, 1),
+                    water_ml=after.water_ml,
+                )
+                for before, after in zip(saved.pours, recipe.pours, strict=True)
+            ],
+            problems=list(found.problems),
+            bag_dose_g=found.bag_dose_g,
+        )
+
+
 class BrewStart(ApiModel):
     """A brew to ask for: which synced recipe, and the person's ready check answer."""
 
@@ -459,6 +523,14 @@ class BrewStart(ApiModel):
         "with none, that brew doesn't start (`not_ready`). A brew that waits in the queue "
         "is asked again when its turn comes, at `POST /queue/{request_id}/ready`.",
     )
+    one_time: OneTimeChange | None = Field(
+        default=None,
+        description="Another dose and ratio for this cup only (#171); `null` brews the recipe "
+        "as saved.",
+    )
+
+    def change(self) -> CoreOneTimeChange | None:
+        return None if self.one_time is None else self.one_time.to_core()
 
 
 class Water(ApiModel):
@@ -527,6 +599,12 @@ class Brew(ApiModel):
         description="An estimate: the dose's share of the bag's price, in the household's own "
         "currency. `null` when it took no beans from a bag, or the bag has no price."
     )
+    one_time: bool = Field(
+        description="True when the dose or ratio was changed for this one cup (#171)."
+    )
+    settings: RecipeSettings | None = Field(
+        description="The settings it was brewed with; `null` when nothing was sent."
+    )
 
     @classmethod
     def from_core(cls, record: BrewRecord) -> Self:
@@ -554,6 +632,10 @@ class Brew(ApiModel):
             else Water(id=record.water_id, name=record.water_name),
             estimated_caffeine_mg=None if record.caffeine_mg is None else round(record.caffeine_mg),
             estimated_cost=None if record.cost is None else round(record.cost, 2),
+            one_time=record.one_time,
+            settings=None
+            if record.recipe is None
+            else RecipeSettings.from_core(recipe_from_json(record.recipe)),
         )
 
 

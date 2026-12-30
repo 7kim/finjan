@@ -439,6 +439,8 @@ A_PHONE = f"{API_PREFIX}/phones/{{phone_id}}"
 PHONE_SIGN_IN = f"{API_PREFIX}/phone/sign-in"
 THIS_PHONE = f"{API_PREFIX}/phone"
 USUAL_BREWS = f"{API_PREFIX}/phone/usual/brews"
+PHONE_BREWS = f"{API_PREFIX}/phone/brews"
+ONE_TIME = f"{API_PREFIX}/profiles/{{profile_id}}/recipes/{{recipe_id}}/one-time"
 OVER_TAILNET = {"X-Forwarded-For": "100.101.102.103"}
 HOME_NETWORK = {"X-Forwarded-For": "192.168.1.20"}
 FROM_IPHONE = {"Finjan-Surface": "iphone"}
@@ -551,6 +553,18 @@ def _rated(profile: str, score: int) -> Callable[[dict[str, Any]], None]:
 
 def _no_recipes_yet(body: dict[str, Any]) -> None:
     assert body == {"recipes": [], "last_sync": None, "sort": "name", "sort_note": None}
+
+
+def _scaled_to_12_g(body: dict[str, Any]) -> None:
+    assert (body["settings"]["dose_g"], body["settings"]["ratio"]) == (12, 15)
+    assert sum(pour["water_ml"] for pour in body["pours"]) == 180
+    assert body["problems"] == []
+
+
+def _brewed_with_12_g(body: dict[str, Any]) -> None:
+    assert body["profile"] == "hakim"
+    assert body["brew"]["one_time"] is True
+    assert body["brew"]["settings"]["dose_g"] == 12
 
 
 def _brothers_failed_sync(body: dict[str, Any]) -> None:
@@ -1665,6 +1679,147 @@ CASES = [
         before=_with_usual(_break_the_driver_once),
         headers={**OVER_TAILNET, **_key("contract-usual-driver")},
         json={"ready": READY_BODY},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("driver_error"),
+    ),
+    # Another dose and ratio for one cup (#171).
+    Case(
+        "look at a recipe with another dose and ratio",
+        "get",
+        ONE_TIME,
+        200,
+        {"profile_id": "hakim", "recipe_id": "r-1"},
+        query={"dose_g": "12", "ratio": "15"},
+        check=_scaled_to_12_g,
+    ),
+    Case(
+        "change a recipe that isn't there",
+        "get",
+        ONE_TIME,
+        404,
+        {"profile_id": "hakim", "recipe_id": "nope"},
+        query={},
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "change the guest's recipe",
+        "get",
+        ONE_TIME,
+        409,
+        {"profile_id": "guest", "recipe_id": "r-1"},
+        query={},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "change a recipe to no dose",
+        "get",
+        ONE_TIME,
+        422,
+        {"profile_id": "hakim", "recipe_id": "r-1"},
+        query={"dose_g": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "brew a changed recipe once from the phone",
+        "post",
+        PHONE_BREWS,
+        202,
+        before=_then(),
+        headers={**OVER_TAILNET, **_key("contract-once")},
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_brewed_with_12_g,
+    ),
+    Case(
+        "brew a changed recipe that is not there",
+        "post",
+        PHONE_BREWS,
+        404,
+        before=_then(),
+        headers={**OVER_TAILNET, **_key("contract-once-404")},
+        json={"recipe_id": "nope", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "brew a changed recipe with no sign-in",
+        "post",
+        PHONE_BREWS,
+        401,
+        headers={**OVER_TAILNET, **_key("contract-once-nobody")},
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "brew a changed recipe without Tailscale",
+        "post",
+        PHONE_BREWS,
+        403,
+        headers={**HOME_NETWORK, **_key("contract-once-wifi")},
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "brew a changed recipe with no key",
+        "post",
+        PHONE_BREWS,
+        422,
+        headers=OVER_TAILNET,
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "brew a changed recipe while the tank is low",
+        "post",
+        PHONE_BREWS,
+        409,
+        before=_then(lambda r: setattr(r.seeded.studio, "water_low", True)),
+        headers={**OVER_TAILNET, **_key("contract-once-low")},
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("low_water"),
+    ),
+    Case(
+        "brew a changed recipe with the machine switched off",
+        "post",
+        PHONE_BREWS,
+        503,
+        before=_then(lambda r: r.seeded.studio.switch_off()),
+        headers={**OVER_TAILNET, **_key("contract-once-off")},
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("machine_unavailable"),
+    ),
+    Case(
+        "brew a changed recipe when the machine doesn't answer",
+        "post",
+        PHONE_BREWS,
+        504,
+        before=_then(lambda r: r.seeded.studio.stay_silent_next("load_recipe")),
+        headers={**OVER_TAILNET, **_key("contract-once-silent")},
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("machine_no_reply"),
+    ),
+    Case(
+        "brew a changed recipe when the driver breaks",
+        "post",
+        PHONE_BREWS,
+        502,
+        before=_then(_break_the_driver_once),
+        headers={**OVER_TAILNET, **_key("contract-once-driver")},
+        json={"recipe_id": "r-1", "ready": READY_BODY, "one_time": {"dose_g": 12, "ratio": 15}},
         source=FROM_IPHONE,
         phone_cookie=True,
         check=_error("driver_error"),

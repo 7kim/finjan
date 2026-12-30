@@ -497,3 +497,28 @@ main {
   color: var(--muted);
   font-size: 18px;
 }
+
+/* Change for one cup (#171): less and more, with the value between them. */
+.stepper {
+  display: grid;
+  grid-template-columns: 1fr auto 5em auto;
+  align-items: center;
+  gap: 12px;
+  margin-block-end: 12px;
+}
+
+.stepper .value {
+  text-align: center;
+  font-weight: 600;
+}
+
+.stepper .button {
+  min-width: var(--touch-target);
+  width: auto;
+  margin: 0;
+}
+
+/* Up to 9 pours, side by side so Brew once stays on the screen. */
+#adjust-lines {
+  columns: 3;
+}

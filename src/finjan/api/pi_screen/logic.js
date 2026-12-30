@@ -15,6 +15,7 @@ import {
   formatMl,
   formatSeconds,
   hubText,
+  oneTimeLines,
   pickLanguage,
   queueLine,
   queueName,
@@ -347,6 +348,7 @@ export function brewView(brew, lang = "en") {
       if (typeof brew.seconds === "number") {
         lines.push(t(lang, "view.time", { value: formatSeconds(brew.seconds) }));
       }
+      lines.push(...oneTimeLines(brew, lang));
       // A guest isn't told what their coffee cost the household.
       const guest = brew.profile === "guest";
       lines.push(...estimateLines(guest ? { ...brew, estimated_cost: null } : brew, lang));

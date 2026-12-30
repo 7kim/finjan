@@ -6,8 +6,9 @@ Times are stored in UTC.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import false
 
 from finjan.core.storage.bean_tables import BeanDrawRow
 from finjan.core.storage.database import Base
@@ -32,6 +33,8 @@ class BrewRow(Base):
     """None when there was no local copy to read the name from."""
     recipe: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     """The recipe as it was sent, in Finjan's own shape. None if it was never sent."""
+    one_time: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """True when the dose or ratio was changed for this one cup (#171)."""
     status: Mapped[str] = mapped_column(String(16))
     """A ``finjan.core.brewing.BrewStatus`` value."""
     failure: Mapped[str | None] = mapped_column(String(32))
