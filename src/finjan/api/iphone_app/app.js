@@ -81,6 +81,7 @@ const VIEWS = [
   "history",
   "shared",
   "bag",
+  "bag-rest",
   "problem",
   "setup",
 ];

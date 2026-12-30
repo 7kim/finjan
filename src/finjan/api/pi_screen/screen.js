@@ -33,6 +33,7 @@ import {
   POLL_MS,
   READY_ITEMS,
   allInPlace,
+  bagChoices,
   beansLine,
   brewAnywayAnswer,
   readyAnswer,
@@ -59,12 +60,13 @@ import {
   sortLabel,
   sortNote,
   sortRecipes,
+  takesBeans,
   unreachableView,
   usualRecipe,
 } from "./logic.js";
 import { livePanel } from "../i18n/live.js";
 import { showRating } from "./rating.js";
-import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
+import { applyLanguage, bagLine, bagStatus, otherLanguage, t } from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
@@ -75,7 +77,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm", "guest-home", "guest-settings"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "beans", "guest-home", "guest-settings"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -111,6 +113,7 @@ const state = {
   list: null, // the hub's last answer for the list, for its sort note
   busy: false,
   selected: null,
+  stock: null, // the hub's last answer for the bean bags (#52)
   brew: null, // { recipe, key, requestId, ready }
   rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
@@ -167,7 +170,7 @@ const live = livePanel({
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "turn", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
   live.redraw();
@@ -588,7 +591,87 @@ function openRecipe(recipe) {
   describeRecipe(recipe);
   $("brew").hidden = !recipe.brewable;
   $("confirm-busy").hidden = !state.busy || !recipe.brewable;
+  renderBeans();
   show("confirm");
+  loadBeans();
+}
+
+// --- The beans for this brew (#52): the bag in use, and choosing another ----
+
+/** The bag in use on the confirm screen. A guest doesn't choose the household's beans. */
+function renderBeans() {
+  const bag = state.stock?.bags.find((found) => found.in_use);
+  $("confirm-beans").hidden = !bag || isGuest() || !takesBeans(state.selected);
+  if (!bag) return;
+  $("confirm-beans-name").textContent = t(state.lang, "pi.beans_in_use", { name: bag.name });
+  $("confirm-beans-status").textContent = `${bagLine(bag, state.lang)} · ${bagStatus(bag, state.lang)}`;
+  $("bean-choices").replaceChildren(...bagChoices(state.stock).map(bagButton));
+}
+
+function bagButton(bag) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = bag.in_use ? "recipe on-guest-menu" : "recipe";
+  button.setAttribute("aria-pressed", String(bag.in_use));
+  const line = (className, text) => {
+    const made = document.createElement("span");
+    made.className = className;
+    made.textContent = text;
+    return made;
+  };
+  const name = line("name", bag.name);
+  name.dir = "auto";
+  button.append(name, line("detail", bagLine(bag, state.lang)), line("detail", bagStatus(bag, state.lang)));
+  if (bag.in_use) button.append(line("detail", t(state.lang, "beans.in_use_badge")));
+  else if (bag.id === state.stock.offered_bag_id) {
+    button.append(line("detail", t(state.lang, "beans.offer_badge")));
+  }
+  button.addEventListener("click", () => chooseBag(bag));
+  const item = document.createElement("li");
+  item.append(button);
+  return item;
+}
+
+async function loadBeans() {
+  try {
+    const answer = await call("/beans");
+    if (answer.ok && answer.data) {
+      state.stock = answer.data;
+      renderBeans();
+    }
+  } catch {
+    // The beans line stays as it was; a brew never waits for it.
+  }
+}
+
+function openBeans() {
+  $("beans-note").hidden = true;
+  renderBeans();
+  show("beans");
+}
+
+async function chooseBag(bag) {
+  if (bag.in_use) return show("confirm");
+  const person = state.person;
+  const note = $("beans-note");
+  note.hidden = false;
+  note.textContent = t(state.lang, "pi.sending");
+  try {
+    const answer = await call("/beans/in-use", {
+      method: "PUT",
+      body: { bag_id: bag.id, profile_id: person.id },
+    });
+    if (answer.ok && answer.data) {
+      state.stock = answer.data;
+      renderBeans();
+      // Someone may have gone back while the hub was answering.
+      if (state.view === "beans" && state.person === person) show("confirm");
+      return;
+    }
+    note.textContent = errorView(answer.status, answer.data, state.lang).message;
+  } catch {
+    note.textContent = unreachableView(state.lang).message;
+  }
 }
 
 // --- Progress: starting, waiting, brewing and the result ------------------
@@ -860,6 +943,7 @@ function showLanguage(lang) {
   renderSorts();
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
+  renderBeans();
   if (!$("guest-settings").hidden) renderGuestChoices();
   if (!$("turn").hidden) $("turn-note").hidden = true;
   if (!$("progress").hidden && state.redraw) state.redraw();
@@ -909,6 +993,8 @@ function start() {
   $("language").addEventListener("click", switchLanguage);
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
+  $("change-beans").addEventListener("click", openBeans);
+  $("beans-back").addEventListener("click", () => show("confirm"));
   $("not-me").addEventListener("click", backToPeople);
   $("guest").addEventListener("click", pickGuest);
   $("guest-back").addEventListener("click", backToPeople);

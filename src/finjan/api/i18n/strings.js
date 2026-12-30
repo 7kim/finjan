@@ -288,6 +288,34 @@ export const STRINGS = {
     "beans.bad_roast_date": "The roast date can't be in the future.",
     "beans.bad_price": "Type a price of 0 or more.",
     "beans.bad_grams": "Type a level from 0 to 5000 g.",
+    "beans.status_resting": "Resting: ready from {from}",
+    "beans.status_ready": "Ready: {from} to {to}",
+    "beans.status_past": "Past its range: {from} to {to}",
+    "beans.status_no_roast": "Rest unknown: no roast date",
+    "beans.status_no_range": "Rest unknown: no resting range",
+    "beans.offer": "Use next: {name}, the oldest that has finished resting.",
+    "beans.offer_badge": "Use next",
+    "beans.sort_label": "Sort bags",
+    "beans.sort_roast": "Oldest roast first",
+    "beans.sort_status": "By status",
+    "beans.filter_label": "Show bags",
+    "beans.filter_all": "All",
+    "beans.filter_ready": "Ready",
+    "beans.filter_past": "Past their range",
+    "beans.filter_resting": "Resting",
+    "beans.filter_unknown": "Unknown",
+    "beans.filter_none": "No bags with that status.",
+    "beans.rest_edit": "Resting days",
+    "beans.rest_title": "Resting days: {name}",
+    "beans.rest_note": "Counted from the roast date, such as 7 to 30. Leave both empty for no range. It's only advice: you can brew any bag.",
+    "beans.rest_from": "Ready from day (optional)",
+    "beans.rest_to": "Best until day (optional)",
+    "beans.bad_rest_from_days": "Type whole days from 0 to 365, and fill in both.",
+    "beans.bad_rest_to_days": "Type whole days up to 365, no earlier than the first day.",
+    "pi.beans_in_use": "Beans: {name}",
+    "pi.beans_change": "Change beans",
+    "pi.beans_title": "Choose beans",
+    "pi.beans_note": "Every brew takes its beans from the bag in use. The resting days are only advice.",
     "app.made_xbloom_written": "In your xBloom app",
     "app.made_xbloom_waiting": "Going to your xBloom app at the next sync",
     "app.made_xbloom_failed": "Not in your xBloom app yet. Finjan tries again at the next sync.",
@@ -761,6 +789,34 @@ export const STRINGS = {
     "beans.bad_roast_date": "لا يمكن أن يكون تاريخ التحميص في المستقبل.",
     "beans.bad_price": "اكتب سعرًا يساوي 0 أو أكثر.",
     "beans.bad_grams": "اكتب حدًا من 0 إلى 5000 غ.",
+    "beans.status_resting": "في فترة الراحة: جاهز من {from}",
+    "beans.status_ready": "جاهز: من {from} إلى {to}",
+    "beans.status_past": "تجاوز فترته: من {from} إلى {to}",
+    "beans.status_no_roast": "الراحة غير معروفة: لا يوجد تاريخ تحميص",
+    "beans.status_no_range": "الراحة غير معروفة: لم تُحدَّد أيام الراحة",
+    "beans.offer": "التالي: {name}، أقدم كيس انتهت فترة راحته.",
+    "beans.offer_badge": "التالي",
+    "beans.sort_label": "ترتيب الأكياس",
+    "beans.sort_roast": "الأقدم تحميصًا أولًا",
+    "beans.sort_status": "حسب الحالة",
+    "beans.filter_label": "عرض الأكياس",
+    "beans.filter_all": "الكل",
+    "beans.filter_ready": "جاهز",
+    "beans.filter_past": "تجاوز فترته",
+    "beans.filter_resting": "في فترة الراحة",
+    "beans.filter_unknown": "غير معروف",
+    "beans.filter_none": "لا توجد أكياس بهذه الحالة.",
+    "beans.rest_edit": "أيام الراحة",
+    "beans.rest_title": "أيام الراحة: {name}",
+    "beans.rest_note": "تُحسب من تاريخ التحميص، مثل 7 إلى 30. اترك الاثنين فارغين إن لم تكن هناك فترة. هذه نصيحة فقط: يمكنك التحضير من أي كيس.",
+    "beans.rest_from": "جاهز من اليوم (اختياري)",
+    "beans.rest_to": "الأفضل حتى اليوم (اختياري)",
+    "beans.bad_rest_from_days": "اكتب أيامًا كاملة من 0 إلى 365، واملأ الاثنين.",
+    "beans.bad_rest_to_days": "اكتب أيامًا كاملة حتى 365، ولا تسبق اليوم الأول.",
+    "pi.beans_in_use": "البن: {name}",
+    "pi.beans_change": "غيّر البن",
+    "pi.beans_title": "اختر البن",
+    "pi.beans_note": "يأخذ كل تحضير البن من الكيس المستخدم. أيام الراحة نصيحة فقط.",
     "app.made_xbloom_written": "في تطبيق xBloom لديك",
     "app.made_xbloom_waiting": "ستُرسَل إلى تطبيق xBloom لديك في المزامنة التالية",
     "app.made_xbloom_failed": "ليست في تطبيق xBloom لديك بعد. سيحاول فنجان مرة أخرى في المزامنة التالية.",
@@ -1074,6 +1130,30 @@ export function formatDay(when, language = DEFAULT_LANGUAGE) {
     day: "numeric",
     month: "short",
     year: "numeric",
+  });
+}
+
+/** A date from the hub, such as 2026-12-20, as a day in words. Noon keeps it that day anywhere near. */
+const plainDay = (date, language) => formatDay(`${date}T12:00:00Z`, language);
+
+/** What a bag has left of its weight, and its roast date when known (#51). */
+export function bagLine(bag, language = DEFAULT_LANGUAGE) {
+  const left = t(language, "beans.bag_line", {
+    left: formatGrams(bag.grams_left, language),
+    weight: formatGrams(bag.weight_g, language),
+  });
+  if (!bag.roast_date) return left;
+  return `${left} · ${t(language, "beans.roasted", { date: plainDay(bag.roast_date, language) })}`;
+}
+
+/** Where a bag stands in its resting range today, with the dates (#52). The hub decides it. */
+export function bagStatus(bag, language = DEFAULT_LANGUAGE) {
+  if (!["resting", "ready", "past"].includes(bag.status)) {
+    return t(language, bag.roast_date ? "beans.status_no_range" : "beans.status_no_roast");
+  }
+  return t(language, `beans.status_${bag.status}`, {
+    from: plainDay(bag.ready_from, language),
+    to: plainDay(bag.ready_until, language),
   });
 }
 

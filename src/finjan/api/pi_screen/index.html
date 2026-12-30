@@ -103,6 +103,13 @@
         <h2 id="confirm-name"></h2>
         <p id="confirm-detail" class="note"></p>
         <p id="confirm-busy" class="note" data-i18n="pi.confirm_busy" hidden>The machine is busy. Your brew will wait its turn, and ask this again then.</p>
+        <div id="confirm-beans" class="row" hidden>
+          <div>
+            <p id="confirm-beans-name" dir="auto"></p>
+            <p id="confirm-beans-status" class="note"></p>
+          </div>
+          <button id="change-beans" class="button secondary" type="button" data-i18n="pi.beans_change">Change beans</button>
+        </div>
         <fieldset id="confirm-check" class="ready-check">
           <legend data-i18n="ready.legend">Ready to brew?</legend>
           <label class="check"><input id="confirm-ready-beans" type="checkbox" name="confirm-ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
@@ -117,6 +124,16 @@
           <button id="skip-check" class="button secondary" type="button" data-i18n="pi.skip">It's ready</button>
           <button id="brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
         </div>
+      </section>
+
+      <section id="beans" class="view" hidden>
+        <div class="row">
+          <h2 data-i18n="pi.beans_title">Choose beans</h2>
+          <button id="beans-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+        </div>
+        <p class="note" data-i18n="pi.beans_note">Every brew takes its beans from the bag in use. The resting days are only advice.</p>
+        <p id="beans-note" class="note" role="status" aria-live="polite" hidden></p>
+        <ul id="bean-choices" class="recipes" data-i18n-label="pi.beans_title" aria-label="Choose beans"></ul>
       </section>
 
       <section id="turn" class="view" hidden>

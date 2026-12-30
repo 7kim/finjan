@@ -50,6 +50,21 @@ export function people(profiles) {
 /** How often the idle screen's clock is redrawn, in ms. */
 export const CLOCK_MS = 1000;
 
+/** Whether a brew of this recipe takes beans from the bag in use: an xPod or tea doesn't (#51). */
+export function takesBeans(recipe) {
+  return Boolean(recipe && recipe.brewable && ["omni", "other"].includes(recipe.dripper));
+}
+
+/**
+ * The bags to choose from, the one the hub offers first and the rest oldest
+ * roast first (#52). An empty bag is left out, unless it is the one in use.
+ */
+export function bagChoices(stock) {
+  const open = (stock?.bags ?? []).filter((bag) => bag.grams_left > 0 || bag.in_use);
+  const offered = open.filter((bag) => bag.id === stock.offered_bag_id);
+  return [...offered, ...open.filter((bag) => bag.id !== stock.offered_bag_id)];
+}
+
 /** How often the idle screen reads the next brew and the beans left from the hub, in ms. */
 export const IDLE_READ_MS = 60000;
 

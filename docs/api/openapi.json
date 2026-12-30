@@ -2604,7 +2604,7 @@
           "beans"
         ],
         "summary": "The shared bean stock: every bag, the one in use and the low level",
-        "description": "Beans are shared between the profiles. Each brew the machine starts takes its recipe's dose from the bag in use (an xPod or tea recipe takes none), so its `grams_left` goes down with each cup. A bag with fewer grams left than `low_below_g` is `low`. Reading it changes nothing and isn't logged.",
+        "description": "Beans are shared between the profiles. Each brew the machine starts takes its recipe's dose from the bag in use (an xPod or tea recipe takes none), so its `grams_left` goes down with each cup. A bag with fewer grams left than `low_below_g` is `low`. Bags come oldest roast first, each with where it stands in its resting range, and `offered_bag_id` is the one to use next. Reading it changes nothing and isn't logged.",
         "operationId": "getBeanStock",
         "responses": {
           "200": {
@@ -2636,7 +2636,7 @@
           "beans"
         ],
         "summary": "Add a bag of beans by typing it in",
-        "description": "Name and weight are needed; origin, roast date and price may be left out. The first bag becomes the bag in use. A field that can't be right is refused with `bean_bag_invalid`, and `fields` names each one; nothing is saved then. Needs no internet.",
+        "description": "Name and weight are needed; origin, roast date, price and resting range may be left out. The first bag becomes the bag in use. A field that can't be right is refused with `bean_bag_invalid`, and `fields` names each one; nothing is saved then. Needs no internet.",
         "operationId": "addBeanBag",
         "parameters": [
           {
@@ -2766,6 +2766,110 @@
           },
           "422": {
             "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beans/bags/{bag_id}/resting": {
+      "put": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "Set or clear a bag's resting range",
+        "description": "From and to, in days after roast, or both `null` for none. It only changes the bag's `status`, which is advice: a resting bag can still be used. An end that can't be right is `bean_bag_invalid`, named in `fields`.",
+        "operationId": "setBeanBagResting",
+        "parameters": [
+          {
+            "name": "bag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The bag's id in Finjan.",
+              "title": "Bag Id"
+            },
+            "description": "The bag's id in Finjan."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeanBagResting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanBag"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `bean_bag_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `bean_bag_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -5846,6 +5950,7 @@
           "recipe_changed",
           "bean_bag_added",
           "bean_bag_chosen",
+          "bean_bag_resting_set",
           "low_beans_level_set",
           "cup_rated",
           "recipe_version_restored",
@@ -6233,6 +6338,60 @@
             "minimum": 0.0,
             "title": "Brews",
             "description": "How many brews took their dose from it."
+          },
+          "rest_from_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest From Days",
+            "description": "Days after roast when it is ready; `null` with no resting range."
+          },
+          "rest_to_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest To Days",
+            "description": "Days after roast when its range ends; `null` with no resting range."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RestStatus",
+            "description": "Where it stands today, by the Pi's local date: `resting`, `ready`, `past` its range, or `unknown` with no roast date or no range. Advice only: any bag can be used."
+          },
+          "ready_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready From",
+            "description": "The first day in its range; `null` if unknown."
+          },
+          "ready_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready Until",
+            "description": "The last day in its range; `null` if unknown."
           }
         },
         "additionalProperties": false,
@@ -6249,7 +6408,12 @@
           "added_at",
           "in_use",
           "low",
-          "brews"
+          "brews",
+          "rest_from_days",
+          "rest_to_days",
+          "status",
+          "ready_from",
+          "ready_until"
         ],
         "title": "BeanBag",
         "description": "One bag of beans in the shared stock. Every profile sees the same bags."
@@ -6335,6 +6499,30 @@
             "title": "Price",
             "description": "What the bag cost, in the household's own currency."
           },
+          "rest_from_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest From Days",
+            "description": "Days after roast when the beans are ready, 0 to 365. Give both ends of the range, or neither."
+          },
+          "rest_to_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest To Days",
+            "description": "Days after roast when their range ends, from `rest_from_days` to 365."
+          },
           "profile_id": {
             "anyOf": [
               {
@@ -6358,6 +6546,55 @@
         "title": "BeanBagDraft",
         "description": "A bag of beans as a person typed it in. The hub checks each field; one that can't\nbe right is refused with `bean_bag_invalid`, naming the field in `fields`."
       },
+      "BeanBagResting": {
+        "properties": {
+          "rest_from_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest From Days",
+            "description": "Days after roast when the beans are ready, 0 to 365. Give both ends of the range, or neither."
+          },
+          "rest_to_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest To Days",
+            "description": "Days after roast when their range ends, from `rest_from_days` to 365."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rest_from_days",
+          "rest_to_days"
+        ],
+        "title": "BeanBagResting",
+        "description": "A bag's resting range, in days after roast. Both `null` clears it."
+      },
       "BeanStockState": {
         "properties": {
           "bags": {
@@ -6366,7 +6603,7 @@
             },
             "type": "array",
             "title": "Bags",
-            "description": "Every bag, in the order they were added."
+            "description": "Every bag, oldest roast date first, then the ones with no roast date."
           },
           "in_use_bag_id": {
             "anyOf": [
@@ -6379,6 +6616,18 @@
             ],
             "title": "In Use Bag Id",
             "description": "The bag every brew takes its dose from; `null` before the first bag."
+          },
+          "offered_bag_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offered Bag Id",
+            "description": "The bag to use next: the oldest one with beans left that has finished resting; `null` when none has."
           },
           "grams_left": {
             "anyOf": [
@@ -6409,6 +6658,7 @@
         "required": [
           "bags",
           "in_use_bag_id",
+          "offered_bag_id",
           "grams_left",
           "low",
           "low_below_g"
@@ -8820,6 +9070,17 @@
         ],
         "title": "RequestStatus",
         "description": "Where a brew request stands in the queue."
+      },
+      "RestStatus": {
+        "type": "string",
+        "enum": [
+          "resting",
+          "ready",
+          "past",
+          "unknown"
+        ],
+        "title": "RestStatus",
+        "description": "Where a bag stands in its resting range today (#52). Advice only: any bag can be used."
       },
       "RestoreErrorCode": {
         "type": "string",

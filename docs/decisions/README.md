@@ -49,3 +49,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0043](0043-bean-bags.md) | Bean bags are typed in, shared, and each started brew takes its dose from the bag in use | Accepted; the bag in use, when a dose is taken, the drinks that take none, the 50 g low level, the required fields and the price's currency are working defaults |
 | [0044](0044-q06-one-ai-for-the-hub.md) | Q-06: one AI key or sign-in for the whole hub, shared by every profile | Accepted |
 | [0045](0045-q09-ai-switcher-order.md) | Q-09: the AI switcher tries Gemini, then OpenAI, then Claude | Accepted |
+| [0046](0046-bean-resting.md) | Bags list oldest roast first, and the oldest that has finished resting is offered first | Accepted; the range, offering a bag past its range and the Pi's Change beans button are working defaults |

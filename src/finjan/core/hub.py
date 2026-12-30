@@ -97,6 +97,7 @@ from finjan.core.beans import (
     choose_bag,
     get_bag,
     set_low_level,
+    set_rest,
 )
 from finjan.core.brewing import (
     Brewer,
@@ -842,11 +843,11 @@ class Hub:
 
     def bean_stock(self) -> BeanStock:
         """Every bag of beans, the one in use and the low level. Shared by every profile."""
-        return bean_stock(self._engine)
+        return bean_stock(self._engine, clock=self._clock)
 
     def bean_bag(self, bag_id: int) -> BeanBag:
         """One bag. Raises :class:`~finjan.core.beans.BeanBagNotFoundError`."""
-        return get_bag(self._engine, bag_id)
+        return get_bag(self._engine, bag_id, clock=self._clock)
 
     def add_bean_bag(
         self, draft: BagDraft, profile_id: str | None = None, *, source: ActivitySource
@@ -873,10 +874,34 @@ class Hub:
         with self._logged(
             ActivityAction.BEAN_BAG_CHOSEN, source, profile, _Logged(detail=f"#{bag_id}")
         ) as logged:
-            stock = choose_bag(self._engine, bag_id, profile)
+            stock = choose_bag(self._engine, bag_id, profile, clock=self._clock)
             if stock.in_use is not None:
                 logged.detail = f"#{bag_id} {stock.in_use.name}"
             return stock
+
+    def set_bag_resting(
+        self,
+        bag_id: int,
+        from_days: int | None,
+        to_days: int | None,
+        profile_id: str | None = None,
+        *,
+        source: ActivitySource,
+    ) -> BeanBag:
+        """Set a bag's resting range, in days after roast, or clear it with two Nones (#52).
+
+        Raises :class:`~finjan.core.beans.BeanBagNotFoundError`, or
+        :class:`~finjan.core.beans.BeanBagInvalidError` naming the end that can't be right.
+        """
+        profile = self._profile if profile_id is None else profile_id
+        days = "none" if from_days is None and to_days is None else f"{from_days} to {to_days} days"
+        with self._logged(
+            ActivityAction.BEAN_BAG_RESTING_SET,
+            source,
+            profile,
+            _Logged(detail=f"#{bag_id} {days}"),
+        ):
+            return set_rest(self._engine, bag_id, from_days, to_days, profile, clock=self._clock)
 
     def set_low_beans_level(
         self, grams: float, profile_id: str | None = None, *, source: ActivitySource
@@ -886,7 +911,7 @@ class Hub:
         with self._logged(
             ActivityAction.LOW_BEANS_LEVEL_SET, source, profile, _Logged(detail=f"{grams:g} g")
         ):
-            return set_low_level(self._engine, grams, profile)
+            return set_low_level(self._engine, grams, profile, clock=self._clock)
 
     # --- Profiles (#26) -----------------------------------------------------
 

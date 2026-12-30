@@ -164,6 +164,7 @@ function hub(
     onStop = () => assert.fail("must not stop"),
     idle = { next_brew: null, beans: null },
     guestMenu = [],
+    stock = null,
     ...who
   } = {},
 ) {
@@ -183,6 +184,12 @@ function hub(
     if (url === "/api/v1/brews?limit=1") return jsonAnswer(200, { brews: [] });
     if (url === "/api/v1/profiles") return jsonAnswer(200, { profiles: Object.values(profiles) });
     if (url === "/api/v1/idle") return jsonAnswer(200, typeof idle === "function" ? idle() : idle);
+    if (url === "/api/v1/beans" && stock) return jsonAnswer(200, stock);
+    if (url === "/api/v1/beans/in-use" && method === "PUT") {
+      const { bag_id: id } = JSON.parse(options.body);
+      const bags = stock.bags.map((bag) => ({ ...bag, in_use: bag.id === id }));
+      return jsonAnswer(200, { ...stock, bags, in_use_bag_id: id });
+    }
     if (url === "/api/v1/guest/menu") return jsonAnswer(200, menuBody());
     const mine = url.match(/^\/api\/v1\/profiles\/(\w+)(\/.*)?$/);
     if (mine) {
@@ -1407,4 +1414,75 @@ test("Hakim picks the guest menu from his own screen; his brother can't", async 
 
   $("guest-settings-back").tap();
   assert.equal($("home").hidden, false);
+});
+
+// --- Choosing beans (#52) -------------------------------------------------------------
+
+const bean = (id, name, status, more = {}) => ({
+  id,
+  name,
+  status,
+  roast_date: status === "unknown" ? null : "2026-12-20",
+  ready_from: status === "unknown" ? null : "2026-12-27",
+  ready_until: status === "unknown" ? null : "2027-01-19",
+  weight_g: 250,
+  grams_left: 200,
+  in_use: false,
+  ...more,
+});
+const BEANS = {
+  bags: [
+    bean(4, "Empty", "past", { grams_left: 0 }),
+    bean(1, "Fresh Kenya", "resting", { in_use: true }),
+    bean(2, "Guji", "ready"),
+    bean(3, "Mystery", "unknown"),
+  ],
+  in_use_bag_id: 1,
+  offered_bag_id: 2,
+};
+
+test("the confirm screen shows the bag in use, and Change beans offers the oldest rested bag first", async () => {
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, { stock: BEANS });
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page);
+  recipeButton(page, "House omni").tap();
+  await settle();
+  assert.equal($("confirm-beans").hidden, false);
+  assert.equal($("confirm-beans-name").textContent, "Beans: Fresh Kenya");
+  assert.match($("confirm-beans-status").textContent, /Resting: ready from 27 Dec 2026$/);
+
+  $("change-beans").tap();
+  assert.equal($("beans").hidden, false);
+  const choices = $("bean-choices").children.map((item) => item.children[0]);
+  assert.deepEqual(
+    choices.map((button) => button.children[0].textContent),
+    ["Guji", "Fresh Kenya", "Mystery"],
+  );
+  assert.ok(hasText(choices[0], "Use next"));
+  assert.ok(hasText(choices[1], "In use"));
+  assert.ok(hasText(choices[2], "Rest unknown: no roast date"));
+  choices[0].tap();
+  await settle();
+  const sent = fake.calls.find((call) => call.url === "/api/v1/beans/in-use");
+  assert.deepEqual(JSON.parse(sent.body), { bag_id: 2, profile_id: "hakim" });
+  assert.equal(sent.headers["Finjan-Surface"], "pi");
+  assert.equal($("confirm").hidden, false);
+  assert.equal($("confirm-beans-name").textContent, "Beans: Guji");
+});
+
+test("tea and guests see no beans to choose", async () => {
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, { stock: BEANS, guestMenu: ["r-1"] });
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Brother");
+  recipeButton(page, "Brother's tea").tap();
+  await settle();
+  assert.equal($("confirm-beans").hidden, true);
+  $("not-me").tap();
+  $("guest").tap();
+  await settle();
+  recipeButton(page, "House omni", "guest-menu").tap();
+  await settle();
+  assert.equal($("confirm-beans").hidden, true);
 });

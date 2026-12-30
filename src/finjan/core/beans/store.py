@@ -4,11 +4,14 @@ Every brew the machine starts takes its recipe's dose from the bag in use, once
 (:func:`take_dose`), so the grams left go down with each cup whoever brewed it.
 A bag never goes below 0 g: a brew from a bag with less left than its dose
 still brews, and the bag shows 0 g. Counting beans never stops a brew.
+
+Bags list oldest roast first, each with where it stands in its resting range
+today (#52), by the Pi's own local date.
 """
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
@@ -21,6 +24,7 @@ from finjan.core.beans.model import (
     BeanStock,
     check_draft,
     check_low_level,
+    check_rest,
 )
 from finjan.core.idle import BeansLeft
 from finjan.core.profiles import require_profile
@@ -33,6 +37,15 @@ STOCK_ID = 1
 """The stock's one row, written by migration 0029."""
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _local_day(clock: Callable[[], datetime]) -> date:
+    """The household's date now: the Pi's own time zone, as its idle clock shows."""
+    return clock().astimezone().date()
+
+
 def _stock_row(session: Session) -> BeanStockRow:
     row = session.get(BeanStockRow, STOCK_ID)
     if row is None:  # the migration writes it; a hand-edited database may not have it
@@ -41,7 +54,7 @@ def _stock_row(session: Session) -> BeanStockRow:
     return row
 
 
-def _bag(row: BeanBagRow, stock: BeanStockRow, brews: int) -> BeanBag:
+def _bag(row: BeanBagRow, stock: BeanStockRow, brews: int, today: date) -> BeanBag:
     return BeanBag(
         id=row.id,
         name=row.name,
@@ -55,6 +68,9 @@ def _bag(row: BeanBagRow, stock: BeanStockRow, brews: int) -> BeanBag:
         in_use=stock.bag_in_use == row.id,
         low=row.grams_left < stock.low_below_g,
         brews=brews,
+        rest_from_days=row.rest_from_days,
+        rest_to_days=row.rest_to_days,
+        today=today,
     )
 
 
@@ -65,12 +81,16 @@ def _brews(session: Session, bag_id: int | None = None) -> dict[int, int]:
     return {bag: count for bag, count in session.execute(query).all()}  # noqa: C416 - rows
 
 
-def _read_stock(session: Session) -> BeanStock:
+def _read_stock(session: Session, today: date) -> BeanStock:
     stock = _stock_row(session)
     brews = _brews(session)
-    rows = session.scalars(select(BeanBagRow).order_by(BeanBagRow.id))
+    rows = session.scalars(
+        select(BeanBagRow).order_by(
+            BeanBagRow.roast_date.is_(None), BeanBagRow.roast_date, BeanBagRow.id
+        )
+    )
     return BeanStock(
-        bags=tuple(_bag(row, stock, brews.get(row.id, 0)) for row in rows),
+        bags=tuple(_bag(row, stock, brews.get(row.id, 0), today) for row in rows),
         low_below_g=stock.low_below_g,
     )
 
@@ -82,17 +102,36 @@ def _own_bag(session: Session, bag_id: int) -> BeanBagRow:
     return row
 
 
-def bean_stock(engine: Engine) -> BeanStock:
+def bean_stock(engine: Engine, *, clock: Callable[[], datetime] = _now) -> BeanStock:
     """Every bag, the one in use and the low level, as they stand now."""
     with Session(engine) as session:
-        return _read_stock(session)
+        return _read_stock(session, _local_day(clock))
 
 
-def get_bag(engine: Engine, bag_id: int) -> BeanBag:
+def get_bag(engine: Engine, bag_id: int, *, clock: Callable[[], datetime] = _now) -> BeanBag:
     """One bag. Raises :class:`BeanBagNotFoundError`."""
     with Session(engine) as session:
         row = _own_bag(session, bag_id)
-        return _bag(row, _stock_row(session), _brews(session, bag_id).get(bag_id, 0))
+        brews = _brews(session, bag_id).get(bag_id, 0)
+        return _bag(row, _stock_row(session), brews, _local_day(clock))
+
+
+def set_rest(  # noqa: PLR0913 - the bag, its two ends and who set them
+    engine: Engine,
+    bag_id: int,
+    from_days: int | None,
+    to_days: int | None,
+    profile_id: str,
+    *,
+    clock: Callable[[], datetime] = _now,
+) -> BeanBag:
+    """Set or clear (with two Nones) a bag's resting range. Nothing else about it changes."""
+    require_profile(engine, profile_id)
+    with Session(engine) as session, session.begin():
+        row = _own_bag(session, bag_id)
+        check_rest(from_days, to_days)
+        row.rest_from_days, row.rest_to_days = from_days, to_days
+    return get_bag(engine, bag_id, clock=clock)
 
 
 def add_bag(
@@ -114,6 +153,8 @@ def add_bag(
             weight_g=checked.weight_g,
             grams_left=checked.weight_g,
             price=checked.price,
+            rest_from_days=checked.rest_from_days,
+            rest_to_days=checked.rest_to_days,
             added_by=profile_id,
             added_at=now,
         )
@@ -123,10 +164,12 @@ def add_bag(
         if stock.bag_in_use is None:
             stock.bag_in_use = row.id
             stock.chosen_by = profile_id
-        return _bag(row, stock, 0)
+        return _bag(row, stock, 0, _local_day(clock))
 
 
-def choose_bag(engine: Engine, bag_id: int, profile_id: str) -> BeanStock:
+def choose_bag(
+    engine: Engine, bag_id: int, profile_id: str, *, clock: Callable[[], datetime] = _now
+) -> BeanStock:
     """Make ``bag_id`` the bag every brew takes its dose from."""
     require_profile(engine, profile_id)
     with Session(engine) as session, session.begin():
@@ -135,10 +178,12 @@ def choose_bag(engine: Engine, bag_id: int, profile_id: str) -> BeanStock:
         stock.bag_in_use = bag_id
         stock.chosen_by = profile_id
         session.flush()
-        return _read_stock(session)
+        return _read_stock(session, _local_day(clock))
 
 
-def set_low_level(engine: Engine, grams: float, profile_id: str) -> BeanStock:
+def set_low_level(
+    engine: Engine, grams: float, profile_id: str, *, clock: Callable[[], datetime] = _now
+) -> BeanStock:
     """Change the grams below which a bag is low."""
     require_profile(engine, profile_id)
     level = check_low_level(grams)
@@ -147,7 +192,7 @@ def set_low_level(engine: Engine, grams: float, profile_id: str) -> BeanStock:
         stock.low_below_g = level
         stock.chosen_by = profile_id
         session.flush()
-        return _read_stock(session)
+        return _read_stock(session, _local_day(clock))
 
 
 def take_dose(

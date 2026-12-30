@@ -9,11 +9,13 @@ import { test } from "node:test";
 
 import {
   bagDraftFromForm,
-  bagLine,
   bagSaveProblem,
   newBagForm,
+  offeredBag,
+  shownBags,
   stockLine,
 } from "../../src/finjan/api/iphone_app/beans_logic.js";
+import { bagLine, bagStatus } from "../../src/finjan/api/i18n/strings.js";
 import { showBeans } from "../../src/finjan/api/iphone_app/beans.js";
 import { localProblems } from "../../src/finjan/api/iphone_app/editor_logic.js";
 
@@ -30,10 +32,16 @@ const BAG = {
   in_use: true,
   low: false,
   brews: 3,
+  rest_from_days: 7,
+  rest_to_days: 30,
+  status: "ready",
+  ready_from: "2026-12-27",
+  ready_until: "2027-01-19",
 };
-const SECOND = { ...BAG, id: 2, name: "Kenya AA", in_use: false, roast_date: null, grams_left: 250 };
-const STOCK = { bags: [BAG, SECOND], in_use_bag_id: 1, grams_left: 205, low: false, low_below_g: 50 };
-const EMPTY = { bags: [], in_use_bag_id: null, grams_left: null, low: false, low_below_g: 50 };
+const NO_REST = { rest_from_days: null, rest_to_days: null, status: "unknown", ready_from: null, ready_until: null };
+const SECOND = { ...BAG, id: 2, name: "Kenya AA", in_use: false, roast_date: null, grams_left: 250, ...NO_REST };
+const STOCK = { bags: [BAG, SECOND], in_use_bag_id: 1, offered_bag_id: 1, grams_left: 205, low: false, low_below_g: 50 };
+const EMPTY = { bags: [], in_use_bag_id: null, offered_bag_id: null, grams_left: null, low: false, low_below_g: 50 };
 
 test("the panel's line names the bag in use and what it has left", () => {
   assert.deepEqual(stockLine(STOCK, "en"), { text: "In use: Ethiopia Guji, 205 g left", low: false });
@@ -70,6 +78,8 @@ test("the form sends what was typed, and only name and weight are needed", () =>
     origin: null,
     roast_date: "2026-12-20",
     price: null,
+    rest_from_days: null,
+    rest_to_days: null,
     profile_id: "brother",
   });
   assert.equal(newBagForm().weight_g, "250");
@@ -236,6 +246,8 @@ test("adding a bag sends the typed fields and goes back home", async () => {
   $("bag-field-roast_date").value = "2026-12-20";
   $("bag-field-weight_g").value = "250";
   $("bag-field-price").value = "65.5";
+  $("bag-field-rest_from_days").value = "7";
+  $("bag-field-rest_to_days").value = "30";
   await $("bag-save").click();
   assert.deepEqual(hub.calls.at(-1).body, {
     name: "Ethiopia Guji",
@@ -243,6 +255,8 @@ test("adding a bag sends the typed fields and goes back home", async () => {
     origin: "Guji",
     roast_date: "2026-12-20",
     price: 65.5,
+    rest_from_days: 7,
+    rest_to_days: 30,
     profile_id: "hakim",
   });
   assert.equal(homes(), 1);
@@ -287,4 +301,70 @@ test("a hub it can't read leaves a plain line, and no bags", async () => {
   await beans.loaded;
   assert.equal($("beans-message").hidden, false);
   assert.equal($("beans-message").textContent, "Finjan couldn't read the beans just now.");
+});
+
+// --- Resting and the oldest first (#52) -----------------------------------------------
+
+test("a bag's status names its dates, or says why it is unknown", () => {
+  assert.equal(bagStatus(BAG, "en"), "Ready: 27 Dec 2026 to 19 Jan 2027");
+  assert.equal(bagStatus({ ...BAG, status: "resting" }, "en"), "Resting: ready from 27 Dec 2026");
+  assert.equal(bagStatus({ ...BAG, status: "past" }, "en"), "Past its range: 27 Dec 2026 to 19 Jan 2027");
+  assert.equal(bagStatus(SECOND, "en"), "Rest unknown: no roast date");
+  assert.equal(bagStatus({ ...SECOND, roast_date: "2026-12-20" }, "en"), "Rest unknown: no resting range");
+});
+
+test("bags sort and filter by status, and the hub's list stays as it was", () => {
+  const bags = ["past", "unknown", "resting", "ready", "past"].map((status, id) => ({ id, status }));
+  const ids = (sort, filter) => shownBags(bags, sort, filter).map((bag) => bag.id);
+  assert.deepEqual(ids("roast", "all"), [0, 1, 2, 3, 4]);
+  assert.deepEqual(ids("status", "all"), [3, 0, 4, 2, 1]);
+  assert.deepEqual(ids("status", "past"), [0, 4]);
+  assert.deepEqual(ids("roast", "ready"), [3]);
+  assert.deepEqual(bags.map((bag) => bag.id), [0, 1, 2, 3, 4]);
+});
+
+test("the panel offers the oldest rested bag, and one tap uses it", async () => {
+  const waiting = { ...STOCK, offered_bag_id: 2 };
+  const { $, hub, beans } = panel({
+    "GET /beans": () => ({ ok: true, data: waiting }),
+    "PUT /beans/in-use": () => ({ ok: true, data: { ...waiting, in_use_bag_id: 2 } }),
+  });
+  await beans.loaded;
+  assert.equal(offeredBag(STOCK), null); // it is already in use
+  assert.equal($("beans-offer").textContent, "Use next: Kenya AA, the oldest that has finished resting.");
+  await $("beans-offer-use").click();
+  assert.deepEqual(hub.calls.at(-1).body, { bag_id: 2, profile_id: "hakim" });
+  assert.equal($("beans-offer").hidden, true);
+});
+
+test("a filter with no bags says so, and changes nothing on the hub", async () => {
+  const { $, hub, beans } = panel({ "GET /beans": () => ({ ok: true, data: STOCK }) });
+  await beans.loaded;
+  $("bags-filter").value = "resting";
+  $("bags-filter").onchange();
+  assert.equal($("bags").children.length, 0);
+  assert.equal($("bags-none").hidden, false);
+  assert.equal(hub.calls.length, 1);
+});
+
+test("a bag's resting days can be changed later, and cleared", async () => {
+  const { $, hub, beans, views, homes } = panel({
+    "GET /beans": () => ({ ok: true, data: STOCK }),
+    "PUT /beans/bags/1/resting": () => ({ ok: true, data: BAG }),
+  });
+  await beans.loaded;
+  const edit = () =>
+    $("bags").children[0].children.find((node) => node.textContent === "Resting days").click();
+  await edit();
+  assert.deepEqual(views, ["bag-rest"]);
+  assert.equal($("rest-field-rest_from_days").value, "7");
+  $("rest-field-rest_from_days").value = "soon";
+  await $("rest-save").click();
+  assert.equal($("rest-error-rest_from_days").hidden, false);
+  assert.equal(homes(), 0);
+  $("rest-field-rest_from_days").value = "";
+  $("rest-field-rest_to_days").value = "";
+  await $("rest-save").click();
+  assert.deepEqual(hub.calls.at(-1).body, { rest_from_days: null, rest_to_days: null, profile_id: "hakim" });
+  assert.equal(homes(), 1);
 });
