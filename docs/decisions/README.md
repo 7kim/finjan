@@ -58,3 +58,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0052](0052-one-time-changes.md) | One cup can change the dose and ratio, and the hub scales every pour | Accepted; the taste of a scaled cup is still to be tried on the machine |
 | [0053](0053-decaf-after-the-cut-off.md) | After a person's caffeine cut-off, Finjan suggests decaf and never stops a brew | Accepted; the 5:00 end of the evening and 3% for decaf are working defaults |
 | [0054](0054-bring-your-own-ai.md) | One AI key for the hub, Gemini by default or Claude, tested when saved and used through one interface | Accepted; no working key has been tried yet |
+| [0055](0055-gahwaji-chat.md) | Gahwaji answers from one person's own data, can't act, and the hub keeps no chat | Accepted; not tried with a real AI yet |
