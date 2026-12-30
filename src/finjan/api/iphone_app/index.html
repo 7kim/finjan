@@ -72,6 +72,24 @@
           <ul id="recipes" class="recipes" data-i18n-label="app.recipes_title" aria-label="Your recipes"></ul>
           <p id="no-recipes" class="note" data-i18n="app.no_recipes" hidden>No recipes yet. They show here once your xBloom recipes are synced.</p>
         </div>
+        <div id="insights-panel" class="panel">
+          <h3 data-i18n="insights.title">Your coffee</h3>
+          <div id="insights-periods" class="sorts" role="group" data-i18n-label="insights.period_label" aria-label="Period"></div>
+          <p id="insights-message" class="message" role="alert" hidden></p>
+          <div id="insights-found" class="stack" hidden>
+            <div id="insights-water-field" class="field" hidden>
+              <label for="insights-water" class="label" data-i18n="insights.water">Water</label>
+              <select id="insights-water"></select>
+            </div>
+            <p id="insights-total" class="note" role="status" aria-live="polite"></p>
+            <div id="insights-groups" class="stack">
+              <h4 data-i18n="insights.by_recipe">By recipe</h4>
+              <ul id="insights-recipes" class="recipes" data-i18n-label="insights.by_recipe" aria-label="By recipe"></ul>
+              <h4 data-i18n="insights.by_bean">By bean</h4>
+              <ul id="insights-beans" class="recipes" data-i18n-label="insights.by_bean" aria-label="By bean"></ul>
+            </div>
+          </div>
+        </div>
         <div id="made-panel" class="panel">
           <h3 data-i18n="app.made_title">Recipes you made</h3>
           <p id="made-message" class="message" role="alert" hidden></p>

@@ -107,6 +107,7 @@ function hub({ phone = PHONE, finished = FINISHED, onRate = () => answer(200, {}
     const method = options.method ?? "GET";
     calls.push({ url, method, ...options });
     if (method === "GET" && url === "/api/v1/phone") return answer(200, phone);
+    if (method === "GET" && url.includes("/insights?")) return answer(503, null);
     if (method === "GET" && url === "/api/v1/machine") return answer(200, { connected: true, busy: false });
     if (method === "GET" && url.startsWith("/api/v1/profiles/")) {
       return answer(200, { recipes: [], last_sync: null, sort: "name", sort_note: null });

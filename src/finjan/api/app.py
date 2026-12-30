@@ -66,6 +66,7 @@ from finjan.api.models import (
     PhoneList,
     PhoneSignInAsk,
     Profile,
+    ProfileInsights,
     ProfileList,
     QrCodeText,
     ReadyAnswer,
@@ -96,6 +97,7 @@ from finjan.core.errors import ErrorCode, QrCodeUnreadableError
 from finjan.core.guest import GUEST_MENU_SIZE
 from finjan.core.hub import Hub
 from finjan.core.hub import RecipeList as CoreRecipeList
+from finjan.core.insights import InsightPeriod
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import require_phone_network, require_the_pi
 from finjan.core.profiles import Profile as CoreProfile
@@ -637,6 +639,27 @@ def list_profile_brews(
     return BrewHistory(
         brews=[Brew.from_core(record) for record in hub.profile_brews(profile_id, limit, water_id)]
     )
+
+
+@router.get(
+    "/profiles/{profile_id}/insights",
+    operation_id="getProfileInsights",
+    tags=["profiles"],
+    summary="One profile's coffee by recipe and by bean",
+    description="The cups this profile brewed in the last 7 days, 30 days or 90 days, today "
+    "included. A cup counts once the machine started it. `water_id` keeps only the cups noted "
+    "with one water. The guest keeps none.",
+    responses=documented(*_PROFILE_READ_ERRORS),
+)
+def get_profile_insights(
+    hub: HubDep,
+    profile_id: ProfileId,
+    period: Annotated[InsightPeriod, Query(description="How far back.")] = InsightPeriod.WEEK,
+    water_id: Annotated[
+        int | None, Query(ge=1, description="Only the cups noted with this water.")
+    ] = None,
+) -> ProfileInsights:
+    return ProfileInsights.from_core(hub.insights(profile_id, period, water_id))
 
 
 @router.get(

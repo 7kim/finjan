@@ -38,6 +38,9 @@ from finjan.core.hub import SetupProfile as CoreSetupProfile
 from finjan.core.idle import BeansLeft as CoreBeansLeft
 from finjan.core.idle import IdleScreen as CoreIdleScreen
 from finjan.core.idle import NextBrew as CoreNextBrew
+from finjan.core.insights import CupGroup as CoreCupGroup
+from finjan.core.insights import InsightPeriod
+from finjan.core.insights import Insights as CoreInsights
 from finjan.core.machine import MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
 from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
@@ -573,6 +576,48 @@ class CupRating(ApiModel):
             recipe_id=rating.account_recipe_id,
             score=rating.score,
             rated_at=_utc(rating.rated_at),
+        )
+
+
+class CupGroup(ApiModel):
+    """The cups of one recipe, or of one bean."""
+
+    name: str | None = Field(description="`null` for the cups that took no beans from a bag.")
+    cups: int = Field(ge=1)
+    rating: float | None = Field(
+        description="The mean of its cups' scores, 1 to 5; `null` when none was rated."
+    )
+
+    @classmethod
+    def from_core(cls, group: CoreCupGroup) -> Self:
+        return cls(name=group.name, cups=group.cups, rating=group.rating)
+
+
+class ProfileInsights(ApiModel):
+    """One profile's own cups in one period."""
+
+    period: InsightPeriod
+    first_day: date = Field(description="The first day counted, in the Pi's time zone.")
+    last_day: date = Field(description="Today, in the Pi's time zone.")
+    cups: int = Field(ge=0, description="Brews the machine started, however they ended.")
+    by_recipe: list[CupGroup] = Field(description="Most cups first.")
+    by_bean: list[CupGroup] = Field(
+        description="By the bean's name, so two bags of one coffee count together."
+    )
+    waters: list[Water] = Field(
+        description="Every water this profile ever brewed with, in any period, to filter by."
+    )
+
+    @classmethod
+    def from_core(cls, found: CoreInsights) -> Self:
+        return cls(
+            period=found.period,
+            first_day=found.first_day,
+            last_day=found.last_day,
+            cups=found.cups,
+            by_recipe=[CupGroup.from_core(group) for group in found.by_recipe],
+            by_bean=[CupGroup.from_core(group) for group in found.by_bean],
+            waters=[Water(id=water_id, name=name) for water_id, name in found.waters],
         )
 
 
