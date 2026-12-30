@@ -5356,6 +5356,90 @@
         }
       }
     },
+    "/api/v1/machine/connect": {
+      "post": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "Open the machine's Bluetooth link ahead of a brew",
+        "description": "Only from the Pi itself, which calls it when someone touches the screen. It never starts anything on the machine. An open link is kept for longer: it goes after 15 minutes with no brew and no call here. A machine that can't be reached is still a 200, and `link` says why.",
+        "operationId": "connectMachine",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineState"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine/disconnect": {
+      "post": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "Let the machine's Bluetooth link go, so the xBloom app can use it",
+        "description": "Only from the Pi itself. While a brew runs the link stays, and `connected` is still true.",
+        "operationId": "disconnectMachine",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineState"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phones/sign-in-codes": {
       "post": {
         "tags": [
@@ -11077,6 +11161,19 @@
         "title": "LanguageChoice",
         "description": "The language for a profile's screens and messages."
       },
+      "LinkState": {
+        "type": "string",
+        "enum": [
+          "disconnected",
+          "connecting",
+          "connected",
+          "held_elsewhere",
+          "not_found",
+          "failed"
+        ],
+        "title": "LinkState",
+        "description": "Where the one Bluetooth link to the machine stands."
+      },
       "ListedRecipe": {
         "properties": {
           "id": {
@@ -11434,6 +11531,17 @@
             "title": "Connected",
             "description": "True while the hub holds the machine's Bluetooth link."
           },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the Bluetooth link stands. `held_elsewhere`, `not_found` and `failed` say how the last connect failed. `null` when the hub has no machine."
+          },
           "firmware": {
             "anyOf": [
               {
@@ -11491,6 +11599,7 @@
         "type": "object",
         "required": [
           "connected",
+          "link",
           "firmware",
           "firmware_warning",
           "busy",

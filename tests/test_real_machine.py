@@ -100,6 +100,8 @@ def test_the_queue_the_status_and_the_live_brew_share_the_real_driver(
                 await asyncio.sleep(0.005)
             assert hub.brew(brew.id).status is BrewStatus.FINISHED
         assert studio.accepted == ["load_recipe", "start"]
+        assert studio.link_open  # kept a while for the next brew (decision 0063)
+        await hub.disconnect_machine()
         assert not studio.link_open  # let go, so the phone app can connect
 
     asyncio.run(scenario())

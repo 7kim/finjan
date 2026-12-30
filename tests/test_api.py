@@ -367,6 +367,7 @@ def test_machine_status_before_the_driver_is_wired(engine: Engine) -> None:
             "connected": False,
             "firmware": None,
             "firmware_warning": None,
+            "link": None,
             "busy": False,
             "water_low": None,
             "water_left_when_low_ml": 270,
@@ -385,6 +386,7 @@ def test_machine_status_comes_from_core(engine: Engine) -> None:
                 "Brews may be refused or behave differently until the machine is updated "
                 "to V12.0D.500."
             ),
+            "link": None,
             "busy": True,
             "water_low": None,
             "water_left_when_low_ml": 270,
@@ -426,6 +428,7 @@ def test_machine_status_from_the_simulator(engine: Engine) -> None:
             "connected": True,
             "firmware": TESTED_FIRMWARE,
             "firmware_warning": None,
+            "link": "connected",
             "busy": False,
             "water_low": False,
             "water_left_when_low_ml": 270,

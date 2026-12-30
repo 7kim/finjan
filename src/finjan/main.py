@@ -25,7 +25,12 @@ from finjan.core.backup import BackupRunner, RestoreTester
 from finjan.core.brewing import interrupt_unfinished_brews, wait_out_running_brew
 from finjan.core.brewing.live import LiveBrew
 from finjan.core.hub import Hub, brew_queue
-from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
+from finjan.core.machine import (
+    LINK_KEPT_S,
+    DriverMachineStatus,
+    MachineStatusSource,
+    NoMachineDriver,
+)
 from finjan.core.profiles import BROTHER, ProfileSyncs, get_profile, rename_profile
 from finjan.core.profiles.store import PROFILE_NAME_LENGTH
 from finjan.core.secrets import (
@@ -64,6 +69,10 @@ class Address:
 
     host: str
     port: int
+
+
+STOP_WAIT_S = 3
+"""How long a stopping hub waits for open requests, in seconds."""
 
 
 def listen_address(environ: dict[str, str] | None = None) -> Address:
@@ -107,11 +116,11 @@ def machine_driver(environ: dict[str, str] | None = None) -> MachineDriver | Non
     if choice == "none":
         return None
     if choice == "simulator":
-        return SimulatedDriver()
+        return SimulatedDriver(release_after_s=LINK_KEPT_S)
     if choice == "xbloom":
         name = (env.get(BLUETOOTH_NAME_ENV) or "").strip()
         if name:
-            return XBloomDriver(xbloom_link_factory(name))
+            return XBloomDriver(xbloom_link_factory(name), release_after_s=LINK_KEPT_S)
         print(
             f"Finjan can't start: {MACHINE_ENV}=xbloom needs the machine's Bluetooth name "
             f"in {BLUETOOTH_NAME_ENV} (see docs/setup.md).",
@@ -189,6 +198,8 @@ def main() -> None:
             engine, secrets, account, writer=account, secrets_path=default_secrets_path()
         ),
         machine=status_source(driver),
+        # The Pi opens the link on a touch and can let it go (decision 0063).
+        driver=driver,
         # The brew action and the status read the same driver (decision 0016).
         queue=None if driver is None else brew_queue(engine, driver),
         # The live brew status hears the same driver (#35, decision 0022).
@@ -205,7 +216,15 @@ def main() -> None:
         at_start=partial(wait_out_running_brew, driver) if driver and interrupted else None,
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
-    uvicorn.run(create_app(hub), host=address.host, port=address.port, log_config=None)
+    uvicorn.run(
+        create_app(hub),
+        host=address.host,
+        port=address.port,
+        log_config=None,
+        # The touchscreen's live stream never ends by itself, so the hub can't wait for
+        # it: it has to get to letting the machine's link go before systemd kills it.
+        timeout_graceful_shutdown=STOP_WAIT_S,
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover - how the restore test starts a second hub (#49)

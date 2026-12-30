@@ -1433,6 +1433,38 @@ def _from_a_phone(request: Request) -> None:
 
 PI_ONLY = [Depends(_from_the_pi)]
 """Routes only the Pi itself may call: it makes the codes and signs phones out."""
+
+
+@router.post(
+    "/machine/connect",
+    operation_id="connectMachine",
+    tags=["machine"],
+    summary="Open the machine's Bluetooth link ahead of a brew",
+    description="Only from the Pi itself, which calls it when someone touches the screen. It "
+    "never starts anything on the machine. An open link is kept for longer: it goes after 15 "
+    "minutes with no brew and no call here. A machine that can't be reached is still a 200, "
+    "and `link` says why.",
+    responses=documented(ErrorCode.PI_ONLY),
+    dependencies=PI_ONLY,
+)
+async def connect_machine(hub: HubDep) -> MachineState:
+    return MachineState.from_core(await hub.connect_machine())
+
+
+@router.post(
+    "/machine/disconnect",
+    operation_id="disconnectMachine",
+    tags=["machine"],
+    summary="Let the machine's Bluetooth link go, so the xBloom app can use it",
+    description="Only from the Pi itself. While a brew runs the link stays, and `connected` "
+    "is still true.",
+    responses=documented(ErrorCode.PI_ONLY),
+    dependencies=PI_ONLY,
+)
+async def disconnect_machine(hub: HubDep) -> MachineState:
+    return MachineState.from_core(await hub.disconnect_machine())
+
+
 OVER_TAILNET = [Depends(_from_a_phone)]
 """Routes a phone calls: only over the tailnet (NFR-08), or from the Pi itself."""
 
@@ -2265,6 +2297,7 @@ def _build(*, run_background: bool) -> FastAPI:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            await hub.close()
 
     app = FastAPI(
         title="Finjan hub API",

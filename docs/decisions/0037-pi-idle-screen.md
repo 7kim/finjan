@@ -24,7 +24,7 @@
 - **24 hours.** One form in both languages, with no AM or PM to translate. Hakim may prefer 12 hours.
 - **What counts as idle.** "Who's brewing?" shows the idle details whenever it shows, also while a brew from an iPhone runs; the busy line at the top already says the machine is busy then.
 - **The beans area.** Left out until #51, as the ticket's notes say, rather than an empty "no beans" line.
-- **No dimming or screen saver.** The spec asks for neither; the screen stays as bright as the rest of the Pi.
+- **No dimming or screen saver.** The spec asks for neither; the screen stays as bright as the rest of the Pi. Changed by [0063](0063-screensaver-and-kept-link.md).
 
 ## Why
 

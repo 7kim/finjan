@@ -37,7 +37,7 @@ import itertools
 import logging
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 
@@ -466,8 +466,4 @@ class QueueMachineStatus:
 
     async def machine_status(self) -> MachineStatus:
         status = await self._machine.machine_status()
-        return MachineStatus(
-            connected=status.connected,
-            firmware=status.firmware,
-            busy=status.busy or self._queue.state().busy,
-        )
+        return replace(status, busy=status.busy or self._queue.state().busy)

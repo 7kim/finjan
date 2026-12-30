@@ -47,6 +47,41 @@ export function people(profiles) {
   return (profiles ?? []).filter((profile) => profile.keeps_data && profile.role !== "guest");
 }
 
+// --- The screensaver and the Bluetooth link (decision 0063) ------------------
+
+/** How long with no touch before the screensaver shows, in ms. */
+export const SAVER_MS = 120000;
+
+/** How often touches ask the hub to keep an open link for longer, in ms. */
+export const KEEP_LINK_MS = 60000;
+
+/** Opening the link can take a while when the machine is off or out of range. */
+export const LINK_TIMEOUT_MS = 90000;
+
+/** Where the screensaver's clock sits this minute, in px, so nothing stays lit in one place. */
+export function saverShift(when) {
+  const minute = Math.floor(new Date(when).getTime() / 60000);
+  return { x: ((minute % 5) - 2) * 12, y: ((Math.floor(minute / 5) % 7) - 3) * 40 };
+}
+
+/**
+ * The link line: its words, its button's words and what the button does. Null when
+ * the hub has no machine, or while a brew has it and there is nothing to choose.
+ */
+export function linkView(link, { connecting = false, busy = false } = {}, lang = "en") {
+  if (!link || busy) return null;
+  if (connecting || link === "connecting") {
+    return { text: t(lang, "link.connecting"), button: null, action: null, bad: false };
+  }
+  if (link === "connected") {
+    const button = t(lang, "link.disconnect");
+    return { text: t(lang, "link.connected"), button, action: "disconnect", bad: false };
+  }
+  const bad = link !== "disconnected";
+  const text = t(lang, bad ? "link.unreachable" : "link.disconnected");
+  return { text, button: t(lang, "link.connect"), action: "connect", bad };
+}
+
 // --- The idle screen (#37, FR-05): clock, next scheduled brew, beans left ----
 
 /** How often the idle screen's clock is redrawn, in ms. */

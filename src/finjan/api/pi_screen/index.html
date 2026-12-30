@@ -15,8 +15,22 @@
       <a id="phones" class="button secondary link" href="/phones" data-i18n="pi.phones">Phones</a>
     </header>
 
+    <!-- The machine's Bluetooth link: a touch opens it, and this lets it go. -->
+    <div id="link" class="link-bar" hidden>
+      <p id="link-text" role="status" aria-live="polite"></p>
+      <button id="link-button" class="button secondary" type="button"></button>
+    </div>
     <p id="firmware" class="warning" role="alert" hidden></p>
     <p id="language-note" class="warning" role="status" aria-live="polite" hidden></p>
+
+    <!-- The screensaver: the first touch only takes it away. -->
+    <div id="saver" class="saver" role="button" data-i18n-label="saver.wake" aria-label="Wake the screen" hidden>
+      <div id="saver-face" class="saver-face">
+        <time id="saver-clock" class="clock" dir="ltr"></time>
+        <p id="saver-next" class="today" dir="auto"></p>
+        <p id="saver-beans" class="today" hidden></p>
+      </div>
+    </div>
 
     <main>
       <section id="live" class="live" role="region" data-i18n-label="live.label" aria-label="Brewing now" hidden>

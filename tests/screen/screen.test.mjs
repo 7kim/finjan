@@ -24,6 +24,7 @@ class FakeElement {
     this.className = "";
     this.type = "";
     this.children = [];
+    this.style = {};
     this.listeners = {};
     const classes = new Set();
     this.classList = {
@@ -48,6 +49,7 @@ class FakeElement {
     return this.attributes?.[name] ?? null;
   }
   tap() {
+    globalThis.document.press?.(this);
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
   }
   tick() {
@@ -92,7 +94,15 @@ function fakePage() {
       marked.filter((el) => (selector === "[data-i18n]" ? el.dataset.i18n : el.dataset.i18nLabel)),
     getElementById: (id) => elements.get(id) ?? null,
     createElement: (tag) => new FakeElement(tag),
-    addEventListener() {},
+    listeners: {},
+    addEventListener(kind, listener) {
+      (this.listeners[kind] ??= []).push(listener);
+    },
+    /** A finger lands on `element`, before its click. */
+    press(element) {
+      const target = { closest: (id) => (id === "#link" && element?.id === "link-button" ? element : null) };
+      for (const listener of this.listeners.pointerdown ?? []) listener({ target });
+    },
   };
 }
 
@@ -165,6 +175,7 @@ function hub(
     idle = { next_brew: null, beans: null },
     guestMenu = [],
     stock = null,
+    machine = { busy: false, firmware_warning: null },
     ...who
   } = {},
 ) {
@@ -179,7 +190,15 @@ function hub(
   const fetch = async (url, options = {}) => {
     calls.push({ url, ...options });
     const method = options.method ?? "GET";
-    if (url === "/api/v1/machine") return jsonAnswer(200, { busy: false, firmware_warning: null });
+    if (url === "/api/v1/machine") return jsonAnswer(200, machine);
+    if (url === "/api/v1/machine/connect") {
+      machine.link &&= machine.off ? "not_found" : "connected";
+      return jsonAnswer(200, machine);
+    }
+    if (url === "/api/v1/machine/disconnect") {
+      machine.link &&= "disconnected";
+      return jsonAnswer(200, machine);
+    }
     if (url === "/api/v1/queue") return jsonAnswer(200, { busy: false, running: null, waiting: [] });
     if (url === "/api/v1/brews?limit=1") return jsonAnswer(200, { brews: [] });
     if (url === "/api/v1/profiles") return jsonAnswer(200, { profiles: Object.values(profiles) });
@@ -269,7 +288,10 @@ async function tapName(page, name = "Hakim") {
   await settle();
 }
 
-const posts = (fake) => fake.calls.filter((call) => call.method === "POST");
+const linkCalls = (fake) =>
+  fake.calls.filter((call) => /\/machine\/\w+$/.test(call.url)).map((call) => call.url.split("/").pop());
+const posts = (fake) =>
+  fake.calls.filter((call) => call.method === "POST" && !call.url.includes("/machine/"));
 
 // --- Who's brewing? (#32, FR-49) ------------------------------------------------
 
@@ -548,6 +570,144 @@ test("in Arabic, the idle screen reads in Arabic", async () => {
   assert.equal($("beans-left").textContent, "40 غ، أوشكت على النفاد");
   assert.doesNotMatch($("today").textContent, /[A-Za-z\u0660-\u0669]/);
   assert.equal($("clock").textContent, clockOf(new Date()));
+});
+
+// --- The screensaver and the Bluetooth link (decision 0063) --------------------
+
+/** Run `fn` as if `ms` had passed since now. */
+async function after(ms, fn) {
+  const realNow = Date.now;
+  Date.now = () => realNow() + ms;
+  try {
+    await fn();
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+async function withSaver(options = {}) {
+  const intervals = [];
+  const machine = { busy: false, firmware_warning: null, link: "disconnected" };
+  const fake = hub(options.onBrew ?? (() => assert.fail("must not brew")), undefined, undefined, {
+    machine,
+    ...options,
+  });
+  const page = await loadScreen(fake.fetch, { intervals });
+  const every = (ms) => intervals.find((interval) => interval.ms === ms).fn;
+  return { fake, machine, page, $: (id) => page.elements.get(id), check: every(2000), poll: every(3000) };
+}
+
+test("the screensaver shows after two minutes, and the first touch only wakes the screen", async () => {
+  const { fake, $, check, page } = await withSaver();
+  await after(119000, check);
+  assert.equal($("saver").hidden, true);
+  await after(121000, check);
+  assert.equal($("saver").hidden, false);
+  assert.match($("saver-clock").textContent, /^\d\d:\d\d$/);
+  assert.equal($("saver-next").textContent, "Nothing scheduled");
+  assert.match($("saver-face").style.transform, /^translate\(/);
+  assert.deepEqual(linkCalls(fake), [], "nobody touched it, so nothing connects");
+
+  $("saver").tap();
+  assert.equal($("saver").hidden, true);
+  assert.equal($("who").hidden, false);
+  assert.equal($("link-text").textContent, "Connecting to the machine…");
+  await settle();
+  assert.deepEqual(linkCalls(fake), ["connect"]);
+  assert.equal($("link-text").textContent, "Connected to the machine");
+  assert.equal($("link-button").textContent, "Disconnect");
+  personButton(page, "Hakim").tap();
+  assert.deepEqual(linkCalls(fake), ["connect"], "one wake asks once");
+  assert.deepEqual(posts(fake), [], "waking never brews");
+});
+
+test("the screensaver goes back to the names from a person's screen", async () => {
+  const { $, check, page } = await withSaver();
+  await tapName(page);
+  await after(121000, check);
+  assert.equal($("saver").hidden, false);
+  assert.equal($("who").hidden, false);
+});
+
+test("the screensaver stays away while the machine is busy, and leaves when a brew starts", async () => {
+  const { $, check, poll, machine } = await withSaver();
+  await after(121000, check);
+  assert.equal($("saver").hidden, false);
+  machine.busy = true;
+  poll();
+  await settle();
+  check();
+  assert.equal($("saver").hidden, true);
+  assert.equal($("link").hidden, true, "there is nothing to disconnect during a brew");
+  await after(121000, check);
+  assert.equal($("saver").hidden, true);
+});
+
+test("the screensaver waits for a failure that can be tried again", async () => {
+  const { $, check, page } = await withSaver({
+    onBrew: async () => {
+      throw new Error("the hub is away");
+    },
+  });
+  await tapName(page);
+  recipeButton(page, "House omni").tap();
+  $("skip-check").tap();
+  await settle();
+  assert.equal($("retry").hidden, false);
+  await after(121000, check);
+  assert.equal($("saver").hidden, true);
+});
+
+test("after Disconnect, touches don't connect again until the screen has slept", async () => {
+  const { fake, $, check, page } = await withSaver();
+  page.press(null);
+  await settle();
+  assert.deepEqual(linkCalls(fake), ["connect"], "the first touch after a start connects");
+  $("link-button").tap();
+  assert.equal($("link-button").disabled, true);
+  assert.notEqual($("link-text").textContent, "Connecting to the machine…");
+  await settle();
+  assert.equal($("link-text").textContent, "Not connected to the machine");
+  await after(61000, () => page.press(null));
+  assert.deepEqual(linkCalls(fake), ["connect", "disconnect"]);
+  await after(300000, check);
+  $("saver").tap();
+  await settle();
+  assert.deepEqual(linkCalls(fake), ["connect", "disconnect", "connect"]);
+});
+
+test("touches keep an open link, at most once a minute", async () => {
+  const { fake, page, $ } = await withSaver();
+  page.press(null);
+  await settle();
+  page.press(null);
+  assert.equal(linkCalls(fake).length, 1);
+  await after(61000, async () => {
+    page.press(null);
+    assert.equal($("link-text").textContent, "Connected to the machine", "nothing flickers");
+    await settle();
+    page.press(null);
+  });
+  assert.deepEqual(linkCalls(fake), ["connect", "connect"]);
+});
+
+test("a machine that can't be reached says so, and Connect tries again", async () => {
+  const { fake, page, $, machine } = await withSaver();
+  machine.off = true;
+  page.press(null);
+  await settle();
+  assert.match($("link-text").textContent, /^Can't reach the machine/);
+  assert.equal($("link").classList.contains("is-bad"), true);
+  machine.off = false;
+  $("link-button").tap();
+  await settle();
+  assert.equal($("link-text").textContent, "Connected to the machine");
+  assert.deepEqual(linkCalls(fake), ["connect", "connect"]);
+});
+
+test("a hub with no machine shows no link line", async () => {
+  const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+  assert.equal(page.elements.get("link").hidden, true);
 });
 
 // --- The brew itself (#20, #28) ---------------------------------------------
@@ -1011,7 +1171,8 @@ test("a sort button lists the recipes in the hub's order and keeps the choice", 
   assert.equal(detail, "Omni dripper · Favourite · Brewed 4 times");
   assert.equal(kept.get("finjan.recipeSort"), "most_used");
   assert.ok(fake.calls.some((call) => call.url === "/api/v1/profiles/hakim/recipes?sort=most_used"));
-  assert.ok(fake.calls.every((call) => !call.method || call.method === "GET"));
+  const others = fake.calls.filter((call) => !call.url.includes("/machine/"));
+  assert.ok(others.every((call) => !call.method || call.method === "GET"));
 
   // Opened again, the screen starts on the sort it kept.
   const again = await loadScreen(fake.fetch);
