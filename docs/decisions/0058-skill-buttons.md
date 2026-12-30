@@ -1,6 +1,6 @@
 # 0058: Gahwaji's skills are buttons that open a sentence with blanks
 
-- Status: Accepted; Dial in a bean, Schedule and My report wait for their tickets.
+- Status: Accepted; Schedule and My report wait for their tickets.
 - Date: 30 Dec 2026
 - Ticket: #72. Spec: FR-39
 - Source: issue #72, decision records 0055 (the chat) and 0057 (the cards).
@@ -11,7 +11,8 @@
 - **The sentences live with the app's other words**, in English and Arabic, with each blank where that language wants it.
 - **Every blank must be filled**, and each one shows an example.
 - **Pressing a skill hides the buttons.** "Show the skills" brings them back. The box to type in is always there.
-- **Dial in a bean (#93), Schedule (#65) and My report (#96) say they are coming** and can't be pressed. Schedule isn't named in #72, but there is no schedule to make yet.
+- **Dial in a bean opens its own screen** (0066), so it works with no AI.
+- **Schedule (#65) and My report (#96) say they are coming** and can't be pressed. Schedule isn't named in #72, but there is no schedule to make yet.
 
 ## Known limits
 

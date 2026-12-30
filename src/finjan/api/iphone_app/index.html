@@ -135,6 +135,7 @@
           <p id="bags-none" class="note" role="status" data-i18n="beans.filter_none" hidden>No bags with that status.</p>
           <ul id="bags" class="recipes" data-i18n-label="app.beans_title" aria-label="Beans"></ul>
           <button id="add-bag" class="button secondary" type="button" data-i18n="beans.add">Add a bag</button>
+          <button id="open-dial-in" class="button secondary" type="button" data-i18n="skill.dial_in">Dial in a bean</button>
           <div class="field">
             <label for="field-low_grams" class="label" data-i18n="beans.low_label">Warn when a bag has less than (g)</label>
             <input id="field-low_grams" class="number" type="text" inputmode="decimal" aria-describedby="error-low_grams">
@@ -225,6 +226,14 @@
         </section>
         <button id="chat-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
         <p class="note" data-i18n="chat.privacy">Your questions go to the AI chosen in Setup, Google Gemini or Claude, with your recipes, brews, ratings, taste scores, beans, taste notes and your activity around a failed brew, but not your name. On Gemini's free tier, Google can use them to improve its products. Finjan doesn't keep the chat.</p>
+      </section>
+
+      <section id="dial-in" class="view" hidden>
+        <h2 data-i18n="skill.dial_in">Dial in a bean</h2>
+        <p class="note" data-i18n="dial_in.about">Three test cups of the bag in use. Only the grind changes. Rate each one, and the best becomes the bean's recipe.</p>
+        <p id="dial-in-message" class="message" role="alert" hidden></p>
+        <div id="dial-in-body" class="stack" aria-live="polite"></div>
+        <button id="dial-in-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
       </section>
 
       <section id="setup" class="view" hidden>

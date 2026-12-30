@@ -47,6 +47,7 @@ screen:
 	node --check src/finjan/api/iphone_app/beans_logic.js
 	node --check src/finjan/api/iphone_app/taste.js
 	node --check src/finjan/api/iphone_app/waters.js
+	node --check src/finjan/api/iphone_app/dial_in.js
 	node --check src/finjan/api/iphone_app/insights.js
 	node --check src/finjan/api/iphone_app/rating.js
 	node --check src/finjan/api/iphone_app/shared.js

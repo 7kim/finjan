@@ -68,6 +68,7 @@ import { showBeans } from "./beans.js";
 import { showAi } from "./ai.js";
 import { showChat } from "./chat.js";
 import { showTaste } from "./taste.js";
+import { showDialIn } from "./dial_in.js";
 import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
@@ -104,6 +105,7 @@ const VIEWS = [
   "problem",
   "setup",
   "chat",
+  "dial-in",
 ];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
@@ -589,9 +591,10 @@ async function sendBrew() {
       chat.confirmed(once.card);
       return followRequest(answer.data.brew);
     }
-    const answer = await call(once ? "/phone/brews" : "/phone/usual/brews", {
+    const path = once?.dialIn ? "/phone/dial-in/brews" : once ? "/phone/brews" : "/phone/usual/brews";
+    const answer = await call(path, {
       method: "POST",
-      body: once ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },
+      body: once && !once.dialIn ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },
       headers: { "Idempotency-Key": state.brew.key },
       timeoutMs: START_TIMEOUT_MS,
     });
@@ -695,6 +698,7 @@ const chat = showChat({
     openCheck({ turn: false });
   },
   onSaved: () => taste.load(),
+  onOpen: () => openDialIn(),
 });
 const taste = showTaste({ call, $, lang: () => state.lang, problem });
 
@@ -708,6 +712,32 @@ function openChat() {
     taste.redraw();
   };
   show("chat");
+}
+
+// Three test cups of a bean (#93). Each one's Confirm goes through the usual ready check, and
+// its result leads back here, to rate it and see the next.
+const dialIn = showDialIn({
+  call,
+  $,
+  lang: () => state.lang,
+  problem,
+  onBrew(next) {
+    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml }, dialIn: true };
+    openCheck({ turn: false });
+  },
+});
+
+function openDialIn() {
+  if (!state.phone) return undefined;
+  stopStatus();
+  stopPolling();
+  dropRating();
+  state.brew = null;
+  state.once = null;
+  state.turn = false;
+  state.redraw = dialIn.redraw;
+  show("dial-in");
+  return dialIn.open(state.phone.profile.id);
 }
 
 async function openSetup() {
@@ -839,6 +869,7 @@ for (const item of READY_ITEMS) {
 $("check-brew").addEventListener("click", () => tapCheck(false));
 $("check-skip").addEventListener("click", () => tapCheck(true));
 $("check-back").addEventListener("click", () => {
+  if (state.once?.dialIn) return openDialIn();
   if (!state.once?.card) return start();
   state.once = null;
   return openChat();
@@ -847,7 +878,7 @@ $("adjust-back").addEventListener("click", start);
 // The same key again: the hub gives back the first request, never a second brew.
 $("brew-retry").addEventListener("click", sendBrew);
 $("brew-anyway").addEventListener("click", brewAnyway);
-$("done").addEventListener("click", start);
+$("done").addEventListener("click", () => (state.once?.dialIn ? openDialIn() : start()));
 $("signin-form").addEventListener("submit", signIn);
 $("signout").addEventListener("click", () => {
   $("signout").hidden = true;
@@ -861,6 +892,8 @@ $("signout-yes").addEventListener("click", signOut);
 $("open-setup").addEventListener("click", openSetup);
 $("open-chat").addEventListener("click", openChat);
 $("chat-back").addEventListener("click", start);
+$("open-dial-in").addEventListener("click", openDialIn);
+$("dial-in-back").addEventListener("click", start);
 $("setup-profile").addEventListener("change", setupFields);
 $("setup-name-form").addEventListener("submit", (event) => saveSetup(event, "name"));
 $("setup-account-form").addEventListener("submit", (event) => saveSetup(event, "xbloom"));

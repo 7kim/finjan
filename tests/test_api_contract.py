@@ -34,13 +34,15 @@ from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, PHONE_COOKIE, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
+from finjan.core import dial_in
 from finjan.core.activity import ActivitySource, Surface
-from finjan.core.beans import BagDraft
+from finjan.core.beans import BagDraft, take_dose
 from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
 from finjan.core.recipes import Recipe
 from finjan.core.secrets.setup import secrets_text, write_new_secrets_file
 from finjan.core.storage import create_db_engine
+from finjan.core.sync.local import recipe_to_json
 from finjan.driver.interface import DriverError, RecipeData
 from tests.fake_hub import (
     FAKE_EMAIL,
@@ -4267,6 +4269,123 @@ def _taste_cases() -> list[Case]:
 
 
 CASES += _taste_cases()
+
+
+DIAL_IN = f"{API_PREFIX}/phone/dial-in"
+
+
+def _dial_in(*steps: Callable[[RunningHub], None], rated: int = 0) -> Callable[[RunningHub], None]:
+    """Hakim dials in a new bag, with ``rated`` cups brewed and rated. Then ``steps`` run."""
+
+    def before(running: RunningHub) -> None:
+        _then()(running)
+        hub = running.seeded.hub
+        bag = hub.add_bean_bag(BagDraft("Dial-in beans", 250), source=PI_SOURCE)
+        hub.use_bean_bag(bag.id, source=PI_SOURCE)
+        hub.start_dial_in("hakim", "r-1", source=PI_SOURCE)
+        for _ in range(rated):
+            _a_test_cup(running)
+        for step in steps:
+            step(running)
+
+    return before
+
+
+def _a_test_cup(running: RunningHub) -> None:
+    """The next cup, written through core as a finished brew from the bag, and rated."""
+    hub = running.seeded.hub
+    state = hub.dial_in("hakim")
+    assert state is not None
+    found, recipe = state
+    assert recipe is not None
+    dial_in.keep_plan(hub._engine, found)
+    now = datetime.now(UTC)
+    brew = add_brew(hub._engine, "hakim", "r-1", now)
+    take_dose(hub._engine, brew.id, recipe, clock=lambda: now)
+    sent = recipe_to_json(recipe)
+    update_brew(
+        hub._engine, brew.id, status=BrewStatus.FINISHED, recipe=sent, started_at=now, ended_at=now
+    )
+    hub.rate_brew(brew.id, 4, source=PI_SOURCE)
+
+
+def _dial_in_cases() -> list[Case]:
+    """Three test cups of a bean (#93)."""
+    long_cookie = {"Cookie": f"{PHONE_COOKIE}=" + "x" * 129}
+
+    def case(name: str, method: str, path: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {"phone_cookie": True, "source": FROM_IPHONE, **other}
+        if method == "post" and path == DIAL_IN:
+            given.setdefault("json", {"recipe_id": "r-1"})
+        if path.endswith("/brews"):
+            key = _key(f"dial-in-{name}".replace(" ", "-"))
+            given["headers"] = {**key, **other.get("headers", {})}
+            given["json"] = {"ready": READY_BODY}
+        return Case(f"dial in: {name}", method, path, status, **given)
+
+    def error(code: str) -> dict[str, Any]:
+        return {"check": _error(code)}
+
+    def studio(step: Callable[[Any], None]) -> dict[str, Any]:
+        return {"before": _dial_in(lambda running: step(running.seeded.studio))}
+
+    def silent(studio: Any) -> None:  # noqa: ANN401
+        studio.stay_silent_next("load_recipe")
+
+    brews, recipe = f"{DIAL_IN}/brews", f"{DIAL_IN}/recipe"
+    signed_out: dict[str, Any] = {"phone_cookie": False, **error("phone_not_signed_in")}
+    home: dict[str, Any] = {"headers": HOME_NETWORK, **error("not_over_tailscale")}
+    none_open = {"before": _no_dial_in, **error("dial_in_not_now")}
+    return [
+        case("none open", "get", DIAL_IN, 200, before=_no_dial_in, check=_no_dial_in_open),
+        case("start", "post", DIAL_IN, 200, before=_dial_in(), check=_first_cup_next),
+        case("start with no such recipe", "post", DIAL_IN, 404, json={"recipe_id": "nope"}),
+        case("start with one that can't brew", "post", DIAL_IN, 409, json={"recipe_id": "r-2"}),
+        case("start with no recipe", "post", DIAL_IN, 422, json={}),
+        case("brew a cup", "post", brews, 202, before=_dial_in(rated=1)),
+        case("brew with none open", "post", brews, 409, **none_open),
+        case("brew with no key", "post", brews, 422, headers={"Idempotency-Key": ""}),
+        case("brew, switched off", "post", brews, 503, **studio(lambda s: s.switch_off())),
+        case("brew, no reply", "post", brews, 504, **studio(silent)),
+        case("brew, broken driver", "post", brews, 502, before=_dial_in(_break_the_driver_once)),
+        case("save too soon", "post", recipe, 409, before=_dial_in(rated=2)),
+        case("save the best", "post", recipe, 201, before=_dial_in(rated=3), check=_beans_name),
+        case("save with no surface", "post", recipe, 422, source={}),
+        case("stop", "delete", DIAL_IN, 200, before=_dial_in(), check=_no_dial_in_open),
+        case("stop with none open", "delete", DIAL_IN, 409, **none_open),
+        case("stop with no surface", "delete", DIAL_IN, 422, source={}),
+        case("bad cookie", "get", DIAL_IN, 422, phone_cookie=False, headers=long_cookie),
+        *(
+            case(f"{method} {path.rsplit('/', 1)[1]} {why}", method, path, status, **given)
+            for method, path in (
+                ("get", DIAL_IN),
+                ("post", DIAL_IN),
+                ("delete", DIAL_IN),
+                ("post", brews),
+                ("post", recipe),
+            )
+            for why, status, given in (("signed out", 401, signed_out), ("at home", 403, home))
+        ),
+    ]
+
+
+def _no_dial_in(running: RunningHub) -> None:
+    dial_in.close(running.seeded.hub._engine, "hakim")
+
+
+def _no_dial_in_open(body: dict[str, Any]) -> None:
+    assert body == {"dial_in": None}
+
+
+def _first_cup_next(body: dict[str, Any]) -> None:
+    assert (body["dial_in"]["of"], body["dial_in"]["next"]["by"]) == (3, 0)
+
+
+def _beans_name(body: dict[str, Any]) -> None:
+    assert body["name"] == "Dial-in beans"
+
+
+CASES += _dial_in_cases()
 
 
 def _card_cases() -> list[Case]:

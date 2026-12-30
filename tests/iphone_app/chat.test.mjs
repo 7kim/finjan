@@ -34,6 +34,7 @@ function page(answers) {
   let lang = "en";
   const brews = [];
   const kept = [];
+  const opened = [];
   const call = async (path, { method, body, headers }) => {
     sent.push(headers ? { path, method, body, headers } : { path, method, body });
     const answer = await answers.shift();
@@ -47,6 +48,7 @@ function page(answers) {
     problem: (status) => lost.push(status),
     onBrew: (card) => brews.push(card),
     onSaved: () => kept.push(true),
+    onOpen: (id) => opened.push(id),
   });
   chat.open("hakim");
   const ask = (text) => {
@@ -60,7 +62,7 @@ function page(answers) {
   const buttons = () => box().children.filter(({ onclick }) => onclick);
   const tap = (name) => buttons().find(({ textContent }) => textContent === name).onclick();
   const names = () => buttons().map(({ textContent }) => textContent);
-  return { $, chat, sent, lost, ask, said, box, tap, names, brews, kept, speak: (to) => (lang = to) };
+  return { $, chat, sent, lost, ask, said, box, tap, names, brews, kept, opened, speak: (to) => (lang = to) };
 }
 
 test("each question goes with the turns before it, and both languages show", async () => {
@@ -274,12 +276,15 @@ test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
 });
 
 test("the 9 skills show first, and those that wait for a later ticket say so", () => {
-  const { $ } = page([]);
+  const { $, opened } = page([]);
   const skills = $("skills").children;
+  skills.find(({ textContent }) => textContent === "Dial in a bean").onclick();
+  assert.deepEqual(opened, ["dial_in"]);
+  assert.equal($("skill-form").hidden, true);
   assert.equal(skills.length, 9);
   assert.deepEqual(
     skills.filter(({ disabled }) => disabled).map(({ textContent }) => textContent),
-    ["Dial in a bean (coming)", "Schedule (coming)", "My report (coming)"],
+    ["Schedule (coming)", "My report (coming)"],
   );
 });
 
