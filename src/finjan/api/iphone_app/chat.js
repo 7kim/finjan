@@ -73,7 +73,9 @@ export function cardLines(card, lang = "en") {
   }
   if (!card.recipe) return []; // a taste note is all in the card's name
   const { recipe } = card;
+  const steps = ["save", "sync", "ready", "brew"];
   return [
+    ...(card.then_brew ? steps.map((step) => t(lang, `card.step_${step}`)) : []),
     t(lang, `dripper.${recipe.dripper}`),
     card.one_time
       ? changeLine(card.one_time, lang)
@@ -96,7 +98,8 @@ export function cardLines(card, lang = "en") {
 
 /** What Gahwaji is told became of its card. It is never shown, so it stays in English. */
 function cardNote({ card, fate }) {
-  return `[Finjan card: ${card.action} "${card.name}", ${fate}]`;
+  const became = fate === "unsynced" ? "saved, but not in xBloom, so not brewed" : fate;
+  return `[Finjan card: ${card.action} "${card.name}", ${became}]`;
 }
 
 /** The chat. ``call``, ``$`` and ``lang`` as in beans.js; ``problem`` shows a lost sign-in. */
@@ -120,7 +123,7 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     return made;
   }
 
-  // ``fate``: waiting, confirmed, stopped or undone. Only the person's taps change it.
+  // ``fate``: waiting, confirmed, unsynced, stopped or undone. Only the person's taps change it.
   function cardBox(turn) {
     const { card, fate } = turn;
     const box = document.createElement("div");
@@ -129,7 +132,7 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     what.dir = "auto";
     what.textContent = card.changes
       ? t(lang(), "card.change", { name: card.changes })
-      : t(lang(), `card.${card.action}`);
+      : t(lang(), card.then_brew ? "card.save_and_brew" : `card.${card.action}`);
     const name = document.createElement("span");
     name.className = "usual-name";
     name.dir = "auto";
@@ -198,8 +201,19 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
       headers: { "Idempotency-Key": turn.key },
     });
     if (!answer) return undefined;
+    if (turn.card.then_brew) return goOn(turn, answer.data);
     settle(turn, "confirmed", answer.data.can_undo);
     return saved(turn);
+  }
+
+  /** "Save it and brew it" (#76): once saved and in xBloom, the brew's own card takes over. */
+  function goOn(turn, { next, can_undo: canUndo }) {
+    if (!next) return settle(turn, "unsynced", canUndo);
+    turn.text = [turn.text, t(lang(), "card.saved_synced")].filter(Boolean).join("\n");
+    turn.card = next;
+    settle(turn, "waiting");
+    // Gone to another screen meanwhile: the brew waits on its card.
+    return $("chat").hidden ? undefined : onBrew(next);
   }
 
   async function undo(turn) {

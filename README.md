@@ -23,7 +23,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 - A web app that installs to the Home Screen and works over Tailscale. Each phone signs in to one profile with a one-time code from the Pi ([0026](docs/decisions/0026-iphone-web-app.md)).
 - Brew your usual from the home screen ([0030](docs/decisions/0030-iphone-brew-usual.md)).
 - Make and edit recipes, add bean bags, and import a friend's recipe.
-- Ask Gahwaji about your recipes, brews and beans, in Arabic or English ([0055](docs/decisions/0055-gahwaji-chat.md)), or to brew, save a recipe or add beans, once you confirm its card ([0057](docs/decisions/0057-action-cards.md)). Its skills are buttons ([0058](docs/decisions/0058-skill-buttons.md)), and it explains why a brew failed ([0059](docs/decisions/0059-fix-a-problem.md)). It makes a recipe from the taste you describe ([0060](docs/decisions/0060-recipe-from-taste.md)) and remembers what each of you likes ([0061](docs/decisions/0061-taste-memory.md)).
+- Ask Gahwaji about your recipes, brews and beans, in Arabic or English ([0055](docs/decisions/0055-gahwaji-chat.md)), or to brew, save a recipe or add beans, once you confirm its card ([0057](docs/decisions/0057-action-cards.md)). Its skills are buttons ([0058](docs/decisions/0058-skill-buttons.md)), and it explains why a brew failed ([0059](docs/decisions/0059-fix-a-problem.md)). It makes a recipe from the taste you describe ([0060](docs/decisions/0060-recipe-from-taste.md)) and remembers what each of you likes ([0061](docs/decisions/0061-taste-memory.md)). "Save it and brew it" does both from one card ([0062](docs/decisions/0062-save-it-and-brew-it.md)).
 
 **On both**
 

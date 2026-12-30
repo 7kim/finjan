@@ -43,7 +43,7 @@ from finjan.core.errors import (
     UndoTooLateError,
 )
 from finjan.core.hub import BrewRequestView, Hub
-from finjan.core.made_recipes import MadeRecipe
+from finjan.core.made_recipes import MadeRecipe, XBloomState
 from finjan.core.ready import ReadyAnswer
 from finjan.core.recipes import Recipe, RecipeSource, check_before_save
 from finjan.core.recipes.scale import OneTimeChange
@@ -88,6 +88,10 @@ class Card:
     bag: BagDraft | None = None
     note: str | None = None
     """What would be remembered."""
+    then_brew: bool = False
+    """A recipe to brew once it is saved and in xBloom (#76)."""
+    next: "Card | None" = None
+    """The brew's own card, once it is."""
     key: str | None = None
     """The one Confirm this card took. Another one is refused."""
     result: Result | None = None
@@ -105,6 +109,8 @@ class Confirmed:
 
     brew: BrewRequestView | None = None
     can_undo: bool = False
+    next: Card | None = None
+    """The brew a "save it and brew it" card goes on with, once the recipe is in xBloom."""
 
 
 class Gahwaji:
@@ -178,6 +184,7 @@ class Gahwaji:
                 card.change = one_time_change(given)
             case SaveRecipeInput():
                 card.recipe = check_before_save(given.recipe, RecipeSource.AI).recipe
+                card.then_brew = given.then_brew
                 if given.made_id is not None:
                     card.changes = self._hub.made_recipe(profile, given.made_id)
             case AddBeansInput():
@@ -215,7 +222,7 @@ class Gahwaji:
         if card.key not in {None, key}:
             raise CardClosedError
         if card.result is not None and card.tool != "brew":
-            return Confirmed(can_undo=True)
+            return await self._go_on(card) if card.then_brew else Confirmed(can_undo=True)
         if card.changes is not None:
             now = self._hub.made_recipe(card.profile, card.changes.id)
             if now.changed_at != card.changes.changed_at:
@@ -233,9 +240,32 @@ class Gahwaji:
         card.expires_at = self._hub.now() + CARD_LASTS
         if card.tool == "brew":
             return Confirmed(brew=self._hub.brew_request(result["request_id"]))
+        if card.then_brew:
+            return await self._go_on(card)
         if card.tool == "save_recipe":
             self._write_to_xbloom(card.profile, 0 if card.changes else WRITE_AFTER_S)
         return Confirmed(can_undo=True)
+
+    async def _go_on(self, card: Card) -> Confirmed:
+        """Write the saved recipe to xBloom, and only then offer its brew (#76).
+
+        The brew is a card of its own, so it takes the same ready check, which can't be
+        skipped. When the sync fails there is no such card, and nothing can brew.
+        """
+        assert card.result is not None  # noqa: S101 - only a saved recipe gets here
+        if card.next is None:
+            synced = await self._hub.write_to_xbloom(card.profile)
+            copy = self._hub.made_recipe(card.profile, card.result["made_id"]).xbloom
+            # A sync that wrote but didn't read back could leave the old settings to brew.
+            if synced is None or not synced.ok or copy.state is not XBloomState.WRITTEN:
+                return Confirmed(can_undo=True)
+            if card.next is None:  # a repeated tap may have waited for the same sync
+                call = AiCall("brew", {"recipe_id": copy.account_recipe_id})
+                try:
+                    card.next = self._propose(card.profile, card.source, call)
+                except CoreError:
+                    return Confirmed(can_undo=card.changes is not None)
+        return Confirmed(next=card.next)
 
     async def undo(self, secret: str | None, card_id: str, *, source: ActivitySource) -> None:
         """Take back what a confirmed card saved. A brew is stopped, never undone.

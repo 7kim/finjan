@@ -372,7 +372,7 @@ def test_the_whole_way_over_the_api(seeded: SeededHub) -> None:
         saved = phone.post(
             f"{CARDS}/{card['id']}/confirm", json={}, headers={"Idempotency-Key": "tap-2"}
         )
-        assert saved.json() == {"brew": None, "can_undo": True}
+        assert saved.json() == {"brew": None, "can_undo": True, "next": None}
         undone = phone.post(f"{CARDS}/{card['id']}/undo", headers=iphone)
-        assert undone.json() == {"brew": None, "can_undo": False}
+        assert undone.json() == {"brew": None, "can_undo": False, "next": None}
     assert seeded.hub.bean_stock().bags == ()

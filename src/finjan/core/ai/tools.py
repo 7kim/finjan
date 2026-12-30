@@ -84,6 +84,9 @@ class SaveRecipeInput(_Input):
     made_id: int | None = None
     """The ``made_id`` of a recipe the person made in Finjan, to change it. Leave it out to
     make a new one."""
+    then_brew: bool = False
+    """True only when the person asked to save it and brew it. Finjan then saves it, writes it
+    to their xBloom account, asks the ready check and brews one cup, in that order."""
 
 
 @dataclass(frozen=True)

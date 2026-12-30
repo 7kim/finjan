@@ -2036,6 +2036,10 @@ class Card(ApiModel):
         description="The saved recipe this would change, by its name now; `null` otherwise."
     )
     bag: CardBag | None
+    then_brew: bool = Field(
+        description="True when Confirm saves the recipe, writes it to the person's xBloom "
+        "account and then gives the brew's own card, in that order."
+    )
 
     @classmethod
     def from_core(cls, card: CoreCard) -> Self:
@@ -2052,6 +2056,7 @@ class Card(ApiModel):
             if card.change is None
             else OneTimeChange(dose_g=card.change.dose_g, ratio=card.change.ratio),
             changes=None if card.changes is None else card.changes.recipe.name,
+            then_brew=card.then_brew,
             bag=None
             if bag is None
             else CardBag(
@@ -2088,12 +2093,17 @@ class CardResult(ApiModel):
 
     brew: BrewRequest | None = Field(description="The brew it asked for; `null` for the others.")
     can_undo: bool
+    next: Card | None = Field(
+        description="After a `then_brew` card: the brew to confirm with the ready check. "
+        "`null` means the recipe is saved but isn't in xBloom, so nothing brews."
+    )
 
     @classmethod
     def from_core(cls, done: Confirmed) -> Self:
         return cls(
             brew=None if done.brew is None else BrewRequest.from_core(done.brew),
             can_undo=done.can_undo,
+            next=None if done.next is None else Card.from_core(done.next),
         )
 
 

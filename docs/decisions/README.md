@@ -65,3 +65,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0059](0059-fix-a-problem.md) | Gahwaji explains a failed brew from its own record, the machine's reasons and the log around it | Accepted; not tried with a real AI yet |
 | [0060](0060-recipe-from-taste.md) | A taste description gives an ordinary save card, and Gahwaji is told the limits the check uses | Accepted; not tried with a real AI yet |
 | [0061](0061-taste-memory.md) | Taste notes belong to one person, are saved only by a confirmed card, and only that person sees or deletes them | Accepted; not tried with a real AI yet |
+| [0062](0062-save-it-and-brew-it.md) | One card saves a recipe, writes it to xBloom, asks the ready check and brews, stopping at the first failure | Accepted; not tried with a real AI, account or machine yet |

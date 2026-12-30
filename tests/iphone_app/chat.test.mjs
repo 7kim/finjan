@@ -322,3 +322,42 @@ test("a taste note's card shows its words, and the list is read again after it",
   await tap("Undo");
   assert.equal(kept.length, 2);
 });
+
+test("save it and brew it: every step is on the card, and the brew's card comes after", async () => {
+  const BOTH = { ...SAVE, then_brew: true };
+  const NEXT = { ...SAVE, id: "next", action: "brew", recipe_id: "x-1", then_brew: false };
+  const went = { ok: true, status: 200, data: { brew: null, can_undo: false, next: NEXT } };
+  const { chat, ask, tap, names, said, sent, brews } = page([offered(BOTH), went, good("Enjoy.")]);
+  assert.deepEqual(cardLines(BOTH).slice(0, 4), [
+    "1. Save the recipe",
+    "2. Write it to your xBloom account",
+    "3. Ask the ready check",
+    "4. Brew one cup",
+  ]);
+  await ask("Save it and brew it");
+  assert.equal(brews.length, 0);
+  await tap("Confirm");
+  assert.deepEqual(brews, [NEXT]);
+  // Coming back without brewing leaves the brew on its card.
+  assert.deepEqual(names(), ["Confirm", "Stop"]);
+  assert.match(said().at(-1).join(" "), /Saved, and in your xBloom account/);
+  chat.confirmed("next");
+  await ask("Thanks");
+  assert.match(sent.at(-1).body.messages[1].text, /in your xBloom account.*card: brew .* confirmed\]/s);
+});
+
+test("save it and brew it: when the sync fails nothing brews, and the card says so", async () => {
+  const BOTH = { ...SAVE, then_brew: true };
+  const { ask, tap, names, box, sent, brews } = page([
+    offered(BOTH),
+    { ok: true, status: 200, data: { brew: null, can_undo: true, next: null } },
+    good("It is saved."),
+  ]);
+  await ask("Save it and brew it");
+  await tap("Confirm");
+  assert.equal(brews.length, 0);
+  assert.deepEqual(names(), ["Undo"]);
+  assert.match(box().children.at(-2).textContent, /nothing was brewed/);
+  await ask("What happened?");
+  assert.match(sent.at(-1).body.messages[1].text, /saved, but not in xBloom, so not brewed/);
+});
