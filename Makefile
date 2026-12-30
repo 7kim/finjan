@@ -38,6 +38,7 @@ screen:
 	node --check src/finjan/api/i18n/decaf.js
 	node --check src/finjan/api/i18n/recipe_lines.js
 	node --check src/finjan/api/iphone_app/sent.js
+	node --check src/finjan/api/iphone_app/picks.js
 	node --check src/finjan/api/iphone_app/cut_off.js
 	node --check src/finjan/api/iphone_app/ai.js
 	node --check src/finjan/api/iphone_app/chat.js

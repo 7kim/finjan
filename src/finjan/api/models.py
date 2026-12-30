@@ -59,6 +59,8 @@ from finjan.core.made_recipes import XBloomState
 from finjan.core.phones import CODE_DIGITS
 from finjan.core.phones import Phone as CorePhone
 from finjan.core.phones import SignInCode as CoreSignInCode
+from finjan.core.picks import NoPicks, PickReason
+from finjan.core.picks import Picks as CorePicks
 from finjan.core.profiles import Language, ProfileRole
 from finjan.core.profiles import Profile as CoreProfile
 from finjan.core.ratings import HIGHEST_SCORE, LOWEST_SCORE
@@ -1272,6 +1274,44 @@ class DecafAdvice(ApiModel):
             cut_off_hour=advice.cut_off_hour,
             bag_id=None if bag is None else bag.id,
             bag_name=None if bag is None else bag.name,
+        )
+
+
+class Pick(ApiModel):
+    """One of the person's own recipes to brew now, and why."""
+
+    recipe_id: str
+    name: str
+    water_ml: float
+    reasons: list[PickReason] = Field(description="Why it was picked. It can be empty.")
+    rating: float | None = Field(description="The person's mean rating of it, 1 to 5, if any.")
+    bag: BeanBag | None = Field(
+        description="The beans for it, which may not be the bag in use. `null` for tea and "
+        "xPods, or when no bag was ever added."
+    )
+
+
+class Picks(ApiModel):
+    """What this person could brew now, best first (#95)."""
+
+    picks: list[Pick] = Field(description="At most three.")
+    none_because: NoPicks | None = Field(description="Why `picks` is empty; `null` otherwise.")
+
+    @classmethod
+    def from_core(cls, found: CorePicks) -> Self:
+        return cls(
+            picks=[
+                Pick(
+                    recipe_id=one.recipe.account_recipe_id,
+                    name=one.recipe.name,
+                    water_ml=one.recipe.recipe.water_ml,
+                    reasons=list(one.reasons),
+                    rating=one.rating,
+                    bag=None if one.bag is None else BeanBag.from_core(one.bag),
+                )
+                for one in found.picks
+            ],
+            none_because=found.none_because,
         )
 
 

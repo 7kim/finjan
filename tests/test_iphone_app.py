@@ -355,5 +355,7 @@ def test_the_brew_names_no_profile() -> None:
     assert "body: { ready }," in script
     # A test cup's id is only for the caffeine note; its brew names nothing (#93).
     assert "recipe: { id: next.recipe_id," in script
-    assert script.count("recipe_id") == 3
+    # A pick brews by its recipe's id, as one changed for a cup does (#95).
+    assert "recipe: { id: pick.recipe_id," in script
+    assert script.count("recipe_id") == 4
     assert "recipe: { id: card.recipe_id," in script

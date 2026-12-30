@@ -4271,6 +4271,26 @@ def _taste_cases() -> list[Case]:
 CASES += _taste_cases()
 
 
+def _one_to_three_picks(body: dict[str, Any]) -> None:
+    # Which ones depends on the recipes and beans the cases before left.
+    assert 1 <= len(body["picks"]) <= 3
+    assert body["none_because"] is None
+
+
+PICKS = f"{API_PREFIX}/profiles/{{profile_id}}/picks"
+CASES += [
+    Case(
+        f"picks: {name}", "get", PICKS, status, {"profile_id": profile}, before=_then(), check=check
+    )
+    for name, status, profile, check in (
+        ("Hakim's", 200, "hakim", _one_to_three_picks),
+        ("a stranger's", 404, "cousin", _error("profile_not_found")),
+        ("the guest's", 409, "guest", _error("profile_keeps_nothing")),
+        ("a bad id", 422, "x" * 33, _error("invalid_request")),
+    )
+]
+
+
 DIAL_IN = f"{API_PREFIX}/phone/dial-in"
 
 

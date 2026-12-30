@@ -157,6 +157,11 @@ def _part(hub: Hub, caller: ToolCaller, *names: str) -> Result:
     return {name: data[name] for name in ("now", *names)}
 
 
+async def _suggest_brew(hub: Hub, caller: ToolCaller, _: NoInput) -> Result:
+    data = told(hub.chat_facts(caller.profile))
+    return {name: data[name] for name in ("now", "picks_now", "no_picks_because") if name in data}
+
+
 async def _read_log(hub: Hub, caller: ToolCaller, _: NoInput) -> Result:
     return {
         "entries": [
@@ -268,6 +273,14 @@ _ALL: tuple[Tool[Any], ...] = (
         "Read the household's shared bean bags, waters and tank.",
         NoInput,
         _read_beans,
+    ),
+    Tool(
+        "suggest_brew",
+        "Get one to three of the person's own recipes to brew now, best first, with why. Finjan "
+        "picks them from their ratings, the beans in stock, the time of day and their caffeine "
+        "cut-off.",
+        NoInput,
+        _suggest_brew,
     ),
     Tool(
         "read_log",
