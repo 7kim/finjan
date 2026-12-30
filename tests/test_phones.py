@@ -11,6 +11,7 @@ import hashlib
 import html
 import re
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -157,6 +158,22 @@ def test_too_many_wrong_codes_stop_the_open_code(migrated: Engine, clock: Clock)
         with pytest.raises(SignInCodeWrongError) as raised:
             claim_sign_in_code(migrated, wrong, clock=clock)
         assert raised.value.profile == HAKIM
+    with pytest.raises(SignInCodeWrongError):
+        claim_sign_in_code(migrated, made.code, clock=clock)
+
+
+def test_wrong_codes_sent_at_the_same_time_all_count(migrated: Engine, clock: Clock) -> None:
+    made = make_sign_in_code(migrated, HAKIM, clock=clock)
+    wrong = f"{(int(made.code) + 1) % 1_000_000:06d}"
+
+    def guess(_: int) -> None:
+        with pytest.raises(SignInCodeWrongError):
+            claim_sign_in_code(migrated, wrong, clock=clock)
+
+    with ThreadPoolExecutor(max_workers=40) as pool:
+        list(pool.map(guess, range(40)))
+    with Session(migrated) as session:
+        assert session.scalars(select(PhoneSignInCodeRow.wrong_tries)).one() == MAX_WRONG_TRIES
     with pytest.raises(SignInCodeWrongError):
         claim_sign_in_code(migrated, made.code, clock=clock)
 
