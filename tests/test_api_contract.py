@@ -161,7 +161,7 @@ def _machine(body: dict[str, Any]) -> None:
 
 def _idle(body: dict[str, Any]) -> None:
     # Nothing is scheduled until #65, and no bag of beans is added yet (#37, #51).
-    assert body == {"next_brew": None, "beans": None}
+    assert body == {"next_brew": None, "beans": None, "care": []}
 
 
 def _recipe_list(body: dict[str, Any]) -> None:
@@ -2832,6 +2832,116 @@ CASES += [
         422,
         {"water_id": "0"},
         check=_error("invalid_request"),
+    ),
+]
+
+
+# --- Machine care (#58) --------------------------------------------------------
+
+CARE = f"{API_PREFIX}/care"
+CARE_DONE = f"{API_PREFIX}/care/{{task}}/done"
+CARE_SNOOZE = f"{API_PREFIX}/care/{{task}}/snooze"
+CARE_RULE = f"{API_PREFIX}/care/{{task}}/rule"
+
+
+def _care(task: str, **expected: str | int | bool | None) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        [found] = [one for one in body["tasks"] if one["task"] == task]
+        assert {name: found[name] for name in expected} == expected
+
+    return check
+
+
+CASES += [
+    Case("read the care tasks", "get", CARE, 200, check=_care("clean_tank", state="unknown")),
+    Case(
+        "enter when the tank was last cleaned",
+        "put",
+        CARE_DONE,
+        200,
+        {"task": "clean_tank"},
+        json={"done_on": "2020-11-30", "profile_id": "brother"},
+        source=FROM_IPHONE,
+        check=_care("clean_tank", state="overdue", next_due="2021-02-28", reminds=True),
+    ),
+    Case(
+        "snooze the tank",
+        "put",
+        CARE_SNOOZE,
+        200,
+        {"task": "clean_tank"},
+        json={"days": 3},
+        check=_care("clean_tank", state="overdue", reminds=False),
+    ),
+    Case(
+        "clean the tank every month",
+        "put",
+        CARE_RULE,
+        200,
+        {"task": "clean_tank"},
+        json={"interval": 1},
+        check=_care("clean_tank", interval=1, next_due="2020-12-30"),
+    ),
+    Case(
+        "mark the tank done now",
+        "put",
+        CARE_DONE,
+        200,
+        {"task": "clean_tank"},
+        json={},
+        check=_care("clean_tank", state="up_to_date", snoozed_until=None),
+    ),
+    Case(
+        "snooze a task that isn't due",
+        "put",
+        CARE_SNOOZE,
+        422,
+        {"task": "clean_tank"},
+        json={"days": 3},
+        check=_error("care_invalid"),
+    ),
+    Case(
+        "enter a done date in the future",
+        "put",
+        CARE_DONE,
+        422,
+        {"task": "clean_tank"},
+        json={"done_on": "2999-01-01"},
+        check=_error("care_invalid"),
+    ),
+    Case(
+        "enter a date that doesn't exist",
+        "put",
+        CARE_DONE,
+        422,
+        {"task": "clean_tank"},
+        json={"done_on": "2026-02-30"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "give the tank a brew count",
+        "put",
+        CARE_RULE,
+        422,
+        {"task": "clean_tank"},
+        json={"count": 5},
+        check=_error("care_invalid"),
+    ),
+    *(
+        Case(
+            f"change care for an unknown profile: {what}",
+            "put",
+            path,
+            404,
+            {"task": "clean_tank"},
+            json={**body, "profile_id": "cousin"},
+            check=_error("profile_not_found"),
+        )
+        for what, path, body in (
+            ("done", CARE_DONE, {}),
+            ("snooze", CARE_SNOOZE, {"days": 3}),
+            ("rule", CARE_RULE, {"interval": 2}),
+        )
     ),
 ]
 

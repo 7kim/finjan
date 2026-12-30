@@ -26,6 +26,7 @@ from finjan.core.brewing.queue import (
     RequestNotWaitingError,
     RequestStatus,
 )
+from finjan.core.care import CareInvalidError
 from finjan.core.errors import (
     BrewNotFoundError,
     BrewNotRateableError,
@@ -158,6 +159,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
         ErrorCode.BEAN_BAG_INVALID,
         422,
     ),
+    (CareInvalidError("days", "must be from 1 to 30"), ErrorCode.CARE_INVALID, 422),
     (WaterNotFoundError(7), ErrorCode.WATER_NOT_FOUND, 404),
     (WaterInvalidError("is already on the list"), ErrorCode.WATER_INVALID, 422),
     (ShareLinkInvalidError("Not a share link."), ErrorCode.SHARE_LINK_INVALID, 422),

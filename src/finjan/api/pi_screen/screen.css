@@ -473,3 +473,27 @@ main {
   margin: 0;
   color: var(--muted);
 }
+
+/* Machine care (#58): each task with its state, dates and buttons. */
+.care-task {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.care-task.is-due {
+  border-color: var(--warn);
+}
+
+.care-task .name {
+  font-weight: 600;
+}
+
+.care-task .detail {
+  color: var(--muted);
+  font-size: 18px;
+}

@@ -47,6 +47,10 @@ from finjan.api.models import (
     BrewQueueState,
     BrewRequest,
     BrewStart,
+    CareDone,
+    CareList,
+    CareRuleChange,
+    CareSnooze,
     CupRating,
     CupScore,
     GuestMenu,
@@ -93,6 +97,7 @@ from finjan.api.models import (
 )
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
+from finjan.core.care import CareTask
 from finjan.core.errors import ErrorCode, QrCodeUnreadableError
 from finjan.core.guest import GUEST_MENU_SIZE
 from finjan.core.hub import Hub
@@ -883,6 +888,67 @@ def choose_bean_bag(hub: HubDep, source: SourceDep, body: BeanBagChoice) -> Bean
 def set_low_beans_level(hub: HubDep, source: SourceDep, body: LowBeansLevel) -> BeanStockState:
     return BeanStockState.from_core(
         hub.set_low_beans_level(body.grams, body.profile_id, source=source)
+    )
+
+
+# --- Machine care (#58) -------------------------------------------------------
+
+CareTaskName = Annotated[CareTask, Path(description="The care task.")]
+_CARE_ERRORS = (*_BEAN_WRITE_ERRORS, ErrorCode.CARE_INVALID)
+
+
+@router.get(
+    "/care",
+    operation_id="listCare",
+    tags=["care"],
+    summary="The machine's care tasks: last done, next due and state",
+    description="Brushing the grinder, cleaning tablets, descaling and cleaning the water tank. "
+    "Counts come from the brews Finjan started, for everyone. These are reminders: nothing "
+    "here starts anything on the machine.",
+    responses=documented(),
+)
+def list_care(hub: HubDep) -> CareList:
+    return CareList.from_core(hub.care())
+
+
+@router.put(
+    "/care/{task}/done",
+    operation_id="markCareDone",
+    tags=["care"],
+    summary="Mark a care task done, or enter or correct when it was",
+    description="Its count starts again and a snooze ends. A date in the future is "
+    "`care_invalid`. The log keeps the date it replaced.",
+    responses=documented(*_CARE_ERRORS),
+)
+def mark_care_done(hub: HubDep, source: SourceDep, task: CareTaskName, body: CareDone) -> CareList:
+    return CareList.from_core(hub.care_done(task, body.done_on, body.profile_id, source=source))
+
+
+@router.put(
+    "/care/{task}/snooze",
+    operation_id="snoozeCare",
+    tags=["care"],
+    summary="Quiet a due care reminder for some days",
+    description="The task stays due. One that isn't due is `care_invalid`.",
+    responses=documented(*_CARE_ERRORS),
+)
+def snooze_care(hub: HubDep, source: SourceDep, task: CareTaskName, body: CareSnooze) -> CareList:
+    return CareList.from_core(hub.snooze_care(task, body.days, body.profile_id, source=source))
+
+
+@router.put(
+    "/care/{task}/rule",
+    operation_id="setCareRule",
+    tags=["care"],
+    summary="Change how often a care task comes round",
+    description="A number the task doesn't use, or one out of range, is `care_invalid`.",
+    responses=documented(*_CARE_ERRORS),
+)
+def set_care_rule(
+    hub: HubDep, source: SourceDep, task: CareTaskName, body: CareRuleChange
+) -> CareList:
+    return CareList.from_core(
+        hub.set_care_rule(task, body.count, body.interval, body.profile_id, source=source)
     )
 
 

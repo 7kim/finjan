@@ -61,7 +61,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, NoReturn, Protocol
 
 from sqlalchemy import Engine
@@ -118,6 +118,14 @@ from finjan.core.brewing.queue import (
     QueueState,
     RequestNotFoundError,
     RequestStatus,
+)
+from finjan.core.care import (
+    CareStatus,
+    CareTask,
+    care_tasks,
+    mark_done,
+    set_care_rule,
+    snooze,
 )
 from finjan.core.errors import (
     BrewNotFoundError,
@@ -847,7 +855,64 @@ class Hub:
                     recipe_id=scheduled.recipe_id,
                     recipe_name=scheduled.recipe_name,
                 )
-        return IdleScreen(next_brew=next_brew, beans=self._beans.beans_left())
+        care = tuple(status.task for status in self.care() if status.reminds)
+        return IdleScreen(next_brew=next_brew, beans=self._beans.beans_left(), care=care)
+
+    # --- Machine care (#58) -------------------------------------------------
+
+    def care(self) -> list[CareStatus]:
+        """Every care task as it stands today. Shared by every profile."""
+        return care_tasks(self._engine, clock=self._clock)
+
+    def care_done(
+        self,
+        task: CareTask,
+        done_on: date | None = None,
+        profile_id: str | None = None,
+        *,
+        source: ActivitySource,
+    ) -> list[CareStatus]:
+        """Mark a task done now, or enter or correct the date it was last done.
+
+        The log keeps the date it replaced. Raises
+        :class:`~finjan.core.care.CareInvalidError` for a date that can't be right.
+        """
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.CARE_DONE, source, profile, _Logged(detail=f"{task} {done_on or ''}")
+        ) as logged:
+            day, before = mark_done(self._engine, task, done_on, profile, clock=self._clock)
+            logged.detail = f"{task} {day}, was {before or 'unknown'}"
+        return self.care()
+
+    def snooze_care(
+        self, task: CareTask, days: int, profile_id: str | None = None, *, source: ActivitySource
+    ) -> list[CareStatus]:
+        """Quiet a due reminder for some days. Raises ``CareInvalidError``."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.CARE_SNOOZED, source, profile, _Logged(detail=f"{task} {days} days")
+        ) as logged:
+            until = snooze(self._engine, task, days, profile, clock=self._clock)
+            logged.detail = f"{task} until {until}"
+        return self.care()
+
+    def set_care_rule(
+        self,
+        task: CareTask,
+        count: int | None,
+        interval: int | None,
+        profile_id: str | None = None,
+        *,
+        source: ActivitySource,
+    ) -> list[CareStatus]:
+        """Change how often a task comes round. Raises ``CareInvalidError``."""
+        profile = self._profile if profile_id is None else profile_id
+        changed = [f"{name} {n}" for name, n in (("count", count), ("interval", interval)) if n]
+        detail = " ".join([task.value, *changed])
+        with self._logged(ActivityAction.CARE_RULE_SET, source, profile, _Logged(detail=detail)):
+            set_care_rule(self._engine, task, count, interval, profile)
+        return self.care()
 
     # --- Bean bags (#51) ----------------------------------------------------
 

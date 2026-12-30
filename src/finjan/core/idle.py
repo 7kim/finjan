@@ -19,7 +19,10 @@ writes nothing to the activity log. See decision 0037.
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:  # care reads beans, and beans reads this module
+    from finjan.core.care import CareTask
 
 
 @dataclass(frozen=True)
@@ -101,3 +104,5 @@ class IdleScreen:
     """None when nothing is scheduled: the screen says so."""
     beans: BeansLeft | None
     """None while Finjan doesn't count beans: the screen leaves them out."""
+    care: "tuple[CareTask, ...]" = ()
+    """The care tasks that are due and not snoozed (#58)."""

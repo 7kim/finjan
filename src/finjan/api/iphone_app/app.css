@@ -356,6 +356,7 @@ h3 {
 }
 
 .field input[type="text"],
+.field input[type="date"],
 .field select,
 #setup input,
 #setup select {
@@ -370,6 +371,7 @@ h3 {
 }
 
 .field input[type="text"]:focus,
+.field input[type="date"]:focus,
 .field select:focus,
 #setup input:focus,
 #setup select:focus {
@@ -404,7 +406,8 @@ h3 {
   font-weight: 600;
 }
 
-.bag {
+.bag,
+.care-task {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -413,11 +416,13 @@ h3 {
   border-radius: var(--radius);
 }
 
-.bag .name {
+.bag .name,
+.care-task .name {
   font-weight: 600;
 }
 
-.bag .detail {
+.bag .detail,
+.care-task .detail {
   color: var(--muted);
 }
 
@@ -482,4 +487,9 @@ h3 {
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* A care task that is due (#58). Its state says so in words too. */
+.care-task.is-due {
+  border-color: var(--primary);
 }
