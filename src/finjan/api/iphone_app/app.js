@@ -62,6 +62,7 @@ import {
   usualView,
 } from "./logic.js";
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
+import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
 import { showBeans } from "./beans.js";
 import { showAi } from "./ai.js";
@@ -73,7 +74,7 @@ import { showInsights } from "./insights.js";
 import { showTank } from "./tank.js";
 import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
-import { showRating } from "./rating.js";
+import { canRate, showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
 import { livePanel } from "../i18n/live.js";
 import { showSharedRecipes } from "./shared.js";
@@ -118,6 +119,7 @@ const state = {
   once: null, // { recipe, change }: a recipe changed for one cup (#171); null brews the usual
   turn: false, // true while the check screen answers a queued brew's turn
   rating: null, // the offer to rate the finished brew's cup (#55)
+  taste: null, // the offer to say how it tasted (#178)
   pollTimer: null,
   statusTimer: null, // reads the machine and the queue again while home is up (#33)
   readStatus: null, // home's read of the machine and the queue, while home is up
@@ -165,6 +167,11 @@ const live = livePanel({
   // A phone that isn't signed in sees no one's brew.
   shown: () => state.phone !== null,
 });
+
+// This person's last cups, to say how one tasted or change it (#178). The hub knows
+// whose phone this is, so it never gives another person's.
+const tastePath = (brewId) => `/phone/brews/${encodeURIComponent(brewId)}/taste`;
+const cups = cupsList({ call, $, lang: () => state.lang, cupsPath: () => "/phone/cups", tastePath });
 
 function show(view) {
   for (const name of VIEWS) $(name).hidden = name !== view;
@@ -224,6 +231,8 @@ async function showHome(thisPhone) {
   });
   // This person's own coffee by recipe and by bean (#56).
   const insights = showInsights({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
+  // This person's last cups, to say how one tasted or change it (#178).
+  cups.load();
   // The recipes this person made in Finjan, and the editor (#42).
   const made = showMadeRecipes({
     call,
@@ -291,6 +300,7 @@ async function showHome(thisPhone) {
         : machineLine(machine, state.lang, queue);
     recipes.redraw();
     insights.redraw();
+    cups.redraw();
     made.redraw();
     beans.redraw();
     waters.redraw();
@@ -361,6 +371,7 @@ function showLanguage(lang) {
   if (state.redraw) state.redraw();
   live.redraw();
   state.rating?.redraw();
+  state.taste?.redraw();
 }
 
 async function switchLanguage() {
@@ -510,16 +521,20 @@ function followRequest(request) {
   else state.pollTimer = setTimeout(pollRequest, POLL_MS);
 }
 
-// After a finished brew, one tap rates the cup or skips it (#55). Nothing waits on it.
+// After a finished brew, one tap rates the cup or skips it (#55), and four more scores
+// say how it tasted (#178). Nothing waits on either.
 function offerRating(brew) {
   if (state.rating && state.rating.brewId === brew?.id) return;
   state.rating?.hide();
   state.rating = showRating({ call, $, brew, lang: () => state.lang });
+  if (canRate(brew)) state.taste = offerTaste({ call, $, brew, lang: () => state.lang, path: tastePath(brew.id) });
 }
 
 function dropRating() {
   state.rating?.hide();
   state.rating = null;
+  state.taste?.hide();
+  state.taste = null;
 }
 
 function brewError(answer) {

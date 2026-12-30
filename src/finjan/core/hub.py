@@ -214,7 +214,16 @@ from finjan.core.profiles import (
     set_language,
     set_usual,
 )
-from finjan.core.ratings import CupRating, cup_scores, profile_ratings, rate_brew
+from finjan.core.ratings import (
+    Cup,
+    CupRating,
+    CupTaste,
+    cup_scores,
+    profile_ratings,
+    rate_brew,
+    recent_cups,
+    save_cup_taste,
+)
 from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
 from finjan.core.recipes import (
     OneTimeChange,
@@ -948,14 +957,38 @@ class Hub:
         (logged as a failed rating for the phone's profile), and everything
         :meth:`rate_brew` raises.
         """
-        phone = phone_for_secret(self._engine, secret, clock=self._clock)
-        brew = self.brew(brew_id)
-        if brew.profile != phone.profile:
-            with self._logged(
-                ActivityAction.CUP_RATED, source, phone.profile, _Logged(brew_id=brew_id)
-            ):
-                raise NotYourBrewError(brew_id)
+        self._own_cup(secret, brew_id, ActivityAction.CUP_RATED, source)
         return self.rate_brew(brew_id, score, source=source)
+
+    def _own_cup(
+        self, secret: str | None, brew_id: int, action: ActivityAction, source: ActivitySource
+    ) -> None:
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        if self.brew(brew_id).profile != phone.profile:
+            with self._logged(action, source, phone.profile, _Logged(brew_id=brew_id)):
+                raise NotYourBrewError(brew_id)
+
+    def recent_cups(self, profile_id: str) -> list[Cup]:
+        """The person's own last cups with their scores, newest first (#178)."""
+        return recent_cups(self._engine, profile_id)
+
+    def save_cup_taste(self, brew_id: int, taste: CupTaste, *, source: ActivitySource) -> CupTaste:
+        """Keep how the cup tasted, for the brew's own profile (#178).
+
+        It replaces what was there, and with no score at all removes it. Raises as
+        :meth:`rate_brew` does.
+        """
+        brew = self.brew(brew_id)
+        noted = _Logged(recipe_id=brew.account_recipe_id, brew_id=brew_id)
+        with self._logged(ActivityAction.CUP_TASTE_SAVED, source, brew.profile, noted):
+            return save_cup_taste(self._engine, brew_id, taste, self._clock)
+
+    def save_cup_taste_from_phone(
+        self, secret: str | None, brew_id: int, taste: CupTaste, *, source: ActivitySource
+    ) -> CupTaste:
+        """As :meth:`save_cup_taste`, from a phone: only its own profile's brews."""
+        self._own_cup(secret, brew_id, ActivityAction.CUP_TASTE_SAVED, source)
+        return self.save_cup_taste(brew_id, taste, source=source)
 
     # --- The Pi's idle screen (#37) -------------------------------------------
 

@@ -77,9 +77,10 @@ import {
 } from "./logic.js";
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { careList } from "../i18n/care.js";
+import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
 import { livePanel } from "../i18n/live.js";
-import { showRating } from "./rating.js";
+import { canRate, showRating } from "./rating.js";
 import {
   applyLanguage,
   bagLine,
@@ -102,7 +103,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm", "beans", "adjust", "care", "tank", "guest-home", "guest-settings"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "beans", "adjust", "care", "cups", "tank", "guest-home", "guest-settings"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -144,6 +145,7 @@ const state = {
   stock: null, // the hub's last answer for the bean bags (#52)
   brew: null, // { recipe, key, requestId, ready }
   rating: null, // the offer to rate the finished brew's cup (#55)
+  taste: null, // the offer to say how it tasted (#178)
   pollTimer: null,
   pollVersion: 0,
   idle: null, // the hub's last answer for the idle screen: next brew and beans left
@@ -203,6 +205,10 @@ const live = livePanel({
 // Looking after the machine (#58): shared, and done in the name of whoever tapped.
 const care = careList({ call, $, lang: () => state.lang, profileId: () => state.person?.id ?? null });
 
+// The person's last cups, to say how one tasted or change it (#178).
+const tastePath = (brewId) => `/brews/${encodeURIComponent(brewId)}/taste`;
+const cups = cupsList({ call, $, lang: () => state.lang, cupsPath: () => mine("/cups"), tastePath });
+
 // The water in the tank (#166), an estimate. The Pi has no keyboard, so a refill is one
 // of a few amounts; a tap adds again, and the iPhone takes any amount.
 const REFILLS_ML = [100, 250, 500];
@@ -260,10 +266,15 @@ function openCare() {
   care.load();
 }
 
+function openCups() {
+  show("cups");
+  cups.load();
+}
+
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "tank", "turn", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "cups", "tank", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
   live.redraw();
@@ -983,16 +994,20 @@ function showError(status, body) {
   state.redraw();
 }
 
-// After a finished brew, one tap rates the cup or skips it (#55). Nothing waits on it.
+// After a finished brew, one tap rates the cup or skips it (#55), and four more scores
+// say how it tasted (#178). Nothing waits on either.
 function offerRating(brew) {
   if (state.rating && state.rating.brewId === brew?.id) return;
   state.rating?.hide();
   state.rating = showRating({ call, $, brew, lang: () => state.lang });
+  if (canRate(brew)) state.taste = offerTaste({ call, $, brew, lang: () => state.lang, path: tastePath(brew.id) });
 }
 
 function dropRating() {
   state.rating?.hide();
   state.rating = null;
+  state.taste?.hide();
+  state.taste = null;
 }
 
 function stopPolling() {
@@ -1234,6 +1249,8 @@ function showLanguage(lang) {
   if (!$("progress").hidden && state.redraw) state.redraw();
   live.redraw();
   state.rating?.redraw();
+  state.taste?.redraw();
+  if (!$("cups").hidden) cups.redraw();
   refreshStatus();
 }
 
@@ -1283,6 +1300,8 @@ function start() {
   $("adjust-back").addEventListener("click", () => show("confirm"));
   $("open-tank").addEventListener("click", openTank);
   $("tank-back").addEventListener("click", backHome);
+  $("open-cups").addEventListener("click", openCups);
+  $("cups-back").addEventListener("click", backHome);
   $("open-care").addEventListener("click", openCare);
   $("care-back").addEventListener("click", backHome);
   $("change-beans").addEventListener("click", openBeans);
