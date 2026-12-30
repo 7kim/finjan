@@ -76,7 +76,7 @@ class Recipe:
     ratio: float
     """The N in 1:N, water to coffee."""
     grind: int
-    """1 (finest) to 80, or ``NO_GRINDING``."""
+    """1 (finest) to 80, or 0 to skip the grinder (``NO_GRINDING``)."""
     grinder_speed_rpm: int
     pours: tuple[Pour, ...]
     bypass: Bypass | None = None
