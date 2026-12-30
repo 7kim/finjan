@@ -1803,6 +1803,7 @@ def _confirm_responses() -> dict[int | str, dict[str, Any]]:
     summary="Confirm what Gahwaji offered on a card",
     description="Over the tailnet only, for the card's own person. Does exactly what the card "
     "says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. "
+    "A `then_brew` card saves and syncs, then answers with the brew's card in `next`. "
     "It is logged as Gahwaji's, with its AI. A retry with the same `Idempotency-Key` does "
     "nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after "
     "it was shown.",
@@ -1851,7 +1852,7 @@ async def undo_card(
     gahwaji: GahwajiDep, source: SourceDep, card_id: CardId, secret: PhoneSecret = None
 ) -> CardResult:
     await gahwaji.undo(secret, card_id, source=source)
-    return CardResult(brew=None, can_undo=False)
+    return CardResult(brew=None, can_undo=False, next=None)
 
 
 def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:
