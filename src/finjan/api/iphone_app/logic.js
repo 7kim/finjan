@@ -6,6 +6,7 @@
 import {
   DEFAULT_LANGUAGE,
   formatDay,
+  estimateLines,
   formatGrams,
   formatMl,
   formatSeconds,
@@ -292,6 +293,7 @@ export function brewView(brew, lang = "en") {
       if (typeof brew.seconds === "number") {
         lines.push(t(lang, "view.time", { value: formatSeconds(brew.seconds) }));
       }
+      lines.push(...estimateLines(brew, lang));
       return view("finished", t(lang, "view.finished"), t(lang, "view.finished_message"), {
         lines,
       });

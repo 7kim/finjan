@@ -8,7 +8,7 @@ it, for the record. Times are stored in UTC.
 from datetime import date, datetime
 
 from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from finjan.core.storage.database import Base
 
@@ -46,6 +46,7 @@ class BeanDrawRow(Base):
     grams: Mapped[float] = mapped_column(Float)
     """The recipe's dose: what the brew took, even when the bag had less left."""
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    bag: Mapped[BeanBagRow] = relationship(lazy="joined", viewonly=True)
 
 
 class BeanStockRow(Base):

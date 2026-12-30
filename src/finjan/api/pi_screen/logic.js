@@ -10,6 +10,7 @@
 // shows as Finjan's Arabic text for its code (decision 0029).
 
 import {
+  estimateLines,
   formatGrams,
   formatMl,
   formatSeconds,
@@ -333,6 +334,9 @@ export function brewView(brew, lang = "en") {
       if (typeof brew.seconds === "number") {
         lines.push(t(lang, "view.time", { value: formatSeconds(brew.seconds) }));
       }
+      // A guest isn't told what their coffee cost the household.
+      const guest = brew.profile === "guest";
+      lines.push(...estimateLines(guest ? { ...brew, estimated_cost: null } : brew, lang));
       return view("finished", t(lang, "view.finished"), t(lang, "view.finished_message"), {
         lines,
         warning,

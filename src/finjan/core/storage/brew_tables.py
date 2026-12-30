@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from finjan.core.storage.bean_tables import BeanDrawRow
 from finjan.core.storage.database import Base
 from finjan.core.storage.water_tables import WaterRow
 
@@ -57,3 +58,5 @@ class BrewRow(Base):
         secondary="brew_waters", lazy="joined", viewonly=True, uselist=False
     )
     """The water it was noted with (#54). None before it started, or with none in use."""
+    draw: Mapped[BeanDrawRow | None] = relationship(lazy="joined", viewonly=True, uselist=False)
+    """The dose it took from a bag (#51). None before it started, or when it took none."""

@@ -28,6 +28,7 @@ export const STRINGS = {
     "language.not_saved": "Finjan couldn't save the language, so it may change back next time.",
     "unit.grams": "{value} g",
     "unit.ml": "{value} ml",
+    "unit.mg": "{value} mg",
     "unit.celsius": "{value} °C",
     "machine.checking": "Checking the machine…",
     "action.try_again": "Try again",
@@ -124,6 +125,10 @@ export const STRINGS = {
     "view.finished_message": "Your coffee is ready.",
     "view.weight": "Weight: {value}",
     "view.time": "Time: {value}",
+    "estimate.caffeine": "Estimated caffeine: {value}",
+    "estimate.cost": "Estimated cost: {value}",
+    "estimate.some_cups": "{line} (for {some} of {all} cups)",
+    "estimate.no_cost": "Estimated cost: unknown, as no bag here has a price",
     "view.stopped": "Stopped",
     "view.stopped_message": "The brew was stopped before it finished.",
     "view.interrupted": "Interrupted",
@@ -561,6 +566,7 @@ export const STRINGS = {
     "language.not_saved": "لم يتمكّن فنجان من حفظ اللغة، لذلك قد تعود كما كانت في المرة القادمة.",
     "unit.grams": "{value} غ",
     "unit.ml": "{value} مل",
+    "unit.mg": "{value} ملغ",
     "unit.celsius": "{value} °م",
     "machine.checking": "جارٍ فحص الآلة…",
     "action.try_again": "حاول مرة أخرى",
@@ -650,6 +656,10 @@ export const STRINGS = {
     "view.finished_message": "قهوتك جاهزة.",
     "view.weight": "الوزن: {value}",
     "view.time": "الوقت: {value}",
+    "estimate.caffeine": "الكافيين التقديري: {value}",
+    "estimate.cost": "التكلفة التقديرية: {value}",
+    "estimate.some_cups": "{line} (لعدد {some} من {all} من الأكواب)",
+    "estimate.no_cost": "التكلفة التقديرية: غير معروفة، فلا سعر لأي كيس هنا",
     "view.stopped": "توقّف",
     "view.stopped_message": "توقّف التحضير قبل أن ينتهي.",
     "view.interrupted": "انقطع",
@@ -1196,6 +1206,27 @@ export function formatDay(when, language = DEFAULT_LANGUAGE) {
 
 /** A date from the hub, such as 2026-12-20, as a day in words. Noon keeps it that day anywhere near. */
 export const plainDay = (date, language) => formatDay(`${date}T12:00:00Z`, language);
+
+/**
+ * A cup's or a period's caffeine and cost in words, each called an estimate (#57).
+ * A total that leaves some cups out says how many it covers.
+ */
+export function estimateLines(found, language = DEFAULT_LANGUAGE) {
+  const line = (key, value, covered) => {
+    const text = t(language, key, { value });
+    if (found.cups === undefined || covered === found.cups) return text;
+    return t(language, "estimate.some_cups", { line: text, some: covered, all: found.cups });
+  };
+  const lines = [];
+  if (typeof found.estimated_caffeine_mg === "number") {
+    const mg = t(language, "unit.mg", { value: found.estimated_caffeine_mg });
+    lines.push(line("estimate.caffeine", mg, found.caffeine_cups));
+  }
+  if (typeof found.estimated_cost === "number") {
+    lines.push(line("estimate.cost", found.estimated_cost.toFixed(2), found.cost_cups));
+  }
+  return lines;
+}
 
 /** What a bag has left of its weight, and its roast date when known (#51). */
 export function bagLine(bag, language = DEFAULT_LANGUAGE) {
