@@ -36,6 +36,8 @@ from finjan.api.log_view import install_log_view
 from finjan.api.models import (
     ActivityEntry,
     ActivityLog,
+    AiKey,
+    AiSetup,
     BackupState,
     BeanBag,
     BeanBagChoice,
@@ -103,6 +105,7 @@ from finjan.api.models import (
 )
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
+from finjan.core.ai import ConnectableAi
 from finjan.core.care import CareTask
 from finjan.core.errors import ErrorCode, QrCodeUnreadableError
 from finjan.core.guest import GUEST_MENU_SIZE
@@ -1585,6 +1588,13 @@ _SETUP_SAVE_ERRORS = (
 )
 
 
+_AI_SAVE_ERRORS = (
+    *_SETUP_ERRORS,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.OWNER_SETUP_INVALID,
+)
+
+
 @router.get(
     "/phone/setup",
     operation_id="getOwnerSetup",
@@ -1641,6 +1651,53 @@ async def link_setup_account(
             source=source,
         )
     )
+
+
+@router.get(
+    "/phone/ai",
+    operation_id="getAiSetup",
+    tags=["profiles"],
+    summary="Read which AIs have a key saved, as the owner",
+    dependencies=OVER_TAILNET,
+    responses=documented(*_SETUP_ERRORS, ErrorCode.OWNER_SETUP_INVALID),
+)
+def get_ai_setup(hub: HubDep, secret: PhoneSecret = None) -> AiSetup:
+    return AiSetup.from_core(hub.ai_connections(secret))
+
+
+@router.put(
+    "/phone/ai/{provider}",
+    operation_id="saveAiKey",
+    tags=["profiles"],
+    summary="Test an AI's API key and save it for the whole hub, as the owner",
+    dependencies=OVER_TAILNET,
+    responses=documented(
+        *_AI_SAVE_ERRORS,
+        ErrorCode.AI_KEY_REFUSED,
+        ErrorCode.AI_LIMIT_REACHED,
+        ErrorCode.AI_UNAVAILABLE,
+    ),
+)
+async def save_ai_key(
+    hub: HubDep, source: SourceDep, provider: ConnectableAi, body: AiKey, secret: PhoneSecret = None
+) -> AiSetup:
+    return AiSetup.from_core(
+        await hub.connect_ai(secret, provider, body.key.get_secret_value(), source=source)
+    )
+
+
+@router.delete(
+    "/phone/ai/{provider}",
+    operation_id="removeAiKey",
+    tags=["profiles"],
+    summary="Remove an AI's API key from the hub, as the owner",
+    dependencies=OVER_TAILNET,
+    responses=documented(*_AI_SAVE_ERRORS),
+)
+def remove_ai_key(
+    hub: HubDep, source: SourceDep, provider: ConnectableAi, secret: PhoneSecret = None
+) -> AiSetup:
+    return AiSetup.from_core(hub.disconnect_ai(secret, provider, source=source))
 
 
 def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:

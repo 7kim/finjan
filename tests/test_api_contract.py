@@ -3842,6 +3842,56 @@ def _setup_cases() -> list[Case]:
 
 CASES += _setup_cases()
 
+AI = f"{API_PREFIX}/phone/ai"
+AI_KEY = AI + "/{provider}"
+
+
+def _ai_cases() -> list[Case]:
+    """The owner's AI keys (#67). The fake AI fails for the keys that name a failure."""
+
+    def change(name: str, method: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {
+            "params": {"provider": "gemini"},
+            "phone_cookie": True,
+            "json": {"key": "fake-key"} if method == "put" else None,
+            "source": FROM_IPHONE,
+            **other,
+        }
+        return Case(f"{name} ({method})", method, AI_KEY, status, **given)
+
+    cases = [
+        Case("AI keys", "get", AI, 200, phone_cookie=True),
+        Case("signed out AI keys", "get", AI, 401, check=_error("phone_not_signed_in")),
+        Case("AI keys on home network", "get", AI, 403, headers=HOME_NETWORK),
+        Case(
+            "invalid AI cookie",
+            "get",
+            AI,
+            422,
+            headers={"Cookie": f"{PHONE_COOKIE}=" + "x" * 129},
+        ),
+        change("save an AI key", "put", 200),
+        change("AI with no answer", "put", 502, json={"key": "fake-down"}),
+        change("AI limit reached", "put", 502, json={"key": "fake-limit"}),
+        change(
+            "AI key refused",
+            "put",
+            422,
+            json={"key": "fake-refused"},
+            check=_error("ai_key_refused"),
+        ),
+    ]
+    for method in ("put", "delete"):
+        cases += [
+            change("signed out AI key", method, 401, phone_cookie=False),
+            change("AI key on home network", method, 403, headers=HOME_NETWORK),
+            change("an AI Finjan can't connect", method, 422, params={"provider": "openai"}),
+        ]
+    return [*cases, change("remove an AI key", "delete", 200)]
+
+
+CASES += _ai_cases()
+
 
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:
     operation = document["paths"][case.path][case.method]

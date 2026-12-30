@@ -13,9 +13,12 @@ class XBloomLogin:
     password: Secret
 
 
-@dataclass(frozen=True)
+@dataclass
 class AiKeys:
-    """Keys and tokens for the AI providers. Each is optional (stage 4 onwards)."""
+    """Keys and tokens for the AI providers. Each is optional (stage 4 onwards).
+
+    Not frozen: Setup saves and removes a key while the hub runs (#67).
+    """
 
     gemini_api_key: Secret | None = None
     claude_api_key: Secret | None = None

@@ -811,6 +811,7 @@ test("only the owner sees Setup, and the selected profile receives the owner's s
   const { fetch, calls } = hub({
     "GET /api/v1/phone": () => answer(200, owner),
     "GET /api/v1/phone/setup": () => answer(200, { profiles: [owner.profile, brother] }),
+    "GET /api/v1/phone/ai": () => answer(200, { connections: [] }),
     "PUT /api/v1/phone/setup/brother/name": () =>
       answer(200, { ...brother, name: "Omar" }),
     "PUT /api/v1/phone/setup/brother/xbloom": () =>

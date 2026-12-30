@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
@@ -44,11 +44,11 @@ def client(seeded: SeededHub) -> Iterator[TestClient]:
 
 def tap_brew(
     client: TestClient, recipe_id: str = BREWABLE_ID, *, brew_on_low_water: bool = False
-) -> httpx.Response:
+) -> httpx2.Response:
     """What the screen sends on a tap of Brew: a new key for each tap, and the ready
     check the person ticked (#28). ``brew_on_low_water`` is a tap of Brew anyway (#39)."""
     ready = {**READY_BODY, "brew_on_low_water": True} if brew_on_low_water else READY_BODY
-    response: httpx.Response = client.post(
+    response: httpx2.Response = client.post(
         f"{API_PREFIX}/brews",
         json={"recipe_id": recipe_id, "ready": ready},
         headers={"Idempotency-Key": str(uuid.uuid4())},

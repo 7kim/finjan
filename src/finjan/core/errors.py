@@ -133,6 +133,12 @@ class ErrorCode(StrEnum):
     """Only the owner, Hakim, may do this, such as picking the guest menu (#38)."""
     OWNER_SETUP_INVALID = "owner_setup_invalid"
     """The name or xBloom login typed in Owner Setup couldn't be saved (#192)."""
+    AI_KEY_REFUSED = "ai_key_refused"
+    """The AI doesn't accept the key (#67)."""
+    AI_LIMIT_REACHED = "ai_limit_reached"
+    """The AI accepts the key, but its limit or credit is used up (#67)."""
+    AI_UNAVAILABLE = "ai_unavailable"
+    """The AI gave no answer: it couldn't be reached, failed or declined (#67)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -567,3 +573,30 @@ class OwnerSetupInvalidError(CoreError):
     """The requested owner setting could not be saved."""
 
     code = ErrorCode.OWNER_SETUP_INVALID
+
+
+class AiKeyRefusedError(CoreError):
+    """The AI doesn't accept the key (#67)."""
+
+    code = ErrorCode.AI_KEY_REFUSED
+
+    def __init__(self) -> None:
+        super().__init__("The AI didn't accept this key.")
+
+
+class AiLimitReachedError(CoreError):
+    """The AI accepts the key, but its limit or credit is used up (#67)."""
+
+    code = ErrorCode.AI_LIMIT_REACHED
+
+    def __init__(self) -> None:
+        super().__init__("This key has no use left for now: its limit or credit is used up.")
+
+
+class AiUnavailableError(CoreError):
+    """The AI gave no answer (#67)."""
+
+    code = ErrorCode.AI_UNAVAILABLE
+
+    def __init__(self) -> None:
+        super().__init__("The AI didn't answer. Try again in a moment.")
