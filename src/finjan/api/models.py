@@ -38,6 +38,8 @@ from finjan.core.brewing.queue import RequestStatus
 from finjan.core.care import CareState, CareStatus, CareTask, CountUnit, IntervalUnit
 from finjan.core.decaf import DAY_STARTS
 from finjan.core.decaf import DecafAdvice as CoreDecafAdvice
+from finjan.core.dial_in import CUPS
+from finjan.core.dial_in import DialIn as CoreDialIn
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.hub import OneTimeRecipe as CoreOneTimeRecipe
@@ -75,6 +77,7 @@ from finjan.core.recipes import (
     Temperature,
 )
 from finjan.core.recipes import OneTimeChange as CoreOneTimeChange
+from finjan.core.recipes import Recipe as CoreRecipe
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
@@ -2154,6 +2157,70 @@ class Card(ApiModel):
                 rest_from_days=bag.rest_from_days,
                 rest_to_days=bag.rest_to_days,
             ),
+        )
+
+
+class DialInStart(ApiModel):
+    recipe_id: str = RECIPE_ID_FIELD
+
+
+class DialInCup(ApiModel):
+    grind: int
+    brew_id: int | None = Field(description="Its brew; `null` while it still has to be brewed.")
+    score: int | None = Field(description="Its rating, 1 to 5; `null` while it isn't rated.")
+
+
+class DialInNext(ApiModel):
+    """The test cup to brew now, with everything that would be brewed."""
+
+    recipe_id: str
+    name: str
+    recipe: RecipeSettings
+    water_ml: float
+    by: int = Field(description="Its grind against the first cup's. Below 0 is finer.")
+
+
+class DialIn(ApiModel):
+    """Three test cups of one bean that differ only in grind (#93)."""
+
+    bean: str
+    bag_id: int
+    of: int = Field(description="How many cups there are in all.")
+    cups: list[DialInCup] = Field(
+        description="The cups planned so far. The next is planned once the last is rated."
+    )
+    next: DialInNext | None = Field(
+        description="`null` while a cup waits for its rating, and once all are rated."
+    )
+    best: int | None = Field(description="The best cup's place in `cups`, once all are rated.")
+
+
+class DialInState(ApiModel):
+    dial_in: DialIn | None = Field(description="`null` when this person has none open.")
+
+    @classmethod
+    def from_core(cls, state: tuple[CoreDialIn, CoreRecipe | None] | None) -> Self:
+        if state is None:
+            return cls(dial_in=None)
+        found, recipe = state
+        cups = [DialInCup(grind=c.grind, brew_id=c.brew_id, score=c.score) for c in found.cups]
+        return cls(
+            dial_in=DialIn(
+                bean=found.bean,
+                bag_id=found.bag_id,
+                of=CUPS,
+                cups=cups,
+                next=None
+                if recipe is None
+                else DialInNext(
+                    recipe_id=found.recipe_id,
+                    name=recipe.name,
+                    recipe=RecipeSettings.from_core(recipe),
+                    water_ml=recipe.water_ml,
+                    by=recipe.grind - found.cups[0].grind,
+                ),
+                best=found.best,
+            )
         )
 
 

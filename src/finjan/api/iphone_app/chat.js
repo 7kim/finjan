@@ -19,12 +19,12 @@ const PROBLEMS = {
   undo_too_late: "hub.undo_too_late",
 };
 
-/** Gahwaji's skills (#72). One with no blanks waits for its own ticket, and says so. */
+/** Gahwaji's skills (#72). One with no blanks opens its own screen, or waits for its ticket. */
 export const SKILLS = [
   { id: "coffee", blanks: ["recipe"] },
   { id: "recipe", blanks: ["beans", "taste"] },
   { id: "taste", blanks: ["recipe", "fault"] }, // the recipe coach (#92)
-  { id: "dial_in" }, // #93
+  { id: "dial_in", opens: true }, // its own screen (#93), so it needs no AI
   { id: "beans", blanks: ["weight", "name", "roasted"] },
   { id: "schedule" }, // #65
   { id: "report" }, // #96
@@ -115,7 +115,7 @@ function cardNote({ card, fate }) {
 }
 
 /** The chat. ``call``, ``$`` and ``lang`` as in beans.js; ``problem`` shows a lost sign-in. */
-export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = () => {} }) {
+export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = () => {}, onOpen = () => {} }) {
   let owner = null; // whose conversation this is
   let turns = [];
   let waiting = false;
@@ -249,9 +249,9 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
   function drawSkills() {
     $("skills").hidden = !menu;
     $("skills").replaceChildren(
-      ...SKILLS.map(({ id, blanks }) => {
-        const made = button(`skill.${id}`, "secondary", () => pick(id));
-        if (!blanks) {
+      ...SKILLS.map(({ id, blanks, opens }) => {
+        const made = button(`skill.${id}`, "secondary", () => (opens ? onOpen(id) : pick(id)));
+        if (!blanks && !opens) {
           made.textContent = t(lang(), "skill.coming", { name: t(lang(), `skill.${id}`) });
           made.disabled = true;
         }

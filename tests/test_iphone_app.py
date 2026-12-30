@@ -199,7 +199,11 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
         "/queue",
         "/queue/",
     }
-    assert 'call(once ? "/phone/brews" : "/phone/usual/brews", {' in script
+    # "/phone/dial-in/brews" is the next test cup, which the hub picks (#93).
+    assert (
+        'once?.dialIn ? "/phone/dial-in/brews" : once ? "/phone/brews" : "/phone/usual/brews"'
+        in script
+    )
     queue = set(re.findall(r"call\(\s*`(/queue/[^`]*)`", script))
     assert queue == {"/queue/${state.brew.requestId}", "/queue/${state.brew.requestId}/ready"}
     assert 'credentials: "same-origin"' in script
@@ -344,10 +348,12 @@ def test_the_brew_names_no_profile() -> None:
     # The usual names no recipe either; one changed for this cup does (#171).
     script = app_file("app.js")
     assert (
-        "body: once ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },"
-        in script
+        "body: once && !once.dialIn ? "
+        "{ recipe_id: once.recipe.id, one_time: once.change, ready } : { ready }," in script
     )
     # A card's brew names only the card: what it brews is the hub's own copy (#71).
     assert "body: { ready }," in script
-    assert script.count("recipe_id") == 2
+    # A test cup's id is only for the caffeine note; its brew names nothing (#93).
+    assert "recipe: { id: next.recipe_id," in script
+    assert script.count("recipe_id") == 3
     assert "recipe: { id: card.recipe_id," in script

@@ -38,6 +38,7 @@ from finjan.core.errors import (
     CardClosedError,
     ConfirmNeededError,
     CoreError,
+    DialInNotNowError,
     ErrorCode,
     FieldProblem,
     GuestMenuFullError,
@@ -189,6 +190,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (ConfirmNeededError(), ErrorCode.CONFIRM_NEEDED, 403),
     (CardClosedError(), ErrorCode.CARD_CLOSED, 409),
     (UndoTooLateError(), ErrorCode.UNDO_TOO_LATE, 409),
+    (DialInNotNowError("Rate it first."), ErrorCode.DIAL_IN_NOT_NOW, 409),
     (AiNotConnectedError(), ErrorCode.AI_NOT_CONNECTED, 409),
     (
         ToolInputInvalidError([FieldProblem("recipe_id", "Field required")]),
