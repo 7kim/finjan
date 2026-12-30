@@ -119,13 +119,16 @@ const settle = async () => {
   for (let turn = 0; turn < 3; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
-async function openApp({ bag = null } = {}) {
+async function openApp({ bag = null, decaf = null } = {}) {
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method ?? "GET";
     calls.push({ url, method, body: options.body ? JSON.parse(options.body) : null });
     if (url === "/api/v1/phone") return answer(200, PHONE);
     if (url === "/api/v1/phone/brews") return answer(202, { request_id: 4, status: "waiting", position: 1 });
+    if (url.includes("/decaf?") && decaf) return answer(200, decaf);
+    if (url === "/api/v1/beans/in-use") return answer(200, { bags: [] });
+    if (url.endsWith("/caffeine-cut-off")) return answer(200, {});
     if (url.includes("/one-time")) {
       const query = new URL(url, "http://hub").searchParams;
       return answer(200, found(Number(query.get("dose_g") ?? 15), Number(query.get("ratio") ?? 16), bag));
@@ -210,4 +213,38 @@ test("a bag too low for the usual is offered on its ready check", async () => {
   await app.tap("check-bag");
   assert.equal(app.els.get("adjust-dose").textContent, "11 g");
   assert.equal(app.els.get("adjust-bag").hidden, true, "already used");
+});
+
+test("after the cut-off the ready check suggests decaf, and Brew is never held back (#78)", async () => {
+  const decaf = { suggest: true, cut_off_hour: 15, bag_id: 4, bag_name: "Swiss Water" };
+  const app = await openApp({ decaf });
+  await app.tap("brew");
+  assert.match(app.els.get("decaf-note").textContent, /past your 15:00 caffeine cut-off.*Swiss Water/);
+  assert.equal(app.els.get("check-skip").disabled, false);
+  await app.tap("decaf-use");
+  const [put] = app.calls.filter((call) => call.method === "PUT");
+  assert.deepEqual([put.url, put.body.bag_id], ["/api/v1/beans/in-use", 4]);
+  assert.equal(app.els.get("decaf-note").hidden, true);
+});
+
+test("with no decaf bag there is a line and no button, and before the cut-off nothing (#78)", async () => {
+  const late = await openApp({ decaf: { suggest: true, cut_off_hour: 15, bag_id: null, bag_name: null } });
+  await late.tap("brew");
+  assert.equal(late.els.get("decaf-note").hidden, false);
+  assert.equal(late.els.get("decaf-use").hidden, true);
+  const early = await openApp({ decaf: { suggest: false, cut_off_hour: 15, bag_id: null, bag_name: null } });
+  await early.tap("brew");
+  assert.equal(early.els.get("decaf-note").hidden, true);
+});
+
+test("each person sets their own cut-off hour (#78)", async () => {
+  const app = await openApp();
+  const hours = app.els.get("cut-off-hour");
+  assert.equal(hours.children[0].textContent, "Never");
+  assert.equal(hours.children.at(-1).textContent, "23:00");
+  hours.value = "15";
+  await hours.onchange();
+  const [put] = app.calls.filter((call) => call.method === "PUT");
+  assert.deepEqual([put.url, put.body], ["/api/v1/profiles/hakim/caffeine-cut-off", { hour: 15 }]);
+  assert.equal(app.els.get("cut-off-note").textContent, "Saved.");
 });

@@ -567,6 +567,18 @@ def _brewed_with_12_g(body: dict[str, Any]) -> None:
     assert body["brew"]["settings"]["dose_g"] == 12
 
 
+def _no_decaf_advice(body: dict[str, Any]) -> None:
+    assert body == {"suggest": False, "cut_off_hour": None, "bag_id": None, "bag_name": None}
+
+
+def _is_decaf(body: dict[str, Any]) -> None:
+    assert body["decaf"] is True
+
+
+def _cut_off_at_15(body: dict[str, Any]) -> None:
+    assert body["caffeine_cut_off_hour"] == 15
+
+
 def _brothers_failed_sync(body: dict[str, Any]) -> None:
     # The brother's login isn't in the fake secrets file, so his run fails on its own.
     assert body["error"]["code"] == "sync_failed"
@@ -2628,6 +2640,9 @@ BEANS = f"{API_PREFIX}/beans"
 BAGS = f"{API_PREFIX}/beans/bags"
 A_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}"
 IN_USE = f"{API_PREFIX}/beans/in-use"
+DECAF_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}/decaf"
+CUT_OFF = f"{API_PREFIX}/profiles/{{profile_id}}/caffeine-cut-off"
+DECAF = f"{API_PREFIX}/profiles/{{profile_id}}/decaf"
 RESTING = f"{API_PREFIX}/beans/bags/{{bag_id}}/resting"
 LOW_LEVEL = f"{API_PREFIX}/beans/low-level"
 NEW_BAG: dict[str, Any] = {
@@ -2769,6 +2784,106 @@ BEAN_CASES = [
         {"bag_id": "999"},
         json={"rest_from_days": 7, "rest_to_days": 30},
         check=_error("bean_bag_not_found"),
+    ),
+    # Decaf after the caffeine cut-off (#78).
+    Case(
+        "ask for decaf advice with no cut-off",
+        "get",
+        DECAF,
+        200,
+        {"profile_id": "hakim"},
+        query={"recipe_id": "r-1"},
+        check=_no_decaf_advice,
+    ),
+    Case(
+        "ask for decaf advice on a recipe that is not there",
+        "get",
+        DECAF,
+        404,
+        {"profile_id": "hakim"},
+        query={"recipe_id": "nope"},
+        check=_error("recipe_not_found"),
+    ),
+    Case(
+        "ask for decaf advice for the guest",
+        "get",
+        DECAF,
+        409,
+        {"profile_id": "guest"},
+        query={"recipe_id": "r-1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "ask for decaf advice on no recipe",
+        "get",
+        DECAF,
+        422,
+        {"profile_id": "hakim"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "set a caffeine cut-off",
+        "put",
+        CUT_OFF,
+        200,
+        {"profile_id": "brother"},
+        json={"hour": 15},
+        check=_cut_off_at_15,
+    ),
+    Case(
+        "set a cut-off for nobody",
+        "put",
+        CUT_OFF,
+        404,
+        {"profile_id": "cousin"},
+        json={"hour": 15},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "set a cut-off for the guest",
+        "put",
+        CUT_OFF,
+        409,
+        {"profile_id": "guest"},
+        json={"hour": 15},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "set a cut-off at 24",
+        "put",
+        CUT_OFF,
+        422,
+        {"profile_id": "hakim"},
+        json={"hour": 24},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "mark a bag as decaf",
+        "put",
+        DECAF_BAG,
+        200,
+        before=_the_bag,
+        json={"decaf": True},
+        source=FROM_IPHONE,
+        check=_is_decaf,
+    ),
+    Case(
+        "mark bag 999 as decaf",
+        "put",
+        DECAF_BAG,
+        404,
+        {"bag_id": "999"},
+        json={"decaf": True},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case(
+        "mark a bag as decaf without saying so",
+        "put",
+        DECAF_BAG,
+        422,
+        {"bag_id": "1"},
+        json={},
+        check=_error("invalid_request"),
     ),
     Case("choose the bag in use", "put", IN_USE, 200, body=_choose_the_bag, check=_stock_with_bag),
     Case(

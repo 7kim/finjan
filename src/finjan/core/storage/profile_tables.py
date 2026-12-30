@@ -50,6 +50,8 @@ class ProfileRow(Base):
     """True after an explicit rename in Owner Setup."""
     xbloom_sync_after_id: Mapped[int | None] = mapped_column(Integer)
     """Ignore earlier attempts when reporting sync for a replacement account."""
+    caffeine_cut_off_hour: Mapped[int | None] = mapped_column(Integer)
+    """The hour at home after which Finjan suggests decaf (#78). None for no suggestion."""
 
 
 class ProfileFavouriteRow(Base):

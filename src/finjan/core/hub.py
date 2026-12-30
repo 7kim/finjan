@@ -97,6 +97,7 @@ from finjan.core.beans import (
     bean_stock,
     choose_bag,
     get_bag,
+    set_decaf,
     set_low_level,
     set_rest,
 )
@@ -128,6 +129,7 @@ from finjan.core.care import (
     set_care_rule,
     snooze,
 )
+from finjan.core.decaf import DecafAdvice, decaf_advice
 from finjan.core.errors import (
     BrewNotFoundError,
     BrewNotStartedError,
@@ -200,6 +202,7 @@ from finjan.core.profiles import (
     rename_profile,
     require_profile,
     require_profile_with_data,
+    set_caffeine_cut_off,
     set_language,
     set_usual,
 )
@@ -1061,6 +1064,24 @@ class Hub:
         ):
             return set_rest(self._engine, bag_id, from_days, to_days, profile, clock=self._clock)
 
+    def set_bag_decaf(
+        self,
+        bag_id: int,
+        profile_id: str | None = None,
+        *,
+        decaf: bool,
+        source: ActivitySource,
+    ) -> BeanBag:
+        """Mark a bag as decaf, or not (#78)."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.BEAN_BAG_DECAF_SET,
+            source,
+            profile,
+            _Logged(detail=f"#{bag_id} {'decaf' if decaf else 'not decaf'}"),
+        ):
+            return set_decaf(self._engine, bag_id, profile, decaf=decaf, clock=self._clock)
+
     def set_low_beans_level(
         self, grams: float, profile_id: str | None = None, *, source: ActivitySource
     ) -> BeanStock:
@@ -1165,6 +1186,25 @@ class Hub:
             ActivityAction.LANGUAGE_SET, source, profile_id, _Logged(detail=language.value)
         ):
             return set_language(self._engine, profile_id, language)
+
+    def set_caffeine_cut_off(
+        self, profile_id: str, hour: int | None, *, source: ActivitySource
+    ) -> Profile:
+        """Set the hour at home after which Finjan suggests decaf (#78), or None for never."""
+        with self._logged(
+            ActivityAction.CAFFEINE_CUT_OFF_SET,
+            source,
+            profile_id,
+            _Logged(detail="none" if hour is None else f"{hour}:00"),
+        ):
+            return set_caffeine_cut_off(self._engine, profile_id, hour)
+
+    def decaf_advice(self, profile_id: str, recipe_id: str) -> DecafAdvice:
+        """Whether to suggest decaf before this profile brews this recipe now (#78)."""
+        profile = require_profile_with_data(self._engine, profile_id)
+        recipe = get_local_recipe(self._engine, recipe_id, profile_id).recipe
+        hour = self._clock().astimezone().hour
+        return decaf_advice(recipe.dripper, self.bean_stock(), profile.caffeine_cut_off_hour, hour)
 
     # --- Recipes made in Finjan (#42) ---------------------------------------
 

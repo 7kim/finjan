@@ -68,6 +68,7 @@ import {
 } from "./logic.js";
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { careList } from "../i18n/care.js";
+import { decafNote } from "../i18n/decaf.js";
 import { livePanel } from "../i18n/live.js";
 import { showRating } from "./rating.js";
 import {
@@ -684,6 +685,7 @@ function openRecipe(recipe, change = null) {
   loadTank();
   renderChange();
   loadBagDose();
+  loadDecaf();
 }
 
 // --- Another dose or ratio for one cup (#171) -------------------------------
@@ -725,6 +727,23 @@ const adjust = adjustPanel({
   onBrew: (recipe, change) => openRecipe(recipe, change),
   onSave: saveAdjusted,
 });
+
+// A suggestion after the person's caffeine cut-off (#78). Guests have none.
+const decaf = decafNote({
+  call,
+  $,
+  lang: () => state.lang,
+  onUsed: (stock) => {
+    state.stock = stock;
+    renderBeans();
+    loadBagDose();
+  },
+});
+
+function loadDecaf() {
+  if (canAdjust()) decaf.load(state.person.id, state.selected.id);
+  else decaf.hide();
+}
 
 function openAdjust(dose = null) {
   if (!canAdjust()) return;
@@ -819,6 +838,7 @@ async function chooseBag(bag) {
       // Someone may have gone back while the hub was answering.
       if (state.view === "beans" && state.person === person) show("confirm");
       loadBagDose();
+      loadDecaf();
       return;
     }
     note.textContent = errorView(answer.status, answer.data, state.lang).message;
@@ -1101,6 +1121,7 @@ function showLanguage(lang) {
   renderBeans();
   care.redraw();
   adjust.redraw();
+  decaf.redraw();
   renderChange();
   renderTank();
   if (!$("guest-settings").hidden) renderGuestChoices();

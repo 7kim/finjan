@@ -79,7 +79,13 @@ export function showBeans({ call, $, profileId, lang, show, home }) {
         textContent: t(lang(), "beans.rest_edit"),
       });
       rest.addEventListener("click", () => openRest(bag));
-      item.append(name, detail, status, rest);
+      const decaf = element("button", {
+        type: "button",
+        className: "button secondary",
+        textContent: t(lang(), bag.decaf ? "decaf.unmark" : "decaf.mark"),
+      });
+      decaf.addEventListener("click", () => markDecaf(bag));
+      item.append(name, detail, status, rest, decaf);
       if (bag.in_use) {
         item.append(element("span", { className: "badge", textContent: t(lang(), "beans.in_use_badge") }));
       } else {
@@ -125,6 +131,16 @@ export function showBeans({ call, $, profileId, lang, show, home }) {
       stock = answer.data;
       unread = false;
     } else unread = true;
+    renderPanel();
+  }
+
+  async function markDecaf(bag) {
+    const answer = await ask(`/beans/bags/${bag.id}/decaf`, {
+      method: "PUT",
+      body: { decaf: !bag.decaf, profile_id: profileId },
+    });
+    if (answer?.ok) return load();
+    unread = true;
     renderPanel();
   }
 

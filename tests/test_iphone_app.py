@@ -231,6 +231,7 @@ def test_only_owner_setup_has_a_profile_picker() -> None:
         "insights-water",  # one water's cups (#56)
         "bags-sort",  # how the bean bags are listed (#52)
         "bags-filter",
+        "cut-off-hour",  # when to suggest decaf (#78)
         "setup-profile",
         "field-dripper",
         "field-bypass-temperature_kind",

@@ -155,7 +155,9 @@ def _record(row: BrewRow) -> BrewRecord:
         ended_at=_utc_or_none(row.ended_at),
         water_id=None if row.water is None else row.water.id,
         water_name=None if row.water is None else row.water.name,
-        caffeine_mg=None if row.started_at is None else caffeine_mg(row.recipe),
+        caffeine_mg=None
+        if row.started_at is None
+        else caffeine_mg(row.recipe, decaf=draw is not None and draw.bag.decaf),
         cost=None if draw is None else cost(draw.grams, draw.bag.price, draw.bag.weight_g),
         one_time=row.one_time,
         recipe=row.recipe,
