@@ -114,6 +114,7 @@ const state = {
   brew: null, // { recipe, key, requestId, ready }
   rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
+  pollVersion: 0,
   idle: null, // the hub's last answer for the idle screen: next brew and beans left
 };
 
@@ -635,6 +636,7 @@ function dropRating() {
 }
 
 function stopPolling() {
+  state.pollVersion += 1;
   if (state.pollTimer !== null) {
     clearTimeout(state.pollTimer);
     state.pollTimer = null;
@@ -644,10 +646,13 @@ function stopPolling() {
 function showTurn() {
   if ($("turn").hidden) {
     resetChecklist("turn-ready", "turn-brew");
-    $("turn-note").hidden = true;
     $("turn-recipe").textContent = state.brew ? state.brew.recipe.name : "";
     show("turn");
   }
+  for (const box of boxes("turn-ready")) box.disabled = false;
+  $("turn-brew").disabled = !allInPlace(ticked("turn-ready"));
+  $("turn-skip").disabled = false;
+  $("turn-note").hidden = true;
 }
 
 function followRequest(request) {
@@ -672,8 +677,10 @@ function followRequest(request) {
 async function pollRequest() {
   state.pollTimer = null;
   if (!state.brew) return;
+  const version = state.pollVersion;
   try {
     const answer = await call(`/queue/${state.brew.requestId}`);
+    if (version !== state.pollVersion) return;
     if (answer.ok && answer.data) {
       followRequest(answer.data);
       return;
@@ -681,7 +688,7 @@ async function pollRequest() {
     showError(answer.status, answer.data);
   } catch {
     // Reading again is safe: it never starts a brew. Keep the last view.
-    state.pollTimer = setTimeout(pollRequest, POLL_MS);
+    if (version === state.pollVersion) state.pollTimer = setTimeout(pollRequest, POLL_MS);
   }
 }
 
@@ -719,8 +726,9 @@ async function startBrew() {
 }
 
 async function answerTurn(override) {
-  if (!state.brew || state.brew.requestId === undefined) return;
+  if (!state.brew || state.brew.requestId === undefined || $("turn-skip").disabled) return;
   stopPolling();
+  for (const box of boxes("turn-ready")) box.disabled = true;
   $("turn-brew").disabled = true;
   $("turn-skip").disabled = true;
   $("turn-note").hidden = false;
@@ -738,10 +746,8 @@ async function answerTurn(override) {
       refreshStatus();
     }
   } catch {
-    // Reading is safe; the next read shows whether the answer got there.
+    // Keep the controls locked until a read confirms the same turn is still waiting.
     state.pollTimer = setTimeout(pollRequest, POLL_MS);
-  } finally {
-    $("turn-skip").disabled = false;
   }
 }
 
