@@ -63,3 +63,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0057](0057-action-cards.md) | What Gahwaji would do is a card kept on the hub, and only a person's Confirm does it, with Undo for saves | Accepted; not tried with a real AI yet |
 | [0058](0058-skill-buttons.md) | Gahwaji's 8 skills are buttons that open a sentence with blanks, sent as an ordinary question | Accepted; Dial in a bean, Schedule and My report wait for their tickets |
 | [0059](0059-fix-a-problem.md) | Gahwaji explains a failed brew from its own record, the machine's reasons and the log around it | Accepted; not tried with a real AI yet |
+| [0060](0060-recipe-from-taste.md) | A taste description gives an ordinary save card, and Gahwaji is told the limits the check uses | Accepted; not tried with a real AI yet |
