@@ -280,6 +280,25 @@ export const STRINGS = {
     "app.made_title": "Recipes you made",
     "app.no_made": "No recipes made in Finjan yet.",
     "app.made_unread": "Finjan couldn't read the recipes you made just now.",
+    "tank.title": "Water tank",
+    "tank.about": "about {ml}",
+    "tank.left": "About {ml} of water left. This is an estimate.",
+    "tank.unknown": "Not known until you say how much is in the tank.",
+    "tank.uncertain": "A brew ended early, so this is less certain.",
+    "tank.enough": {
+      one: "Enough for 1 cup of {name}",
+      other: "Enough for {count} cups of {name}",
+    },
+    "tank.short": "Not enough for {name}",
+    "tank.full": "I filled it to the top",
+    "tank.add": "I added {ml}",
+    "tank.amount": "Amount of water (ml)",
+    "tank.added": "I added this much",
+    "tank.holds": "It holds this much now",
+    "tank.bad_ml": "Type a number from 0 to {full}.",
+    "tank.unread": "Finjan couldn't read the water estimate just now.",
+    "pi.idle_tank": "Water left",
+    "pi.idle_tank_unknown": "unknown",
     "care.title": "Machine care",
     "care.brush_grinder": "Brush the grinder",
     "care.cleaning_tablets": "Clean the grinder with tablets",
@@ -853,6 +872,29 @@ export const STRINGS = {
     "app.made_title": "وصفات صنعتها",
     "app.no_made": "لم تصنع أي وصفة في فنجان بعد.",
     "app.made_unread": "تعذّر على فنجان قراءة الوصفات التي صنعتها الآن.",
+    "tank.title": "خزان الماء",
+    "tank.about": "نحو {ml}",
+    "tank.left": "بقي نحو {ml} من الماء. هذا تقدير.",
+    "tank.unknown": "غير معروف حتى تذكر كم في الخزان.",
+    "tank.uncertain": "انتهى تحضير قبل أوانه، فالتقدير أقل دقة.",
+    "tank.enough": {
+      zero: "لا يكفي لتحضير {name}",
+      one: "يكفي لكوب واحد من {name}",
+      two: "يكفي لكوبين من {name}",
+      few: "يكفي لـ {count} أكواب من {name}",
+      many: "يكفي لـ {count} كوبًا من {name}",
+      other: "يكفي لـ {count} كوب من {name}",
+    },
+    "tank.short": "لا يكفي لتحضير {name}",
+    "tank.full": "ملأته بالكامل",
+    "tank.add": "أضفت {ml}",
+    "tank.amount": "كمية الماء (مل)",
+    "tank.added": "أضفت هذه الكمية",
+    "tank.holds": "فيه هذه الكمية الآن",
+    "tank.bad_ml": "اكتب رقمًا من 0 إلى {full}.",
+    "tank.unread": "تعذّر على فنجان قراءة تقدير الماء الآن.",
+    "pi.idle_tank": "الماء المتبقي",
+    "pi.idle_tank_unknown": "غير معروف",
     "care.title": "العناية بالآلة",
     "care.brush_grinder": "نظّف المطحنة بالفرشاة",
     "care.cleaning_tablets": "نظّف المطحنة بالأقراص",
@@ -1291,6 +1333,25 @@ export function estimateLines(found, language = DEFAULT_LANGUAGE) {
   if (typeof found.estimated_cost === "number") {
     lines.push(line("estimate.cost", found.estimated_cost.toFixed(2), found.cost_cups));
   }
+  return lines;
+}
+
+/** How many whole cups of a recipe the tank's estimate allows (#166), or null when unknown. */
+export function cupsLeft(tank, recipe) {
+  if (typeof tank?.left_ml !== "number" || !(recipe?.water_ml > 0)) return null;
+  return Math.floor(tank.left_ml / recipe.water_ml);
+}
+
+/** The tank in words: what is left, how sure that is, and the cups of a recipe it allows. */
+export function tankLines(tank, recipe, language = DEFAULT_LANGUAGE) {
+  if (typeof tank?.left_ml !== "number") return [t(language, "tank.unknown")];
+  const lines = [t(language, "tank.left", { ml: formatMl(tank.left_ml, language) })];
+  const cups = cupsLeft(tank, recipe);
+  if (cups !== null) {
+    const key = cups === 0 ? "tank.short" : "tank.enough";
+    lines.push(t(language, key, { count: cups, name: recipe.name }));
+  }
+  if (tank.uncertain) lines.push(t(language, "tank.uncertain"));
   return lines;
 }
 

@@ -458,6 +458,15 @@ test("beans running low say so", async () => {
   assert.equal($("beans-left").classList.contains("is-low"), true);
 });
 
+test("the idle screen says about how much water is left, or that it isn't known", async () => {
+  const tank = { left_ml: 466, uncertain: false, full_ml: 946 };
+  const idle = { next_brew: null, beans: null, care: [], tank };
+  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);
+  assert.equal(page.elements.get("tank-left").textContent, "about 466 ml");
+  const unsaid = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+  assert.equal(unsaid.elements.get("tank-left").textContent, "unknown");
+});
+
 test("care that is due shows on the idle screen, by name", async () => {
   const idle = { next_brew: null, beans: null, care: ["descale", "clean_tank"] };
   const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);

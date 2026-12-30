@@ -68,6 +68,7 @@ from finjan.core.recipes import (
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
+from finjan.core.tank import TANK_ML, Tank
 from finjan.core.waters import Water as CoreWater
 
 
@@ -827,6 +828,34 @@ def _live_temperature(value: float | str) -> float | str | None:
 # --- The Pi's idle screen (#37) ----------------------------------------------
 
 
+class TankWater(ApiModel):
+    """The water in the machine's tank, as an estimate: the machine has no gauge (#166)."""
+
+    left_ml: int | None = Field(
+        description="About how much is left. `null` until a person says how much is in the tank."
+    )
+    uncertain: bool = Field(
+        description="True when a brew ended early since, so it may have taken less than counted."
+    )
+    full_ml: int = Field(description="What a full tank holds.", examples=[TANK_ML])
+
+    @classmethod
+    def from_core(cls, tank: Tank) -> Self:
+        left = None if tank.left_ml is None else int(tank.left_ml)
+        return cls(left_ml=left, uncertain=tank.uncertain, full_ml=TANK_ML)
+
+
+class TankChange(ApiModel):
+    """A refill, or a correction."""
+
+    ml: float = Field(ge=0, le=TANK_ML, allow_inf_nan=False, description="The amount of water.")
+    added: bool = Field(
+        description="True when this much was poured in; false when the tank holds this much now, "
+        "as after filling it to the top."
+    )
+    profile_id: str | None = Field(default=None, max_length=32, description="Who says so.")
+
+
 class NextBrew(ApiModel):
     """The next brew a schedule will start."""
 
@@ -872,6 +901,7 @@ class IdleScreenState(ApiModel):
         "is added, and the screen then leaves them out."
     )
     care: list[CareTask] = Field(description="The care tasks due now and not snoozed (#58).")
+    tank: TankWater = Field(description="The estimated water left in the tank (#166).")
 
     @classmethod
     def from_core(cls, idle: CoreIdleScreen) -> Self:
@@ -879,6 +909,7 @@ class IdleScreenState(ApiModel):
             next_brew=None if idle.next_brew is None else NextBrew.from_core(idle.next_brew),
             beans=None if idle.beans is None else BeansLeft.from_core(idle.beans),
             care=list(idle.care),
+            tank=TankWater.from_core(idle.tank or Tank()),
         )
 
 

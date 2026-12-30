@@ -54,3 +54,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0048](0048-insights.md) | Each person sees their own cups by recipe and by bean, counted from the brews themselves | Accepted; what "type" means, the rolling periods and what counts as a cup are working defaults |
 | [0049](0049-caffeine-and-cost.md) | A cup's caffeine and cost are estimated from its dose and its bag's price | Accepted; 9 mg per gram, no estimate for tea and not showing guests the cost are working defaults |
 | [0050](0050-care-reminders.md) | Care reminders are worked out from brew history and a last done date | Accepted; the defaults are proposals until #5, and overdue after a week and a 3 day snooze are working defaults |
+| [0051](0051-tank-water.md) | The water left in the tank is an estimate, from what a person filled and what each brew planned | Accepted; the 946 ml tank and the 270 ml cap are still to be measured on the machine |
