@@ -8,7 +8,7 @@ person's data stays their own. Times are stored in UTC.
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from finjan.core.storage.database import Base
@@ -45,6 +45,11 @@ class ProfileRow(Base):
     """The name of this profile's ``[xbloom.<name>]`` login in the Pi-only secrets
     file. Only the name is kept here, never the login. None for no account. One
     login belongs to one profile (migration 0008)."""
+
+    owner_named: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    """True after an explicit rename in Owner Setup."""
+    xbloom_sync_after_id: Mapped[int | None] = mapped_column(Integer)
+    """Ignore earlier attempts when reporting sync for a replacement account."""
 
 
 class ProfileFavouriteRow(Base):

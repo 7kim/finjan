@@ -47,7 +47,13 @@ from finjan.core.recipes import (
     SpecialTemperature,
     check_before_save,
 )
-from finjan.core.secrets import Secret, Secrets, XBloomLogin
+from finjan.core.secrets import (
+    Secret,
+    Secrets,
+    XBloomLogin,
+    install_log_redaction,
+    uninstall_log_redaction,
+)
 from finjan.core.storage import MadeRecipeRow, current_revision, migrate
 from finjan.core.storage.database import alembic_config
 from finjan.core.sync import SyncTrigger, last_sync_run, list_local_recipes
@@ -560,9 +566,9 @@ def test_the_guest_and_a_hub_with_no_sync_never_fail_a_save(db: Engine, clock: C
 
 def test_migration_0027_adds_and_removes_the_xbloom_columns(db: Engine, clock: Clock) -> None:
     config = alembic_config(db)
+    make(db, clock)  # before the downgrade: the code reads the newest profile columns
     command.downgrade(config, "0027")  # undo any later migration, such as 0024 (#38) and 0029 (#51)
     assert current_revision(db) == "0027"
-    make(db, clock)
     columns = {column["name"] for column in inspect(db).get_columns("made_recipes")}
     assert {"saves", "xbloom_recipe_id", "xbloom_written_save", "xbloom_write_error"} <= columns
     command.downgrade(config, "0026")
@@ -723,3 +729,17 @@ def test_a_value_xbloom_has_no_code_for_fails_that_recipe(plain_bodies: None) ->
     )
     with pytest.raises(ValueError, match="temperature"):
         cloud_recipe(hot)
+
+
+def test_a_write_error_never_keeps_the_login(
+    db: Engine, accounts: FakeAccounts, clock: Clock
+) -> None:
+    recipe_id = make(db, clock)
+    accounts.write_error = AccountUnavailableError(f"Refused {HAKIM_EMAIL} {HAKIM_PASSWORD}.")
+    install_log_redaction(BOTH)
+    try:
+        sync(db, accounts, clock)
+    finally:
+        uninstall_log_redaction()
+    error = get_made_recipe(db, HAKIM, recipe_id).xbloom.error
+    assert error == "Refused [redacted] [redacted]."

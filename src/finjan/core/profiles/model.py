@@ -45,6 +45,9 @@ class Profile:
     xbloom_login: str | None
     """The name of this profile's login in the Pi-only secrets file, never the login."""
 
+    owner_named: bool = False
+    xbloom_sync_after_id: int | None = None
+
     @property
     def is_admin(self) -> bool:
         """True for the owner, who sets up the Pi."""

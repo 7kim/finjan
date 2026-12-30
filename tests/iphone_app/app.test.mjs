@@ -803,3 +803,45 @@ test("home reads the queue again while the app is on screen, and not in a pocket
   await settle();
   assert.equal(reads(), 3, "one more read was already due, then none while hidden");
 });
+
+test("only the owner sees Setup, and the selected profile receives the owner's saves", async () => {
+  const owner = { ...HAKIMS_PHONE, profile: { ...HAKIMS_PHONE.profile, admin: true } };
+  const member = { ...HAKIMS_PHONE, profile: { id: "brother", name: "Brother", admin: false } };
+  const brother = { id: "brother", name: "Brother", connected: false };
+  const { fetch, calls } = hub({
+    "GET /api/v1/phone": () => answer(200, owner),
+    "GET /api/v1/phone/setup": () => answer(200, { profiles: [owner.profile, brother] }),
+    "PUT /api/v1/phone/setup/brother/name": () =>
+      answer(200, { ...brother, name: "Omar" }),
+    "PUT /api/v1/phone/setup/brother/xbloom": () =>
+      answer(200, { ...brother, name: "Omar", connected: true, sync_error: "xBloom is unavailable." }),
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  assert.equal(els.get("open-setup").hidden, false);
+  els.get("open-setup").fire("click");
+  await settle();
+  assert.equal(els.get("setup").hidden, false);
+  assert.equal(els.get("setup-profile").children.length, 2);
+  els.get("setup-profile").value = "brother";
+  els.get("setup-profile").fire("change");
+  assert.equal(els.get("setup-name").value, "Brother");
+  els.get("setup-name").value = "Omar";
+  els.get("setup-name-form").fire("submit");
+  await settle();
+  assert.equal(els.get("setup-profile").children[1].textContent, "Omar");
+  els.get("setup-email").value = "brother@example.invalid";
+  els.get("setup-password").value = "fake-test-password";
+  els.get("setup-account-form").fire("submit");
+  assert.equal(els.get("setup-password").value, "");
+  await settle();
+  assert.match(els.get("setup-sync-status").textContent, /Login saved.*No successful sync/);
+  assert.match(els.get("setup-sync-error").textContent, /xBloom is unavailable/);
+  assert.deepEqual(calls.filter(({ method }) => method === "PUT").map(({ body }) => JSON.parse(body)), [
+    { name: "Omar" },
+    { email: "brother@example.invalid", password: "fake-test-password" },
+  ]);
+  const memberHub = hub({ "GET /api/v1/phone": () => answer(200, member), ...MACHINE });
+  const memberEls = await load(memberHub.fetch);
+  assert.equal(memberEls.get("open-setup").hidden, true);
+});

@@ -125,6 +125,8 @@ class ErrorCode(StrEnum):
     """The guest menu already has as many recipes as a short menu holds (#38, FR-06)."""
     OWNER_ONLY = "owner_only"
     """Only the owner, Hakim, may do this, such as picking the guest menu (#38)."""
+    OWNER_SETUP_INVALID = "owner_setup_invalid"
+    """The name or xBloom login typed in Owner Setup couldn't be saved (#192)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"
@@ -549,5 +551,13 @@ class OwnerOnlyError(CoreError):
 
     code = ErrorCode.OWNER_ONLY
 
-    def __init__(self) -> None:
-        super().__init__("Only Hakim, Finjan's owner, can pick the recipes on the guest menu.")
+    def __init__(
+        self, message: str = "Only Hakim, Finjan's owner, can pick the recipes on the guest menu."
+    ) -> None:
+        super().__init__(message)
+
+
+class OwnerSetupInvalidError(CoreError):
+    """The requested owner setting could not be saved."""
+
+    code = ErrorCode.OWNER_SETUP_INVALID

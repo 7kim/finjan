@@ -37,7 +37,9 @@ def install_log_redaction(secrets: Secrets) -> None:
     """
     global _original_factory, _values  # noqa: PLW0603
     with _lock:
-        _values = _sorted_values(secrets.all_secrets())
+        _values = _sorted_values(
+            [*secrets.all_secrets(), *(Secret(login.email) for login in secrets.xbloom.values())]
+        )
         if _original_factory is None:
             _original_factory = logging.getLogRecordFactory()
             logging.setLogRecordFactory(_redacting_factory)

@@ -18,7 +18,7 @@ import aiohttp
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -562,12 +562,20 @@ def test_the_migration_keeps_stage_1_sync_rows_as_hakims_and_goes_back_down(
     migrate(engine, "0006")
     stage_1 = RecipeSyncer(engine, BOTH, cast("Any", TwoAccounts()), now=lambda: T0)
     asyncio.run(stage_1.sync_now())
-    assert get_profile(engine, BROTHER).xbloom_login is None
+    with engine.connect() as connection:
+        assert (
+            connection.scalar(text("SELECT xbloom_login FROM profiles WHERE id = 'brother'"))
+            is None
+        )
     migrate(engine)
     assert names(engine, HAKIM) == ["Hakim's omni", "Shared pick"]
     assert get_profile(engine, BROTHER).xbloom_login == "brother"
     command.downgrade(alembic_config(engine), "0006")
-    assert get_profile(engine, BROTHER).xbloom_login is None
+    with engine.connect() as connection:
+        assert (
+            connection.scalar(text("SELECT xbloom_login FROM profiles WHERE id = 'brother'"))
+            is None
+        )
     assert names(engine, HAKIM) == ["Hakim's omni", "Shared pick"]
 
 

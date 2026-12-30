@@ -13,18 +13,23 @@ import asyncio
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from pathlib import Path
 from typing import NoReturn
 
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
-from finjan.core.errors import NoXBloomAccountError
+from finjan.core.errors import NoXBloomAccountError, OwnerSetupInvalidError
 from finjan.core.profiles.model import HAKIM
 from finjan.core.profiles.store import (
     linked_xbloom_logins,
     require_profile,
     require_profile_with_data,
+    set_xbloom_login,
 )
-from finjan.core.secrets import Secrets
+from finjan.core.secrets import Secret, Secrets, SecretsError, XBloomLogin, install_log_redaction
+from finjan.core.secrets.xbloom import save_xbloom_login
 from finjan.core.sync import SYNC_INTERVAL, RecipeSyncer, SyncResult, SyncTrigger
 from finjan.core.sync.service import Sleep
 from finjan.driver.account import RecipeAccount, RecipeWriter
@@ -53,12 +58,15 @@ class ProfileSyncs:
         account: RecipeAccount,
         *,
         writer: RecipeWriter | None = None,
+        secrets_path: Path | None = None,
         interval: timedelta = SYNC_INTERVAL,
         sleep: Sleep = asyncio.sleep,
         now: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._engine = engine
         self._secrets = secrets
+        self._secrets_path = secrets_path
+        self._profile_locks: dict[str, asyncio.Lock] = {}
         self._account = account
         self._writer = writer
         """Writes each profile's recipes made in Finjan to its own account (#44)."""
@@ -93,10 +101,58 @@ class ProfileSyncs:
             ProfileKeepsNothingError: The guest.
             NoXBloomAccountError: The profile has no xBloom account linked.
         """
-        found = require_profile_with_data(self._engine, profile)
-        if found.xbloom_login is None:
-            raise NoXBloomAccountError(found.name)
-        return await self._syncer(profile, found.xbloom_login).sync_now()
+        async with self._profile_locks.setdefault(profile, asyncio.Lock()):
+            found = require_profile_with_data(self._engine, profile)
+            if found.xbloom_login is None:
+                raise NoXBloomAccountError(found.name)
+            return await self._syncer(profile, found.xbloom_login).sync_now()
+
+    def has_saved_login(self, slot: str | None) -> bool:
+        """Only the configuration state, never the credentials."""
+        return slot is not None and slot in self._secrets.xbloom
+
+    async def set_account(self, profile: str, email: str, password: str) -> None:
+        """Store the owner's settings, then try one sync without a hub restart."""
+        if self._secrets_path is None:
+            raise OwnerSetupInvalidError("This hub has no writable secrets file configured.")
+        email = email.strip()
+        if "@" not in email or not password.strip():
+            raise OwnerSetupInvalidError("Enter an xBloom email and password.")
+        login = XBloomLogin(email, Secret(password))
+        async with self._profile_locks.setdefault(profile, asyncio.Lock()):
+            found = require_profile_with_data(self._engine, profile)
+            slot = found.xbloom_login or found.id
+            others = set(linked_xbloom_logins(self._engine).values()) - {found.xbloom_login}
+            if slot in others or any(
+                other.email.casefold() == email.casefold()
+                for name in others
+                if (other := self._secrets.xbloom.get(name)) is not None
+            ):
+                raise OwnerSetupInvalidError("This xBloom account is linked to another profile.")
+            if self._secrets.xbloom.get(slot) != login or found.xbloom_login != slot:
+                try:
+                    save_xbloom_login(
+                        self._secrets_path,
+                        slot,
+                        login,
+                        after_replace=partial(
+                            set_xbloom_login, self._engine, profile, slot, replaced=True
+                        ),
+                    )
+                except (OSError, SecretsError, SQLAlchemyError, ValueError):
+                    raise OwnerSetupInvalidError(
+                        "Finjan couldn't save the xBloom login in its private secrets file."
+                    ) from None
+                self._secrets.xbloom[slot] = login
+                install_log_redaction(self._secrets)
+            await self._syncer(profile, slot).sync_now()
+
+    async def _timed_sync(self, profile: str, trigger: SyncTrigger) -> SyncResult | None:
+        async with self._profile_locks.setdefault(profile, asyncio.Lock()):
+            login = require_profile(self._engine, profile).xbloom_login
+            if login is None or not self._has_login(profile, login):
+                return None
+            return await self._syncer(profile, login).sync_once(trigger)
 
     async def sync_all(self, trigger: SyncTrigger = SyncTrigger.TIMER) -> list[SyncResult]:
         """One run for every profile with a login in the secrets file, side by side.
@@ -109,27 +165,22 @@ class ProfileSyncs:
         except Exception:
             log.exception("Recipe sync: the profiles couldn't be read, so nothing synced")
             return []
-        syncers = [
-            self._syncer(profile, login)
-            for profile, login in links.items()
-            if self._has_login(profile, login)
-        ]
         outcomes = await asyncio.gather(
-            *(syncer.sync_once(trigger) for syncer in syncers), return_exceptions=True
+            *(self._timed_sync(profile, trigger) for profile in links), return_exceptions=True
         )
         results: list[SyncResult] = []
-        for syncer, outcome in zip(syncers, outcomes, strict=True):
+        for profile, outcome in zip(links, outcomes, strict=True):
             if isinstance(outcome, BaseException):
                 if isinstance(outcome, asyncio.CancelledError):
                     raise outcome
                 log.error(
                     "Recipe sync for %s: the run failed: %s",
-                    syncer.profile,
+                    profile,
                     type(outcome).__name__,
                     exc_info=outcome,
                 )
-                continue
-            results.append(outcome)
+            elif outcome is not None:
+                results.append(outcome)
         return results
 
     def _has_login(self, profile: str, login: str) -> bool:
