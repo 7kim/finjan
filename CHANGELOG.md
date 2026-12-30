@@ -7,6 +7,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Recipe coach (FR-19, #92): tell Gahwaji a coffee was too sour, bitter, weak or strong, and a card offers one small change to the grind, temperature or ratio, inside the limits and saved only on Confirm. Finjan works out the change, not the AI. **Fix the taste** is a new skill button, cards have `adjusts`, and the AI is told the person's taste scores. Decision 0065.
 - Taste scores (#178): after a finished brew the Pi and the iPhone ask how sweet, acidic, bitter and full the cup was, each 1 to 5 or skipped. **My cups** lists a person's own last 10 cups, to change or remove their scores. `PUT /api/v1/brews/{brew_id}/taste`, `GET /api/v1/profiles/{profile_id}/cups`, `PUT /api/v1/phone/brews/{brew_id}/taste`, `GET /api/v1/phone/cups` and migration 0038. Decision 0064.
 - On the Pi, **Done** stays on screen under a long result, and the buttons beside a person's name wrap instead of overlapping (#178).
 - Pi screensaver (#217): after 2 minutes with no touch the Pi shows a large clock, the next brew and the beans left. The first touch only wakes the screen.

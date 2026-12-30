@@ -2088,6 +2088,16 @@ class CardBag(ApiModel):
     rest_to_days: int | None
 
 
+class CardAdjustment(ApiModel):
+    """The one change a taste complaint gets. `recipe` already has it."""
+
+    setting: Literal["grind", "temperature", "ratio"]
+    by: float = Field(
+        description="Grind steps, degrees Celsius for every pour, or the N in 1:N. Below 0 is "
+        "finer, cooler or less water."
+    )
+
+
 class Card(ApiModel):
     """What Gahwaji would do. Nothing happens until its person confirms it."""
 
@@ -2104,6 +2114,9 @@ class Card(ApiModel):
     )
     changes: str | None = Field(
         description="The saved recipe this would change, by its name now; `null` otherwise."
+    )
+    adjusts: CardAdjustment | None = Field(
+        description="The one setting the recipe coach would change (#92); `null` otherwise."
     )
     bag: CardBag | None
     then_brew: bool = Field(
@@ -2126,6 +2139,9 @@ class Card(ApiModel):
             if card.change is None
             else OneTimeChange(dose_g=card.change.dose_g, ratio=card.change.ratio),
             changes=None if card.changes is None else card.changes.recipe.name,
+            adjusts=None
+            if card.adjusts is None
+            else CardAdjustment(setting=card.adjusts.setting, by=card.adjusts.by),
             then_brew=card.then_brew,
             bag=None
             if bag is None

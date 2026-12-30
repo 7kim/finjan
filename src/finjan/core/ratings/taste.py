@@ -78,6 +78,17 @@ def save_cup_taste(
     return taste
 
 
+def _taste(row: CupTasteRow) -> CupTaste:
+    return CupTaste(row.sweetness, row.acidity, row.bitterness, row.body)
+
+
+def cup_tastes(engine: Engine, profile: str) -> dict[int, CupTaste]:
+    """How each cup the profile scored tasted, by brew id."""
+    with Session(engine) as session:
+        rows = session.scalars(select(CupTasteRow).where(CupTasteRow.profile == profile))
+        return {row.brew_id: _taste(row) for row in rows}
+
+
 def recent_cups(engine: Engine, profile: str) -> list[Cup]:
     """The person's own last cups that can be scored, newest first. The guest has none."""
     require_profile_with_data(engine, profile)
@@ -104,9 +115,7 @@ def recent_cups(engine: Engine, profile: str) -> list[Cup]:
                 # SQLite keeps no time zone; every time Finjan writes is UTC.
                 brewed_at=(brew.started_at or brew.requested_at).replace(tzinfo=UTC),
                 score=score,
-                taste=CupTaste(row.sweetness, row.acidity, row.bitterness, row.body)
-                if row
-                else CupTaste(),
+                taste=_taste(row) if row else CupTaste(),
             )
             for brew, bean, score, row in session.execute(query)
         ]
