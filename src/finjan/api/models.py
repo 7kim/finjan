@@ -32,6 +32,8 @@ from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, Brew
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
 from finjan.core.care import CareState, CareStatus, CareTask, CountUnit, IntervalUnit
+from finjan.core.decaf import DAY_STARTS
+from finjan.core.decaf import DecafAdvice as CoreDecafAdvice
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.hub import OneTimeRecipe as CoreOneTimeRecipe
@@ -1029,6 +1031,7 @@ class BeanBag(ApiModel):
     )
     ready_from: date | None = Field(description="The first day in its range; `null` if unknown.")
     ready_until: date | None = Field(description="The last day in its range; `null` if unknown.")
+    decaf: bool = Field(description="True once a person marked it as decaf (#78).")
 
     @classmethod
     def from_core(cls, bag: CoreBeanBag) -> Self:
@@ -1050,6 +1053,7 @@ class BeanBag(ApiModel):
             status=bag.status,
             ready_from=bag.ready_from,
             ready_until=bag.ready_until,
+            decaf=bag.decaf,
         )
 
 
@@ -1153,6 +1157,43 @@ class BeanBagResting(ApiModel):
     rest_from_days: int | None = Field(description=_REST_FROM)
     rest_to_days: int | None = Field(description=_REST_TO)
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class BeanBagDecaf(ApiModel):
+    """Whether a bag is decaf."""
+
+    decaf: bool
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class CaffeineCutOff(ApiModel):
+    """The hour at home after which a person would rather have decaf."""
+
+    hour: int | None = Field(
+        ge=DAY_STARTS, le=23, description="On the 24-hour clock, or `null` for no suggestion."
+    )
+
+
+class DecafAdvice(ApiModel):
+    """Whether to suggest decaf before a brew. Advice only: it never stops one."""
+
+    suggest: bool
+    cut_off_hour: int | None = Field(description="The person's cut-off; `null` when not set.")
+    bag_id: int | None = Field(
+        description="The decaf bag to use instead; `null` when there is none or the recipe "
+        "takes no beans from a bag."
+    )
+    bag_name: str | None
+
+    @classmethod
+    def from_core(cls, advice: CoreDecafAdvice) -> Self:
+        bag = advice.bag
+        return cls(
+            suggest=advice.suggest,
+            cut_off_hour=advice.cut_off_hour,
+            bag_id=None if bag is None else bag.id,
+            bag_name=None if bag is None else bag.name,
+        )
 
 
 class WaterName(ApiModel):
@@ -1314,6 +1355,9 @@ class Profile(ApiModel):
         description="True once the profile has its own xBloom account linked. The login "
         "itself stays in the Pi-only secrets file."
     )
+    caffeine_cut_off_hour: int | None = Field(
+        description="The hour at home after which Finjan suggests decaf (#78); `null` for never."
+    )
 
     @classmethod
     def from_core(cls, profile: CoreProfile) -> Self:
@@ -1327,6 +1371,7 @@ class Profile(ApiModel):
             usual_recipe_id=profile.usual_recipe_id,
             favourite_recipe_ids=list(profile.favourite_recipe_ids),
             has_xbloom_account=profile.has_xbloom_account,
+            caffeine_cut_off_hour=profile.caffeine_cut_off_hour,
         )
 
 

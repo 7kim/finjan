@@ -39,6 +39,7 @@ from finjan.api.models import (
     BackupState,
     BeanBag,
     BeanBagChoice,
+    BeanBagDecaf,
     BeanBagDraft,
     BeanBagResting,
     BeanStockState,
@@ -47,12 +48,14 @@ from finjan.api.models import (
     BrewQueueState,
     BrewRequest,
     BrewStart,
+    CaffeineCutOff,
     CareDone,
     CareList,
     CareRuleChange,
     CareSnooze,
     CupRating,
     CupScore,
+    DecafAdvice,
     GuestMenu,
     Health,
     IdleScreenState,
@@ -629,6 +632,41 @@ def set_language(
     return Profile.from_core(hub.set_language(profile_id, body.language, source=source))
 
 
+@router.put(
+    "/profiles/{profile_id}/caffeine-cut-off",
+    operation_id="setCaffeineCutOff",
+    tags=["profiles"],
+    summary="Set the hour after which Finjan suggests decaf",
+    description="On the Pi's own clock, from 5 to 23, or `null` for never. It holds past "
+    "midnight, until 5:00. It is a suggestion only: no brew is ever refused for it.",
+    responses=documented(*_PROFILE_WRITE_ERRORS),
+)
+def set_caffeine_cut_off(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: CaffeineCutOff
+) -> Profile:
+    return Profile.from_core(hub.set_caffeine_cut_off(profile_id, body.hour, source=source))
+
+
+@router.get(
+    "/profiles/{profile_id}/decaf",
+    operation_id="getDecafAdvice",
+    tags=["profiles"],
+    summary="Whether to suggest decaf before a brew",
+    description="For one of this profile's synced recipes, now. Never for tea, or when the bag "
+    "in use is already decaf.",
+    responses=documented(*_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND),
+)
+def get_decaf_advice(
+    hub: HubDep,
+    profile_id: ProfileId,
+    recipe_id: Annotated[
+        str,
+        Query(min_length=1, max_length=64, description="The recipe's id in the xBloom account."),
+    ],
+) -> DecafAdvice:
+    return DecafAdvice.from_core(hub.decaf_advice(profile_id, recipe_id))
+
+
 @router.get(
     "/profiles/{profile_id}/brews",
     operation_id="listProfileBrews",
@@ -896,6 +934,23 @@ def set_bean_bag_resting(
         hub.set_bag_resting(
             bag_id, body.rest_from_days, body.rest_to_days, body.profile_id, source=source
         )
+    )
+
+
+@router.put(
+    "/beans/bags/{bag_id}/decaf",
+    operation_id="setBeanBagDecaf",
+    tags=["beans"],
+    summary="Mark a bag as decaf, or not",
+    description="A decaf bag is suggested after a person's caffeine cut-off, and its cups, past "
+    "ones too, count about 3% of the usual caffeine.",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_NOT_FOUND),
+)
+def set_bean_bag_decaf(
+    hub: HubDep, source: SourceDep, bag_id: BeanBagId, body: BeanBagDecaf
+) -> BeanBag:
+    return BeanBag.from_core(
+        hub.set_bag_decaf(bag_id, body.profile_id, decaf=body.decaf, source=source)
     )
 
 

@@ -125,6 +125,7 @@ def insights(
             BeanDrawRow.grams,
             BeanBagRow.price,
             BeanBagRow.weight_g,
+            BeanBagRow.decaf,
         )
         .outerjoin(BeanDrawRow, BeanDrawRow.brew_id == BrewRow.id)
         .outerjoin(BeanBagRow, BeanBagRow.id == BeanDrawRow.bag_id)
@@ -151,7 +152,7 @@ def insights(
                 recipe=row.recipe_name or row.account_recipe_id,
                 bean=row.name,
                 score=row.score,
-                caffeine_mg=caffeine_mg(row.recipe),
+                caffeine_mg=caffeine_mg(row.recipe, decaf=bool(row.decaf)),
                 cost=cost(row.grams, row.price, row.weight_g),
             )
             for row in session.execute(query)

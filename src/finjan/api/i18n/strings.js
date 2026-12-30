@@ -301,6 +301,16 @@ export const STRINGS = {
     "adjust.saved": "Saved as {name}.",
     "adjust.not_saved": "It wasn't saved. Try again.",
     "adjust.line": "For this cup only: {grams} at 1:{ratio}",
+    "decaf.suggest": "It's past your {time} caffeine cut-off. You might like decaf.",
+    "decaf.suggest_bag": "It's past your {time} caffeine cut-off. You might like the decaf, {name}.",
+    "decaf.title": "Caffeine cut-off",
+    "decaf.note": "After this hour, Finjan suggests decaf before you brew. It never stops a brew.",
+    "decaf.label": "Suggest decaf after",
+    "decaf.off": "Never",
+    "decaf.saved": "Saved.",
+    "decaf.badge": "Decaf",
+    "decaf.mark": "Mark as decaf",
+    "decaf.unmark": "Not decaf",
     "tank.title": "Water tank",
     "tank.about": "about {ml}",
     "tank.left": "About {ml} of water left. This is an estimate.",
@@ -914,6 +924,16 @@ export const STRINGS = {
     "adjust.saved": "حُفظت باسم {name}.",
     "adjust.not_saved": "لم تُحفظ. حاول مجددًا.",
     "adjust.line": "لهذا الكوب فقط: {grams} بنسبة 1:{ratio}",
+    "decaf.suggest": "تجاوزت الساعة {time}، حدّك للكافيين. قد يناسبك بن منزوع الكافيين.",
+    "decaf.suggest_bag": "تجاوزت الساعة {time}، حدّك للكافيين. قد يناسبك البن منزوع الكافيين، {name}.",
+    "decaf.title": "حد الكافيين",
+    "decaf.note": "بعد هذه الساعة، يقترح فنجان بنًا منزوع الكافيين قبل التحضير. ولا يمنع أي تحضير.",
+    "decaf.label": "اقترح منزوع الكافيين بعد",
+    "decaf.off": "أبدًا",
+    "decaf.saved": "تم الحفظ.",
+    "decaf.badge": "منزوع الكافيين",
+    "decaf.mark": "علّمه منزوع الكافيين",
+    "decaf.unmark": "ليس منزوع الكافيين",
     "tank.title": "خزان الماء",
     "tank.about": "نحو {ml}",
     "tank.left": "بقي نحو {ml} من الماء. هذا تقدير.",
@@ -1430,10 +1450,11 @@ export function careLines(task, language = DEFAULT_LANGUAGE) {
 
 /** What a bag has left of its weight, and its roast date when known (#51). */
 export function bagLine(bag, language = DEFAULT_LANGUAGE) {
-  const left = t(language, "beans.bag_line", {
+  const grams = t(language, "beans.bag_line", {
     left: formatGrams(bag.grams_left, language),
     weight: formatGrams(bag.weight_g, language),
   });
+  const left = bag.decaf ? `${t(language, "decaf.badge")} · ${grams}` : grams;
   if (!bag.roast_date) return left;
   return `${left} · ${t(language, "beans.roasted", { date: plainDay(bag.roast_date, language) })}`;
 }
