@@ -65,6 +65,7 @@ from finjan.api.models import (
     MadeRecipeList,
     MadeRecipeVersion,
     MadeRecipeVersionList,
+    OneTimeRecipe,
     OwnerSetup,
     Phone,
     PhoneList,
@@ -379,7 +380,9 @@ async def start_brew(
     ],
 ) -> BrewRequest:
     ready = None if body.ready is None else body.ready.to_core()
-    started = await hub.start_brew(body.recipe_id, idempotency_key, source=source, ready=ready)
+    started = await hub.start_brew(
+        body.recipe_id, idempotency_key, source=source, ready=ready, change=body.change()
+    )
     if started.replayed:
         response.headers[REPLAYED] = "true"
     return BrewRequest.from_core(started.view)
@@ -709,6 +712,35 @@ async def sync_profile_recipes_now(
 
 MadeRecipeId = Annotated[int, Path(ge=1, description="The recipe's id in Finjan.")]
 _MADE_RECIPE_SAVE_ERRORS = (*_PROFILE_WRITE_ERRORS, ErrorCode.RECIPE_OUTSIDE_LIMITS)
+
+
+_ChangedNumber = Query(gt=0, le=100, allow_inf_nan=False)
+
+
+@router.get(
+    "/profiles/{profile_id}/recipes/{recipe_id}/one-time",
+    operation_id="previewOneTimeRecipe",
+    tags=["recipes"],
+    summary="Look at a recipe with another dose or ratio",
+    description="Works out one of this profile's synced recipes with another dose or ratio "
+    "(#171): each pour, the water and what is outside the limits. A number left out is the "
+    "recipe's own. Nothing is saved, brewed or logged. To brew it once, send the same numbers "
+    "as `one_time` when starting the brew; to keep it, send `settings` as a new made recipe.",
+    responses=documented(
+        *_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND, ErrorCode.RECIPE_NOT_BREWABLE
+    ),
+)
+def preview_one_time_recipe(
+    hub: HubDep,
+    profile_id: ProfileId,
+    recipe_id: Annotated[
+        str,
+        Path(min_length=1, max_length=64, description="The recipe's id in the xBloom account."),
+    ],
+    dose_g: Annotated[float | None, _ChangedNumber] = None,
+    ratio: Annotated[float | None, _ChangedNumber] = None,
+) -> OneTimeRecipe:
+    return OneTimeRecipe.from_core(hub.one_time_recipe(profile_id, recipe_id, dose_g, ratio))
 
 
 @router.get(
@@ -1608,6 +1640,58 @@ async def brew_usual_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a sepa
     return BrewRequest.from_core(started.view)
 
 
+def _phone_brew_responses() -> dict[int | str, dict[str, Any]]:
+    responses = documented(
+        ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN, *_START_ERRORS
+    )
+    responses[202] = _start_responses()[202]
+    return responses
+
+
+@router.post(
+    "/phone/brews",
+    operation_id="brewFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Brew one of this person's recipes from their phone",
+    description="Over the tailnet only. As `POST /phone/usual/brews`, for the recipe named: "
+    "one of the synced recipes of the profile the `finjan_phone` cookie belongs to, as saved "
+    "or with `one_time` for this cup only (#171).",
+    status_code=202,
+    responses=_phone_brew_responses(),
+    dependencies=OVER_TAILNET,
+)
+async def brew_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    body: BrewStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this brew. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> BrewRequest:
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.brew_from_this_phone(
+        secret,
+        body.recipe_id,
+        idempotency_key,
+        source=source,
+        ready=ready,
+        change=body.change(),
+    )
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
 StopBrewId = Annotated[int, Path(ge=1, description="The running brew's id in history.")]
 
 _STOP_ERRORS = (
@@ -1747,7 +1831,12 @@ async def start_brew_for_profile(  # noqa: PLR0913, PLR0917 - each part of the r
 ) -> BrewRequest:
     ready = None if body.ready is None else body.ready.to_core()
     started = await hub.start_brew_at_the_pi(
-        profile_id, body.recipe_id, idempotency_key, source=source, ready=ready
+        profile_id,
+        body.recipe_id,
+        idempotency_key,
+        source=source,
+        ready=ready,
+        change=body.change(),
     )
     if started.replayed:
         response.headers[REPLAYED] = "true"

@@ -1,5 +1,6 @@
 """Brew history (FR-01): every brew Finjan was asked for, and how it ended."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -113,6 +114,10 @@ class BrewRecord:
     """Estimated (#57). None for a brew that never started, and for tea."""
     cost: float | None = None
     """Estimated, in the household's currency. None with no bag, or a bag with no price."""
+    one_time: bool = False
+    """True when the dose or ratio was changed for this one cup (#171)."""
+    recipe: Mapping[str, Any] | None = None
+    """The settings it was brewed with, as sent. None if it was never sent."""
 
     @property
     def ok(self) -> bool:
@@ -152,11 +157,18 @@ def _record(row: BrewRow) -> BrewRecord:
         water_name=None if row.water is None else row.water.name,
         caffeine_mg=None if row.started_at is None else caffeine_mg(row.recipe),
         cost=None if draw is None else cost(draw.grams, draw.bag.price, draw.bag.weight_g),
+        one_time=row.one_time,
+        recipe=row.recipe,
     )
 
 
 def add_brew(
-    engine: Engine, profile: str, account_recipe_id: str, requested_at: datetime
+    engine: Engine,
+    profile: str,
+    account_recipe_id: str,
+    requested_at: datetime,
+    *,
+    one_time: bool = False,
 ) -> BrewRecord:
     """Write a new brew, as requested."""
     with Session(engine) as session:
@@ -165,6 +177,7 @@ def add_brew(
             account_recipe_id=account_recipe_id,
             status=BrewStatus.REQUESTED.value,
             requested_at=requested_at,
+            one_time=one_time,
         )
         session.add(row)
         session.commit()

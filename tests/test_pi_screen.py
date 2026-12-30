@@ -133,6 +133,8 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/usual",
         "/language",
     }
+    # Save as new after changing a recipe for one cup (#171).
+    assert 'call(mine("/made-recipes"), {' in script
     # The person's own recipes, in the sort picked (#46).
     assert 'const path = sort === "name" ? "/recipes" : `/recipes?sort=${sort}`;' in script
     assert "await call(mine(path))" in script

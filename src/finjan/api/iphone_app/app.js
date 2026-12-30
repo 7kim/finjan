@@ -61,6 +61,7 @@ import {
   unreachableView,
   usualView,
 } from "./logic.js";
+import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { showBeans } from "./beans.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
@@ -71,7 +72,13 @@ import { showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
 import { livePanel } from "../i18n/live.js";
 import { showSharedRecipes } from "./shared.js";
-import { applyLanguage, otherLanguage, t } from "../i18n/strings.js";
+import {
+  applyLanguage,
+  changeLine,
+  formatGrams,
+  otherLanguage,
+  t,
+} from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
@@ -80,6 +87,7 @@ const VIEWS = [
   "signin",
   "home",
   "check",
+  "adjust",
   "progress",
   "editor",
   "history",
@@ -101,6 +109,7 @@ const state = {
   phone: null, // whose phone this is, once signed in
   redraw: null, // shows the current view again, in a new language
   brew: null, // { key, ready, requestId }: one tap of Brew (#34)
+  once: null, // { recipe, change }: a recipe changed for one cup (#171); null brews the usual
   turn: false, // true while the check screen answers a queued brew's turn
   rating: null, // the offer to rate the finished brew's cup (#55)
   pollTimer: null,
@@ -198,7 +207,13 @@ async function showHome(thisPhone) {
   let machine = undefined; // not read yet
   let queue = null; // who is brewing and who waits (#33), once read
   // This phone's own recipes, in the order it last chose (#46). Never a picker.
-  const recipes = showRecipes({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
+  const recipes = showRecipes({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    onAdjust: openAdjust,
+  });
   // This person's own coffee by recipe and by bean (#56).
   const insights = showInsights({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
   // The recipes this person made in Finjan, and the editor (#42).
@@ -249,6 +264,10 @@ async function showHome(thisPhone) {
     home: start,
     openEditor: made.openEditor,
   });
+  openEditor = (recipe) => {
+    state.redraw = made.redraw;
+    made.openEditor(recipe);
+  };
   state.redraw = () => {
     $("hello").textContent = hello(thisPhone, state.lang);
     const usual = usualView(thisPhone, state.lang);
@@ -357,7 +376,50 @@ async function switchLanguage() {
 
 // --- Brew my usual (#34), with the ready check (FR-03, #28) -----------------
 
-const usualName = () => state.phone?.usual?.name ?? "";
+/** The recipe being brewed: one changed for this cup, or the usual. */
+const brewing = () => state.once?.recipe ?? state.phone?.usual ?? null;
+const brewingName = () => brewing()?.name ?? "";
+
+// --- Another dose or ratio for one cup (#171) -------------------------------
+
+let openEditor = () => {}; // the recipe editor, once home has made it
+
+const adjust = adjustPanel({
+  call,
+  $,
+  lang: () => state.lang,
+  profileId: () => state.phone?.profile?.id ?? "",
+  onBrew: (recipe, change) => {
+    state.once = { recipe, change };
+    openCheck({ turn: false });
+  },
+  // The editor opens on the changed settings, to name and save as a new recipe.
+  onSave: ({ name, settings }) => openEditor({ id: null, name, settings }),
+});
+
+function openAdjust(recipe, dose = null) {
+  stopStatus();
+  state.redraw = adjust.redraw;
+  show("adjust");
+  return adjust.open(recipe, dose);
+}
+
+/** On the usual's ready check: offer what is left when the bag in use is short for it. */
+async function offerBag() {
+  $("check-bag").hidden = true;
+  const usual = state.phone?.usual;
+  if (!usual || state.once || state.turn) return;
+  try {
+    const answer = await call(adjustPath(state.phone.profile.id, usual.id));
+    const dose = answer.data?.bag_dose_g ?? null;
+    if (!answer.ok || dose === null || $("check").hidden || state.once || state.turn) return;
+    $("check-bag").textContent = t(state.lang, "adjust.bag", { grams: formatGrams(dose, state.lang) });
+    $("check-bag").onclick = () => openAdjust(usual, dose);
+    $("check-bag").hidden = false;
+  } catch {
+    // Only an offer: the usual still brews as saved.
+  }
+}
 
 function readyBox(item) {
   return $(`ready-${item}`);
@@ -382,13 +444,16 @@ function openCheck({ turn }) {
     if (!$("check-note").hidden) $("check-note").textContent = t(state.lang, "pi.sending");
   };
   state.redraw();
-  $("check-recipe").textContent = usualName();
+  $("check-recipe").textContent = brewingName();
+  $("check-change").textContent = state.once ? changeLine(state.once.change, state.lang) : "";
+  $("check-change").hidden = !state.once;
   $("check-brew").disabled = true;
   $("check-skip").disabled = false;
   // A queued brew's turn has a time to answer by: leaving would let it run out.
   $("check-back").hidden = turn;
   $("check-note").hidden = true;
   show("check");
+  offerBag();
 }
 
 // The progress screen takes a function that gives its view, so a language
@@ -407,7 +472,7 @@ function renderProgress(shownIn) {
     $("done").textContent = t(state.lang, shown.kind === "finished" ? "pi.done" : "pi.back");
   };
   state.redraw();
-  $("result-recipe").textContent = usualName();
+  $("result-recipe").textContent = brewingName();
   show("progress");
 }
 
@@ -438,8 +503,8 @@ function dropRating() {
 }
 
 function brewError(answer) {
-  const usual = state.phone?.usual ?? null;
-  return renderProgress((lang) => brewErrorView(answer.status, answer.data, lang, usual));
+  const recipe = brewing();
+  return renderProgress((lang) => brewErrorView(answer.status, answer.data, lang, recipe));
 }
 
 // The low-water warning (#39, NFR-23): the person goes ahead for this one brew.
@@ -471,14 +536,16 @@ async function sendBrew() {
   renderProgress((lang) => ({
     kind: "starting",
     title: t(lang, "view.starting"),
-    message: t(lang, "app.asking_usual"),
+    message: t(lang, state.once ? "pi.sending" : "app.asking_usual"),
     lines: [],
     over: false,
   }));
   try {
-    const answer = await call("/phone/usual/brews", {
+    const { ready } = state.brew;
+    const once = state.once;
+    const answer = await call(once ? "/phone/brews" : "/phone/usual/brews", {
       method: "POST",
-      body: { ready: state.brew.ready },
+      body: once ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },
       headers: { "Idempotency-Key": state.brew.key },
       timeoutMs: START_TIMEOUT_MS,
     });
@@ -630,6 +697,7 @@ async function start() {
   stopPolling();
   dropRating();
   state.brew = null;
+  state.once = null;
   state.turn = false;
   show("loading");
   try {
@@ -690,6 +758,7 @@ for (const item of READY_ITEMS) {
 $("check-brew").addEventListener("click", () => tapCheck(false));
 $("check-skip").addEventListener("click", () => tapCheck(true));
 $("check-back").addEventListener("click", start);
+$("adjust-back").addEventListener("click", start);
 // The same key again: the hub gives back the first request, never a second brew.
 $("brew-retry").addEventListener("click", sendBrew);
 $("brew-anyway").addEventListener("click", brewAnyway);

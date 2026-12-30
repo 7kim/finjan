@@ -80,10 +80,11 @@ function keepSort(profileId, sort) {
  * Show ``profileId``'s recipes in the panel, with the sort buttons.
  *
  * ``call`` is the app's own call to the hub API, ``$`` finds an element by id,
- * and ``lang`` gives the app's language now. The answer's ``redraw`` shows the
+ * ``lang`` gives the app's language now, and ``onAdjust`` opens a recipe to change it for
+ * one cup (#171). The answer's ``redraw`` shows the
  * panel again in a new language, without asking the hub.
  */
-export function showRecipes({ call, $, profileId, lang }) {
+export function showRecipes({ call, $, profileId, lang, onAdjust }) {
   let sort = keptSort(profileId);
   let list = null; // the hub's last answer
   let unread = false;
@@ -116,6 +117,14 @@ export function showRecipes({ call, $, profileId, lang }) {
       line.className = "detail";
       line.textContent = recipeLine(recipe, sort, lang());
       item.append(name, line);
+      if (recipe.brewable) {
+        const change = document.createElement("button");
+        change.type = "button";
+        change.className = "button secondary";
+        change.textContent = t(lang(), "adjust.open");
+        change.addEventListener("click", () => onAdjust(recipe));
+        item.append(change);
+      }
       return item;
     });
     $("recipes").replaceChildren(...items);
