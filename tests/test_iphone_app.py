@@ -185,6 +185,7 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
     # "/profiles/" is followed by the phone's own profile, to save its language (#31).
     # "/queue/" is followed by the id of the phone's own brew request (#34).
     # "/phone/setup" is the owner's Setup page; the hub refuses anyone else (#192).
+    # "/phone/brews" is a recipe changed for one cup (#171); the usual names none.
     # "/queue" alone is the busy state: who is brewing and each place (#33).
     assert called == {
         "/phone",
@@ -193,10 +194,10 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
         "/phone/setup/",
         "/machine",
         "/profiles/",
-        "/phone/usual/brews",
         "/queue",
         "/queue/",
     }
+    assert 'call(once ? "/phone/brews" : "/phone/usual/brews", {' in script
     queue = set(re.findall(r"call\(\s*`(/queue/[^`]*)`", script))
     assert queue == {"/queue/${state.brew.requestId}", "/queue/${state.brew.requestId}/ready"}
     assert 'credentials: "same-origin"' in script
@@ -268,7 +269,9 @@ def test_the_hub_serves_the_editors_scripts(client: TestClient) -> None:
 
 def test_the_recipe_list_is_only_ever_the_phones_own_profiles() -> None:
     # The profile id is the one the hub named for this phone (#46): never a picker.
-    assert "showRecipes({ call, $, profileId: thisPhone.profile.id," in app_file("app.js")
+    assert re.search(
+        r"showRecipes\(\{\s*call,\s*\$,\s*profileId: thisPhone\.profile\.id,", app_file("app.js")
+    )
     script = app_file("recipes.js")
     paths = re.findall(r"`(/[^`]*)`", script)
     assert paths == ["/profiles/${encodeURIComponent(profileId)}/recipes?sort=${knownSort(sort)}"]
@@ -332,8 +335,12 @@ def test_the_ready_check_asks_for_the_four_things_with_a_tick_each() -> None:
     assert '<button id="check-skip" class="button secondary"' in page
 
 
-def test_the_brew_names_no_profile_or_recipe() -> None:
-    # The hub takes both from the phone's cookie, so a brew counts for this phone's person.
+def test_the_brew_names_no_profile() -> None:
+    # The hub takes it from the phone's cookie, so a brew counts for this phone's person.
+    # The usual names no recipe either; one changed for this cup does (#171).
     script = app_file("app.js")
-    assert "body: { ready: state.brew.ready }" in script
-    assert "recipe_id" not in script
+    assert (
+        "body: once ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },"
+        in script
+    )
+    assert script.count("recipe_id") == 1

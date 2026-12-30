@@ -280,6 +280,27 @@ export const STRINGS = {
     "app.made_title": "Recipes you made",
     "app.no_made": "No recipes made in Finjan yet.",
     "app.made_unread": "Finjan couldn't read the recipes you made just now.",
+    "adjust.open": "Change for one cup",
+    "adjust.title": "Change {name} for one cup",
+    "adjust.note": "Your saved recipe stays as it is. Every pour changes by the same share.",
+    "adjust.dose": "Dose",
+    "adjust.ratio": "Ratio",
+    "adjust.less_dose": "Less coffee",
+    "adjust.more_dose": "More coffee",
+    "adjust.less_ratio": "Less water",
+    "adjust.more_ratio": "More water",
+    "adjust.pour": "Pour {number}: {ml}",
+    "adjust.rounded": "Pour {number}: {ml} (rounded from {exact})",
+    "adjust.bypass": "Bypass: {ml}",
+    "adjust.total": "Total water: {ml}",
+    "adjust.refused": "This is outside the machine's limits, so it can't be brewed or saved.",
+    "adjust.unread": "Finjan couldn't work this out just now. Try again.",
+    "adjust.bag": "Use the {grams} left in the bag",
+    "adjust.brew": "Brew once",
+    "adjust.save": "Save as new recipe",
+    "adjust.saved": "Saved as {name}.",
+    "adjust.not_saved": "It wasn't saved. Try again.",
+    "adjust.line": "For this cup only: {grams} at 1:{ratio}",
     "tank.title": "Water tank",
     "tank.about": "about {ml}",
     "tank.left": "About {ml} of water left. This is an estimate.",
@@ -872,6 +893,27 @@ export const STRINGS = {
     "app.made_title": "وصفات صنعتها",
     "app.no_made": "لم تصنع أي وصفة في فنجان بعد.",
     "app.made_unread": "تعذّر على فنجان قراءة الوصفات التي صنعتها الآن.",
+    "adjust.open": "غيّر لكوب واحد",
+    "adjust.title": "غيّر {name} لكوب واحد",
+    "adjust.note": "تبقى وصفتك المحفوظة كما هي. تتغير كل الصبّات بالنسبة نفسها.",
+    "adjust.dose": "الجرعة",
+    "adjust.ratio": "النسبة",
+    "adjust.less_dose": "بن أقل",
+    "adjust.more_dose": "بن أكثر",
+    "adjust.less_ratio": "ماء أقل",
+    "adjust.more_ratio": "ماء أكثر",
+    "adjust.pour": "الصبّة {number}: {ml}",
+    "adjust.rounded": "الصبّة {number}: {ml} (مقرّبة من {exact})",
+    "adjust.bypass": "الماء الجانبي: {ml}",
+    "adjust.total": "مجموع الماء: {ml}",
+    "adjust.refused": "هذا خارج حدود الآلة، فلا يمكن تحضيره أو حفظه.",
+    "adjust.unread": "تعذّر على فنجان حساب ذلك الآن. حاول مجددًا.",
+    "adjust.bag": "استخدم {grams} المتبقية في الكيس",
+    "adjust.brew": "حضّر مرة واحدة",
+    "adjust.save": "احفظها وصفة جديدة",
+    "adjust.saved": "حُفظت باسم {name}.",
+    "adjust.not_saved": "لم تُحفظ. حاول مجددًا.",
+    "adjust.line": "لهذا الكوب فقط: {grams} بنسبة 1:{ratio}",
     "tank.title": "خزان الماء",
     "tank.about": "نحو {ml}",
     "tank.left": "بقي نحو {ml} من الماء. هذا تقدير.",
@@ -1334,6 +1376,18 @@ export function estimateLines(found, language = DEFAULT_LANGUAGE) {
     lines.push(line("estimate.cost", found.estimated_cost.toFixed(2), found.cost_cups));
   }
   return lines;
+}
+
+/** A cup's dose and ratio when they were changed for it alone (#171), or no line. */
+export function oneTimeLines(brew, language = DEFAULT_LANGUAGE) {
+  if (!brew.one_time || !brew.settings) return [];
+  return [changeLine(brew.settings, language)];
+}
+
+/** Another dose and ratio in words: a brew's settings, or the change itself. */
+export function changeLine({ dose_g: dose, ratio }, language = DEFAULT_LANGUAGE) {
+  const grams = formatGrams(dose, language);
+  return t(language, "adjust.line", { grams, ratio: formatNumber(ratio) });
 }
 
 /** How many whole cups of a recipe the tank's estimate allows (#166), or null when unknown. */

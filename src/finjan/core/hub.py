@@ -88,6 +88,7 @@ from finjan.core.backup import (
     restore_status,
 )
 from finjan.core.beans import (
+    TAKES_BEANS,
     BagDraft,
     BeanBag,
     BeanStock,
@@ -204,7 +205,15 @@ from finjan.core.profiles import (
 )
 from finjan.core.ratings import CupRating, profile_ratings, rate_brew
 from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
-from finjan.core.recipes import Recipe, RecipeSource, check_before_save
+from finjan.core.recipes import (
+    OneTimeChange,
+    Recipe,
+    RecipeSource,
+    check_before_save,
+    check_recipe,
+    dose_to_finish,
+    scale_recipe,
+)
 from finjan.core.recipes.sort import (
     RecipeSort,
     RecipeStats,
@@ -217,6 +226,7 @@ from finjan.core.sync import (
     DEFAULT_PROFILE,
     LocalRecipe,
     LocalRecipeNotFoundError,
+    RecipeNotBrewableError,
     SyncResult,
     SyncRun,
     get_local_recipe,
@@ -405,6 +415,19 @@ class RecipeList:
 
 
 @dataclass(frozen=True)
+class OneTimeRecipe:
+    """A recipe with another dose or ratio, worked out but not saved or sent (#171)."""
+
+    saved: Recipe
+    recipe: Recipe
+    problems: tuple[str, ...]
+    """What is outside the limits. It can't be brewed or saved unless this is empty."""
+    bag_dose_g: float | None
+    """The dose that would use up the bag in use, when it has less left than the saved
+    recipe needs. None when it has enough or the scaled recipe can't be brewed."""
+
+
+@dataclass(frozen=True)
 class SetupProfile:
     """The safe settings an owner can read for one household profile."""
 
@@ -518,6 +541,34 @@ class Hub:
         require_profile_with_data(self._engine, profile_id)
         return self._sorted_recipes(profile_id, sort)
 
+    def one_time_recipe(
+        self,
+        profile_id: str,
+        recipe_id: str,
+        dose_g: float | None = None,
+        ratio: float | None = None,
+    ) -> OneTimeRecipe:
+        """One of the profile's recipes with another dose or ratio, to look at before brewing.
+
+        Changes nothing and logs nothing. A number left out is the recipe's own.
+        """
+        require_profile_with_data(self._engine, profile_id)
+        local = get_local_recipe(self._engine, recipe_id, profile_id)
+        if not local.brewable:
+            raise RecipeNotBrewableError(local.name, local.not_brewable_reason or "unknown")
+        saved = local.recipe
+        change = OneTimeChange(
+            saved.dose_g if dose_g is None else dose_g, saved.ratio if ratio is None else ratio
+        )
+        scaled = scale_recipe(saved, change)
+        left = self.bean_stock().grams_left if saved.dripper in TAKES_BEANS else None
+        return OneTimeRecipe(
+            saved=saved,
+            recipe=scaled,
+            problems=tuple(str(problem) for problem in check_recipe(scaled)),
+            bag_dose_g=None if left is None else dose_to_finish(saved, left),
+        )
+
     async def sync_now(
         self, profile_id: str | None = None, *, source: ActivitySource
     ) -> SyncResult:
@@ -539,7 +590,7 @@ class Hub:
 
     # --- Brewing (#19) -----------------------------------------------------
 
-    async def start_brew(
+    async def start_brew(  # noqa: PLR0913 - each part of the request
         self,
         recipe_id: str,
         key: str,
@@ -547,6 +598,7 @@ class Hub:
         *,
         source: ActivitySource,
         ready: ReadyAnswer | None = None,
+        change: OneTimeChange | None = None,
     ) -> StartedBrewRequest:
         """Ask for a brew of a synced recipe, once for each idempotency key.
 
@@ -556,6 +608,9 @@ class Hub:
         request that waits in the queue is asked again when its turn comes,
         through :meth:`answer_ready_check`. An answer that wasn't a person's
         to give is refused before anything is queued.
+
+        ``change`` is another dose and ratio for this one cup (#171). The hub scales its own
+        copy at the brew's turn and checks it against the limits like any brew.
 
         A new key asks the queue for a brew. A key already used by ``profile``
         within a day gives that same request back, as it stands now, and asks
@@ -592,10 +647,12 @@ class Hub:
             self._live.listen()
             # Nothing awaits between the look-up and the save, so two requests with
             # one key can't both get here.
-            ticket = queue.request(recipe_id, profile)
-            if self._expect_ready(ticket, ready, source):
+            ticket = queue.request(recipe_id, profile, change)
+            said = [] if change is None else [str(change)]
+            if self._expect_ready(ticket, ready, source) and ready is not None:
                 # The answer is part of this request, so its one entry says what it was.
-                logged.detail = None if ready is None else ready.detail
+                said.append(ready.detail)
+            logged.detail = "; ".join(said) or None
             logged.request_id = ticket.request_id
             save_key(self._engine, profile, key, recipe_id, ticket.request_id, now)
             self._note_brew_when_started(ticket)
@@ -645,7 +702,7 @@ class Hub:
 
     # --- The Pi's name tap (#32, FR-49) -------------------------------------
 
-    async def start_brew_at_the_pi(
+    async def start_brew_at_the_pi(  # noqa: PLR0913 - each part of the request
         self,
         profile: str,
         recipe_id: str,
@@ -653,6 +710,7 @@ class Hub:
         *,
         source: ActivitySource,
         ready: ReadyAnswer | None = None,
+        change: OneTimeChange | None = None,
     ) -> StartedBrewRequest:
         """Brew for the person who tapped their name on the Pi (#32, FR-49).
 
@@ -669,7 +727,9 @@ class Hub:
         if profile == GUEST and not is_on_guest_menu(self._engine, recipe_id):
             # A guest brews only from the menu Hakim picked (#38, FR-06).
             raise NotOnGuestMenuError(recipe_id)
-        return await self.start_brew(recipe_id, key, profile, source=source, ready=ready)
+        return await self.start_brew(
+            recipe_id, key, profile, source=source, ready=ready, change=change
+        )
 
     def cancel_brew_request_at_the_pi(
         self, request_id: int, profile: str, *, source: ActivitySource
@@ -1452,6 +1512,25 @@ class Hub:
             with self._logged(ActivityAction.BREW_REQUESTED, source, profile.id):
                 raise NoUsualError(profile.name)
         return await self.start_brew(recipe_id, key, profile.id, source=source, ready=ready)
+
+    async def brew_from_this_phone(  # noqa: PLR0913 - each part of the request
+        self,
+        secret: str | None,
+        recipe_id: str,
+        key: str,
+        *,
+        source: ActivitySource,
+        ready: ReadyAnswer | None = None,
+        change: OneTimeChange | None = None,
+    ) -> StartedBrewRequest:
+        """Brew one of the recipes of the phone's own person, changed for one cup or not (#171).
+
+        As with :meth:`brew_usual`, whose brew it is comes from the phone alone.
+        """
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        return await self.start_brew(
+            recipe_id, key, phone.profile, source=source, ready=ready, change=change
+        )
 
     def sign_out_phone(self, secret: str | None, *, source: ActivitySource) -> Phone:
         """Sign out the phone that holds ``secret``, from the phone itself.

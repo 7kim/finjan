@@ -45,6 +45,7 @@ from finjan.core.brewing.brew import Brewer, BrewNotRunningError, BrewRun, Ready
 from finjan.core.brewing.history import BrewFailure, BrewRecord, StopReason
 from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.machine import MachineStatus, MachineStatusSource
+from finjan.core.recipes import OneTimeChange
 from finjan.core.sync.local import DEFAULT_PROFILE
 
 log = logging.getLogger(__name__)
@@ -191,15 +192,18 @@ class BrewTicket:
     ticket.ended()`` gives how the brew ended, as saved in history, or None.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - each is part of the request
         self,
         request_id: int,
         profile: str,
         account_recipe_id: str,
         requested_at: datetime,
         loop: asyncio.AbstractEventLoop,
+        change: OneTimeChange | None = None,
     ) -> None:
         self.request_id = request_id
+        self.change = change
+        """Another dose and ratio for this one cup (#171)."""
         self.profile = profile
         self.account_recipe_id = account_recipe_id
         self.requested_at = requested_at
@@ -299,7 +303,12 @@ class BrewQueue:
         """The ready check the brew action runs at each request's turn (#28)."""
         return self._brewer.ready_check
 
-    def request(self, account_recipe_id: str, profile: str = DEFAULT_PROFILE) -> BrewTicket:
+    def request(
+        self,
+        account_recipe_id: str,
+        profile: str = DEFAULT_PROFILE,
+        change: OneTimeChange | None = None,
+    ) -> BrewTicket:
         """Ask for a brew of a synced recipe. Call it from the hub's event loop.
 
         The request runs at once when the machine is free, and otherwise waits
@@ -307,7 +316,9 @@ class BrewQueue:
         those come back on the ticket, as the brew action saved them.
         """
         loop = asyncio.get_running_loop()
-        ticket = BrewTicket(next(self._ids), profile, account_recipe_id, self._clock(), loop)
+        ticket = BrewTicket(
+            next(self._ids), profile, account_recipe_id, self._clock(), loop, change
+        )
         self._tickets[ticket.request_id] = ticket
         self._waiting.append(ticket)
         if self._worker is None:
@@ -413,7 +424,10 @@ class BrewQueue:
         log.info("Brew request %s for %r takes its turn", ticket.request_id, ticket.profile)
         try:
             run = await self._brewer.brew(
-                ticket.account_recipe_id, ticket.profile, request_id=ticket.request_id
+                ticket.account_recipe_id,
+                ticket.profile,
+                request_id=ticket.request_id,
+                change=ticket.change,
             )
             ticket._brew_started(run)
             record = await run.ended()

@@ -205,9 +205,35 @@
         <button id="setup-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
       </section>
 
+      <section id="adjust" class="view" hidden>
+        <h2 id="adjust-title" dir="auto"></h2>
+        <p class="note" data-i18n="adjust.note">Your saved recipe stays as it is. Every pour changes by the same share.</p>
+        <div class="stepper">
+          <span class="label" data-i18n="adjust.dose">Dose</span>
+          <button id="adjust-less-dose" class="button secondary" type="button" data-i18n-label="adjust.less_dose" aria-label="Less coffee"></button>
+          <span id="adjust-dose" class="value" role="status" aria-live="polite"></span>
+          <button id="adjust-more-dose" class="button secondary" type="button" data-i18n-label="adjust.more_dose" aria-label="More coffee"></button>
+        </div>
+        <div class="stepper">
+          <span class="label" data-i18n="adjust.ratio">Ratio</span>
+          <button id="adjust-less-ratio" class="button secondary" type="button" data-i18n-label="adjust.less_ratio" aria-label="Less water"></button>
+          <span id="adjust-ratio" class="value" role="status" aria-live="polite" dir="ltr"></span>
+          <button id="adjust-more-ratio" class="button secondary" type="button" data-i18n-label="adjust.more_ratio" aria-label="More water"></button>
+        </div>
+        <button id="adjust-bag" class="button secondary" type="button" dir="auto" hidden></button>
+        <ul id="adjust-lines" class="lines"></ul>
+        <p id="adjust-problem" class="message" role="alert" hidden></p>
+        <p id="adjust-note" class="note" role="status" aria-live="polite" dir="auto" hidden></p>
+        <button id="adjust-brew" class="button primary" type="button" data-i18n="adjust.brew">Brew once</button>
+        <button id="adjust-save" class="button secondary" type="button" data-i18n="adjust.save">Save as new recipe</button>
+        <button id="adjust-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+      </section>
+
       <section id="check" class="view" hidden>
         <h2 id="check-title"></h2>
         <p id="check-recipe" class="usual-name" dir="auto"></p>
+        <p id="check-change" dir="auto" hidden></p>
+        <button id="check-bag" class="button secondary" type="button" dir="auto" hidden></button>
         <p class="note" data-i18n="view.asking_message">Put in fresh beans, a filter, water and a cup, then tick each one.</p>
         <fieldset class="ticks">
           <label class="tick" for="ready-beans"><input id="ready-beans" type="checkbox" name="ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>

@@ -66,10 +66,22 @@ import {
   tankLeft,
   usualRecipe,
 } from "./logic.js";
+import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { careList } from "../i18n/care.js";
 import { livePanel } from "../i18n/live.js";
 import { showRating } from "./rating.js";
-import { applyLanguage, bagLine, bagStatus, formatMl, otherLanguage, t, tankLines } from "../i18n/strings.js";
+import {
+  applyLanguage,
+  bagLine,
+  bagStatus,
+  changeLine,
+  formatGrams,
+  formatMl,
+  formatNumber,
+  otherLanguage,
+  t,
+  tankLines,
+} from "../i18n/strings.js";
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
@@ -80,7 +92,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm", "beans", "care", "tank", "guest-home", "guest-settings"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "beans", "adjust", "care", "tank", "guest-home", "guest-settings"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -116,6 +128,8 @@ const state = {
   list: null, // the hub's last answer for the list, for its sort note
   busy: false,
   selected: null,
+  change: null, // another dose and ratio for this one cup (#171)
+  bagDose: null, // the dose that would finish the bag in use, when it is short
   tank: null, // the hub's last answer for the water in the tank (#166)
   stock: null, // the hub's last answer for the bean bags (#52)
   brew: null, // { recipe, key, requestId, ready }
@@ -234,7 +248,7 @@ function openCare() {
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "care", "tank", "turn", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "tank", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
   live.redraw();
@@ -649,8 +663,10 @@ function showMakeUsual() {
   $("make-usual").hidden = !recipe || !recipe.brewable || isUsual || !keeps;
 }
 
-function openRecipe(recipe) {
+function openRecipe(recipe, change = null) {
   state.selected = recipe;
+  state.change = change;
+  state.bagDose = null;
   resetChecklist("confirm-ready", "brew");
   $("usual-note").hidden = true;
   showMakeUsual();
@@ -666,6 +682,70 @@ function openRecipe(recipe) {
   show("confirm");
   loadBeans();
   loadTank();
+  renderChange();
+  loadBagDose();
+}
+
+// --- Another dose or ratio for one cup (#171) -------------------------------
+
+const canAdjust = () => Boolean(state.selected?.brewable && state.person?.keeps_data);
+
+function renderChange() {
+  $("open-adjust").hidden = !canAdjust();
+  $("confirm-change").textContent = state.change ? changeLine(state.change, state.lang) : "";
+  $("confirm-change").hidden = !state.change;
+  const dose = state.change ? null : state.bagDose;
+  $("confirm-bag").hidden = dose === null;
+  $("confirm-bag").textContent =
+    dose === null ? "" : t(state.lang, "adjust.bag", { grams: formatGrams(dose, state.lang) });
+}
+
+/** Ask whether the bag in use is short for this recipe, and what dose would finish it. */
+async function loadBagDose() {
+  const recipe = state.selected;
+  if (!canAdjust() || state.change) return;
+  let dose = null;
+  try {
+    const answer = await call(adjustPath(state.person.id, recipe.id));
+    dose = answer.ok && answer.data ? (answer.data.bag_dose_g ?? null) : null;
+  } catch {
+    // Only an offer: the recipe still brews as saved.
+  }
+  if (state.selected !== recipe) return;
+  state.bagDose = dose;
+  renderChange();
+}
+
+const adjust = adjustPanel({
+  call,
+  $,
+  lang: () => state.lang,
+  profileId: () => state.person?.id ?? "",
+  // Back to the ready check, which every brew passes, with the change noted there.
+  onBrew: (recipe, change) => openRecipe(recipe, change),
+  onSave: saveAdjusted,
+});
+
+function openAdjust(dose = null) {
+  if (!canAdjust()) return;
+  show("adjust");
+  adjust.open(state.selected, dose);
+}
+
+/** The Pi has no keyboard, so the new recipe is named after its dose and ratio. */
+async function saveAdjusted(found) {
+  const { dose_g: dose, ratio } = found.settings;
+  const grams = formatGrams(dose, state.lang);
+  const name = `${found.name.slice(0, 170)} ${grams} 1:${formatNumber(ratio)}`;
+  try {
+    const answer = await call(mine("/made-recipes"), {
+      method: "POST",
+      body: { name, ...found.settings },
+    });
+    return answer.ok ? ["adjust.saved", { name }] : ["adjust.not_saved"];
+  } catch {
+    return ["adjust.not_saved"];
+  }
 }
 
 // --- The beans for this brew (#52): the bag in use, and choosing another ----
@@ -738,6 +818,7 @@ async function chooseBag(bag) {
       renderBeans();
       // Someone may have gone back while the hub was answering.
       if (state.view === "beans" && state.person === person) show("confirm");
+      loadBagDose();
       return;
     }
     note.textContent = errorView(answer.status, answer.data, state.lang).message;
@@ -848,7 +929,7 @@ async function pollRequest() {
 }
 
 async function startBrew() {
-  const { recipe, key } = state.brew;
+  const { recipe, key, change } = state.brew;
   stopPolling();
   dropRating();
   const starting = () => ({
@@ -864,7 +945,7 @@ async function startBrew() {
   try {
     const answer = await call(`/profiles/${encodeURIComponent(state.brew.profile)}/brews`, {
       method: "POST",
-      body: { recipe_id: recipe.id, ready: state.brew.ready },
+      body: { recipe_id: recipe.id, ready: state.brew.ready, ...(change && { one_time: change }) },
       headers: { "Idempotency-Key": key },
       timeoutMs: START_TIMEOUT_MS,
     });
@@ -912,6 +993,7 @@ function tapBrew(override) {
   state.brew = {
     profile: state.person.id,
     recipe: state.selected,
+    change: state.change,
     key: newIdempotencyKey(),
     ready: readyAnswer(ticked("confirm-ready"), override),
   };
@@ -1018,6 +1100,8 @@ function showLanguage(lang) {
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   renderBeans();
   care.redraw();
+  adjust.redraw();
+  renderChange();
   renderTank();
   if (!$("guest-settings").hidden) renderGuestChoices();
   if (!$("turn").hidden) $("turn-note").hidden = true;
@@ -1068,6 +1152,9 @@ function start() {
   $("language").addEventListener("click", switchLanguage);
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
+  $("open-adjust").addEventListener("click", () => openAdjust());
+  $("confirm-bag").addEventListener("click", () => openAdjust(state.bagDose));
+  $("adjust-back").addEventListener("click", () => show("confirm"));
   $("open-tank").addEventListener("click", openTank);
   $("tank-back").addEventListener("click", backHome);
   $("open-care").addEventListener("click", openCare);

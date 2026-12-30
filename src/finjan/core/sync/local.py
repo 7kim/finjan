@@ -17,6 +17,7 @@ from finjan.core.recipes import (
     Bypass,
     CheckedRecipe,
     DripperType,
+    OneTimeChange,
     Pour,
     PourPattern,
     Recipe,
@@ -24,6 +25,7 @@ from finjan.core.recipes import (
     SpecialTemperature,
     Temperature,
     check_before_send,
+    scale_recipe,
 )
 from finjan.core.storage import RecipeSyncRunRow, SyncedRecipeRow
 from finjan.core.sync.convert import known
@@ -211,9 +213,14 @@ def get_local_recipe(
 
 
 def recipe_for_brewing(
-    engine: Engine, account_recipe_id: str, profile: str = DEFAULT_PROFILE
+    engine: Engine,
+    account_recipe_id: str,
+    profile: str = DEFAULT_PROFILE,
+    change: OneTimeChange | None = None,
 ) -> CheckedRecipe:
     """The local copy of a recipe, checked again and ready to send to the machine.
+
+    ``change`` scales it for this one cup (#171), before the check. The copy stays as it is.
 
     Never asks the xBloom account. Raises :class:`RecipeNotBrewableError` for a
     copy that failed the check at sync, and ``RecipeRefusedError`` if it fails
@@ -222,7 +229,8 @@ def recipe_for_brewing(
     local = get_local_recipe(engine, account_recipe_id, profile)
     if not local.brewable:
         raise RecipeNotBrewableError(local.name, local.not_brewable_reason or "unknown")
-    return check_before_send(local.recipe, RecipeSource.SYNC)
+    recipe = local.recipe if change is None else scale_recipe(local.recipe, change)
+    return check_before_send(recipe, RecipeSource.SYNC)
 
 
 def last_sync_run(

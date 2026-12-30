@@ -2339,6 +2339,132 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/recipes/{recipe_id}/one-time": {
+      "get": {
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Look at a recipe with another dose or ratio",
+        "description": "Works out one of this profile's synced recipes with another dose or ratio (#171): each pour, the water and what is outside the limits. A number left out is the recipe's own. Nothing is saved, brewed or logged. To brew it once, send the same numbers as `one_time` when starting the brew; to keep it, send `settings` as a new made recipe.",
+        "operationId": "previewOneTimeRecipe",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The recipe's id in the xBloom account.",
+              "title": "Recipe Id"
+            },
+            "description": "The recipe's id in the xBloom account."
+          },
+          {
+            "name": "dose_g",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 100,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dose G"
+            }
+          },
+          {
+            "name": "ratio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 100,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ratio"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OneTimeRecipe"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`, `recipe_not_brewable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/made-recipes": {
       "get": {
         "tags": [
@@ -6054,6 +6180,203 @@
         }
       }
     },
+    "/api/v1/phone/brews": {
+      "post": {
+        "tags": [
+          "phones",
+          "brews"
+        ],
+        "summary": "Brew one of this person's recipes from their phone",
+        "description": "Over the tailnet only. As `POST /phone/usual/brews`, for the recipe named: one of the synced recipes of the profile the `finjan_phone` cookie belongs to, as saved or with `one_time` for this cup only (#171).",
+        "operationId": "brewFromThisPhone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this brew. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this brew. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrewStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `recipe_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `low_water_warning`, `machine_busy`, `machine_refused`, `not_ready`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `recipe_outside_limits`, `recipe_not_supported`, `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone/brews/{brew_id}/stop": {
       "post": {
         "tags": [
@@ -7936,6 +8259,22 @@
             ],
             "title": "Estimated Cost",
             "description": "An estimate: the dose's share of the bag's price, in the household's own currency. `null` when it took no beans from a bag, or the bag has no price."
+          },
+          "one_time": {
+            "type": "boolean",
+            "title": "One Time",
+            "description": "True when the dose or ratio was changed for this one cup (#171)."
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settings it was brewed with; `null` when nothing was sent."
           }
         },
         "additionalProperties": false,
@@ -7961,7 +8300,9 @@
           "ended_at",
           "water",
           "estimated_caffeine_mg",
-          "estimated_cost"
+          "estimated_cost",
+          "one_time",
+          "settings"
         ],
         "title": "Brew",
         "description": "One brew in history: what was asked for, how far it got, and its result or reason."
@@ -8173,6 +8514,17 @@
               }
             ],
             "description": "The ready check answer. It counts when the brew's turn comes at once; with none, that brew doesn't start (`not_ready`). A brew that waits in the queue is asked again when its turn comes, at `POST /queue/{request_id}/ready`."
+          },
+          "one_time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OneTimeChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Another dose and ratio for this cup only (#171); `null` brews the recipe as saved."
           }
         },
         "additionalProperties": false,
@@ -9622,6 +9974,117 @@
         ],
         "title": "NextBrew",
         "description": "The next brew a schedule will start."
+      },
+      "OneTimeChange": {
+        "properties": {
+          "dose_g": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Dose G",
+            "description": "Coffee or tea in grams, whole."
+          },
+          "ratio": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Ratio",
+            "description": "The N in 1:N, water to coffee."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dose_g",
+          "ratio"
+        ],
+        "title": "OneTimeChange",
+        "description": "Another dose and ratio for one cup (#171). Every pour scales by the same factor, and\nthe saved recipe never changes. The hub checks the result against the machine's limits."
+      },
+      "OneTimePour": {
+        "properties": {
+          "saved_ml": {
+            "type": "number",
+            "title": "Saved Ml",
+            "description": "The pour in the saved recipe."
+          },
+          "exact_ml": {
+            "type": "number",
+            "title": "Exact Ml",
+            "description": "Its share of the new water, before rounding."
+          },
+          "water_ml": {
+            "type": "number",
+            "title": "Water Ml",
+            "description": "What the machine would pour, in whole ml."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "saved_ml",
+          "exact_ml",
+          "water_ml"
+        ],
+        "title": "OneTimePour",
+        "description": "One pour of a changed recipe, and what rounding did to it."
+      },
+      "OneTimeRecipe": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The saved recipe's name."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecipeSettings",
+            "description": "The changed settings, as they would be sent."
+          },
+          "water_ml": {
+            "type": "number",
+            "title": "Water Ml",
+            "description": "All the water a cup of it takes from the tank."
+          },
+          "pours": {
+            "items": {
+              "$ref": "#/components/schemas/OneTimePour"
+            },
+            "type": "array",
+            "title": "Pours"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Each setting outside the machine's limits. It can be brewed or saved only when this is empty."
+          },
+          "bag_dose_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bag Dose G",
+            "description": "The dose that uses up the bag in use, when it has fewer grams left than the saved recipe needs; `null` when it has enough, or when the recipe scaled to it would be outside the limits."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "settings",
+          "water_ml",
+          "pours",
+          "problems",
+          "bag_dose_g"
+        ],
+        "title": "OneTimeRecipe",
+        "description": "A recipe with another dose or ratio, to look at first. Nothing is saved or brewed."
       },
       "OwnerSetup": {
         "properties": {

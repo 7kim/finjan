@@ -54,7 +54,7 @@ from finjan.core.brewing.water import low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.guest.menu import brewing_profile_for
-from finjan.core.recipes import CheckedRecipe, RecipeRefusedError
+from finjan.core.recipes import CheckedRecipe, OneTimeChange, RecipeRefusedError
 from finjan.core.sync.local import (
     DEFAULT_PROFILE,
     LocalRecipeNotFoundError,
@@ -248,20 +248,25 @@ class Brewer:
         profile: str = DEFAULT_PROFILE,
         *,
         request_id: int | None = None,
+        change: OneTimeChange | None = None,
     ) -> BrewRun:
         """Brew the local copy of a synced recipe.
 
         ``request_id`` is the queue's id for the request, passed on to the
-        ready check so it can find that request's answer (#28).
+        ready check so it can find that request's answer (#28). ``change`` is another
+        dose and ratio for this one cup (#171): the scaled copy goes through the same
+        limits check, and the saved recipe isn't touched.
 
         Returns once the machine has started the brew, or as soon as a step
         fails. It never raises for a problem with the recipe or the machine:
         the run's ``started`` record carries the failure and its message, as
         saved in history. ``await run.ended()`` gives how the brew ended.
         """
-        record = add_brew(self._engine, profile, account_recipe_id, self._clock())
+        record = add_brew(
+            self._engine, profile, account_recipe_id, self._clock(), one_time=change is not None
+        )
         try:
-            checked = self._checked_recipe(record)
+            checked = self._checked_recipe(record, change)
             ready = await self._run_ready_check(record, checked, request_id)
             async with self._starting:
                 stream, check = await self._start(record, checked, ready)
@@ -306,7 +311,7 @@ class Brewer:
 
     # --- The steps --------------------------------------------------------
 
-    def _checked_recipe(self, record: BrewRecord) -> CheckedRecipe:
+    def _checked_recipe(self, record: BrewRecord, change: OneTimeChange | None) -> CheckedRecipe:
         # A guest brews the owner's copy of a recipe on the guest menu (#38).
         owner = brewing_profile_for(self._engine, record.profile, record.account_recipe_id)
         try:
@@ -319,7 +324,7 @@ class Brewer:
             )
         update_brew(self._engine, record.id, recipe_name=local.name)
         try:
-            return recipe_for_brewing(self._engine, record.account_recipe_id, owner)
+            return recipe_for_brewing(self._engine, record.account_recipe_id, owner, change)
         except RecipeNotBrewableError as err:
             self._fail(
                 record,

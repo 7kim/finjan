@@ -29,6 +29,7 @@ from finjan.core.recipes.model import (
     SpecialTemperature,
     Temperature,
 )
+from finjan.core.recipes.scale import OneTimeChange, dose_to_finish, scale_recipe
 
 __all__ = [
     "NO_GRINDING",
@@ -39,6 +40,7 @@ __all__ = [
     "Limit",
     "LimitViolation",
     "MachineLimits",
+    "OneTimeChange",
     "Pour",
     "PourPattern",
     "Recipe",
@@ -50,7 +52,9 @@ __all__ = [
     "check_before_send",
     "check_on_sync_import",
     "check_recipe",
+    "dose_to_finish",
     "machine_limits",
     "parse_limits",
     "require_within_limits",
+    "scale_recipe",
 ]
