@@ -108,6 +108,11 @@
           <button id="open-care" class="button secondary" type="button" data-i18n="care.title">Machine care</button>
           <button id="not-me" class="button secondary" type="button" data-i18n="pi.not_me">Not you?</button>
         </div>
+        <div id="sent-panel" class="usual" hidden>
+          <p class="label" data-i18n="sent.pi_title">Sent from your iPhone</p>
+          <ul id="sent" class="recipes" data-i18n-label="sent.pi_title" aria-label="Sent from your iPhone"></ul>
+        </div>
+        <p id="sent-left" class="note" role="status" aria-live="polite" data-i18n="sent.left" hidden>That recipe isn't waiting any more. Send it again from your iPhone.</p>
         <div id="usual-panel" class="usual">
           <p class="label" data-i18n="pi.your_usual">Your usual</p>
           <p id="usual-water" class="note" dir="auto" hidden></p>
@@ -128,6 +133,8 @@
       <section id="confirm" class="view" hidden>
         <h2 id="confirm-name"></h2>
         <p id="confirm-detail" class="note"></p>
+        <p id="confirm-newer" class="warning" role="status" data-i18n="sent.newer" hidden>You sent this version. The saved recipe has changed since, so send it again to brew the newer one.</p>
+        <ul id="confirm-lines" class="lines" hidden></ul>
         <p id="confirm-busy" class="note" data-i18n="pi.confirm_busy" hidden>The machine is busy. Your brew will wait its turn, and ask this again then.</p>
         <div id="confirm-beans" class="row" hidden>
           <div>

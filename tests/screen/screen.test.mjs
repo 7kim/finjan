@@ -175,6 +175,7 @@ function hub(
     idle = { next_brew: null, beans: null },
     guestMenu = [],
     stock = null,
+    sent = {}, // what each person sent from their iPhone (#179), by profile id
     machine = { busy: false, firmware_warning: null },
     ...who
   } = {},
@@ -217,6 +218,8 @@ function hub(
       if (!profile) return jsonAnswer(404, { error: { code: "profile_not_found", message: "No." } });
       if (rest === "" && method === "GET") return jsonAnswer(200, profile);
       if (rest === "/recipes") return jsonAnswer(200, id === "brother" ? BROTHERS_RECIPES : RECIPES);
+      if (rest === "/sent-recipe") return jsonAnswer(200, { sent: sent[id] ?? null });
+      if (rest === "/sent-recipe/brews" && method === "POST") return onBrew(options, id);
       if (rest === "/brews" && method === "POST") return onBrew(options, id);
       const onMenu = rest.match(/^\/guest-menu\/([\w-]+)$/);
       if (onMenu && (method === "PUT" || method === "DELETE")) {
@@ -1665,4 +1668,83 @@ test("tea and guests see no beans to choose", async () => {
   recipeButton(page, "House omni", "guest-menu").tap();
   await settle();
   assert.equal($("confirm-beans").hidden, true);
+});
+
+// --- A recipe sent from the iPhone (#179) -------------------------------------------
+
+const SENT = {
+  id: 7,
+  recipe_id: "r-1",
+  name: "House omni",
+  recipe: {
+    dripper: "omni", dose_g: 15, ratio: 16, grind: 50, grinder_speed_rpm: 90, bypass: null,
+    pours: [{ water_ml: 240, temperature: 92, pattern: "spiral", flow_ml_s: 3, pause_s: 0 }],
+  },
+  water_ml: 240,
+  version: "2026-12-30T08:00:00Z",
+  newer_version: true,
+  expires_at: "2026-12-31T08:00:00Z",
+};
+
+test("a sent recipe shows only to its person, with what it would brew, and brews by its id", async () => {
+  const fake = hub(async () => jsonAnswer(202, FINISHED), undefined, undefined, {
+    sent: { hakim: SENT },
+    guestMenu: ["r-1"],
+  });
+  const page = await loadScreen(fake.fetch);
+  const $ = (id) => page.elements.get(id);
+  const asked = () => fake.calls.filter((call) => call.url.includes("sent-recipe")).length;
+  $("guest").tap();
+  await settle();
+  assert.equal(asked(), 0); // nobody's is read on the names or for a guest
+  $("guest-back").tap();
+  await tapName(page, "Brother");
+  assert.equal($("sent-panel").hidden, true);
+  $("not-me").tap();
+  await tapName(page);
+  assert.equal($("sent-panel").hidden, false);
+  recipeButton(page, "House omni", "sent").tap();
+  await settle();
+  assert.match($("confirm-detail").textContent, /^Version of 30 Dec 2026/);
+  assert.equal($("confirm-newer").hidden, false);
+  const lines = $("confirm-lines").children.map((item) => item.textContent);
+  assert.ok(lines.includes("Grind 50, 90 RPM"));
+  assert.ok(lines.some((line) => line.includes("240 ml of water")));
+  assert.equal($("open-adjust").hidden, true); // it brews exactly as it was sent
+  assert.equal($("make-usual").hidden, true);
+  assert.equal($("brew").disabled, true);
+  tickAll(page);
+  $("brew").tap();
+  await settle();
+  const [brewed] = posts(fake);
+  assert.equal(brewed.url, "/api/v1/profiles/hakim/sent-recipe/brews");
+  assert.deepEqual(JSON.parse(brewed.body), { sent_id: 7, ready: ALL_IN_PLACE });
+  $("done").tap();
+  assert.equal($("sent").children.length, 0); // the names show nothing of it
+});
+
+test("one cancelled, replaced or out of time while open can't be brewed, and says so", async () => {
+  const sent = { hakim: SENT };
+  const intervals = [];
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, { sent });
+  const page = await loadScreen(fake.fetch, { intervals });
+  const $ = (id) => page.elements.get(id);
+  const status = intervals.find(({ ms }) => ms === 3000).fn;
+  await tapName(page);
+  recipeButton(page, "House omni", "sent").tap();
+  await settle();
+  status();
+  await settle();
+  assert.equal($("confirm").hidden, false); // still the same one
+  delete sent.hakim;
+  status();
+  await settle();
+  assert.equal($("home").hidden, false);
+  assert.equal($("sent-panel").hidden, true);
+  assert.equal($("sent-left").hidden, false);
+  // An ordinary recipe is untouched by it: its own details, and no version.
+  recipeButton(page, "House omni").tap();
+  assert.equal($("confirm-lines").hidden, true);
+  assert.equal($("confirm-newer").hidden, true);
+  assert.equal($("confirm-detail").textContent, "Omni dripper");
 });

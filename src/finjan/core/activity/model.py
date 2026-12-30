@@ -137,6 +137,11 @@ class ActivityAction(StrEnum):
     DIAL_IN_STARTED = "dial_in_started"
     """A person started test cups of the bag in use (#93)."""
     DIAL_IN_STOPPED = "dial_in_stopped"
+    RECIPE_SENT = "recipe_sent"
+    """A person sent a recipe from their iPhone to wait on the Pi (#179). Nothing was brewed."""
+    RECIPE_SEND_CANCELLED = "recipe_send_cancelled"
+    RECIPE_SEND_EXPIRED = "recipe_send_expired"
+    """Nobody brewed it on the Pi in time. The entry names the phone that sent it."""
     CUP_RATED = "cup_rated"
     """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
     A skip writes nothing."""

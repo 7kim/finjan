@@ -21,8 +21,12 @@ class OneTimeChange:
     ratio: float
     grind: int | None = None
     """Another grind too, for a dial-in's test cup (#93). No screen or AI can ask for one."""
+    recipe: Recipe | None = None
+    """The exact version to brew in place of the saved copy, for one sent to the Pi (#179)."""
 
     def __str__(self) -> str:
+        if self.recipe is not None:
+            return "sent from the iPhone"
         grind = "" if self.grind is None else f", grind {self.grind}"
         return f"one time: {self.dose_g:g} g at 1:{self.ratio:g}{grind}"
 
@@ -35,6 +39,8 @@ def scale_recipe(recipe: Recipe, change: OneTimeChange) -> Recipe:
     pour is more than 1 ml from its exact share. With nothing changed, it is the
     recipe as it was.
     """
+    if change.recipe is not None:
+        recipe = change.recipe
     if change.grind is not None:
         recipe = replace(recipe, grind=change.grind)
     if (change.dose_g, change.ratio) == (recipe.dose_g, recipe.ratio):
