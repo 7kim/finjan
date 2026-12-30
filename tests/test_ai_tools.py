@@ -75,6 +75,10 @@ BUTTONS: dict[str, tuple[Callable[[SeededHub], Any], Callable[[SeededHub], dict[
         lambda s: s.hub.add_bean_bag(BagDraft("Ethiopia Guji", 250), source=PI),
         lambda _: {"bag": BAG},
     ),
+    "remember_taste": (
+        lambda s: s.hub.add_taste_note(HAKIM, "Likes light coffee", source=PI),
+        lambda _: {"note": "Likes light coffee"},
+    ),
 }
 
 

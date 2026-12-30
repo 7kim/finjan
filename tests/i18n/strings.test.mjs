@@ -51,6 +51,7 @@ const SCRIPTS = [
   "iphone_app/editor_logic.js",
   "iphone_app/beans.js",
   "iphone_app/beans_logic.js",
+  "iphone_app/taste.js",
   "iphone_app/waters.js",
   "iphone_app/insights.js",
   "iphone_app/rating.js",

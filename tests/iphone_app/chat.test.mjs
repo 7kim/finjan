@@ -33,6 +33,7 @@ function page(answers) {
   const lost = [];
   let lang = "en";
   const brews = [];
+  const kept = [];
   const call = async (path, { method, body, headers }) => {
     sent.push(headers ? { path, method, body, headers } : { path, method, body });
     const answer = await answers.shift();
@@ -45,6 +46,7 @@ function page(answers) {
     lang: () => lang,
     problem: (status) => lost.push(status),
     onBrew: (card) => brews.push(card),
+    onSaved: () => kept.push(true),
   });
   chat.open("hakim");
   const ask = (text) => {
@@ -58,7 +60,7 @@ function page(answers) {
   const buttons = () => box().children.filter(({ onclick }) => onclick);
   const tap = (name) => buttons().find(({ textContent }) => textContent === name).onclick();
   const names = () => buttons().map(({ textContent }) => textContent);
-  return { $, chat, sent, lost, ask, said, box, tap, names, brews, speak: (to) => (lang = to) };
+  return { $, chat, sent, lost, ask, said, box, tap, names, brews, kept, speak: (to) => (lang = to) };
 }
 
 test("each question goes with the turns before it, and both languages show", async () => {
@@ -307,4 +309,16 @@ test("a skill hides the buttons, and its filled sentence is asked", async () => 
   $("skills-open").onclick();
   assert.equal($("skills").hidden, false);
   assert.equal($("skills").children[0].textContent, "حضّر قهوتي");
+});
+
+test("a taste note's card shows its words, and the list is read again after it", async () => {
+  const NOTE = { ...SAVE, action: "remember_taste", name: "Likes light coffee", recipe: null };
+  const { ask, tap, kept } = page([offered(NOTE), done(true), done(false)]);
+  assert.deepEqual(cardLines(NOTE), []);
+  await ask("I like it light");
+  assert.equal(kept.length, 0);
+  await tap("Confirm");
+  assert.equal(kept.length, 1);
+  await tap("Undo");
+  assert.equal(kept.length, 2);
 });

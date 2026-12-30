@@ -72,13 +72,20 @@ def offer(gahwaji: Gahwaji, secret: str, tool: str, given: Mapping[str, Any]) ->
 
 def state(seeded: SeededHub) -> tuple[object, ...]:
     hub = seeded.hub
-    return hub.brews(), hub.made_recipes(HAKIM), hub.bean_stock().bags, hub.activity()
+    return (
+        hub.brews(),
+        hub.made_recipes(HAKIM),
+        hub.bean_stock().bags,
+        hub.taste_notes(HAKIM),
+        hub.activity(),
+    )
 
 
 GIVEN: dict[str, dict[str, Any]] = {
     "brew": {"recipe_id": "r-1"},
     "save_recipe": {},
     "add_beans": {"bag": BAG},
+    "remember_taste": {"note": "Likes light coffee"},
 }
 
 
@@ -103,7 +110,7 @@ def test_nothing_happens_before_confirm_and_then_once(
 
     asyncio.run(twice())
     after = state(seeded)
-    assert sum(len(part) for part in after[:3]) == 1  # type: ignore[misc, arg-type]
+    assert sum(len(part) for part in after[:4]) == 1  # type: ignore[misc, arg-type]
     entry = seeded.hub.activity(limit=1)[0]
     assert (entry.source, entry.profile) == (GAHWAJI, HAKIM)
     with pytest.raises(CardClosedError):
@@ -180,7 +187,7 @@ def test_a_card_is_its_own_persons_and_ends(
     monkeypatch.setattr(seeded.hub, "_clock", lambda: datetime.now(UTC) + CARD_LASTS)
     with pytest.raises(CardClosedError):
         asyncio.run(gahwaji.confirm(secret, card.id, "tap"))
-    assert state(seeded)[:3] == before[:3]
+    assert state(seeded)[:4] == before[:4]
 
 
 def test_undo_takes_back_a_new_recipe_and_a_new_bag(
@@ -189,15 +196,16 @@ def test_undo_takes_back_a_new_recipe_and_a_new_bag(
     for tool, action in (
         ("save_recipe", ActivityAction.RECIPE_UNDONE),
         ("add_beans", ActivityAction.BEAN_BAG_UNDONE),
+        ("remember_taste", ActivityAction.TASTE_NOTE_DELETED),
     ):
-        before = state(seeded)[:3], seeded.hub.bean_stock()
+        before = state(seeded)[:4], seeded.hub.bean_stock()
         card = offer(gahwaji, secret, tool, given_for(seeded, tool))
         with pytest.raises(CardClosedError):  # nothing to undo yet
             asyncio.run(gahwaji.undo(secret, card.id, source=IPHONE))
         asyncio.run(gahwaji.confirm(secret, card.id, "tap"))
-        assert state(seeded)[:3] != before[0]
+        assert state(seeded)[:4] != before[0]
         asyncio.run(gahwaji.undo(secret, card.id, source=IPHONE))
-        assert (state(seeded)[:3], seeded.hub.bean_stock()) == before
+        assert (state(seeded)[:4], seeded.hub.bean_stock()) == before
         entry = seeded.hub.activity(limit=1)[0]
         assert (entry.action, entry.source, entry.profile) == (action, IPHONE, HAKIM)
         with pytest.raises(CardClosedError):
