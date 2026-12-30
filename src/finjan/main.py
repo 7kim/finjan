@@ -41,6 +41,7 @@ BLUETOOTH_NAME_ENV = "FINJAN_BLUETOOTH_NAME"
 """The name the real xBloom Studio advertises over Bluetooth, such as "XBLOOM ABC123"."""
 HOST_ENV = "FINJAN_HOST"
 PORT_ENV = "FINJAN_PORT"
+FIREWALL_PORT_ENV = "FINJAN_FIREWALL_PORT"
 BROTHER_NAME_ENV = "FINJAN_BROTHER_NAME"
 """The name the brother's profile shows. Until it is set, the profile shows "Brother"."""
 DEFAULT_HOST = "127.0.0.1"
@@ -62,7 +63,8 @@ class Address:
 def listen_address(environ: dict[str, str] | None = None) -> Address:
     """The host and port from ``FINJAN_HOST`` and ``FINJAN_PORT``, or the defaults.
 
-    A port that isn't a number from 1 to 65535 stops the hub with exit code 78.
+    A port that isn't a number from 1 to 65535 or differs from the installed
+    firewall's port stops the hub with exit code 78.
     """
     env = os.environ if environ is None else environ
     host = env.get(HOST_ENV) or DEFAULT_HOST
@@ -73,6 +75,14 @@ def listen_address(environ: dict[str, str] | None = None) -> Address:
         port = 0
     if not 1 <= port <= 65535:
         print(f"Finjan can't start: {PORT_ENV} must be a port from 1 to 65535.", file=sys.stderr)
+        raise SystemExit(EXIT_CONFIG)
+    protected_port = env.get(FIREWALL_PORT_ENV)
+    if protected_port is not None and protected_port != str(port):
+        print(
+            "Finjan can't start: FINJAN_PORT differs from the firewall port. "
+            "Restore the previous port or rerun the installer.",
+            file=sys.stderr,
+        )
         raise SystemExit(EXIT_CONFIG)
     return Address(host=host, port=port)
 
