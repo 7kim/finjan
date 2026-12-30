@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
+from finjan.core.secrets.edit import secrets_edit_lock
 from finjan.core.secrets.loader import (
     SecretsError,
     SecretsFileInvalidError,
@@ -125,8 +126,8 @@ def append_table(path: Path, text: str, what: str) -> None:
     has that table, it is cut back to what it was and a :class:`SecretsError`
     says why. ``what`` names the value in that message.
     """
-    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
-    with os.fdopen(fd, "r+b") as handle:
+    flags = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC
+    with secrets_edit_lock(path), os.fdopen(os.open(path, flags), "r+b") as handle:
         info = os.fstat(handle.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             msg = f"The secrets file {path} isn't a private file of this user. Nothing was added."

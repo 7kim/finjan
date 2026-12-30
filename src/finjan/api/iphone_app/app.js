@@ -82,6 +82,7 @@ const VIEWS = [
   "shared",
   "bag",
   "problem",
+  "setup",
 ];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
@@ -238,6 +239,7 @@ async function showHome(thisPhone) {
     shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;
+  $("open-setup").hidden = thisPhone.profile.admin !== true;
   $("who").hidden = false;
   $("signout").hidden = false;
   $("signout-confirm").hidden = true;
@@ -486,6 +488,113 @@ function tapCheck(override) {
   return sendBrew();
 }
 
+const setup = { profiles: [], busy: false, notice: null, error: null };
+
+function currentSetupProfile() {
+  return setup.profiles.find((profile) => profile.id === $("setup-profile").value);
+}
+
+function setupStatus() {
+  const profile = currentSetupProfile();
+  if (!profile) return;
+  const key = profile.connected ? "setup.configured" : "setup.not_configured";
+  const last = profile.last_success_at
+    ? t(state.lang, "setup.last_sync", {
+        time: new Date(profile.last_success_at).toLocaleString(state.lang),
+      })
+    : t(state.lang, "setup.no_sync");
+  $("setup-sync-status").textContent = [t(state.lang, key), last].join(" · ");
+  $("setup-sync-error").textContent = profile.sync_error
+    ? t(state.lang, "setup.sync_failed", { reason: profile.sync_error })
+    : "";
+  $("setup-sync-error").hidden = !profile.sync_error;
+  $("setup-message").textContent = setup.notice ? t(state.lang, setup.notice) : "";
+  $("setup-save-error").textContent = setup.error ?? "";
+  $("setup-save-error").hidden = !setup.error;
+}
+
+function setupFields() {
+  $("setup-name").value = currentSetupProfile()?.name ?? "";
+  $("setup-email").value = "";
+  $("setup-password").value = "";
+  setup.notice = null;
+  setup.error = null;
+  setupStatus();
+}
+
+function setupOptions(selected) {
+  $("setup-profile").replaceChildren(
+    ...setup.profiles.map((profile) => {
+      const option = document.createElement("option");
+      option.value = profile.id;
+      option.textContent = profile.name;
+      return option;
+    }),
+  );
+  $("setup-profile").value = selected;
+  setupFields();
+}
+
+async function openSetup() {
+  const viewer = state.phone;
+  if (!viewer?.profile?.admin || $("open-setup").disabled) return;
+  $("open-setup").disabled = true;
+  try {
+    const { ok, status, data } = await call("/phone/setup");
+    if (state.phone !== viewer || $("home").hidden) return;
+    if (!ok) return problem(status, data);
+    setup.profiles = data.profiles;
+    setupOptions(setup.profiles[0]?.id ?? "");
+    stopStatus();
+    state.redraw = setupStatus;
+    show("setup");
+  } catch {
+    if (state.phone === viewer && !$("home").hidden) unreachable();
+  } finally {
+    $("open-setup").disabled = false;
+  }
+}
+
+function setupBusy(busy) {
+  setup.busy = busy;
+  for (const id of [
+    "setup-profile", "setup-name-save", "setup-account-save", "setup-back",
+    "setup-name", "setup-email", "setup-password",
+  ]) $(id).disabled = busy;
+}
+
+async function saveSetup(event, setting) {
+  event.preventDefault();
+  const profile = currentSetupProfile();
+  if (setup.busy || !profile) return;
+  const body = setting === "name"
+    ? { name: $("setup-name").value.trim() }
+    : { email: $("setup-email").value.trim(), password: $("setup-password").value };
+  $("setup-password").value = "";
+  setupBusy(true);
+  setup.notice = "setup.saving";
+  setup.error = null;
+  setupStatus();
+  try {
+    const { ok, status, data } = await call(
+      `/phone/setup/${encodeURIComponent(profile.id)}/${setting}`,
+      { method: "PUT", body, timeoutMs: 60000 },
+    );
+    if (status === 401 || status === 403) return problem(status, data);
+    if (ok) {
+      setup.profiles = setup.profiles.map((old) => (old.id === profile.id ? data : old));
+      setupOptions(profile.id);
+    }
+    setup.notice = ok ? "setup.saved" : "setup.save_failed";
+    if (data?.error?.code === "owner_setup_invalid") setup.error = data.error.message;
+  } catch {
+    setup.notice = "setup.check_saved";
+  } finally {
+    setupBusy(false);
+    setupStatus();
+  }
+}
+
 async function start() {
   stopPolling();
   dropRating();
@@ -564,6 +673,11 @@ $("signout-no").addEventListener("click", () => {
   $("signout-confirm").hidden = true;
 });
 $("signout-yes").addEventListener("click", signOut);
+$("open-setup").addEventListener("click", openSetup);
+$("setup-profile").addEventListener("change", setupFields);
+$("setup-name-form").addEventListener("submit", (event) => saveSetup(event, "name"));
+$("setup-account-form").addEventListener("submit", (event) => saveSetup(event, "xbloom"));
+$("setup-back").addEventListener("click", start);
 $("retry").addEventListener("click", start);
 
 showLanguage(state.lang);

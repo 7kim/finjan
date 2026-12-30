@@ -54,6 +54,18 @@ install -m 600 docs/secrets.example.toml ~/.config/finjan/secrets.toml
 uv run finjan-secrets-check
 ```
 
+
+With the owner signed in to the Finjan web app, **Setup** edits either household profile's display
+name and xBloom login. Save a login to sync that profile's recipes immediately. Setup shows that
+the login was saved, the last successful sync and any error from the latest attempt separately.
+A name saved here takes precedence over `FINJAN_BROTHER_NAME` after restart.
+
+On a Pi installed with `--no-tailscale`, open the web app on the Pi itself at
+`http://127.0.0.1:8000/app/`. Use the local **Phones** page at `http://127.0.0.1:8000/phones` to
+make a sign-in code for the owner, then enter it in the web app and open **Setup**. On a phone,
+use the usual Finjan tailnet address. Changing a login in Setup preserves the other secrets and
+rewrites the file in standard TOML layout.
+
 The hub won't start if the file is missing, in the code folder, a link, owned by another user, or readable by anyone but its owner. It prints one line saying how to fix it and exits with code 78, which the systemd unit doesn't restart on. `finjan-secrets-check` makes the same checks and lists what is set, by name only.
 
 In code, each value is a `Secret` that prints as `[redacted]`; call `reveal()` only where the value goes to the machine or the AI. Once the hub has loaded the file, every log line prints the values as `[redacted]`. Only `finjan.core` may import `finjan.core.secrets`; the layer check keeps the API and the MCP server out. Tests use fake values only. See [decision 0007](decisions/0007-secrets-file.md).

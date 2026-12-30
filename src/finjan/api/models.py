@@ -9,7 +9,7 @@ import math
 from datetime import UTC, date, datetime
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivityAction, AiName, Surface
@@ -34,6 +34,7 @@ from finjan.core.brewing.queue import RequestStatus
 from finjan.core.errors import ErrorCode
 from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.hub import QueuePerson as CoreQueuePerson
+from finjan.core.hub import SetupProfile as CoreSetupProfile
 from finjan.core.idle import BeansLeft as CoreBeansLeft
 from finjan.core.idle import IdleScreen as CoreIdleScreen
 from finjan.core.idle import NextBrew as CoreNextBrew
@@ -984,6 +985,41 @@ class ProfileList(ApiModel):
     """Every profile, as the Pi lists them: Hakim, his brother, the guest."""
 
     profiles: list[Profile]
+
+
+class SetupProfile(ApiModel):
+    """Status that never contains an xBloom email or password."""
+
+    id: str
+    name: str
+    connected: bool = Field(description="An xBloom login is saved for this profile.")
+    last_success_at: datetime | None = Field(description="Latest successful sync, in UTC.")
+    sync_error: str | None = Field(description="Error reported by the latest sync.")
+
+    @classmethod
+    def from_core(cls, profile: CoreSetupProfile) -> Self:
+        return cls(
+            id=profile.id,
+            name=profile.name,
+            connected=profile.connected,
+            last_success_at=None
+            if profile.last_success_at is None
+            else _utc(profile.last_success_at),
+            sync_error=profile.sync_error,
+        )
+
+
+class OwnerSetup(ApiModel):
+    profiles: list[SetupProfile]
+
+
+class SetupName(ApiModel):
+    name: str = Field(min_length=1, max_length=64)
+
+
+class SetupAccount(ApiModel):
+    email: SecretStr = Field(min_length=3, max_length=254)
+    password: SecretStr = Field(min_length=1, max_length=1024)
 
 
 class UsualChoice(ApiModel):

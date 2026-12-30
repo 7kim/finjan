@@ -129,6 +129,8 @@ from finjan.core.errors import (
     NotOnGuestMenuError,
     NotYourBrewError,
     NoUsualError,
+    OwnerOnlyError,
+    OwnerSetupInvalidError,
     ProfileNotFoundError,
     ReadyCheckNotAskedError,
     SharedRecipeUnreadableError,
@@ -178,11 +180,13 @@ from finjan.core.profiles import (
     Language,
     Profile,
     ProfileRole,
+    ProfileSyncs,
     add_favourite,
     clear_usual,
     get_profile,
     list_profiles,
     remove_favourite,
+    rename_profile,
     require_profile,
     require_profile_with_data,
     set_language,
@@ -197,6 +201,7 @@ from finjan.core.recipes.sort import (
     profile_recipe_stats,
     sort_recipes,
 )
+from finjan.core.secrets import redact
 from finjan.core.shared_recipes import SharedRecipePreview, read_qr_code, read_shared_recipe
 from finjan.core.sync import (
     DEFAULT_PROFILE,
@@ -378,6 +383,17 @@ class RecipeList:
     sort_note: str | None = None
     """A plain line when the profile has nothing yet for the sort, so the list is in
     name order (decision 0031)."""
+
+
+@dataclass(frozen=True)
+class SetupProfile:
+    """The safe settings an owner can read for one household profile."""
+
+    id: str
+    name: str
+    connected: bool
+    last_success_at: datetime | None
+    sync_error: str | None
 
 
 class Hub:
@@ -1152,6 +1168,66 @@ class Hub:
         """
         phone = phone_for_secret(self._engine, secret, clock=self._clock)
         return phone, get_profile(self._engine, phone.profile)
+
+    def _setup_owner(self, secret: str | None) -> Profile:
+        _, profile = self.this_phone(secret)
+        if not profile.is_admin:
+            raise OwnerOnlyError("Only the owner can change Finjan's setup.")
+        return profile
+
+    def _setup_status(self, profile: Profile) -> SetupProfile:
+        connected = isinstance(self._sync, ProfileSyncs) and self._sync.has_saved_login(
+            profile.xbloom_login
+        )
+        last = last_sync_run(self._engine, profile.id, after_id=profile.xbloom_sync_after_id)
+        success = (
+            last
+            if last is not None and last.ok
+            else last_sync_run(
+                self._engine, profile.id, successful=True, after_id=profile.xbloom_sync_after_id
+            )
+        )
+        return SetupProfile(
+            profile.id,
+            profile.name,
+            connected,
+            None if not connected or success is None else success.finished_at,
+            redact(last.error) if connected and last is not None and last.error else None,
+        )
+
+    def owner_setup(self, secret: str | None) -> list[SetupProfile]:
+        """Read setup for the two household profiles, with the owner's phone credential."""
+        self._setup_owner(secret)
+        return [self._setup_status(p) for p in list_profiles(self._engine) if p.keeps_data]
+
+    def rename_setup_profile(
+        self, secret: str | None, profile_id: str, name: str, *, source: ActivitySource
+    ) -> SetupProfile:
+        owner = self._setup_owner(secret)
+        with self._logged(ActivityAction.PROFILE_RENAMED, source, owner.id):
+            profile = require_profile_with_data(self._engine, profile_id)
+            try:
+                changed = rename_profile(self._engine, profile.id, name, by_owner=True)
+            except ValueError as error:
+                raise OwnerSetupInvalidError(str(error)) from None
+            return self._setup_status(changed)
+
+    async def link_setup_account(
+        self,
+        secret: str | None,
+        profile_id: str,
+        email: str,
+        password: str,
+        *,
+        source: ActivitySource,
+    ) -> SetupProfile:
+        owner = self._setup_owner(secret)
+        with self._logged(ActivityAction.XBLOOM_ACCOUNT_SET, source, owner.id):
+            profile = require_profile_with_data(self._engine, profile_id)
+            if not isinstance(self._sync, ProfileSyncs):
+                raise OwnerSetupInvalidError("This hub can't save xBloom accounts.")
+            await self._sync.set_account(profile.id, email, password)
+            return self._setup_status(require_profile_with_data(self._engine, profile_id))
 
     def usual_recipe(self, profile_id: str) -> LocalRecipe | None:
         """The local copy of the profile's usual, or None when it has no usual (#34).

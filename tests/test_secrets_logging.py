@@ -59,7 +59,7 @@ def test_logging_a_secret_object(log: tuple[logging.Logger, io.StringIO]) -> Non
     output = stream.getvalue()
     assert FAKE_PASSWORD not in output
     assert FAKE_KEY not in output
-    assert "hakim@example.invalid" in output
+    assert "hakim@example.invalid" not in output
 
 
 def test_tracebacks_are_redacted(log: tuple[logging.Logger, io.StringIO]) -> None:

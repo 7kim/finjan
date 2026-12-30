@@ -7,7 +7,7 @@ from finjan.core.secrets.secret import Secret
 
 @dataclass(frozen=True)
 class XBloomLogin:
-    """One person's xBloom account login. The email is not secret; the password is."""
+    """One xBloom account login, with a password wrapped to prevent disclosure."""
 
     email: str
     password: Secret

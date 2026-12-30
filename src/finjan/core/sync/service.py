@@ -24,7 +24,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from finjan.core.recipes import RecipeRefusedError, check_on_sync_import
-from finjan.core.secrets import Secrets
+from finjan.core.secrets import Secrets, redact
 from finjan.core.storage import RecipeSyncRunRow, SyncedRecipeRow
 from finjan.core.sync.convert import recipe_from_account
 from finjan.core.sync.local import DEFAULT_PROFILE, recipe_to_json
@@ -346,9 +346,9 @@ class RecipeSyncer:
             # The password leaves Finjan here, on its way to xBloom.
             fetched = await self._account.fetch_recipes(login.email, login.password.reveal())
         except AccountPartlyReadError as partly:
-            fetched, missed = partly.recipes, str(partly)
+            fetched, missed = partly.recipes, redact(str(partly))
         except AccountError as error:
-            return _failed(profile, trigger, str(error), writes)
+            return _failed(profile, trigger, redact(str(error)), writes)
         except Exception as error:
             log.exception("Recipe sync for %s: unexpected error reading the account", profile)
             return _failed(profile, trigger, f"Unexpected error: {type(error).__name__}.", writes)
@@ -363,7 +363,7 @@ class RecipeSyncer:
         except Exception as error:
             log.exception("Recipe sync for %s: the local copies couldn't be saved", profile)
             return _failed(
-                profile, trigger, f"The local copies couldn't be saved: {error}.", writes
+                profile, trigger, redact(f"The local copies couldn't be saved: {error}."), writes
             )
         _log_result(result, checked)
         return result

@@ -97,6 +97,7 @@
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
+          <button id="open-setup" class="button secondary" type="button" data-i18n="setup.title" hidden>Setup</button>
           <button id="signout" class="button secondary" type="button" data-i18n="app.signout">Sign out of this phone</button>
           <div id="signout-confirm" class="stack" hidden>
             <p class="note" data-i18n="app.signout_confirm">Sign out? You'll need a new code from the Pi to sign in again.</p>
@@ -104,6 +105,30 @@
             <button id="signout-no" class="button secondary" type="button" data-i18n="app.signout_no">Keep me signed in</button>
           </div>
         </div>
+      </section>
+
+      <section id="setup" class="view" hidden>
+        <h2 data-i18n="setup.title">Setup</h2>
+        <label for="setup-profile" class="label" data-i18n="setup.profile">Profile</label>
+        <select id="setup-profile"></select>
+        <form id="setup-name-form" class="panel stack" autocomplete="off">
+          <label for="setup-name" class="label" data-i18n="setup.name">Display name</label>
+          <input id="setup-name" maxlength="64" required dir="auto">
+          <button id="setup-name-save" class="button primary" type="submit" data-i18n="setup.save_name">Save name</button>
+        </form>
+        <form id="setup-account-form" class="panel stack" autocomplete="off">
+          <h3 data-i18n="setup.account">xBloom account</h3>
+          <p id="setup-sync-status" role="status"></p>
+          <p id="setup-sync-error" dir="auto" hidden></p>
+          <label for="setup-email" class="label" data-i18n="setup.email">xBloom email</label>
+          <input id="setup-email" type="email" dir="ltr" maxlength="254" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          <label for="setup-password" class="label" data-i18n="setup.password">xBloom password</label>
+          <input id="setup-password" type="password" maxlength="1024" required autocomplete="new-password">
+          <button id="setup-account-save" class="button primary" type="submit" data-i18n="setup.save_account">Save and sync</button>
+        </form>
+        <p id="setup-message" role="status" class="note"></p>
+        <p id="setup-save-error" dir="auto" class="note" role="alert" hidden></p>
+        <button id="setup-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
       </section>
 
       <section id="check" class="view" hidden>

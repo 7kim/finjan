@@ -7,6 +7,7 @@ Brews go through the real brew action and queue, on a simulated xBloom Studio.
 
 import asyncio
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import NoReturn
 
 from sqlalchemy import Engine
@@ -182,12 +183,18 @@ class SeededHub:
 
 
 def seeded_hub(
-    engine: Engine, *, stale_after_s: float = STALE_AFTER_S, ready: ReadyGate | None = None
+    engine: Engine,
+    *,
+    stale_after_s: float = STALE_AFTER_S,
+    ready: ReadyGate | None = None,
+    secrets_path: Path | None = None,
 ) -> SeededHub:
     """A hub whose database holds one brewable and one not-brewable recipe."""
     migrate(engine)
     account = FakeAccount()
-    syncer = ProfileSyncs(engine, SECRETS, account)
+    syncer = ProfileSyncs(
+        engine, replace(SECRETS, xbloom=SECRETS.xbloom.copy()), account, secrets_path=secrets_path
+    )
     result = asyncio.run(syncer.sync_now())
     assert result.ok, result.error
     machine = FakeMachine()
