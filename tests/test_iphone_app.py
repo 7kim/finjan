@@ -184,10 +184,13 @@ def test_the_app_only_calls_api_v1_at_its_own_address() -> None:
     called = set(re.findall(r'call\(\s*[`"](/[a-z/-]+)', script))
     # "/profiles/" is followed by the phone's own profile, to save its language (#31).
     # "/queue/" is followed by the id of the phone's own brew request (#34).
+    # "/phone/setup" is the owner's Setup page; the hub refuses anyone else (#192).
     # "/queue" alone is the busy state: who is brewing and each place (#33).
     assert called == {
         "/phone",
         "/phone/sign-in",
+        "/phone/setup",
+        "/phone/setup/",
         "/machine",
         "/profiles/",
         "/phone/usual/brews",
@@ -217,10 +220,14 @@ def test_the_code_field_shows_the_number_pad_and_fills_from_messages() -> None:
     assert field["maxlength"] == "6"
 
 
-def test_there_is_no_profile_picker() -> None:
+def test_only_owner_setup_has_a_profile_picker() -> None:
     page = app_file("index.html").lower()
-    # The only lists to pick from are the recipe editor's settings (#42), never a profile.
+    # Setup picks which profile the owner is setting up (#192). Its button starts hidden,
+    # and the hub refuses anyone else. The other lists are the recipe editor's settings (#42).
+    [button] = re.findall(r'<button id="open-setup"[^>]*>', page)
+    assert button.endswith(" hidden>")
     assert re.findall(r'<select id="([^"]+)"', page) == [
+        "setup-profile",
         "field-dripper",
         "field-bypass-temperature_kind",
     ]

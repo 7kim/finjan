@@ -225,15 +225,21 @@ def recipe_for_brewing(
     return check_before_send(local.recipe, RecipeSource.SYNC)
 
 
-def last_sync_run(engine: Engine, profile: str = DEFAULT_PROFILE) -> SyncRun | None:
+def last_sync_run(
+    engine: Engine,
+    profile: str = DEFAULT_PROFILE,
+    *,
+    successful: bool = False,
+    after_id: int | None = None,
+) -> SyncRun | None:
     """The newest sync run for ``profile``, or ``None`` before the first."""
+    query = select(RecipeSyncRunRow).where(RecipeSyncRunRow.profile == profile)
+    if successful:
+        query = query.where(RecipeSyncRunRow.ok.is_(True))
+    if after_id is not None:
+        query = query.where(RecipeSyncRunRow.id > after_id)
     with Session(engine) as session:
-        row = session.scalars(
-            select(RecipeSyncRunRow)
-            .where(RecipeSyncRunRow.profile == profile)
-            .order_by(RecipeSyncRunRow.id.desc())
-            .limit(1)
-        ).one_or_none()
+        row = session.scalars(query.order_by(RecipeSyncRunRow.id.desc()).limit(1)).one_or_none()
         if row is None:
             return None
         return SyncRun(

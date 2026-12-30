@@ -9,12 +9,12 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from finjan.core.errors import ProfileKeepsNothingError, ProfileNotFoundError
 from finjan.core.profiles.model import Language, Profile, ProfileRole
-from finjan.core.storage import ProfileFavouriteRow, ProfileRow
+from finjan.core.storage import ProfileFavouriteRow, ProfileRow, RecipeSyncRunRow
 from finjan.core.sync.local import RecipeNotBrewableError, get_local_recipe
 
 PROFILE_NAME_LENGTH = 64
@@ -47,6 +47,8 @@ def _profile(session: Session, row: ProfileRow) -> Profile:
         usual_recipe_id=row.usual_recipe_id,
         favourite_recipe_ids=_favourites(session, row.id),
         xbloom_login=row.xbloom_login,
+        owner_named=row.owner_named,
+        xbloom_sync_after_id=row.xbloom_sync_after_id,
     )
 
 
@@ -185,7 +187,9 @@ def set_language(engine: Engine, profile_id: str, language: Language) -> Profile
         return _profile(session, row)
 
 
-def set_xbloom_login(engine: Engine, profile_id: str, login_name: str | None) -> Profile:
+def set_xbloom_login(
+    engine: Engine, profile_id: str, login_name: str | None, *, replaced: bool = False
+) -> Profile:
     """Link the profile to its own xBloom account, by the login's name in the secrets file.
 
     Only the name of the ``[xbloom.<name>]`` table is kept; the login itself
@@ -215,9 +219,14 @@ def set_xbloom_login(engine: Engine, profile_id: str, login_name: str | None) ->
                 # One account syncing into two lists would mix two people's recipes.
                 msg = f"The xBloom login {login_name!r} is already linked to {other.name}."
                 raise ValueError(msg)
+        if replaced or row.xbloom_login != login_name:
+            row.xbloom_sync_after_id = session.scalar(
+                select(func.max(RecipeSyncRunRow.id)).where(RecipeSyncRunRow.profile == profile_id)
+            )
         row.xbloom_login = login_name
+        linked = _profile(session, row)
         session.commit()
-        return _profile(session, row)
+        return linked
 
 
 def linked_xbloom_logins(engine: Engine) -> dict[str, str]:
@@ -234,7 +243,9 @@ def linked_xbloom_logins(engine: Engine) -> dict[str, str]:
         return {row.id: row.xbloom_login for row in rows if row.xbloom_login is not None}
 
 
-def rename_profile(engine: Engine, profile_id: str, name: str) -> Profile:
+def rename_profile(
+    engine: Engine, profile_id: str, name: str, *, by_owner: bool = False
+) -> Profile:
     """Change the name a person taps on the Pi. Surrounding spaces are dropped.
 
     Raises:
@@ -248,5 +259,7 @@ def rename_profile(engine: Engine, profile_id: str, name: str) -> Profile:
     with Session(engine) as session:
         row = _row(session, profile_id)
         row.name = name
+        if by_owner:
+            row.owner_named = True
         session.commit()
         return _profile(session, row)

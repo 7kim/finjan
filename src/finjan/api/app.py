@@ -60,6 +60,7 @@ from finjan.api.models import (
     MadeRecipeList,
     MadeRecipeVersion,
     MadeRecipeVersionList,
+    OwnerSetup,
     Phone,
     PhoneList,
     PhoneSignInAsk,
@@ -72,6 +73,9 @@ from finjan.api.models import (
     RecipeList,
     RecipeSummary,
     RestoreTestState,
+    SetupAccount,
+    SetupName,
+    SetupProfile,
     SharedLink,
     SharedRecipePreview,
     SignInCode,
@@ -1241,6 +1245,79 @@ def get_this_phone(
     if secret is not None:
         _keep_phone_cookie(request, response, secret)
     return _this_phone(hub, phone, profile)
+
+
+_SETUP_ERRORS = (
+    ErrorCode.NOT_OVER_TAILSCALE,
+    ErrorCode.PHONE_NOT_SIGNED_IN,
+    ErrorCode.OWNER_ONLY,
+    ErrorCode.INVALID_REQUEST,
+)
+_SETUP_SAVE_ERRORS = (
+    *_SETUP_ERRORS,
+    ErrorCode.PROFILE_NOT_FOUND,
+    ErrorCode.PROFILE_KEEPS_NOTHING,
+    ErrorCode.INVALID_ACTIVITY_SOURCE,
+    ErrorCode.OWNER_SETUP_INVALID,
+)
+
+
+@router.get(
+    "/phone/setup",
+    operation_id="getOwnerSetup",
+    tags=["profiles"],
+    summary="Read owner setup and sync status for both household profiles",
+    dependencies=OVER_TAILNET,
+    responses=documented(*_SETUP_ERRORS),
+)
+def get_owner_setup(hub: HubDep, secret: PhoneSecret = None) -> OwnerSetup:
+    return OwnerSetup(profiles=[SetupProfile.from_core(p) for p in hub.owner_setup(secret)])
+
+
+@router.put(
+    "/phone/setup/{profile_id}/name",
+    operation_id="renameSetupProfile",
+    tags=["profiles"],
+    summary="Change a household profile's display name as the owner",
+    dependencies=OVER_TAILNET,
+    responses=documented(*_SETUP_SAVE_ERRORS),
+)
+def rename_setup_profile(
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: SetupName,
+    secret: PhoneSecret = None,
+) -> SetupProfile:
+    return SetupProfile.from_core(
+        hub.rename_setup_profile(secret, profile_id, body.name, source=source)
+    )
+
+
+@router.put(
+    "/phone/setup/{profile_id}/xbloom",
+    operation_id="linkSetupAccount",
+    tags=["profiles"],
+    summary="Save a household profile's xBloom login as the owner and try recipe sync",
+    dependencies=OVER_TAILNET,
+    responses=documented(*_SETUP_SAVE_ERRORS),
+)
+async def link_setup_account(
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: SetupAccount,
+    secret: PhoneSecret = None,
+) -> SetupProfile:
+    return SetupProfile.from_core(
+        await hub.link_setup_account(
+            secret,
+            profile_id,
+            body.email.get_secret_value(),
+            body.password.get_secret_value(),
+            source=source,
+        )
+    )
 
 
 def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:

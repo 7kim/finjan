@@ -31,14 +31,17 @@ import zxingcpp
 from jsonschema import Draft202012Validator
 from sqlalchemy import Engine
 
-from finjan.api.app import API_PREFIX, OPENAPI_PATH, create_app, openapi_document
+from finjan.api.app import API_PREFIX, OPENAPI_PATH, PHONE_COOKIE, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.activity import ActivitySource, Surface
 from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
+from finjan.core.secrets.setup import secrets_text, write_new_secrets_file
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
 from tests.fake_hub import (
+    FAKE_EMAIL,
+    FAKE_PASSWORD,
     FROM_PI,
     GONE_ID,
     OFFLINE_ID,
@@ -76,8 +79,11 @@ class RunningHub:
 @pytest.fixture(scope="module")
 def running_hub(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningHub]:
     """The API served by uvicorn on 127.0.0.1, on a hub with made-up recipes."""
-    engine: Engine = create_db_engine(tmp_path_factory.mktemp("contract") / "finjan.sqlite3")
-    seeded = seeded_hub(engine)
+    directory = tmp_path_factory.mktemp("contract")
+    engine: Engine = create_db_engine(directory / "finjan.sqlite3")
+    secret_file = directory / "config" / "secrets.toml"
+    write_new_secrets_file(secret_file, secrets_text(FAKE_EMAIL, FAKE_PASSWORD))
+    seeded = seeded_hub(engine, secrets_path=secret_file)
     app = create_app(seeded.hub, run_background=False)
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
@@ -3137,6 +3143,75 @@ def _guest_cases() -> list["Case"]:
 
 
 CASES += _guest_cases()
+
+SETUP = f"{API_PREFIX}/phone/setup"
+SETUP_NAME = SETUP + "/{profile_id}/name"
+SETUP_XBLOOM = SETUP + "/{profile_id}/xbloom"
+SETUP_LOGIN = {"email": FAKE_EMAIL, "password": FAKE_PASSWORD}
+
+
+def _setup_cases() -> list[Case]:
+    cases = [
+        Case("owner setup", "get", SETUP, 200, before=_keep_phone_secret, phone_cookie=True),
+        Case("signed out setup", "get", SETUP, 401, check=_error("phone_not_signed_in")),
+        Case("setup on home network", "get", SETUP, 403, headers=HOME_NETWORK),
+        Case(
+            "invalid setup cookie",
+            "get",
+            SETUP,
+            422,
+            headers={"Cookie": f"{PHONE_COOKIE}=" + "x" * 129},
+        ),
+    ]
+    cases.append(
+        Case(
+            "rename setup profile",
+            "put",
+            SETUP_NAME,
+            200,
+            params={"profile_id": "brother"},
+            phone_cookie=True,
+            json={"name": "Brother"},
+            source=FROM_IPHONE,
+        )
+    )
+    cases.append(
+        Case(
+            "save setup account",
+            "put",
+            SETUP_XBLOOM,
+            200,
+            params={"profile_id": "hakim"},
+            phone_cookie=True,
+            json=SETUP_LOGIN,
+            source=FROM_IPHONE,
+        )
+    )
+    for path, body in ((SETUP_NAME, {"name": "Brother"}), (SETUP_XBLOOM, SETUP_LOGIN)):
+        for status, params, cookie, headers in (
+            (401, {"profile_id": "brother"}, False, {}),
+            (403, {"profile_id": "brother"}, True, HOME_NETWORK),
+            (404, {"profile_id": "missing"}, True, {}),
+            (409, {"profile_id": "guest"}, True, {}),
+            (422, {"profile_id": "brother"}, True, {}),
+        ):
+            cases.append(
+                Case(
+                    f"setup {path} {status}",
+                    "put",
+                    path,
+                    status,
+                    params=params,
+                    phone_cookie=cookie,
+                    headers=headers,
+                    json={} if status == 422 else body,
+                    source=FROM_IPHONE,
+                )
+            )
+    return cases
+
+
+CASES += _setup_cases()
 
 
 def _schema(document: dict[str, Any], case: Case) -> dict[str, Any]:

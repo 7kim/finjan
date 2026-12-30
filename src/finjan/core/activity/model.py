@@ -70,6 +70,8 @@ class ActivityAction(StrEnum):
     BREW_REQUESTED = "brew_requested"
     BREW_REQUEST_CANCELLED = "brew_request_cancelled"
     RECIPES_SYNCED = "recipes_synced"
+    PROFILE_RENAMED = "profile_renamed"
+    XBLOOM_ACCOUNT_SET = "xbloom_account_set"
     USUAL_SET = "usual_set"
     USUAL_CLEARED = "usual_cleared"
     FAVOURITE_ADDED = "favourite_added"

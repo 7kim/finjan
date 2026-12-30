@@ -16,6 +16,7 @@ from datetime import datetime
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from finjan.core.secrets import redact
 from finjan.core.storage import MadeRecipeRow, SyncedRecipeRow
 from finjan.core.sync.convert import account_recipe_from
 from finjan.core.sync.local import recipe_from_json
@@ -100,7 +101,7 @@ def _save_outcomes(
                     row.xbloom_write_failed_at = None
                 row.xbloom_written_at = now
             elif row.saves == item.save:
-                row.xbloom_write_error = outcome.error
+                row.xbloom_write_error = redact(outcome.error or "")
                 row.xbloom_write_failed_at = now
 
 

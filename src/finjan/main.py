@@ -27,7 +27,12 @@ from finjan.core.hub import Hub, brew_queue
 from finjan.core.machine import DriverMachineStatus, MachineStatusSource, NoMachineDriver
 from finjan.core.profiles import BROTHER, ProfileSyncs, get_profile, rename_profile
 from finjan.core.profiles.store import PROFILE_NAME_LENGTH
-from finjan.core.secrets import EXIT_CONFIG, install_log_redaction, load_secrets_or_exit
+from finjan.core.secrets import (
+    EXIT_CONFIG,
+    default_secrets_path,
+    install_log_redaction,
+    load_secrets_or_exit,
+)
 from finjan.core.storage import create_db_engine, migrate
 from finjan.driver.interface import MachineDriver
 from finjan.driver.link import xbloom_link_factory
@@ -147,8 +152,11 @@ def brother_name(environ: dict[str, str] | None = None) -> str | None:
 
 def name_the_brother(engine: Engine, environ: dict[str, str] | None = None) -> None:
     """Give the brother's profile the name in ``FINJAN_BROTHER_NAME``, when it is set."""
+    profile = get_profile(engine, BROTHER)
+    if profile.owner_named:
+        return
     name = brother_name(environ)
-    if name is not None and get_profile(engine, BROTHER).name != name:
+    if name is not None and profile.name != name:
         rename_profile(engine, BROTHER, name)
 
 
@@ -176,7 +184,9 @@ def main() -> None:
         engine=engine,
         # Each profile with its own xBloom account syncs on its own (#41).
         # Each also writes the recipes its profile made in Finjan to that account (#44).
-        sync=ProfileSyncs(engine, secrets, account, writer=account),
+        sync=ProfileSyncs(
+            engine, secrets, account, writer=account, secrets_path=default_secrets_path()
+        ),
         machine=status_source(driver),
         # The brew action and the status read the same driver (decision 0016).
         queue=None if driver is None else brew_queue(engine, driver),
