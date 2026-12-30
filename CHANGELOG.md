@@ -7,6 +7,9 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Pi screensaver (#217): after 2 minutes with no touch the Pi shows a large clock, the next brew and the beans left. The first touch only wakes the screen.
+- Bluetooth by itself (#217): the first touch connects to the xBloom Studio, and the link goes 15 minutes after the last brew or touch. The Pi shows where the link stands, with **Disconnect** and **Connect**. `POST /api/v1/machine/connect`, `POST /api/v1/machine/disconnect` and `link` on `GET /api/v1/machine`. The hub lets the link go when it stops. Tested on the simulator only. Decision 0063.
+- `GET /api/v1/machine` gives `water_low` again: the queue's status left it out, so it was always `null` (#217).
 - `FINJAN_MACHINE=xbloom` runs the hub on the real xBloom Studio over Bluetooth, found by its name in `FINJAN_BLUETOOTH_NAME`; with no name the hub stops with exit code 78. docs/setup.md says how to find the name and make the first brews. Tested over a simulated link only, not on the real machine yet (#162).
 - Live brew screen on the Pi and the iPhone (FR-04, #36): while a brew runs, both show its pour, weight, time left and the recipe's **target** temperature, as the machine reports them, from the live stream. When the machine stops reporting, or the screen loses the hub, they say so and show no numbers.
 - **Stop the brew**: anyone at the Pi's own touchscreen can stop any running brew (`POST /api/v1/profiles/{profile_id}/brews/{brew_id}/stop`), and a signed-in iPhone stops only its own person's brew (`POST /api/v1/phone/brews/{brew_id}/stop`). The hub sends one stop and never retries it; a stopped brew keeps `stop_reason` `person`, and the log gets `brew_stopped` (#36).

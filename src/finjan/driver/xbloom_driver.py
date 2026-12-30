@@ -6,8 +6,9 @@ machine and lets it go afterwards, the way homebridge-xbloom does:
 
 - :meth:`XBloomDriver.session` opens the link for a block of work and lets it
   go when the last block ends (after ``release_after_s``, default at once).
-- :meth:`XBloomDriver.connect` holds the link open until :meth:`disconnect`,
-  for work that spans many calls, such as a brew.
+- :meth:`XBloomDriver.connect` holds the link open until :meth:`release`, for
+  work that spans many calls, such as a brew. The link then stays for
+  ``release_after_s`` more. :meth:`disconnect` lets it go at once.
 
 On every new link the driver reads the firmware version, logs it and warns when
 it isn't the tested one (NFR-07). When another device holds the link, connect
@@ -134,14 +135,26 @@ class XBloomDriver:
     # --- The interface ----------------------------------------------------
 
     async def connect(self) -> MachineStatus:
+        if not self._needs_link:
+            await self._recheck()
         await self._open()
         self._held = True
         return self.status()
 
-    async def disconnect(self) -> None:
-        """Let the link go, once no recipe waits for start and no brew runs on it."""
+    async def release(self) -> None:
+        """Stop holding the link: it goes ``release_after_s`` after the last use."""
         self._held = False
-        if not self._needs_link:
+        await self._release_if_idle()
+
+    async def disconnect(self) -> None:
+        """Let the link go now, unless a command or a brew is running on it.
+
+        A recipe that was loaded and never started doesn't keep it: whoever
+        asks for this wants the machine free.
+        """
+        self._held = False
+        if self._users == 0 and not self._brew.active:
+            self._drop_loaded()
             await self._close()
 
     def status(self) -> MachineStatus:
@@ -258,6 +271,30 @@ class XBloomDriver:
 
     # --- The link ---------------------------------------------------------
 
+    async def _recheck(self) -> None:
+        """Read the machine again over a link that stayed open with nothing using it.
+
+        Its water and screen may have changed since, and a link can look open
+        after the machine stopped answering. One that doesn't answer is let go,
+        so a fresh one opens before any command is sent.
+        """
+        self._cancel_release()
+        async with self._lock:
+            link = self._link
+            if link is None or not link.is_connected:
+                return
+            info = await self._read_info(link)
+            if self._link is not link:
+                return  # it dropped meanwhile, which is already reported
+            if info is not None:
+                self._set_status(_status_from(info))
+                return
+            log.warning("The xBloom Studio didn't answer on the open link; connecting again")
+            self._link = None
+            await self._close_quietly(link)
+            self._set_status(self._status.without_link(LinkState.DISCONNECTED))
+            self._events.emit(MachineEvent(EventKind.DISCONNECTED))
+
     async def _open(self) -> None:
         self._cancel_release()
         async with self._lock:
@@ -278,19 +315,8 @@ class XBloomDriver:
                 raise failure from err
             self._link = link
             info = await self._read_info(link)
-            firmware = _firmware_of(info)
-            water = info.get("water_enough") if info is not None else None
-            self._set_status(
-                MachineStatus(
-                    link=LinkState.CONNECTED,
-                    firmware_version=firmware,
-                    firmware_tested=check_firmware(firmware),
-                    machine_state=(
-                        MachineState.BUSY if info is not None and says_brewing(info) else None
-                    ),
-                    water_low=water == 0 if water in (0, 1) else None,
-                )
-            )
+            self._set_status(_status_from(info))
+            firmware = self._status.firmware_version
             self._heard()
             if self._watch_task is not None:
                 self._watch_task.cancel()
@@ -460,6 +486,19 @@ class XBloomDriver:
             self._events.emit(event)
         if was_brewing and not self._brew.active:
             await self._release_if_idle()
+
+
+def _status_from(info: Mapping[str, object] | None) -> MachineStatus:
+    """The status of an open link, from the machine's status reply."""
+    firmware = _firmware_of(info)
+    water = info.get("water_enough") if info is not None else None
+    return MachineStatus(
+        link=LinkState.CONNECTED,
+        firmware_version=firmware,
+        firmware_tested=check_firmware(firmware),
+        machine_state=MachineState.BUSY if info is not None and says_brewing(info) else None,
+        water_low=water == 0 if water in (0, 1) else None,
+    )
 
 
 def _firmware_of(info: Mapping[str, object] | None) -> str | None:

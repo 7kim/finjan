@@ -114,6 +114,7 @@ def test_the_screen_only_calls_api_v1() -> None:
     called = set(re.findall(r'call\(\s*[`"](/[a-z/?=0-9-]+)', script))
     assert called == {
         "/machine",
+        "/machine/",  # connect on a touch, or disconnect (decision 0063)
         "/queue",
         "/queue/",  # followed by the request id
         "/brews?limit=1",

@@ -6,6 +6,7 @@ and checks the firmware on every new link (NFR-07), and raises the same
 errors for a held link, a missing machine and a refused command.
 """
 
+import asyncio
 import dataclasses
 import logging
 from collections.abc import AsyncIterator
@@ -33,13 +34,18 @@ class SimulatedDriver:
     Args:
         studio: The simulated machine. A fresh one on standby, with the tested
             firmware, when not given.
+        release_after_s: How long an idle link stays open, as for the real driver.
     """
 
-    def __init__(self, studio: SimulatedStudio | None = None) -> None:
+    def __init__(
+        self, studio: SimulatedStudio | None = None, *, release_after_s: float = 0.0
+    ) -> None:
         self.studio = studio or SimulatedStudio()
         self._events = EventHub()
         self._held = False
         self._brew_needs_link = False
+        self._release_after_s = release_after_s
+        self._release_timer: asyncio.TimerHandle | None = None
         self._status = MachineStatus(link=LinkState.DISCONNECTED)
 
     # --- The interface ----------------------------------------------------
@@ -49,9 +55,13 @@ class SimulatedDriver:
         self._held = True
         return self.status()
 
-    async def disconnect(self) -> None:
+    async def release(self) -> None:
         self._held = False
         self._release_if_idle()
+
+    async def disconnect(self) -> None:
+        self._held = False
+        self._let_go()
 
     def status(self) -> MachineStatus:
         if not self._connected:
@@ -96,6 +106,7 @@ class SimulatedDriver:
         return self.studio.has_link(self)
 
     def _open(self) -> None:
+        self._cancel_release()
         if self._connected:
             return
         self._status = self._status.without_link(LinkState.CONNECTING)
@@ -120,6 +131,22 @@ class SimulatedDriver:
         self._events.emit(MachineEvent(EventKind.FIRMWARE, {"version": firmware, "tested": tested}))
 
     def _release_if_idle(self) -> None:
+        if self._held:
+            return
+        if self._release_after_s <= 0:
+            self._let_go()
+            return
+        self._cancel_release()
+        loop = asyncio.get_running_loop()
+        self._release_timer = loop.call_later(self._release_after_s, self._let_go)
+
+    def _cancel_release(self) -> None:
+        if self._release_timer is not None:
+            self._release_timer.cancel()
+            self._release_timer = None
+
+    def _let_go(self) -> None:
+        self._cancel_release()
         if self._held or self._brew_needs_link or not self._connected:
             return
         self.studio.close_link(self)

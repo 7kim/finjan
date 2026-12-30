@@ -522,3 +522,29 @@ main {
 #adjust-lines {
   columns: 3;
 }
+
+/* The Bluetooth link: where it stands, and one button to let it go or try again. */
+.link-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  padding: 8px 24px;
+  color: var(--muted);
+}
+
+.link-bar.is-bad {
+  color: var(--warn);
+}
+
+/* The screensaver covers everything, so a touch on it can't press what is under it. */
+.saver {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  text-align: center;
+  touch-action: none;
+}

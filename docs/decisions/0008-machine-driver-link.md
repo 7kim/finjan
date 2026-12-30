@@ -1,6 +1,6 @@
 # 0008: The driver opens the Bluetooth link only when needed and reads a held link from the connect error
 
-- Status: Accepted, to check on Hakim's machine
+- Status: Accepted, to check on Hakim's machine. The link is now kept for 15 minutes: see 0063
 - Date: 27 Dec 2026
 - Ticket: #9. Spec: NFR-05, NFR-07, NFR-24
 

@@ -156,6 +156,7 @@ def _machine(body: dict[str, Any]) -> None:
         "connected": True,
         "firmware": "V12.0D.500",
         "firmware_warning": None,
+        "link": None,
         "busy": False,
         "water_low": None,
         "water_left_when_low_ml": 270,
@@ -697,6 +698,22 @@ LIVE_STREAM = f"{API_PREFIX}/live-brew/stream"
 CASES = [
     Case("health", "get", f"{API_PREFIX}/health", 200, check=_health),
     Case("machine status", "get", f"{API_PREFIX}/machine", 200, check=_machine),
+    Case("open the machine's link", "post", f"{API_PREFIX}/machine/connect", 200),
+    Case("let the machine's link go", "post", f"{API_PREFIX}/machine/disconnect", 200),
+    Case(
+        "a phone can't open the machine's link",
+        "post",
+        f"{API_PREFIX}/machine/connect",
+        403,
+        headers=OVER_TAILNET,
+    ),
+    Case(
+        "a phone can't let the machine's link go",
+        "post",
+        f"{API_PREFIX}/machine/disconnect",
+        403,
+        headers=OVER_TAILNET,
+    ),
     Case("idle screen", "get", f"{API_PREFIX}/idle", 200, check=_idle),
     Case("backup status", "get", f"{API_PREFIX}/backup", 200, check=_no_backup_yet),
     Case(

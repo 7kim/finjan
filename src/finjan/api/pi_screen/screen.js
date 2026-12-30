@@ -25,9 +25,18 @@
 // short menu Hakim picked, with no names, history or settings. A guest brew
 // passes the same ready check and goes to the activity log as the guest's.
 // Hakim picks the menu from his own screen, under Guest menu.
+//
+// With no touch for SAVER_MS a screensaver covers the screen (decision 0063). The
+// first touch only takes it away, and opens the machine's Bluetooth link so the
+// next brew starts sooner. It never starts a brew.
 
 import {
   CLOCK_MS,
+  KEEP_LINK_MS,
+  LINK_TIMEOUT_MS,
+  SAVER_MS,
+  linkView,
+  saverShift,
   IDLE_MS,
   IDLE_READ_MS,
   POLL_MS,
@@ -138,6 +147,11 @@ const state = {
   pollTimer: null,
   pollVersion: 0,
   idle: null, // the hub's last answer for the idle screen: next brew and beans left
+  lastPress: Date.now(), // the last touch by a person, for the screensaver
+  woken: false, // whether a touch has asked for the link since the screen last slept
+  link: null, // where the machine's Bluetooth link stands, as the hub last said
+  linking: null, // "connect" or "disconnect" while the hub works on it
+  linkAsked: 0, // when the hub was last asked to open or keep the link
 };
 
 class Unreachable extends Error {}
@@ -462,6 +476,7 @@ function tickClock() {
   if ($("clock").textContent !== clock) $("clock").textContent = clock;
   $("clock").setAttribute("datetime", now.toISOString());
   $("today").textContent = formatToday(now, state.lang);
+  if (!$("saver").hidden) renderSaver();
 }
 
 /** The next brew and the beans left, as the hub last gave them. */
@@ -496,6 +511,93 @@ function checkIdle() {
   if (PERSON_VIEWS.has(state.view) && Date.now() - state.lastTouch >= IDLE_MS) {
     backToPeople();
   }
+}
+
+// --- The Bluetooth link and the screensaver (decision 0063) ----------------
+
+function renderLink() {
+  const shown = linkView(state.link, { connecting: state.linking === "connect", busy: state.busy }, state.lang);
+  $("link").hidden = shown === null;
+  if (shown === null) return;
+  $("link-text").textContent = shown.text;
+  $("link").classList.toggle("is-bad", shown.bad);
+  $("link-button").hidden = shown.button === null;
+  $("link-button").textContent = shown.button ?? "";
+  $("link-button").disabled = state.linking !== null;
+}
+
+/** Ask the hub to open the link (or keep it for longer), or to let it go. */
+async function askLink(action) {
+  if (state.linking) return;
+  const keeping = action === "connect" && state.link === "connected";
+  state.linkAsked = Date.now();
+  // Keeping an open link changes nothing on the screen, so it shows nothing.
+  if (!keeping) state.linking = action;
+  renderLink();
+  try {
+    const answer = await call(`/machine/${action}`, { method: "POST", timeoutMs: LINK_TIMEOUT_MS });
+    if (answer.ok && answer.data) state.link = answer.data.link;
+  } catch {
+    // The busy line already says when the hub can't be reached.
+  }
+  if (!keeping) state.linking = null;
+  renderLink();
+}
+
+/** Any touch: the first one opens the link, and later ones keep an open link for longer. */
+function touched(event) {
+  state.lastTouch = Date.now();
+  state.lastPress = Date.now();
+  // The saver wakes on its own tap, and the link's button says what it wants itself.
+  if (!$("saver").hidden || event?.target?.closest?.("#link")) return;
+  if (!state.woken) {
+    state.woken = true;
+    askLink("connect");
+  } else if (state.link === "connected" && Date.now() - state.linkAsked >= KEEP_LINK_MS) {
+    askLink("connect");
+  }
+}
+
+function renderSaver() {
+  const now = new Date();
+  $("saver-clock").textContent = formatClock(now);
+  $("saver-next").textContent = nextBrewLine(state.idle, now, state.lang);
+  const beans = beansLine(state.idle, state.lang);
+  $("saver-beans").hidden = beans === null;
+  $("saver-beans").textContent = beans ? t(state.lang, "saver.beans", { left: beans.text }) : "";
+  const { x, y } = saverShift(now);
+  $("saver-face").style.transform = `translate(${x}px, ${y}px)`;
+}
+
+/** Whether the screen waits on a person, or on a brew, so the screensaver stays away. */
+function waitsOnSomeone() {
+  if (state.busy || state.view === "turn") return true;
+  if (state.view !== "progress") return false;
+  // A result that is over, with nothing left to answer, may go.
+  return $("done").hidden || !$("retry").hidden || !$("brew-anyway").hidden;
+}
+
+function checkSaver() {
+  if (state.busy) {
+    // A brew from any surface shows, and the wait starts again once it ends.
+    $("saver").hidden = true;
+    state.lastPress = Date.now();
+    return;
+  }
+  if (!$("saver").hidden || waitsOnSomeone()) return;
+  if (Date.now() - state.lastPress < SAVER_MS) return;
+  if (state.view !== "who") backToPeople();
+  state.woken = false;
+  renderSaver();
+  $("saver").hidden = false;
+}
+
+function wake() {
+  if ($("saver").hidden) return;
+  $("saver").hidden = true;
+  state.lastPress = Date.now();
+  state.woken = true;
+  askLink("connect");
 }
 
 // --- Home: the person's usual, their recipes and the busy state -----------
@@ -583,6 +685,8 @@ async function refreshStatus() {
     ]);
     const busy = busyView(machine.data, queue.data, state.lang);
     state.busy = busy.busy;
+    state.link = machine.data?.link ?? null;
+    renderLink();
     $("busy").textContent = busy.text;
     $("busy").classList.toggle("is-busy", busy.busy);
     $("confirm-busy").hidden = !busy.busy;
@@ -1115,6 +1219,7 @@ function showLanguage(lang) {
   $("busy").textContent = t(state.lang, "machine.checking");
   greet();
   renderIdle();
+  renderLink();
   renderSorts();
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
@@ -1202,8 +1307,13 @@ function start() {
   // Nothing on this screen needs a right click or a long press.
   document.addEventListener("contextmenu", (event) => event.preventDefault());
   // Any touch keeps a person's own screens up; IDLE_MS with none goes back to the names.
-  document.addEventListener("pointerdown", () => {
-    state.lastTouch = Date.now();
+  document.addEventListener("pointerdown", touched);
+  // The tap that wakes the screen ends on the saver, so it presses nothing under it. A
+  // swipe or a long press sends no click, so it wakes a moment after the finger lifts.
+  $("saver").addEventListener("click", wake);
+  $("saver").addEventListener("pointerup", () => setTimeout(wake, 400));
+  $("link-button").addEventListener("click", () => {
+    askLink(state.link === "connected" ? "disconnect" : "connect");
   });
 
   showLanguage(state.lang);
@@ -1218,6 +1328,7 @@ function start() {
     if (!$("who").hidden) loadIdle();
   }, IDLE_READ_MS);
   setInterval(checkIdle, 5000);
+  setInterval(checkSaver, 2000);
   setInterval(() => {
     if (!$("home").hidden) loadRecipes();
     if (!$("who").hidden) loadPeople();
