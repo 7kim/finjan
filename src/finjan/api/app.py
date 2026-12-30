@@ -40,6 +40,7 @@ from finjan.api.models import (
     BeanBag,
     BeanBagChoice,
     BeanBagDraft,
+    BeanBagResting,
     BeanStockState,
     Brew,
     BrewHistory,
@@ -766,7 +767,9 @@ _BEAN_WRITE_ERRORS = (
     description="Beans are shared between the profiles. Each brew the machine starts takes "
     "its recipe's dose from the bag in use (an xPod or tea recipe takes none), so its "
     "`grams_left` goes down with each cup. A bag with fewer grams left than `low_below_g` "
-    "is `low`. Reading it changes nothing and isn't logged.",
+    "is `low`. Bags come oldest roast first, each with where it stands in its resting "
+    "range, and `offered_bag_id` is the one to use next. "
+    "Reading it changes nothing and isn't logged.",
     responses=documented(),
 )
 def get_bean_stock(hub: HubDep) -> BeanStockState:
@@ -778,7 +781,8 @@ def get_bean_stock(hub: HubDep) -> BeanStockState:
     operation_id="addBeanBag",
     tags=["beans"],
     summary="Add a bag of beans by typing it in",
-    description="Name and weight are needed; origin, roast date and price may be left out. "
+    description="Name and weight are needed; origin, roast date, price and resting range may be "
+    "left out. "
     "The first bag becomes the bag in use. A field that can't be right is refused with "
     "`bean_bag_invalid`, and `fields` names each one; nothing is saved then. Needs no "
     "internet.",
@@ -798,6 +802,28 @@ def add_bean_bag(hub: HubDep, source: SourceDep, body: BeanBagDraft) -> BeanBag:
 )
 def get_bean_bag(hub: HubDep, bag_id: BeanBagId) -> BeanBag:
     return BeanBag.from_core(hub.bean_bag(bag_id))
+
+
+@router.put(
+    "/beans/bags/{bag_id}/resting",
+    operation_id="setBeanBagResting",
+    tags=["beans"],
+    summary="Set or clear a bag's resting range",
+    description="From and to, in days after roast, or both `null` for none. It only changes the "
+    "bag's `status`, which is advice: a resting bag can still be used. An end that can't be "
+    "right is `bean_bag_invalid`, named in `fields`.",
+    responses=documented(
+        *_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_NOT_FOUND, ErrorCode.BEAN_BAG_INVALID
+    ),
+)
+def set_bean_bag_resting(
+    hub: HubDep, source: SourceDep, bag_id: BeanBagId, body: BeanBagResting
+) -> BeanBag:
+    return BeanBag.from_core(
+        hub.set_bag_resting(
+            bag_id, body.rest_from_days, body.rest_to_days, body.profile_id, source=source
+        )
+    )
 
 
 @router.put(

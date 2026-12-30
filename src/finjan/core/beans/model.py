@@ -2,7 +2,8 @@
 
 import math
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from enum import StrEnum
 
 from finjan.core.errors import CoreError, ErrorCode, FieldProblem
 from finjan.core.recipes import DripperType
@@ -19,6 +20,9 @@ MAX_TEXT = 200
 ROAST_DAYS_AHEAD = 1
 """How many days after the hub's own (UTC) date a roast date may be. The hub keeps
 UTC and the household is ahead of it, so today's date there can be tomorrow's here."""
+
+MAX_REST_DAYS = 365
+"""The most days after roast a resting range may name."""
 
 TAKES_BEANS = frozenset({DripperType.OMNI, DripperType.OTHER})
 """Drippers whose brews take their dose from the bag in use. An xPod brings its own
@@ -49,6 +53,17 @@ class BeanBagInvalidError(CoreError, ValueError):
         )
 
 
+class RestStatus(StrEnum):
+    """Where a bag stands in its resting range today (#52). Advice only: any bag can be used."""
+
+    RESTING = "resting"
+    READY = "ready"
+    PAST = "past"
+    """Past its range. It has finished resting, so it is still offered: the oldest goes first."""
+    UNKNOWN = "unknown"
+    """No roast date, or no resting range."""
+
+
 @dataclass(frozen=True)
 class BagDraft:
     """A bag of beans as a person typed it in, before Finjan checks it."""
@@ -60,6 +75,10 @@ class BagDraft:
     roast_date: date | None = None
     price: float | None = None
     """What it cost, in the household's own currency."""
+    rest_from_days: int | None = None
+    """Days after roast when the beans are ready, or None with no resting range (#52)."""
+    rest_to_days: int | None = None
+    """Days after roast when their range ends. Both ends are given, or neither."""
 
 
 @dataclass(frozen=True)
@@ -84,6 +103,34 @@ class BeanBag:
     """True when the bag has fewer grams left than the stock's low level."""
     brews: int
     """How many brews took their dose from it."""
+    rest_from_days: int | None
+    rest_to_days: int | None
+    today: date
+    """The household's day the status is for: the Pi's own local date."""
+
+    @property
+    def ready_from(self) -> date | None:
+        """The first day in its range, or None with no roast date or no range."""
+        return self._after_roast(self.rest_from_days)
+
+    @property
+    def ready_until(self) -> date | None:
+        """The last day in its range, or None with no roast date or no range."""
+        return self._after_roast(self.rest_to_days)
+
+    @property
+    def status(self) -> RestStatus:
+        """Resting, ready, past its range or unknown, today."""
+        if self.ready_from is None or self.ready_until is None:
+            return RestStatus.UNKNOWN
+        if self.today < self.ready_from:
+            return RestStatus.RESTING
+        return RestStatus.READY if self.today <= self.ready_until else RestStatus.PAST
+
+    def _after_roast(self, days: int | None) -> date | None:
+        if self.roast_date is None or days is None:
+            return None
+        return self.roast_date + timedelta(days=days)
 
 
 @dataclass(frozen=True)
@@ -91,7 +138,7 @@ class BeanStock:
     """The shared stock: every bag, the one in use and the low level."""
 
     bags: tuple[BeanBag, ...]
-    """Every bag, in the order they were added."""
+    """Every bag, oldest roast date first, then the ones with no roast date (#52)."""
     low_below_g: float
     """A bag with fewer grams left than this is low."""
 
@@ -99,6 +146,12 @@ class BeanStock:
     def in_use(self) -> BeanBag | None:
         """The bag brews take from. None before the first bag is added."""
         return next((bag for bag in self.bags if bag.in_use), None)
+
+    @property
+    def offered(self) -> BeanBag | None:
+        """The bag to use next: the oldest open one that has finished resting (#52)."""
+        rested = (RestStatus.READY, RestStatus.PAST)
+        return next((b for b in self.bags if b.grams_left > 0 and b.status in rested), None)
 
     @property
     def grams_left(self) -> float | None:
@@ -122,6 +175,25 @@ def check_low_level(grams: float) -> float:
     if not _finite(grams) or grams < 0 or grams > MAX_BAG_G:
         raise BeanBagInvalidError((FieldProblem("grams", f"must be from 0 to {MAX_BAG_G:g} g"),))
     return float(grams)
+
+
+def _rest_problems(from_days: int | None, to_days: int | None) -> list[FieldProblem]:
+    if from_days is None and to_days is None:
+        return []
+    problems = [
+        FieldProblem(field, f"must be from 0 to {MAX_REST_DAYS} days")
+        for field, days in (("rest_from_days", from_days), ("rest_to_days", to_days))
+        if days is None or not 0 <= days <= MAX_REST_DAYS
+    ]
+    if not problems and from_days is not None and to_days is not None and to_days < from_days:
+        problems.append(FieldProblem("rest_to_days", "can't be before the first day"))
+    return problems
+
+
+def check_rest(from_days: int | None, to_days: int | None) -> None:
+    """Pass a resting range, or none. Raises :class:`BeanBagInvalidError` naming each bad end."""
+    if problems := _rest_problems(from_days, to_days):
+        raise BeanBagInvalidError(tuple(problems))
 
 
 def check_draft(draft: BagDraft, today: date) -> BagDraft:
@@ -148,6 +220,7 @@ def check_draft(draft: BagDraft, today: date) -> BagDraft:
         not _finite(draft.price) or draft.price < 0 or draft.price > MAX_PRICE
     ):
         problems.append(FieldProblem("price", f"must be from 0 to {MAX_PRICE:g}"))
+    problems += _rest_problems(draft.rest_from_days, draft.rest_to_days)
     if problems:
         raise BeanBagInvalidError(tuple(problems))
     return BagDraft(
@@ -156,4 +229,6 @@ def check_draft(draft: BagDraft, today: date) -> BagDraft:
         origin=origin,
         roast_date=draft.roast_date,
         price=None if draft.price is None else float(draft.price),
+        rest_from_days=draft.rest_from_days,
+        rest_to_days=draft.rest_to_days,
     )

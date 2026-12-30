@@ -5,11 +5,23 @@
 // it is below the low level. A tap of "Use this bag" makes another bag the one
 // each brew takes its dose from. "Add a bag" opens a form; the hub checks each
 // field and names any that can't be right, and the form shows that there.
+// Bags list oldest roast first, or by where they stand in their resting range,
+// and the panel offers the oldest that has finished resting (#52).
 // Adding a bag needs no internet: the hub keeps the bags on the Pi.
 
-import { BAG_FIELDS, bagDraftFromForm, bagLine, bagSaveProblem, newBagForm, stockLine } from "./beans_logic.js";
+import {
+  BAG_FIELDS,
+  REST_FIELDS,
+  bagDraftFromForm,
+  bagSaveProblem,
+  newBagForm,
+  offeredBag,
+  restFromForm,
+  shownBags,
+  stockLine,
+} from "./beans_logic.js";
 import { localProblems, parseNumber } from "./editor_logic.js";
-import { formatGrams, t } from "../i18n/strings.js";
+import { bagLine, bagStatus, formatGrams, t } from "../i18n/strings.js";
 
 function element(tag, props = {}) {
   const made = document.createElement(tag);
@@ -31,6 +43,7 @@ export function showBeans({ call, $, profileId, lang, show, home }) {
   let lowNote = null; // a function of the language, for the line under the level
   let lowProblem = null; // the same, for the level's field
   let adding = null; // the form's values while it is open
+  let resting = null; // the bag whose resting days are open, with what was typed
   let problemsFor = () => new Map();
   let message = null;
   let saving = false;
@@ -48,11 +61,25 @@ export function showBeans({ call, $, profileId, lang, show, home }) {
     const line = stockLine(stock, lang());
     $("beans-line").textContent = line.text;
     $("beans-line").className = line.low ? "note warning" : "note";
-    const items = stock.bags.map((bag) => {
+    const offered = offeredBag(stock);
+    $("beans-offer").textContent = offered ? t(lang(), "beans.offer", { name: offered.name }) : "";
+    $("beans-offer").hidden = offered === null;
+    $("beans-offer-use").hidden = offered === null;
+    $("bags-tools").hidden = stock.bags.length < 2;
+    const shown = shownBags(stock.bags, $("bags-sort").value, $("bags-filter").value);
+    $("bags-none").hidden = shown.length > 0 || stock.bags.length === 0;
+    const items = shown.map((bag) => {
       const item = element("li", { className: "bag" });
       const name = element("span", { className: "name", dir: "auto", textContent: bag.name });
       const detail = element("span", { className: "detail", textContent: bagLine(bag, lang()) });
-      item.append(name, detail);
+      const status = element("span", { className: "detail", textContent: bagStatus(bag, lang()) });
+      const rest = element("button", {
+        type: "button",
+        className: "button secondary",
+        textContent: t(lang(), "beans.rest_edit"),
+      });
+      rest.addEventListener("click", () => openRest(bag));
+      item.append(name, detail, status, rest);
       if (bag.in_use) {
         item.append(element("span", { className: "badge", textContent: t(lang(), "beans.in_use_badge") }));
       } else {
@@ -177,6 +204,71 @@ export function showBeans({ call, $, profileId, lang, show, home }) {
     renderForm();
   }
 
+  // --- A bag's resting days (#52) -----------------------------------------------
+
+  function readRest() {
+    for (const field of REST_FIELDS) resting.form[field] = $(`rest-field-${field}`).value;
+  }
+
+  function renderRest() {
+    $("rest-title").textContent = t(lang(), "beans.rest_title", { name: resting.bag.name });
+    const problems = problemsFor(lang());
+    for (const field of REST_FIELDS) {
+      const words = problems.get(field) ?? "";
+      $(`rest-field-${field}`).value = resting.form[field];
+      $(`rest-error-${field}`).textContent = words;
+      $(`rest-error-${field}`).hidden = !words;
+    }
+    $("rest-message").textContent = message ? message(lang()) : "";
+    $("rest-message").hidden = message === null;
+    $("rest-save").disabled = saving;
+  }
+
+  function openRest(bag) {
+    const form = Object.fromEntries(REST_FIELDS.map((field) => [field, String(bag[field] ?? "")]));
+    resting = { bag, form };
+    problemsFor = () => new Map();
+    message = null;
+    renderRest();
+    show("bag-rest");
+  }
+
+  async function saveRest() {
+    if (saving) return;
+    readRest();
+    const { range, problems } = restFromForm(resting.form);
+    if (problems.length > 0) {
+      problemsFor = (now) => localProblems(problems, now);
+      message = (now) => t(now, "editor.fix_fields");
+      return renderRest();
+    }
+    saving = true;
+    message = null;
+    problemsFor = () => new Map();
+    renderRest();
+    const answer = await ask(`/beans/bags/${resting.bag.id}/resting`, {
+      method: "PUT",
+      body: { ...range, profile_id: profileId },
+    });
+    saving = false;
+    if (answer?.ok) {
+      $("rest-save").disabled = false;
+      resting = null;
+      return home();
+    }
+    problemsFor = (now) => bagSaveProblem(answer, now).fields;
+    message = (now) => bagSaveProblem(answer, now).message;
+    renderRest();
+  }
+
+  $("bags-sort").onchange = renderPanel;
+  $("bags-filter").onchange = renderPanel;
+  $("beans-offer-use").onclick = () => useBag(stock.offered_bag_id);
+  $("rest-save").onclick = saveRest;
+  $("rest-cancel").onclick = () => {
+    resting = null;
+    home();
+  };
   $("add-bag").onclick = openForm;
   $("low-save").onclick = saveLevel;
   $("bag-save").onclick = save;
@@ -189,6 +281,9 @@ export function showBeans({ call, $, profileId, lang, show, home }) {
     if (adding) {
       readForm();
       renderForm();
+    } else if (resting) {
+      readRest();
+      renderRest();
     } else renderPanel();
   }
 

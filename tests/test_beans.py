@@ -7,6 +7,7 @@ the same bag in use. Every value is fake, and nothing reaches a machine.
 """
 
 import asyncio
+import time
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -14,7 +15,8 @@ from datetime import UTC, date, datetime
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Engine, inspect, update
+from sqlalchemy.orm import Session
 
 from finjan.api.app import API_PREFIX, create_app
 from finjan.core.activity import ActivityAction, ActivitySource, Surface
@@ -24,8 +26,11 @@ from finjan.core.beans import (
     BeanBagInvalidError,
     BeanBagNotFoundError,
     BeanStockSource,
+    RestStatus,
     add_bag,
     bean_stock,
+    get_bag,
+    set_rest,
     take_dose,
 )
 from finjan.core.brewing import BrewStatus
@@ -34,7 +39,7 @@ from finjan.core.errors import BrewNotStartedError, ErrorCode, ProfileNotFoundEr
 from finjan.core.hub import Hub
 from finjan.core.idle import BeansLeft
 from finjan.core.recipes import DripperType, Pour, PourPattern, Recipe
-from finjan.core.storage import migrate
+from finjan.core.storage import BeanBagRow, migrate
 from finjan.core.storage.database import alembic_config
 from tests.fake_hub import PI, READY, SeededHub, seeded_hub
 from tests.test_brew import USUAL
@@ -279,6 +284,129 @@ def test_counting_beans_never_stops_a_brew(
     assert seeded.hub.bean_stock().grams_left == 250.0
 
 
+# --- Resting and the oldest first (#52) -------------------------------------------------------
+
+
+def _roasted(name: str, day: int | None, rest: tuple[int, int] | None = (7, 30)) -> BagDraft:
+    return BagDraft(
+        name=name,
+        weight_g=250.0,
+        roast_date=None if day is None else date(2026, 12, day),
+        rest_from_days=rest[0] if rest else None,
+        rest_to_days=rest[1] if rest else None,
+    )
+
+
+def test_bags_list_oldest_roast_first_and_offer_the_oldest_that_has_rested(engine: Engine) -> None:
+    def now() -> datetime:
+        return NOW
+
+    migrate(engine)
+    for draft in (
+        _roasted("No date", None),
+        _roasted("Resting", 26),
+        _roasted("Ready", 18),
+        _roasted("No range", 10, None),
+        _roasted("Past", 1, (3, 10)),
+    ):
+        add_bag(engine, draft, "hakim", clock=now)
+    stock = bean_stock(engine, clock=now)
+    assert [(bag.name, bag.status) for bag in stock.bags] == [
+        ("Past", RestStatus.PAST),
+        ("No range", RestStatus.UNKNOWN),
+        ("Ready", RestStatus.READY),
+        ("Resting", RestStatus.RESTING),
+        ("No date", RestStatus.UNKNOWN),
+    ]
+    assert stock.offered is not None
+    assert stock.offered.name == "Past"  # it has finished resting, and it is the oldest
+    assert stock.in_use is not None
+    assert stock.in_use.name == "No date"  # offering changes nothing
+
+    # An empty bag isn't offered: the next oldest is.
+    with Session(engine) as session, session.begin():
+        session.execute(update(BeanBagRow).where(BeanBagRow.name == "Past").values(grams_left=0))
+    after = bean_stock(engine, clock=now).offered
+    assert after is not None
+    assert after.name == "Ready"
+
+
+@pytest.fixture
+def dubai_time(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("TZ", "Asia/Dubai")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.mark.usefixtures("dubai_time")
+@pytest.mark.parametrize(
+    ("at", "status"),
+    [
+        # Roasted on 20 Dec and rested 7 to 8 days: ready 27 and 28 Dec. Dubai is UTC+4.
+        (datetime(2026, 12, 26, 19, 59, tzinfo=UTC), RestStatus.RESTING),
+        (datetime(2026, 12, 26, 20, 0, tzinfo=UTC), RestStatus.READY),
+        (datetime(2026, 12, 28, 19, 59, tzinfo=UTC), RestStatus.READY),
+        (datetime(2026, 12, 28, 20, 0, tzinfo=UTC), RestStatus.PAST),
+    ],
+)
+def test_the_status_changes_at_midnight_in_the_household(
+    engine: Engine, at: datetime, status: RestStatus
+) -> None:
+    migrate(engine)
+    bag = add_bag(engine, _roasted("Guji", 20, (7, 8)), "hakim", clock=lambda: NOW)
+    assert get_bag(engine, bag.id, clock=lambda: at).status is status
+
+
+def test_a_resting_range_can_be_set_changed_and_cleared_alone(engine: Engine) -> None:
+    migrate(engine)
+    added = add_bag(engine, GUJI, "hakim", clock=lambda: NOW)
+    bag = get_bag(engine, added.id, clock=lambda: NOW)
+    assert bag.status is RestStatus.UNKNOWN
+    rested = set_rest(engine, bag.id, 14, 30, "brother", clock=lambda: NOW)
+    assert (rested.status, rested.ready_from) == (RestStatus.RESTING, date(2027, 1, 3))
+    assert replace(rested, rest_from_days=None, rest_to_days=None) == bag  # nothing else moved
+    assert set_rest(engine, bag.id, None, None, "hakim", clock=lambda: NOW) == bag
+
+
+@pytest.mark.parametrize(
+    ("ends", "fields"),
+    [
+        ((7, None), ["rest_to_days"]),
+        ((None, 30), ["rest_from_days"]),
+        ((-1, 366), ["rest_from_days", "rest_to_days"]),
+        ((10, 9), ["rest_to_days"]),
+    ],
+)
+def test_a_range_that_cant_be_right_is_refused(
+    engine: Engine, ends: tuple[int | None, int | None], fields: list[str]
+) -> None:
+    migrate(engine)
+    added = add_bag(engine, GUJI, "hakim", clock=lambda: NOW)
+    bag = get_bag(engine, added.id, clock=lambda: NOW)
+    with pytest.raises(BeanBagInvalidError) as refused:
+        set_rest(engine, bag.id, *ends, "hakim", clock=lambda: NOW)
+    assert [problem.field for problem in refused.value.problems] == fields
+    bad = replace(GUJI, rest_from_days=ends[0], rest_to_days=ends[1])
+    with pytest.raises(BeanBagInvalidError):
+        add_bag(engine, bad, "hakim", clock=lambda: NOW)
+    assert get_bag(engine, bag.id, clock=lambda: NOW) == bag
+
+
+def test_a_resting_bag_can_still_be_chosen_and_brewed(seeded: SeededHub) -> None:
+    hub = seeded.hub
+    today = datetime.now(UTC).date()
+    hub.add_bean_bag(GUJI, source=IPHONE)
+    fresh = hub.add_bean_bag(
+        replace(GUJI, roast_date=today, rest_from_days=10, rest_to_days=30), source=IPHONE
+    )
+    assert fresh.status is RestStatus.RESTING
+    hub.use_bean_bag(fresh.id, source=PI)
+    _brew(seeded, ("cup-1", "hakim"))
+    assert hub.bean_bag(fresh.id).grams_left == 250.0 - DOSE
+
+
 # --- The activity log ------------------------------------------------------------------------
 
 
@@ -287,6 +415,7 @@ def test_each_bean_change_writes_one_log_entry(hub: Hub) -> None:
     with pytest.raises(BeanBagInvalidError):
         hub.add_bean_bag(replace(GUJI, weight_g=0), source=IPHONE)
     hub.use_bean_bag(bag.id, "brother", source=IPHONE)
+    hub.set_bag_resting(bag.id, 7, 30, "brother", source=IPHONE)
     hub.set_low_beans_level(80, source=PI)
     hakim = hub.activity(profile="hakim", limit=3)
     assert [(e.action, e.outcome) for e in hakim] == [
@@ -296,7 +425,11 @@ def test_each_bean_change_writes_one_log_entry(hub: Hub) -> None:
     ]
     assert hakim[2].detail == f"#{bag.id} Ethiopia Guji, 250 g"
     assert hakim[0].detail == "80 g"
-    brother = hub.activity(profile="brother", limit=1)[0]
+    resting, brother = hub.activity(profile="brother", limit=2)
+    assert (resting.action, resting.detail) == (
+        ActivityAction.BEAN_BAG_RESTING_SET,
+        f"#{bag.id} 7 to 30 days",
+    )
     assert (brother.action, brother.detail) == (
         ActivityAction.BEAN_BAG_CHOSEN,
         f"#{bag.id} Ethiopia Guji",

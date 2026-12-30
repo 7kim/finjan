@@ -25,7 +25,7 @@ from finjan.core.backup import (
     RestoreTrigger,
     TableCount,
 )
-from finjan.core.beans import BagDraft
+from finjan.core.beans import BagDraft, RestStatus
 from finjan.core.beans import BeanBag as CoreBeanBag
 from finjan.core.beans import BeanStock as CoreBeanStock
 from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
@@ -817,6 +817,18 @@ class BeanBag(ApiModel):
     in_use: bool = Field(description="True for the bag every brew takes its dose from.")
     low: bool = Field(description="True when it has fewer grams left than the low level.")
     brews: int = Field(description="How many brews took their dose from it.", ge=0)
+    rest_from_days: int | None = Field(
+        description="Days after roast when it is ready; `null` with no resting range."
+    )
+    rest_to_days: int | None = Field(
+        description="Days after roast when its range ends; `null` with no resting range."
+    )
+    status: RestStatus = Field(
+        description="Where it stands today, by the Pi's local date: `resting`, `ready`, `past` "
+        "its range, or `unknown` with no roast date or no range. Advice only: any bag can be used."
+    )
+    ready_from: date | None = Field(description="The first day in its range; `null` if unknown.")
+    ready_until: date | None = Field(description="The last day in its range; `null` if unknown.")
 
     @classmethod
     def from_core(cls, bag: CoreBeanBag) -> Self:
@@ -833,15 +845,26 @@ class BeanBag(ApiModel):
             in_use=bag.in_use,
             low=bag.low,
             brews=bag.brews,
+            rest_from_days=bag.rest_from_days,
+            rest_to_days=bag.rest_to_days,
+            status=bag.status,
+            ready_from=bag.ready_from,
+            ready_until=bag.ready_until,
         )
 
 
 class BeanStockState(ApiModel):
     """The shared bean stock: every bag, the one in use and the low level."""
 
-    bags: list[BeanBag] = Field(description="Every bag, in the order they were added.")
+    bags: list[BeanBag] = Field(
+        description="Every bag, oldest roast date first, then the ones with no roast date."
+    )
     in_use_bag_id: int | None = Field(
         description="The bag every brew takes its dose from; `null` before the first bag."
+    )
+    offered_bag_id: int | None = Field(
+        description="The bag to use next: the oldest one with beans left that has finished "
+        "resting; `null` when none has."
     )
     grams_left: float | None = Field(
         description="Grams left in the bag in use; `null` with no bag.", ge=0
@@ -855,6 +878,7 @@ class BeanStockState(ApiModel):
         return cls(
             bags=[BeanBag.from_core(bag) for bag in stock.bags],
             in_use_bag_id=None if in_use is None else in_use.id,
+            offered_bag_id=None if stock.offered is None else stock.offered.id,
             grams_left=None if stock.grams_left is None else max(0.0, stock.grams_left),
             low=stock.low,
             low_below_g=stock.low_below_g,
@@ -865,6 +889,12 @@ _WHO = (
     "The profile doing it, for the activity log, such as `hakim` (the default). Beans are "
     "shared, so the bag is everyone's whoever adds it."
 )
+
+
+_REST_FROM = (
+    "Days after roast when the beans are ready, 0 to 365. Give both ends of the range, or neither."
+)
+_REST_TO = "Days after roast when their range ends, from `rest_from_days` to 365."
 
 
 class BeanBagDraft(ApiModel):
@@ -878,6 +908,8 @@ class BeanBagDraft(ApiModel):
     price: float | None = Field(
         default=None, description="What the bag cost, in the household's own currency."
     )
+    rest_from_days: int | None = Field(default=None, description=_REST_FROM)
+    rest_to_days: int | None = Field(default=None, description=_REST_TO)
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
     def to_core(self) -> BagDraft:
@@ -887,6 +919,8 @@ class BeanBagDraft(ApiModel):
             origin=self.origin,
             roast_date=self.roast_date,
             price=self.price,
+            rest_from_days=self.rest_from_days,
+            rest_to_days=self.rest_to_days,
         )
 
 
@@ -894,6 +928,14 @@ class BeanBagChoice(ApiModel):
     """The bag every brew should take its dose from."""
 
     bag_id: int = Field(ge=1, description="The bag's id in Finjan.")
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class BeanBagResting(ApiModel):
+    """A bag's resting range, in days after roast. Both `null` clears it."""
+
+    rest_from_days: int | None = Field(description=_REST_FROM)
+    rest_to_days: int | None = Field(description=_REST_TO)
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
 

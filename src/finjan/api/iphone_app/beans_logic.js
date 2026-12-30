@@ -6,18 +6,33 @@
 // below the low level. The hub checks every field; the phone only reads what
 // was typed. Every word comes from ../i18n/strings.js, in English or Arabic.
 
-import { formatDay, formatGrams, t } from "../i18n/strings.js";
+import { formatGrams, t } from "../i18n/strings.js";
 import { parseNumber } from "./editor_logic.js";
 
 /** The fields of the add-a-bag form, in the order they show. */
-export const BAG_FIELDS = ["name", "origin", "roast_date", "weight_g", "price"];
+export const BAG_FIELDS = ["name", "origin", "roast_date", "weight_g", "price", "rest_from_days", "rest_to_days"];
+
+/** The fields of a bag's resting range, in days after roast (#52). */
+export const REST_FIELDS = ["rest_from_days", "rest_to_days"];
 
 /** A new bag's form: empty, with a 250 g bag, the usual size. */
 export function newBagForm() {
-  return { name: "", origin: "", roast_date: "", weight_g: "250", price: "" };
+  return { name: "", origin: "", roast_date: "", weight_g: "250", price: "", rest_from_days: "", rest_to_days: "" };
 }
 
 const text = (value) => (value === null || value === undefined ? "" : String(value));
+
+/** A resting range as typed: two numbers, or two nulls for none. The hub checks the days. */
+export function restFromForm(form) {
+  const problems = [];
+  const range = {};
+  for (const field of REST_FIELDS) {
+    const typed = text(form[field]).trim();
+    range[field] = typed ? parseNumber(typed) : null;
+    if (typed && range[field] === null) problems.push({ field, key: "editor.not_number" });
+  }
+  return { range, problems };
+}
 
 /**
  * The bag to send to the hub (``BeanBagDraft``), and the fields the phone can
@@ -40,6 +55,8 @@ export function bagDraftFromForm(form, profileId) {
     price = parseNumber(form.price);
     if (price === null) problems.push({ field: "price", key: "editor.not_number" });
   }
+  const rest = restFromForm(form);
+  problems.push(...rest.problems);
   const roast = text(form.roast_date).trim();
   const draft = {
     name,
@@ -47,6 +64,7 @@ export function bagDraftFromForm(form, profileId) {
     origin: text(form.origin).trim() || null,
     roast_date: roast || null,
     price,
+    ...rest.range,
     profile_id: profileId,
   };
   return { draft, problems };
@@ -82,13 +100,21 @@ export function stockLine(stock, lang = "en") {
   };
 }
 
-/** The line under a bag's name: what it has left of its weight, and its roast date. */
-export function bagLine(bag, lang = "en") {
-  const left = t(lang, "beans.bag_line", {
-    left: formatGrams(bag.grams_left, lang),
-    weight: formatGrams(bag.weight_g, lang),
-  });
-  if (!bag.roast_date) return left;
-  const roasted = t(lang, "beans.roasted", { date: formatDay(`${bag.roast_date}T12:00:00Z`, lang) });
-  return `${left} · ${roasted}`;
+/** The bag to use next, when the hub offers one that isn't already in use (#52). */
+export function offeredBag(stock) {
+  if (!stock || stock.offered_bag_id === stock.in_use_bag_id) return null;
+  return stock.bags.find((bag) => bag.id === stock.offered_bag_id) ?? null;
+}
+
+const STATUS_ORDER = ["ready", "past", "resting", "unknown"];
+
+/**
+ * The bags to list: the hub's order (oldest roast first), or by status with that
+ * order inside each, and only one status when ``filter`` names it. The stock
+ * itself doesn't change.
+ */
+export function shownBags(bags, sort, filter) {
+  const kept = STATUS_ORDER.includes(filter) ? bags.filter((bag) => bag.status === filter) : [...bags];
+  if (sort !== "status") return kept;
+  return kept.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
 }
