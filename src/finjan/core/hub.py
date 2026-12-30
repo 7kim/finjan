@@ -171,7 +171,7 @@ from finjan.core.idle import (
     NextBrewSource,
 )
 from finjan.core.insights import InsightPeriod, Insights, insights
-from finjan.core.machine import MachineStatus, MachineStatusSource
+from finjan.core.machine import LinkState, MachineStatus, MachineStatusSource
 from finjan.core.made_recipes import (
     MadeRecipe,
     MadeRecipeVersion,
@@ -260,7 +260,7 @@ from finjan.core.waters import (
     rename_water,
     use_water,
 )
-from finjan.driver.interface import MachineDriver
+from finjan.driver.interface import MachineDriver, MachineUnavailableError
 from finjan.driver.shared import SharedRecipes
 
 log = logging.getLogger(__name__)
@@ -477,8 +477,11 @@ class Hub:
         schedule: NextBrewSource = NO_SCHEDULE,
         beans: BeansLeftSource | None = None,
         ai: AiConnections | None = None,
+        driver: MachineDriver | None = None,
     ) -> None:
         self._engine = engine
+        self._driver = driver
+        """The machine whose link a touch opens ahead of a brew. None with no machine."""
         self._ai = ai
         """The AI keys (#67). None on a hub with no secrets file: none can be saved."""
         self._sync = sync
@@ -522,6 +525,40 @@ class Hub:
         its checks included (decision 0014).
         """
         return await self._machine.machine_status()
+
+    async def connect_machine(self) -> MachineStatus:
+        """Open the machine's link ahead of a brew, or keep an open one for longer.
+
+        Called when someone touches the Pi. It never loads or starts anything.
+        The link goes once it has been idle for ``LINK_KEPT_S``. A machine that
+        can't be reached isn't an error here: the status says why.
+        """
+        driver = self._driver
+        if driver is not None and not self._machine_in_use():
+            try:
+                if driver.status().link is not LinkState.CONNECTED:
+                    await driver.connect()
+                await driver.release()
+            except MachineUnavailableError:
+                pass  # the driver logged it, and its status says what went wrong
+        return await self.machine_status()
+
+    async def disconnect_machine(self) -> MachineStatus:
+        """Let the machine's link go now, so the xBloom app can use it.
+
+        While a brew has the machine the link stays, and the status says so.
+        """
+        if self._driver is not None and not self._machine_in_use():
+            await self._driver.disconnect()
+        return await self.machine_status()
+
+    async def close(self) -> None:
+        """Let the machine's link go as the hub stops, so nothing else is kept off it."""
+        if self._driver is not None:
+            await self._driver.disconnect()
+
+    def _machine_in_use(self) -> bool:
+        return self._queue is not None and self._queue.state().busy
 
     def recipes(self, sort: RecipeSort = RecipeSort.NAME) -> RecipeList:
         """Every local recipe, brewable or not, in ``sort`` order, with the newest sync run.

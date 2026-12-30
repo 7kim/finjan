@@ -108,4 +108,4 @@ async def wait_out_running_brew(
     except DriverError as err:
         log.warning("Couldn't ask the machine whether it is still brewing: %s", err)
     finally:
-        await driver.disconnect()
+        await driver.release()

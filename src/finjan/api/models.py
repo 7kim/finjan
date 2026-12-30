@@ -49,7 +49,7 @@ from finjan.core.idle import NextBrew as CoreNextBrew
 from finjan.core.insights import CupGroup as CoreCupGroup
 from finjan.core.insights import InsightPeriod
 from finjan.core.insights import Insights as CoreInsights
-from finjan.core.machine import MachineStatus, firmware_warning
+from finjan.core.machine import LinkState, MachineStatus, firmware_warning
 from finjan.core.made_recipes import MadeRecipe as CoreMadeRecipe
 from finjan.core.made_recipes import MadeRecipeVersion as CoreMadeRecipeVersion
 from finjan.core.made_recipes import XBloomCopy as CoreXBloomCopy
@@ -133,6 +133,10 @@ class MachineState(ApiModel):
     """The machine as the hub sees it now. Asking never connects to the machine."""
 
     connected: bool = Field(description="True while the hub holds the machine's Bluetooth link.")
+    link: LinkState | None = Field(
+        description="Where the Bluetooth link stands. `held_elsewhere`, `not_found` and "
+        "`failed` say how the last connect failed. `null` when the hub has no machine."
+    )
     firmware: str | None = Field(
         description="The firmware version read on the last connect; `null` before the first.",
         examples=["V12.0D.500"],
@@ -157,6 +161,7 @@ class MachineState(ApiModel):
     def from_core(cls, status: MachineStatus) -> Self:
         return cls(
             connected=status.connected,
+            link=status.link,
             firmware=status.firmware,
             firmware_warning=status.firmware_warning,
             busy=status.busy,

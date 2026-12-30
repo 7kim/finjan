@@ -384,13 +384,13 @@ class Brewer:
             await self._command(record, driver.start())
         except BaseException:
             await _close(stream)
-            await driver.disconnect()
+            await driver.release()
             raise
         update_brew(self._engine, record.id, status=BrewStatus.STARTED, started_at=self._clock())
         self._take_beans(record, checked)
         self._note_water(record)
         # The driver keeps the link while the brew runs, so its events are heard.
-        await driver.disconnect()
+        await driver.release()
         log.info("Brew %s of %r started", record.id, checked.recipe.name)
         return stream, check
 

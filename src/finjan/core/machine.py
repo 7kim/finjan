@@ -11,7 +11,12 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from finjan.driver.firmware import TESTED_FIRMWARE, is_tested_firmware
-from finjan.driver.interface import LinkState, MachineDriver, MachineState
+from finjan.driver.interface import LinkState as LinkState  # noqa: PLC0414 - the API reads it here
+from finjan.driver.interface import MachineDriver, MachineState
+
+LINK_KEPT_S = 15 * 60
+"""How long the Bluetooth link stays after the last brew or touch, so the next brew
+starts sooner. The machine takes one link, so the xBloom app waits until then."""
 
 
 def firmware_warning(version: str | None) -> str | None:
@@ -42,6 +47,8 @@ class MachineStatus:
     water_low: bool | None = None
     """True when the tank's low-water switch read low on the machine's last report,
     with about 270 ml left (NFR-23). None before the machine has said."""
+    link: LinkState | None = None
+    """Where the Bluetooth link stands, with why the last connect failed. None with no machine."""
 
     @property
     def firmware_warning(self) -> str | None:
@@ -71,6 +78,7 @@ class DriverMachineStatus:
             firmware=status.firmware_version,
             busy=status.machine_state == MachineState.BUSY,
             water_low=status.water_low,
+            link=status.link,
         )
 
 

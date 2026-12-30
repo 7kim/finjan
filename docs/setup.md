@@ -131,6 +131,8 @@ FINJAN_MACHINE=simulator uv run finjan-hub
 
 Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk mode opens the same address on the 5-inch Touch Display 2 (the installer sets that up, see [Installing on the Pi](#installing-on-the-pi)). The screen is touch only and loads nothing from the internet. Its files are in `src/finjan/api/pi_screen/`, with no build step; it calls only API v1.
 
+**The screensaver (#217).** After 2 minutes with no touch the Pi shows a clock. The first touch only wakes the screen, and connects to the machine. See [decision 0063](decisions/0063-screensaver-and-kept-link.md).
+
 **Brewing from the Pi (#32).** The screen opens on **Who's brewing?**. Tap your name, so the brew counts for you, then your usual on top of your recipes, then **It's ready** (or tick beans, filter, water and cup and tap **Brew**). That's three taps for the usual. To pick your usual, tap one of your recipes and **Make this my usual**. After a finished brew, **Done** goes back to the names, and so does 90 seconds with no tap. See [decision 0032](decisions/0032-pi-brew-flow.md).
 
 **Beans (#51).** On the iPhone, open **Beans** on the home screen and tap **Add a bag**: the name and weight are needed, and the origin, roast date and price if you have them. The first bag is the one each brew takes its dose from; tap **Use this bag** on another to switch. The Pi's idle screen shows the grams left in that bag, and says **running low** below the level you set on the iPhone (50 g to start). See [decision 0043](decisions/0043-bean-bags.md).
@@ -209,7 +211,7 @@ The hub finds the machine by its Bluetooth name (#162). The steps below haven't 
 
 4. Restart the hub: `sudo systemctl restart finjan-hub`. With no name, it stops with exit code 78 and one line in the journal saying so.
 
-The hub connects only when it needs the machine and lets go after each brew, so the phone app still works in between. `connected` in `curl http://127.0.0.1:8000/api/v1/machine` is therefore usually false, and the firmware shows after the first connect.
+The hub connects on the first touch of the Pi, or when a brew needs the machine, and lets go 15 minutes after the last brew or touch (#217). The xBloom app can't connect until then: tap **Disconnect** on the Pi to free the machine at once. `connected` in `curl http://127.0.0.1:8000/api/v1/machine` says whether the hub holds it now, and the firmware shows after the first connect.
 
 **The first brews: stand by the machine.** Start with a recipe that only pours water (grind 0), with a cup in place. Check that it loads, starts, shows live on the Pi and stops from the Pi, and that the machine status then shows the firmware. Only then brew with beans. If something goes wrong, stop the brew at the machine and read `journalctl -u finjan-hub`. To go back, set `FINJAN_MACHINE=simulator` or take both lines out, and restart the hub.
 

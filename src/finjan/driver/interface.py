@@ -309,12 +309,15 @@ class MachineDriver(Protocol):
 
     The driver opens the link only when something needs the machine and lets it
     go afterwards, so the phone app can still use the machine (NFR-05).
-    ``connect`` holds the link open until ``disconnect``; the command methods
-    open it themselves when it isn't open.
+    ``connect`` holds the link open until ``release`` or ``disconnect``; the
+    command methods open it themselves when it isn't open.
     """
 
     async def connect(self) -> MachineStatus:
-        """Open the link, read the firmware, and hold the link until ``disconnect``.
+        """Open the link, read the firmware, and hold the link until ``release``.
+
+        A link still open from earlier is used again, once the machine has
+        answered on it.
 
         Raises :class:`MachineHeldError` when another device holds the link,
         :class:`MachineNotFoundError` when no machine answers, and
@@ -322,8 +325,12 @@ class MachineDriver(Protocol):
         """
         ...
 
+    async def release(self) -> None:
+        """Stop holding the link. It goes once it has been idle for the driver's linger."""
+        ...
+
     async def disconnect(self) -> None:
-        """Let the link go. Safe to call when it is already closed."""
+        """Let the link go now, unless a brew runs. Safe to call when it is already closed."""
         ...
 
     def status(self) -> MachineStatus:

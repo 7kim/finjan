@@ -126,7 +126,9 @@ class BusyDriver(SimulatedDriver):
 
 def test_driver_status_before_any_connect() -> None:
     status = asyncio.run(DriverMachineStatus(SimulatedDriver()).machine_status())
-    assert status == MachineStatus(connected=False, firmware=None, busy=False)
+    assert status == MachineStatus(
+        connected=False, firmware=None, busy=False, link=LinkState.DISCONNECTED
+    )
 
 
 def test_driver_status_while_connected_to_the_simulator() -> None:
@@ -141,7 +143,11 @@ def test_driver_status_while_connected_to_the_simulator() -> None:
 
     status = asyncio.run(connect_and_read())
     assert status == MachineStatus(
-        connected=True, firmware=TESTED_FIRMWARE, busy=False, water_low=False
+        connected=True,
+        firmware=TESTED_FIRMWARE,
+        busy=False,
+        water_low=False,
+        link=LinkState.CONNECTED,
     )
 
 
