@@ -7,11 +7,13 @@ confirms (#71). Names of people and xBloom logins are never in here.
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
+from finjan.core.activity import ActivityAction, ActivityEntry
 from finjan.core.beans import BeanStock
-from finjan.core.brewing import BrewRecord
+from finjan.core.brewing import BrewRecord, BrewStatus
+from finjan.core.brewing.history import StopReason
 from finjan.core.insights import CupGroup, Insights
 from finjan.core.made_recipes import MadeRecipe
 from finjan.core.profiles import Language, Profile
@@ -26,6 +28,19 @@ CHAT_TIMEOUT_S = 60.0
 
 BREWS_TOLD = 50
 """The newest brews listed one by one. The totals cover three months whatever the number."""
+
+LOG_TOLD = 200
+"""How far back a problem is looked for in the person's log."""
+AROUND_PROBLEM = timedelta(minutes=10)
+"""The log goes with the newest problem, this long before and after it (#73)."""
+
+_ENDED_BADLY = {BrewStatus.FAILED, BrewStatus.STOPPED, BrewStatus.INTERRUPTED}
+_BREWING = {
+    ActivityAction.BREW_REQUESTED,
+    ActivityAction.READY_CHECK_ANSWERED,
+    ActivityAction.READY_CHECK_OVERRIDDEN,
+}
+"""The entries whose detail is about this person's own brew. Others can name someone."""
 
 _LANGUAGES = {Language.ENGLISH: "English", Language.ARABIC: "Arabic"}
 
@@ -61,6 +76,25 @@ can't see anyone else's brews.
 - For health questions, such as how much caffeine is safe, give only general facts and suggest \
 asking a doctor.
 
+When something went wrong with a brew:
+- Find the brew they mean, or else the newest one with a problem. Read its problem, kind, \
+machine_reasons and stopped_by, and log_around_newest_problem. Say in plain words what happened \
+and the likely cause, then the one next step. Never say a code or a field's name.
+- Give only a cause the data supports. If no brew has a problem, say Finjan has none on record \
+and ask what they saw.
+- machine_held: another device, usually the xBloom app on a phone, holds the machine's one \
+connection. Close that app fully.
+- machine_unavailable: the machine is off or too far away, or the xBloom app holds it.
+- not_on_standby: the machine must show its home screen before a brew.
+- low_water and low_water_warning: fill the tank and seat it well.
+- stopped_by Finjan: water came before the grinder had run. Empty the dripper, then check that \
+there are beans and that the grinder isn't blocked.
+- stop_failed: Finjan couldn't stop the brew. They should stop it at the machine now.
+- link_lost, no_reply or interrupted: Finjan can't tell how it ended. They should look at the \
+machine before brewing again.
+- not_ready: something in the ready check wasn't in place, or nobody answered it.
+- Don't offer to brew again until they ask.
+
 Brewing notes, for questions about taste. They are general guides, so suggest one change at a \
 time and let the person taste it:
 - Sour, thin or salty usually means too little was extracted: grind finer, use hotter water, or \
@@ -88,6 +122,7 @@ class ChatFacts:
     stats: Mapping[str, RecipeStats]
     made: Sequence[MadeRecipe]
     brews: Sequence[BrewRecord]
+    log: Sequence[ActivityEntry]
     scores: Mapping[int, int]
     totals: Sequence[Insights]
     beans: BeanStock
@@ -144,6 +179,43 @@ def _groups(groups: Sequence[CupGroup]) -> list[dict[str, Any]]:
     ]
 
 
+def _stopped_by(brew: BrewRecord) -> str | None:
+    match brew.stop_reason:
+        case StopReason.WHOLE_BEANS:
+            return "Finjan"
+        case StopReason.PERSON:
+            return "the person"
+    return None
+
+
+def _around_problem(facts: ChatFacts) -> list[dict[str, Any]] | None:
+    """The person's own log around their newest problem (#73), oldest first.
+
+    A brew can fail after it was asked for, or be refused before it is in history, so both
+    the brews and the log are looked at. Their own tap on Stop is no problem.
+    """
+    problems = [
+        brew.requested_at
+        for brew in facts.brews
+        if brew.status in _ENDED_BADLY and brew.stop_reason is not StopReason.PERSON
+    ] + [entry.at for entry in facts.log if entry.action in _BREWING and not entry.ok]
+    if not problems:
+        return None
+    newest = max(problems)
+    return [
+        _known(
+            at=_when(entry.at),
+            action=str(entry.action),
+            by=str(entry.source.surface),
+            ai=None if entry.source.ai is None else str(entry.source.ai),
+            outcome=entry.outcome,
+            detail=entry.detail if entry.action in _BREWING else None,
+        )
+        for entry in reversed(facts.log)
+        if abs(entry.at - newest) <= AROUND_PROBLEM
+    ]
+
+
 def told(facts: ChatFacts) -> dict[str, Any]:
     """The data an AI is given, as JSON values. The tools give parts of it (#70)."""
 
@@ -172,6 +244,10 @@ def told(facts: ChatFacts) -> dict[str, Any]:
                 recipe=brew.recipe_name,
                 result=str(brew.status),
                 problem=brew.message,
+                kind=None if brew.failure is None else str(brew.failure),
+                machine_reasons=list(brew.machine_reasons) or None,
+                water_needed_ml=brew.water_needed_ml,
+                stopped_by=_stopped_by(brew),
                 seconds=None if brew.seconds is None else round(brew.seconds),
                 rating_of_5=facts.scores.get(brew.id),
                 water=brew.water_name,
@@ -181,6 +257,7 @@ def told(facts: ChatFacts) -> dict[str, Any]:
             )
             for brew in facts.brews
         ],
+        **_known(log_around_newest_problem=_around_problem(facts)),
         "totals": [
             _known(
                 period=str(total.period),
