@@ -3219,6 +3219,344 @@
         }
       }
     },
+    "/api/v1/care": {
+      "get": {
+        "tags": [
+          "care"
+        ],
+        "summary": "The machine's care tasks: last done, next due and state",
+        "description": "Brushing the grinder, cleaning tablets, descaling and cleaning the water tank. Counts come from the brews Finjan started, for everyone. These are reminders: nothing here starts anything on the machine.",
+        "operationId": "listCare",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareList"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/care/{task}/done": {
+      "put": {
+        "tags": [
+          "care"
+        ],
+        "summary": "Mark a care task done, or enter or correct when it was",
+        "description": "Its count starts again and a snooze ends. A date in the future is `care_invalid`. The log keeps the date it replaced.",
+        "operationId": "markCareDone",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CareTask",
+              "description": "The care task."
+            },
+            "description": "The care task."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareDone"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `care_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/care/{task}/snooze": {
+      "put": {
+        "tags": [
+          "care"
+        ],
+        "summary": "Quiet a due care reminder for some days",
+        "description": "The task stays due. One that isn't due is `care_invalid`.",
+        "operationId": "snoozeCare",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CareTask",
+              "description": "The care task."
+            },
+            "description": "The care task."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareSnooze"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `care_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/care/{task}/rule": {
+      "put": {
+        "tags": [
+          "care"
+        ],
+        "summary": "Change how often a care task comes round",
+        "description": "A number the task doesn't use, or one out of range, is `care_invalid`.",
+        "operationId": "setCareRule",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CareTask",
+              "description": "The care task."
+            },
+            "description": "The care task."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareRuleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `care_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/waters": {
       "get": {
         "tags": [
@@ -6529,6 +6867,9 @@
           "water_renamed",
           "water_removed",
           "water_chosen",
+          "care_done",
+          "care_snoozed",
+          "care_rule_set",
           "cup_rated",
           "recipe_version_restored",
           "recipe_added_from_link",
@@ -7761,6 +8102,291 @@
         "title": "BypassDraft",
         "description": "Water added straight to the cup, not through the coffee."
       },
+      "CareDone": {
+        "properties": {
+          "done_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done On",
+            "description": "Today or earlier. Left out or `null`: done just now."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CareDone",
+        "description": "When a care task was last done."
+      },
+      "CareList": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/CareTaskState"
+            },
+            "type": "array",
+            "title": "Tasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tasks"
+        ],
+        "title": "CareList",
+        "description": "Every care task, shared by every profile."
+      },
+      "CareRuleChange": {
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count",
+            "description": "Brews or grams, from 1 to 100000."
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval",
+            "description": "1 to 365 for a task in days, 1 to 24 for one in months."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CareRuleChange",
+        "description": "How often a care task comes round. A number left out or `null` stays as it is."
+      },
+      "CareSnooze": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "description": "From 1 to 30."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "days"
+        ],
+        "title": "CareSnooze",
+        "description": "How long to quiet a due reminder."
+      },
+      "CareState": {
+        "type": "string",
+        "enum": [
+          "up_to_date",
+          "due",
+          "overdue",
+          "unknown"
+        ],
+        "title": "CareState",
+        "description": "Where a task stands today."
+      },
+      "CareTask": {
+        "type": "string",
+        "enum": [
+          "brush_grinder",
+          "cleaning_tablets",
+          "descale",
+          "clean_tank"
+        ],
+        "title": "CareTask",
+        "description": "One job that keeps the machine healthy."
+      },
+      "CareTaskState": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/CareTask"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CareState",
+            "description": "`up_to_date`, `due`, `overdue` (due for a week or more), or `unknown` while nobody has said when it was last done and its count isn't reached."
+          },
+          "reminds": {
+            "type": "boolean",
+            "title": "Reminds",
+            "description": "True when it is due and not snoozed."
+          },
+          "done_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done On",
+            "description": "When it was last done; `null` if unknown."
+          },
+          "next_due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due",
+            "description": "The day it is or became due; `null` while it waits only on its count, on the grinder running, or on its first done date."
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until",
+            "description": "The day a snoozed reminder is back."
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted",
+            "description": "Brews or grams since it was last done, or since Finjan's first brew when that is unknown; `null` for a task with no count."
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count",
+            "description": "Due again at this many; `null` with no count."
+          },
+          "count_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CountUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval",
+            "description": "Due again after this long; `null` with none."
+          },
+          "interval_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntervalUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task",
+          "state",
+          "reminds",
+          "done_on",
+          "next_due",
+          "snoozed_until",
+          "counted",
+          "count",
+          "count_unit",
+          "interval",
+          "interval_unit"
+        ],
+        "title": "CareTaskState",
+        "description": "One job that keeps the machine healthy, as it stands today. A reminder only."
+      },
+      "CountUnit": {
+        "type": "string",
+        "enum": [
+          "brews",
+          "grams"
+        ],
+        "title": "CountUnit",
+        "description": "What a task's count counts."
+      },
       "CupGroup": {
         "properties": {
           "name": {
@@ -7952,6 +8578,7 @@
           "brew_not_stopped",
           "bean_bag_not_found",
           "bean_bag_invalid",
+          "care_invalid",
           "water_not_found",
           "water_invalid",
           "brew_not_rateable",
@@ -8096,13 +8723,22 @@
               }
             ],
             "description": "The beans left in the bag in use (#51); `null` before the first bag is added, and the screen then leaves them out."
+          },
+          "care": {
+            "items": {
+              "$ref": "#/components/schemas/CareTask"
+            },
+            "type": "array",
+            "title": "Care",
+            "description": "The care tasks due now and not snoozed (#58)."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "next_brew",
-          "beans"
+          "beans",
+          "care"
         ],
         "title": "IdleScreenState",
         "description": "What the Pi's idle screen shows besides its own clock (FR-05)."
@@ -8116,6 +8752,15 @@
         ],
         "title": "InsightPeriod",
         "description": "How far back to look. Each ends today and counts whole days at home."
+      },
+      "IntervalUnit": {
+        "type": "string",
+        "enum": [
+          "days",
+          "months"
+        ],
+        "title": "IntervalUnit",
+        "description": "What a task's interval is in."
       },
       "Language": {
         "type": "string",

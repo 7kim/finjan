@@ -458,6 +458,16 @@ test("beans running low say so", async () => {
   assert.equal($("beans-left").classList.contains("is-low"), true);
 });
 
+test("care that is due shows on the idle screen, by name", async () => {
+  const idle = { next_brew: null, beans: null, care: ["descale", "clean_tank"] };
+  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);
+  const $ = (id) => page.elements.get(id);
+  assert.equal($("care-line").hidden, false);
+  assert.equal($("care-due").textContent, "Descale the machine, Clean the water tank");
+  const quiet = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
+  assert.equal(quiet.elements.get("care-line").hidden, true);
+});
+
 test("one tap of a name leaves the idle screen", async () => {
   const page = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
   const $ = (id) => page.elements.get(id);

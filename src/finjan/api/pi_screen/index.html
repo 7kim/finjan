@@ -45,6 +45,10 @@
               <span class="label" data-i18n="pi.idle_beans">Beans left</span>
               <span id="beans-left" class="value"></span>
             </p>
+            <p id="care-line" class="idle-line" hidden>
+              <span class="label" data-i18n="pi.idle_care">Machine care due</span>
+              <span id="care-due" class="value is-low"></span>
+            </p>
           </div>
         </div>
         <h2 data-i18n="pi.who">Who's brewing?</h2>
@@ -81,6 +85,7 @@
         <div class="row">
           <h2 id="hello"></h2>
           <button id="open-guest-settings" class="button secondary" type="button" data-i18n="pi.guest_settings" hidden>Guest menu</button>
+          <button id="open-care" class="button secondary" type="button" data-i18n="care.title">Machine care</button>
           <button id="not-me" class="button secondary" type="button" data-i18n="pi.not_me">Not you?</button>
         </div>
         <div id="usual-panel" class="usual">
@@ -134,6 +139,16 @@
         <p class="note" data-i18n="pi.beans_note">Every brew takes its beans from the bag in use. The resting days are only advice.</p>
         <p id="beans-note" class="note" role="status" aria-live="polite" hidden></p>
         <ul id="bean-choices" class="recipes" data-i18n-label="pi.beans_title" aria-label="Choose beans"></ul>
+      </section>
+
+      <section id="care" class="view" hidden>
+        <div class="row">
+          <h2 data-i18n="care.title">Machine care</h2>
+          <button id="care-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+        </div>
+        <p class="note" data-i18n="care.only_reminds">These are only reminders. Finjan never starts a cleaning by itself.</p>
+        <p id="care-message" class="note" role="alert" hidden></p>
+        <ul id="care-list" class="recipes" data-i18n-label="care.title" aria-label="Machine care"></ul>
       </section>
 
       <section id="turn" class="view" hidden>

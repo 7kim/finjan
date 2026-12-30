@@ -51,6 +51,13 @@ export function people(profiles) {
 /** How often the idle screen's clock is redrawn, in ms. */
 export const CLOCK_MS = 1000;
 
+/** The care tasks due now, by name, or null to leave the line out (#58). */
+export function careDueLine(idle, lang = "en") {
+  const due = idle?.care ?? [];
+  if (due.length === 0) return null;
+  return due.map((task) => t(lang, `care.${task}`)).join(pickLanguage(lang) === "ar" ? "، " : ", ");
+}
+
 /** Whether a brew of this recipe takes beans from the bag in use: an xPod or tea doesn't (#51). */
 export function takesBeans(recipe) {
   return Boolean(recipe && recipe.brewable && ["omni", "other"].includes(recipe.dripper));

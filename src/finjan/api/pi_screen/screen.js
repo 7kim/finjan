@@ -40,6 +40,7 @@ import {
   START_TIMEOUT_MS,
   STATUS_MS,
   busyView,
+  careDueLine,
   dripperLabel,
   errorView,
   firmwareWarning,
@@ -64,6 +65,7 @@ import {
   unreachableView,
   usualRecipe,
 } from "./logic.js";
+import { careList } from "../i18n/care.js";
 import { livePanel } from "../i18n/live.js";
 import { showRating } from "./rating.js";
 import { applyLanguage, bagLine, bagStatus, otherLanguage, t } from "../i18n/strings.js";
@@ -77,7 +79,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm", "beans", "guest-home", "guest-settings"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "beans", "care", "guest-home", "guest-settings"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -167,10 +169,18 @@ const live = livePanel({
     `/profiles/${encodeURIComponent(profile ?? owner)}/brews/${encodeURIComponent(brewId)}/stop`,
 });
 
+// Looking after the machine (#58): shared, and done in the name of whoever tapped.
+const care = careList({ call, $, lang: () => state.lang, profileId: () => state.person?.id ?? null });
+
+function openCare() {
+  show("care");
+  care.load();
+}
+
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "turn", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "care", "turn", "progress"]) {
     $(section).hidden = section !== id;
   }
   live.redraw();
@@ -392,6 +402,9 @@ function renderIdle() {
   const beans = beansLine(state.idle, state.lang);
   $("beans-line").hidden = beans === null;
   $("beans-left").textContent = beans ? beans.text : "";
+  const careDue = careDueLine(state.idle, state.lang);
+  $("care-line").hidden = careDue === null;
+  $("care-due").textContent = careDue ?? "";
   $("beans-left").classList.toggle("is-low", Boolean(beans && beans.low));
 }
 
@@ -944,6 +957,7 @@ function showLanguage(lang) {
   renderRecipes();
   if (!$("confirm").hidden && state.selected) describeRecipe(state.selected);
   renderBeans();
+  care.redraw();
   if (!$("guest-settings").hidden) renderGuestChoices();
   if (!$("turn").hidden) $("turn-note").hidden = true;
   if (!$("progress").hidden && state.redraw) state.redraw();
@@ -993,6 +1007,8 @@ function start() {
   $("language").addEventListener("click", switchLanguage);
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);
+  $("open-care").addEventListener("click", openCare);
+  $("care-back").addEventListener("click", backHome);
   $("change-beans").addEventListener("click", openBeans);
   $("beans-back").addEventListener("click", () => show("confirm"));
   $("not-me").addEventListener("click", backToPeople);

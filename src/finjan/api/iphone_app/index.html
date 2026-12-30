@@ -149,6 +149,12 @@
           <button id="water-save" class="button secondary" type="button"></button>
           <button id="water-cancel" class="button secondary" type="button" data-i18n="editor.cancel" hidden>Cancel</button>
         </div>
+        <div id="care-panel" class="panel">
+          <h3 data-i18n="care.title">Machine care</h3>
+          <p class="note" data-i18n="care.only_reminds">These are only reminders. Finjan never starts a cleaning by itself.</p>
+          <p id="care-message" class="message" role="alert" hidden></p>
+          <ul id="care-list" class="recipes" data-i18n-label="care.title" aria-label="Machine care"></ul>
+        </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
@@ -340,6 +346,31 @@
           <p id="rest-message" class="message" role="alert" hidden></p>
           <button id="rest-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
           <button id="rest-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+        </form>
+      </section>
+
+      <section id="care-edit" class="view" hidden>
+        <h2 id="care-title"></h2>
+        <form id="care-form" class="stack" novalidate>
+          <div class="field">
+            <label for="care-field-done_on" class="label" data-i18n="care.date">Last done on</label>
+            <input id="care-field-done_on" type="date" aria-describedby="care-error-done_on">
+            <p id="care-error-done_on" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field" id="care-count-field">
+            <label for="care-field-count" id="care-label-count" class="label"></label>
+            <input id="care-field-count" class="number" type="text" inputmode="numeric" aria-describedby="care-error-count">
+            <p id="care-error-count" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field" id="care-interval-field">
+            <label for="care-field-interval" id="care-label-interval" class="label"></label>
+            <input id="care-field-interval" class="number" type="text" inputmode="numeric" aria-describedby="care-error-interval">
+            <p id="care-error-interval" class="message field-message" role="alert" hidden></p>
+          </div>
+          <p id="care-whichever" class="note" data-i18n="care.whichever" hidden>It's due at whichever comes first.</p>
+          <p id="care-form-message" class="message" role="alert" hidden></p>
+          <button id="care-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
+          <button id="care-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
         </form>
       </section>
 
