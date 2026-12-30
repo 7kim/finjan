@@ -84,6 +84,7 @@ def state(seeded: SeededHub) -> tuple[object, ...]:
 GIVEN: dict[str, dict[str, Any]] = {
     "brew": {"recipe_id": "r-1"},
     "save_recipe": {},
+    "adjust_recipe": {"recipe_id": "r-1", "complaint": "sour", "setting": "grind", "step": 3},
     "add_beans": {"bag": BAG},
     "remember_taste": {"note": "Likes light coffee"},
 }
@@ -195,6 +196,7 @@ def test_undo_takes_back_a_new_recipe_and_a_new_bag(
 ) -> None:
     for tool, action in (
         ("save_recipe", ActivityAction.RECIPE_UNDONE),
+        ("adjust_recipe", ActivityAction.RECIPE_UNDONE),
         ("add_beans", ActivityAction.BEAN_BAG_UNDONE),
         ("remember_taste", ActivityAction.TASTE_NOTE_DELETED),
     ):

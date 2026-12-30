@@ -9,7 +9,8 @@ ready check answer come from the surface, in :class:`ToolCaller`, so an AI can't
 """
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import count
 from typing import Annotated, Any, ClassVar
 
 from pydantic import ConfigDict, Field, TypeAdapter, ValidationError
@@ -25,9 +26,11 @@ from finjan.core.errors import (
     ToolInputInvalidError,
 )
 from finjan.core.hub import Hub
+from finjan.core.made_recipes import XBloomState
 from finjan.core.profiles import GUEST
 from finjan.core.ready import ReadyAnswer
 from finjan.core.recipes import Recipe
+from finjan.core.recipes.coach import Adjustment, Complaint, Setting, coach
 from finjan.core.recipes.scale import OneTimeChange
 
 MAX_NAME = 200
@@ -87,6 +90,22 @@ class SaveRecipeInput(_Input):
     then_brew: bool = False
     """True only when the person asked to save it and brew it. Finjan then saves it, writes it
     to their xBloom account, asks the ready check and brews one cup, in that order."""
+
+
+@dataclass(frozen=True)
+class AdjustRecipeInput(_Input):
+    complaint: Complaint
+    """What was wrong with the cup. Thin, sharp or salty is sour; dry, harsh or burnt is
+    bitter; watery is weak; heavy or too intense is strong."""
+    setting: Setting
+    """The one setting to change. Finjan knows which way to move it."""
+    step: Annotated[float, Field(gt=0, le=8)]
+    """How far, always above 0. A small step is 3 on the grind, 2 degrees, or 1 on the N of
+    the ratio 1:N. At most 8, 4 and 2."""
+    recipe_id: str | None = None
+    """The ``id`` of one of the person's ``recipes``. Give this or ``made_id``, not both."""
+    made_id: int | None = None
+    """The ``made_id`` of a recipe the person made in Finjan."""
 
 
 @dataclass(frozen=True)
@@ -188,6 +207,37 @@ async def _save_recipe(hub: Hub, caller: ToolCaller, given: SaveRecipeInput) -> 
     return {"made_id": made.id, "name": made.recipe.name, "version": made.version}
 
 
+def coached(hub: Hub, profile: str, given: AdjustRecipeInput) -> tuple[SaveRecipeInput, Adjustment]:
+    """The save that makes the coach's one change (#92).
+
+    A recipe made in Finjan gets a new version. One that is only in the person's xBloom
+    account stays as it is, and the change is saved as a new recipe beside it.
+    """
+    made = hub.made_recipes(profile)
+    local = {one.account_recipe_id: one.recipe for one in hub.profile_recipes(profile).recipes}
+    for one in made:
+        if given.made_id == one.id or (
+            given.recipe_id is not None and given.recipe_id == one.xbloom.account_recipe_id
+        ):
+            # What was brewed: the xBloom app may have changed its copy since (decision 0041).
+            brewed = one.recipe
+            if one.xbloom.state is XBloomState.WRITTEN:
+                brewed = local.get(one.xbloom.account_recipe_id or "", brewed)
+            recipe, change = coach(brewed, given.complaint, given.setting, given.step)
+            return SaveRecipeInput(recipe, made_id=one.id), change
+    saved = local.get(given.recipe_id or "")
+    if saved is None:
+        raise ToolInputInvalidError([FieldProblem("recipe_id", "the person has no such recipe")])
+    recipe, change = coach(saved, given.complaint, given.setting, given.step)
+    taken = {one.recipe.name for one in made} | {one.name for one in local.values()}
+    names = (f"{saved.name[: MAX_NAME - 4]} {number}" for number in count(2))
+    return SaveRecipeInput(replace(recipe, name=next(n for n in names if n not in taken))), change
+
+
+async def _adjust_recipe(hub: Hub, caller: ToolCaller, given: AdjustRecipeInput) -> Result:
+    return await _save_recipe(hub, caller, coached(hub, caller.profile, given)[0])
+
+
 async def _add_beans(hub: Hub, caller: ToolCaller, given: AddBeansInput) -> Result:
     bag = hub.add_bean_bag(given.bag, caller.profile, source=caller.source)
     return {"bag_id": bag.id, "name": bag.name, "in_use": bag.in_use}
@@ -243,6 +293,15 @@ _ALL: tuple[Tool[Any], ...] = (
         changes=True,
     ),
     Tool(
+        "adjust_recipe",
+        "Fix how one of the person's recipes tastes, by one small change to its grind, "
+        "temperature or ratio. Use it for a complaint such as too sour. A recipe made in "
+        "Finjan gets a new version; any other is saved as a new recipe.",
+        AdjustRecipeInput,
+        _adjust_recipe,
+        changes=True,
+    ),
+    Tool(
         "add_beans",
         "Add a new bag of beans to the household's shared stock.",
         AddBeansInput,
@@ -279,6 +338,10 @@ def check_input(name: str, given: Mapping[str, Any]) -> tuple[Tool[Any], Any]:
         ) from None
     if isinstance(checked, BrewInput) and (checked.dose_g is None) != (checked.ratio is None):
         raise ToolInputInvalidError([FieldProblem("ratio", "give dose_g and ratio, or neither")])
+    if isinstance(checked, AdjustRecipeInput) and (checked.recipe_id is None) == (
+        checked.made_id is None
+    ):
+        raise ToolInputInvalidError([FieldProblem("recipe_id", "give recipe_id or made_id")])
     if isinstance(checked, SaveRecipeInput) and not (
         1 <= len(checked.recipe.name.strip()) <= MAX_NAME
     ):

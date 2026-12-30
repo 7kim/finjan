@@ -21,7 +21,7 @@ from finjan.core.ratings.store import (
     profile_ratings,
     rate_brew,
 )
-from finjan.core.ratings.taste import Cup, CupTaste, recent_cups, save_cup_taste
+from finjan.core.ratings.taste import Cup, CupTaste, cup_tastes, recent_cups, save_cup_taste
 
 __all__ = [
     "HIGHEST_SCORE",
@@ -30,6 +30,7 @@ __all__ = [
     "CupRating",
     "CupTaste",
     "cup_scores",
+    "cup_tastes",
     "get_rating",
     "profile_ratings",
     "rate_brew",

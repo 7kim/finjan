@@ -19,10 +19,11 @@ const PROBLEMS = {
   undo_too_late: "hub.undo_too_late",
 };
 
-/** Gahwaji's 8 skills (#72). One with no blanks waits for its own ticket, and says so. */
+/** Gahwaji's skills (#72). One with no blanks waits for its own ticket, and says so. */
 export const SKILLS = [
   { id: "coffee", blanks: ["recipe"] },
   { id: "recipe", blanks: ["beans", "taste"] },
+  { id: "taste", blanks: ["recipe", "fault"] }, // the recipe coach (#92)
   { id: "dial_in" }, // #93
   { id: "beans", blanks: ["weight", "name", "roasted"] },
   { id: "schedule" }, // #65
@@ -59,6 +60,16 @@ function pourLine(pour, number, lang) {
     .join(" · ");
 }
 
+/** The coach's one change in words (#92), such as "Only the grind changes: 50 to 47, finer". */
+function adjustLine({ adjusts: { setting, by }, recipe }, lang) {
+  const now = recipe[setting]; // a temperature has none: every pour moves
+  return t(lang, `card.adjust_${setting}_${by < 0 ? "down" : "up"}`, {
+    by: formatNumber(Math.abs(by)),
+    was: formatNumber(now - by),
+    now: formatNumber(now),
+  });
+}
+
 /** Everything a card would brew or save, in words: what the person says yes to. */
 export function cardLines(card, lang = "en") {
   if (card.bag) {
@@ -75,6 +86,7 @@ export function cardLines(card, lang = "en") {
   const { recipe } = card;
   const steps = ["save", "sync", "ready", "brew"];
   return [
+    card.adjusts && adjustLine(card, lang),
     ...(card.then_brew ? steps.map((step) => t(lang, `card.step_${step}`)) : []),
     t(lang, `dripper.${recipe.dripper}`),
     card.one_time

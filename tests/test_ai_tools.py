@@ -71,6 +71,10 @@ BUTTONS: dict[str, tuple[Callable[[SeededHub], Any], Callable[[SeededHub], dict[
         lambda s: s.hub.make_recipe(HAKIM, s.hub.recipe("r-1").recipe, source=PI),
         lambda s: {"recipe": recipe(s)},
     ),
+    "adjust_recipe": (
+        lambda s: s.hub.make_recipe(HAKIM, s.hub.recipe("r-1").recipe, source=PI),
+        lambda _: {"recipe_id": "r-1", "complaint": "sour", "setting": "grind", "step": 3},
+    ),
     "add_beans": (
         lambda s: s.hub.add_bean_bag(BagDraft("Ethiopia Guji", 250), source=PI),
         lambda _: {"bag": BAG},

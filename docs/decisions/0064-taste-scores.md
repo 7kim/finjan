@@ -12,7 +12,7 @@
 - **The scores point at the brew** (`cup_tastes.brew_id`, migration 0038). The brew already keeps its profile, its bag and its recipe exactly as sent, so nothing is copied.
 - **My cups**, on the Pi and the iPhone, lists the person's own last 10 cups with their scores, to change or remove. The same brews count as for the rating, so a stopped brew's cup can be scored there too.
 - **One person's scores stay theirs.** A phone reads and writes only its own person's (`/phone/cups`, `/phone/brews/{brew_id}/taste`). The routes that name a profile or any brew answer only the Pi itself, where anyone in the house can tap a name. The shared activity log says a taste was scored, never the scores.
-- **Gahwaji isn't told the scores yet.** The recipe coach (#92) and dial-in mode (#93) will use them.
+- **Gahwaji was told the scores later**, with the recipe coach (0065). Dial-in mode (#93) will use them too.
 
 ## To check on the real Pi
 
