@@ -8,7 +8,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 
 - **Not tried on the real machine yet.** `FINJAN_MACHINE=xbloom` with the machine's Bluetooth name runs the hub on the real xBloom Studio ([how](docs/setup.md#connecting-the-real-xbloom-studio)), but so far it has only been tested over a simulated link. `FINJAN_MACHINE=simulator` brews on a simulated machine; unset, the hub reports no machine.
 - **Built:** the stage 1 and most of the stage 2 features below, plus bean bags and cup ratings from stage 3. The checks on the real machine and iPhones ([#22](https://github.com/7kim/finjan/issues/22), [#50](https://github.com/7kim/finjan/issues/50)) are still to do.
-- **Not built yet:** the morning schedule, anything Gahwaji does beyond answering, the MCP server, and voice. The [build index](https://github.com/7kim/finjan/issues/1) lists every ticket by stage, and the [open issues](https://github.com/7kim/finjan/issues) include known bugs.
+- **Not built yet:** the morning schedule, the MCP server, and voice. The [build index](https://github.com/7kim/finjan/issues/1) lists every ticket by stage, and the [open issues](https://github.com/7kim/finjan/issues) include known bugs.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 - A web app that installs to the Home Screen and works over Tailscale. Each phone signs in to one profile with a one-time code from the Pi ([0026](docs/decisions/0026-iphone-web-app.md)).
 - Brew your usual from the home screen ([0030](docs/decisions/0030-iphone-brew-usual.md)).
 - Make and edit recipes, add bean bags, and import a friend's recipe.
-- Ask Gahwaji about your recipes, brews and beans, in Arabic or English ([0055](docs/decisions/0055-gahwaji-chat.md)).
+- Ask Gahwaji about your recipes, brews and beans, in Arabic or English ([0055](docs/decisions/0055-gahwaji-chat.md)), or to brew, save a recipe or add beans, once you confirm its card ([0057](docs/decisions/0057-action-cards.md)).
 
 **On both**
 

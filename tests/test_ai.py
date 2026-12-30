@@ -4,8 +4,9 @@ import asyncio
 import json
 import logging
 import stat
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -14,7 +15,17 @@ from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, create_app
 from finjan.core.activity import ActivityAction, AiName
-from finjan.core.ai import AiConnections, AiMessage, AiProvider, ClaudeProvider, GeminiProvider
+from finjan.core.ai import (
+    AiCall,
+    AiConnections,
+    AiMessage,
+    AiProvider,
+    AiReply,
+    AiTool,
+    ClaudeProvider,
+    GeminiProvider,
+)
+from finjan.core.ai.gahwaji import OFFERED
 from finjan.core.errors import (
     AiKeyRefusedError,
     AiLimitReachedError,
@@ -121,9 +132,15 @@ def test_a_paste_that_cannot_be_this_key_is_never_sent(
 
 def test_a_slow_ai_is_given_up_on(secrets_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     class Slow(FakeAi):
-        async def reply(self, messages: object, *, system: str | None = None) -> str:
+        async def reply(
+            self,
+            messages: Sequence[AiMessage],
+            *,
+            system: str | None = None,
+            tools: Sequence[AiTool] = (),
+        ) -> AiReply:
             await asyncio.sleep(60)
-            return ""
+            return AiReply("")
 
     monkeypatch.setattr("finjan.core.ai.connections.TEST_TIMEOUT_S", 0.01)
     ais = AiConnections(
@@ -179,9 +196,13 @@ def test_only_the_owner_sets_keys_and_nothing_shows_them(
 # --- What each company is sent, and what its answers mean ---------------------
 
 
-def ask(build: Build, answer: Callable[[httpx2.Request], httpx2.Response]) -> str:
+def ask(
+    build: Build,
+    answer: Callable[[httpx2.Request], httpx2.Response],
+    tools: Sequence[AiTool] = (),
+) -> AiReply:
     provider = build(KEY, httpx2.MockTransport(answer))
-    return asyncio.run(provider.reply(TALK, system="Be brief."))
+    return asyncio.run(provider.reply(TALK, system="Be brief.", tools=tools))
 
 
 def gemini(reason: str = "STOP", text: str = "Yes.") -> dict[str, object]:
@@ -209,7 +230,7 @@ def test_gemini_gets_the_conversation_and_the_key_only_in_a_header() -> None:
         seen.append(request)
         return httpx2.Response(200, json=gemini())
 
-    assert ask(GeminiProvider, answer) == "Yes."
+    assert ask(GeminiProvider, answer) == AiReply("Yes.")
     [request] = seen
     assert request.url.host == "generativelanguage.googleapis.com"
     assert KEY.reveal() not in str(request.url)
@@ -218,6 +239,7 @@ def test_gemini_gets_the_conversation_and_the_key_only_in_a_header() -> None:
     assert [turn["role"] for turn in body["contents"]] == ["user", "model", "user"]
     assert body["systemInstruction"] == {"parts": [{"text": "Be brief."}]}
     assert body["store"] is False
+    assert "tools" not in body
 
 
 def test_claude_gets_the_conversation() -> None:
@@ -227,13 +249,58 @@ def test_claude_gets_the_conversation() -> None:
         seen.append(request)
         return httpx2.Response(200, json=claude())
 
-    assert ask(ClaudeProvider, answer) == "Yes."
+    assert ask(ClaudeProvider, answer) == AiReply("Yes.")
     [request] = seen
     assert request.url.host == "api.anthropic.com"
     body = json.loads(request.content)
     assert body["messages"][1] == {"role": "assistant", "content": "Hello"}
     assert body["system"] == "Be brief."
     assert body["fallbacks"] == "default"
+    assert not {"tools", "tool_choice"} & set(body)
+
+
+CALL = AiCall("brew", {"recipe_id": "r-1"})
+
+
+def gemini_call(reason: str = "STOP") -> dict[str, object]:
+    part = {"functionCall": {"name": CALL.tool, "args": CALL.given}, "thoughtSignature": "x"}
+    content = {"role": "model", "parts": [{"text": "Sure."}, part, part]}
+    return {"candidates": [{"content": content, "finishReason": reason}]}
+
+
+def claude_call(reason: str = "tool_use") -> dict[str, object]:
+    block = {"type": "tool_use", "id": "toolu_fake", "name": CALL.tool, "input": CALL.given}
+    return {**claude(reason), "content": [{"type": "text", "text": "Sure."}, block]}
+
+
+def test_each_ai_is_offered_the_tools_and_its_first_call_comes_back() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(request.content))
+        google = "generativelanguage" in request.url.host
+        return httpx2.Response(200, json=gemini_call() if google else claude_call())
+
+    assert ask(GeminiProvider, answer, OFFERED) == AiReply("Sure.", CALL)
+    assert ask(ClaudeProvider, answer, OFFERED) == AiReply("Sure.", CALL)
+    [offered] = seen[0]["tools"]
+    names = [tool.name for tool in OFFERED]
+    assert [one["name"] for one in offered["functionDeclarations"]] == names
+    assert offered["functionDeclarations"][0]["parametersJsonSchema"] == OFFERED[0].schema
+    assert [one["name"] for one in seen[1]["tools"]] == names
+    assert seen[1]["tools"][0]["input_schema"] == OFFERED[0].schema
+    assert seen[1]["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
+
+
+def test_a_call_that_was_cut_off_is_dropped() -> None:
+    def google(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=gemini_call("MAX_TOKENS"))
+
+    def anthropic(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=claude_call("max_tokens"))
+
+    assert ask(GeminiProvider, google, OFFERED) == AiReply("Sure.")
+    assert ask(ClaudeProvider, anthropic, OFFERED) == AiReply("Sure.")
 
 
 @pytest.mark.parametrize(

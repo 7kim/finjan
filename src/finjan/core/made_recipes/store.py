@@ -15,11 +15,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from finjan.core.activity import ActivitySource, AiName, Surface
-from finjan.core.errors import CoreError, ErrorCode
+from finjan.core.errors import CoreError, ErrorCode, UndoTooLateError
 from finjan.core.profiles import require_profile_with_data
 from finjan.core.recipes import CheckedRecipe, CheckPoint, Recipe
 from finjan.core.storage import MadeRecipeRow, MadeRecipeVersionRow
@@ -334,6 +334,24 @@ def get_version(engine: Engine, profile_id: str, recipe_id: int, number: int) ->
     require_profile_with_data(engine, profile_id)
     with Session(engine) as session:
         return _version(_own_version(session, profile_id, recipe_id, number))
+
+
+def undo_new(engine: Engine, profile_id: str, recipe_id: int) -> str:
+    """Take back a recipe that was only just made, and give its name (#71).
+
+    Raises :class:`~finjan.core.errors.UndoTooLateError` once it was changed or written to
+    xBloom: Finjan never deletes from a person's account.
+    """
+    with Session(engine) as session, session.begin():
+        row = _own_row(session, profile_id, recipe_id)
+        if row.saves != 1 or row.xbloom_recipe_id is not None:
+            raise UndoTooLateError
+        name = row.name
+        session.execute(
+            delete(MadeRecipeVersionRow).where(MadeRecipeVersionRow.recipe_id == recipe_id)
+        )
+        session.delete(row)
+        return name
 
 
 def restore_version(  # noqa: PLR0913 - which version, the checked recipe, who and when

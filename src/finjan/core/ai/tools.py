@@ -18,6 +18,7 @@ from finjan.core.activity import ActivitySource
 from finjan.core.ai.chat import told
 from finjan.core.beans import BagDraft
 from finjan.core.errors import (
+    ConfirmNeededError,
     FieldProblem,
     InvalidActivitySourceError,
     ProfileKeepsNothingError,
@@ -44,6 +45,8 @@ class ToolCaller:
     """The idempotency key of this one action, so a repeated call never brews twice."""
     ready: ReadyAnswer | None = None
     """What the person themselves said is in place. With none, a brew doesn't start."""
+    confirmed: bool = False
+    """The person confirmed exactly this action (#71). Without it, nothing changes."""
 
     def __post_init__(self) -> None:
         if self.source.ai is None:
@@ -141,19 +144,22 @@ async def _read_log(hub: Hub, caller: ToolCaller, _: NoInput) -> Result:
     }
 
 
+def one_time_change(given: BrewInput) -> OneTimeChange | None:
+    """Another dose and ratio for this one cup, or None to brew the recipe as saved."""
+    if given.dose_g is None or given.ratio is None:
+        return None
+    return OneTimeChange(given.dose_g, given.ratio)
+
+
 async def _brew(hub: Hub, caller: ToolCaller, given: BrewInput) -> Result:
-    change = None
-    if given.dose_g is not None and given.ratio is not None:
-        change = OneTimeChange(given.dose_g, given.ratio)
-    elif given.dose_g is not None or given.ratio is not None:
-        raise ToolInputInvalidError([FieldProblem("ratio", "give dose_g and ratio, or neither")])
     started = await hub.start_brew(
         given.recipe_id,
         caller.key,
         caller.profile,
         source=caller.source,
         ready=caller.ready,
-        change=change,
+        change=one_time_change(given),
+        confirmed=caller.confirmed,
     )
     brew = started.view.brew
     return {
@@ -164,10 +170,6 @@ async def _brew(hub: Hub, caller: ToolCaller, given: BrewInput) -> Result:
 
 
 async def _save_recipe(hub: Hub, caller: ToolCaller, given: SaveRecipeInput) -> Result:
-    if not 1 <= len(given.recipe.name.strip()) <= MAX_NAME:
-        raise ToolInputInvalidError(
-            [FieldProblem("recipe.name", f"must be 1 to {MAX_NAME} characters")]
-        )
     made = (
         hub.make_recipe(caller.profile, given.recipe, source=caller.source)
         if given.made_id is None
@@ -238,13 +240,8 @@ TOOLS: Mapping[str, Tool[Any]] = {tool.name: tool for tool in _ALL}
 """Every tool, by name. The schedule joins them with #65."""
 
 
-async def run_tool(hub: Hub, caller: ToolCaller, name: str, given: Mapping[str, Any]) -> Result:
-    """Check an AI's input and run the tool. The hub logs what it changes, with the AI.
-
-    Raises:
-        ToolInputInvalidError: There is no such tool, or its input doesn't fit. Nothing ran.
-        And everything the tool's hub action raises, as for its button.
-    """
+def check_input(name: str, given: Mapping[str, Any]) -> tuple[Tool[Any], Any]:
+    """The tool and its typed input. Raises :class:`ToolInputInvalidError`."""
     tool = TOOLS.get(name)
     if tool is None:
         raise ToolInputInvalidError([FieldProblem("tool", "Finjan has no tool with that name")])
@@ -257,4 +254,27 @@ async def run_tool(hub: Hub, caller: ToolCaller, name: str, given: Mapping[str, 
                 for found in error.errors(include_url=False, include_input=False)
             ]
         ) from None
-    return await tool.run(hub, caller, checked)
+    if isinstance(checked, BrewInput) and (checked.dose_g is None) != (checked.ratio is None):
+        raise ToolInputInvalidError([FieldProblem("ratio", "give dose_g and ratio, or neither")])
+    if isinstance(checked, SaveRecipeInput) and not (
+        1 <= len(checked.recipe.name.strip()) <= MAX_NAME
+    ):
+        raise ToolInputInvalidError(
+            [FieldProblem("recipe.name", f"must be 1 to {MAX_NAME} characters")]
+        )
+    return tool, checked
+
+
+async def run_tool(hub: Hub, caller: ToolCaller, name: str, given: Mapping[str, Any]) -> Result:
+    """Check an AI's input and run the tool. The hub logs what it changes, with the AI.
+
+    Raises:
+        ToolInputInvalidError: There is no such tool, or its input doesn't fit. Nothing ran.
+        ConfirmNeededError: It changes something, and no person confirmed it. Nothing ran.
+        And everything the tool's hub action raises, as for its button.
+    """
+    tool, checked = check_input(name, given)
+    if tool.changes and not caller.confirmed:
+        raise ConfirmNeededError
+    result: Result = await tool.run(hub, caller, checked)
+    return result

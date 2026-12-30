@@ -29,13 +29,16 @@ import pytest
 import uvicorn
 import zxingcpp
 from jsonschema import Draft202012Validator
+from pydantic import TypeAdapter
 from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, PHONE_COOKIE, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core.activity import ActivitySource, Surface
+from finjan.core.beans import BagDraft
 from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
+from finjan.core.recipes import Recipe
 from finjan.core.secrets.setup import secrets_text, write_new_secrets_file
 from finjan.core.storage import create_db_engine
 from finjan.driver.interface import DriverError, RecipeData
@@ -3892,6 +3895,7 @@ def _ai_cases() -> list[Case]:
         *_chat_cases(connected=False),
         *cases,
         *_chat_cases(connected=True),
+        *_card_cases(),
         change("remove an AI key", "delete", 200),
     ]
 
@@ -3917,6 +3921,115 @@ def _chat_cases(*, connected: bool) -> list[Case]:
         ask("chat with no question", 422, json={"messages": []}, check=_error("invalid_request")),
         ask("signed out chat", 401, phone_cookie=False, check=_error("phone_not_signed_in")),
         ask("chat on home network", 403, headers=HOME_NETWORK),
+    ]
+
+
+CARD_CONFIRM = f"{API_PREFIX}/phone/cards/{{card_id}}/confirm"
+CARD_UNDO = f"{API_PREFIX}/phone/cards/{{card_id}}/undo"
+
+
+def _card(
+    tool: str,
+    *steps: Callable[[RunningHub], None],
+    confirmed: bool = False,
+    given: dict[str, Any] | None = None,
+) -> Callable[[RunningHub], dict[str, str]]:
+    """A card Gahwaji offers this phone's person (#71). The fake AI asks for what it is told."""
+
+    def before(running: RunningHub) -> dict[str, str]:
+        _then(*steps)(running)
+        text = json.dumps({"tool": tool, "given": given or CARD_GIVEN[tool]})
+        phone = {"Cookie": f"{PHONE_COOKIE}={SEEN['phone_secret']}"}
+        url = f"{running.url}{API_PREFIX}/phone"
+        chat = {"messages": [{"role": "user", "text": text}]}
+        answer = httpx.post(f"{url}/chat", json=chat, headers=phone, timeout=10)
+        assert answer.status_code == 200, answer.text
+        card_id: str = answer.json()["card"]["id"]
+        if confirmed:
+            headers = {**phone, **_key("contract-card-before")}
+            done = httpx.post(
+                f"{url}/cards/{card_id}/confirm", json={}, headers=headers, timeout=10
+            )
+            assert done.json()["can_undo"], done.text
+        return {"card_id": card_id}
+
+    return before
+
+
+CARD_GIVEN: dict[str, dict[str, Any]] = {
+    "brew": {"recipe_id": "r-1"},
+    "add_beans": {"bag": {"name": "Guji", "weight_g": 250}},
+}
+
+
+def _another_bag(running: RunningHub) -> None:
+    """Another bag, so the one a card added can be chosen over it."""
+    hub = running.seeded.hub
+    hub.add_bean_bag(BagDraft("Another", 250), source=PI_SOURCE)
+
+
+def _bag_used_since(running: RunningHub) -> dict[str, str]:
+    params = _card("add_beans", _another_bag, confirmed=True)(running)
+    hub = running.seeded.hub
+    hub.use_bean_bag(max(bag.id for bag in hub.bean_stock().bags), source=PI_SOURCE)
+    return params
+
+
+def _card_for_a_lost_recipe(running: RunningHub) -> dict[str, str]:
+    """A card that changes a made recipe, which is gone by the time it is confirmed."""
+    hub = running.seeded.hub
+    made = hub.make_recipe("hakim", hub.recipe("r-1").recipe, source=PI_SOURCE)
+    recipe = TypeAdapter(Recipe).dump_python(made.recipe, mode="json")
+    params = _card("save_recipe", given={"recipe": recipe, "made_id": made.id})(running)
+    hub.undo_made_recipe("hakim", made.id, source=PI_SOURCE)
+    return params
+
+
+def _card_cases() -> list[Case]:
+    def confirm(name: str, status: int, code: str | None = None, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {
+            "before": _card("brew"),
+            "phone_cookie": True,
+            "headers": _key(f"contract-card-{name}".replace(" ", "-")),
+            "json": {"ready": READY_BODY},
+            "check": None if code is None else _error(code),
+            **other,
+        }
+        return Case(f"confirm a card: {name}", "post", CARD_CONFIRM, status, **given)
+
+    def undo(name: str, status: int, code: str | None = None, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {
+            "params": {"card_id": "gone"},
+            "phone_cookie": True,
+            "source": FROM_IPHONE,
+            "check": None if code is None else _error(code),
+            **other,
+        }
+        return Case(f"undo a card: {name}", "post", CARD_UNDO, status, **given)
+
+    gone: dict[str, Any] = {"before": None, "params": {"card_id": "gone"}}
+    return [
+        confirm("a brew", 200),
+        confirm("beans", 200, before=_card("add_beans"), json={}),
+        confirm("no ready check", 409, "not_ready", json={}),
+        confirm("one that is gone", 409, "card_closed", **gone),
+        confirm("no key", 422, "invalid_request", headers={}),
+        confirm("signed out", 401, "phone_not_signed_in", phone_cookie=False),
+        confirm("home network", 403, headers={**HOME_NETWORK, **_key("contract-card-home")}),
+        confirm("recipe gone", 404, "recipe_not_found", before=_card_for_a_lost_recipe),
+        confirm("no machine", 503, before=_card("brew", lambda r: r.seeded.studio.switch_off())),
+        confirm(
+            "no reply",
+            504,
+            before=_card("brew", lambda r: r.seeded.studio.stay_silent_next("load_recipe")),
+        ),
+        confirm("broken driver", 502, before=_card("brew", _break_the_driver_once)),
+        undo("a new bag", 200, before=_card("add_beans", confirmed=True)),
+        undo("used since", 409, "undo_too_late", before=_bag_used_since),
+        undo("one that is gone", 409, "card_closed"),
+        undo("no surface", 422, "invalid_request", source={}),
+        undo("signed out", 401, "phone_not_signed_in", phone_cookie=False),
+        undo("home network", 403, headers=HOME_NETWORK),
     ]
 
 

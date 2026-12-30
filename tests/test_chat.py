@@ -12,8 +12,9 @@ from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, create_app
 from finjan.core.activity import AiName
-from finjan.core.ai import AiConnections, AiMessage
+from finjan.core.ai import AiConnections, AiMessage, AiReply, AiTool
 from finjan.core.ai.connections import Builders
+from finjan.core.ai.gahwaji import Gahwaji
 from finjan.core.beans import BagDraft
 from finjan.core.profiles import BROTHER, HAKIM, Language
 from finjan.core.recipes.sort import RecipeSort
@@ -60,7 +61,7 @@ def told() -> tuple[str, dict[str, Any]]:
 
 
 def ask(seeded: SeededHub, secret: str, text: str = "Hi") -> str:
-    return asyncio.run(seeded.hub.chat(secret, [AiMessage("user", text)]))
+    return asyncio.run(Gahwaji(seeded.hub).chat(secret, [AiMessage("user", text)])).text
 
 
 def test_the_ai_is_told_this_persons_data_and_the_shared_beans(seeded: SeededHub) -> None:
@@ -75,7 +76,7 @@ def test_the_ai_is_told_this_persons_data_and_the_shared_beans(seeded: SeededHub
     assert any("cannot_brew_because" in recipe for recipe in data["recipes"])
     assert data["shared_bean_bags"][0]["name"] == "Ethiopia Guji"
     assert [total["period"] for total in data["totals"]] == ["week", "month", "three_months"]
-    assert "You can't do anything yet" in rules
+    assert "only their tap on Confirm does it" in rules
     assert "use English" in rules
 
 
@@ -115,9 +116,15 @@ def test_a_slow_ai_gets_a_clear_answer(
     engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class Slow(FakeAi):
-        async def reply(self, messages: Sequence[AiMessage], *, system: str | None = None) -> str:
+        async def reply(
+            self,
+            messages: Sequence[AiMessage],
+            *,
+            system: str | None = None,
+            tools: Sequence[AiTool] = (),
+        ) -> AiReply:
             await asyncio.sleep(5)
-            return await super().reply(messages, system=system)
+            return await super().reply(messages, system=system, tools=tools)
 
     path = tmp_path / "secrets.toml"
     path.write_text('[ai]\ngemini_api_key = "fake-key"\n')
@@ -125,7 +132,7 @@ def test_a_slow_ai_gets_a_clear_answer(
     seeded = seeded_hub(engine, secrets_path=path)
     build: Builders = {AiName.GEMINI: Slow, AiName.CLAUDE: Slow}
     monkeypatch.setattr(seeded.hub, "_ai", AiConnections(load_secrets(path), path, build))
-    monkeypatch.setattr("finjan.core.hub.CHAT_TIMEOUT_S", 0.01)
+    monkeypatch.setattr("finjan.core.ai.gahwaji.CHAT_TIMEOUT_S", 0.01)
     with client(seeded) as phone:
         send_as(phone, seeded.hub, HAKIM)
         answer = phone.post(CHAT, json=HI)

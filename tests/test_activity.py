@@ -225,7 +225,7 @@ def test_a_waiting_request_gets_its_brew_once_its_turn_comes(seeded: SeededHub) 
     async def run() -> tuple[int, int]:
         seeded.studio.timing.wall_s_per_s = 0.01
         await hub.start_brew("r-1", "first", source=PI, ready=READY)
-        second = await hub.start_brew("r-1", "second", source=GAHWAJI, ready=READY)
+        second = await hub.start_brew("r-1", "second", source=GAHWAJI, ready=READY, confirmed=True)
         assert second.view.request.status is RequestStatus.WAITING
         assert entries(hub._engine)[-1].brew_id is None
         request_id = second.view.request.request_id
