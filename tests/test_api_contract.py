@@ -3844,6 +3844,7 @@ CASES += _setup_cases()
 
 AI = f"{API_PREFIX}/phone/ai"
 AI_KEY = AI + "/{provider}"
+CHAT = f"{API_PREFIX}/phone/chat"
 
 
 def _ai_cases() -> list[Case]:
@@ -3887,7 +3888,36 @@ def _ai_cases() -> list[Case]:
             change("AI key on home network", method, 403, headers=HOME_NETWORK),
             change("an AI Finjan can't connect", method, 422, params={"provider": "openai"}),
         ]
-    return [*cases, change("remove an AI key", "delete", 200)]
+    return [
+        *_chat_cases(connected=False),
+        *cases,
+        *_chat_cases(connected=True),
+        change("remove an AI key", "delete", 200),
+    ]
+
+
+def _chat_cases(*, connected: bool) -> list[Case]:
+    """The chat with Gahwaji (#69), before and after an AI key is saved."""
+
+    def ask(name: str, status: int, text: str = "Hi", **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {
+            "phone_cookie": True,
+            "json": {"messages": [{"role": "user", "text": text}]},
+            **other,
+        }
+        return Case(name, "post", CHAT, status, **given)
+
+    if not connected:
+        return [ask("chat with no AI", 409, check=_error("ai_not_connected"))]
+    return [
+        ask("chat", 200),
+        ask("chat with an AI that is down", 502, "fake-down", check=_error("ai_unavailable")),
+        ask("chat over the limit", 502, "fake-limit", check=_error("ai_limit_reached")),
+        ask("chat with a refused key", 422, "fake-refused", check=_error("ai_key_refused")),
+        ask("chat with no question", 422, json={"messages": []}, check=_error("invalid_request")),
+        ask("signed out chat", 401, phone_cookie=False, check=_error("phone_not_signed_in")),
+        ask("chat on home network", 403, headers=HOME_NETWORK),
+    ]
 
 
 CASES += _ai_cases()

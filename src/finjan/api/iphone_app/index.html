@@ -64,6 +64,7 @@
           <p id="usual-note" class="note"></p>
           <button id="brew" class="button primary" type="button" data-i18n="pi.brew">Brew</button>
         </div>
+        <button id="open-chat" class="button secondary" type="button" data-i18n="chat.open">Ask Gahwaji</button>
         <div id="recipes-panel" class="panel">
           <h3 data-i18n="app.recipes_title">Your recipes</h3>
           <div id="sort" class="sorts" role="group" data-i18n-label="sort.label" aria-label="Sort recipes"></div>
@@ -188,6 +189,22 @@
             <button id="signout-no" class="button secondary" type="button" data-i18n="app.signout_no">Keep me signed in</button>
           </div>
         </div>
+      </section>
+
+      <section id="chat" class="view" hidden>
+        <h2 data-i18n="surface.gahwaji">Gahwaji</h2>
+        <p id="chat-empty" class="note" data-i18n="chat.empty">Ask about your recipes, your brews or your beans, in Arabic or English. Gahwaji only answers for now: it can't brew or change anything.</p>
+        <ul id="chat-turns" class="turns" role="log" data-i18n-label="chat.log" aria-label="Your chat with Gahwaji"></ul>
+        <p id="chat-wait" class="note" role="status" aria-live="polite"></p>
+        <p id="chat-message" class="message" role="alert" hidden></p>
+        <form id="chat-form" class="stack">
+          <label for="chat-text" class="label" data-i18n="chat.label">Your question</label>
+          <textarea id="chat-text" rows="3" maxlength="2000" dir="auto"></textarea>
+          <button id="chat-send" class="button primary" type="submit" data-i18n="chat.send">Send</button>
+        </form>
+        <button id="chat-new" class="button secondary" type="button" data-i18n="chat.new" hidden>New chat</button>
+        <button id="chat-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
+        <p class="note" data-i18n="chat.privacy">Your questions go to the AI chosen in Setup, Google Gemini or Claude, with your recipes, brews, ratings and beans, but not your name. On Gemini's free tier, Google can use them to improve its products. Finjan doesn't keep the chat.</p>
       </section>
 
       <section id="setup" class="view" hidden>

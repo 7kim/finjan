@@ -513,3 +513,47 @@ h3 {
   width: auto;
   margin: 0;
 }
+
+/* The chat with Gahwaji (#69). */
+.turns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.turn {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  margin-inline-end: 24px;
+}
+
+.turn.user {
+  margin-inline: 24px 0;
+  border: 2px solid var(--line);
+  background: none;
+}
+
+.turn p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#chat-text {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+#chat-text:focus {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}

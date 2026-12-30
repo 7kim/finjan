@@ -55,6 +55,8 @@ from finjan.api.models import (
     CareList,
     CareRuleChange,
     CareSnooze,
+    Chat,
+    ChatAnswer,
     CupRating,
     CupScore,
     DecafAdvice,
@@ -1698,6 +1700,29 @@ def remove_ai_key(
     hub: HubDep, source: SourceDep, provider: ConnectableAi, secret: PhoneSecret = None
 ) -> AiSetup:
     return AiSetup.from_core(hub.disconnect_ai(secret, provider, source=source))
+
+
+@router.post(
+    "/phone/chat",
+    operation_id="chatWithGahwaji",
+    tags=["phones"],
+    summary="Ask Gahwaji, as this phone's person",
+    description="Over the tailnet only. Sends the conversation to the AI in use, with this "
+    "person's own recipes, brews and ratings and the shared beans, waters and tank. Gahwaji "
+    "only answers: it can't change or brew anything. The hub keeps and logs none of it, so "
+    "the app sends the whole conversation each time.",
+    dependencies=OVER_TAILNET,
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.AI_NOT_CONNECTED,
+        ErrorCode.AI_KEY_REFUSED,
+        ErrorCode.AI_LIMIT_REACHED,
+        ErrorCode.AI_UNAVAILABLE,
+    ),
+)
+async def chat_with_gahwaji(hub: HubDep, body: Chat, secret: PhoneSecret = None) -> ChatAnswer:
+    return ChatAnswer(text=await hub.chat(secret, body.to_core()))
 
 
 def _usual_brew_responses() -> dict[int | str, dict[str, Any]]:

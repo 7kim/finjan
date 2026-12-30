@@ -126,3 +126,12 @@ def profile_ratings(engine: Engine, profile: str) -> dict[str, float]:
             .group_by(CupRatingRow.account_recipe_id)
         ).all()
     return {recipe_id: round(float(mean), 1) for recipe_id, mean in rows}
+
+
+def cup_scores(engine: Engine, profile: str) -> dict[int, int]:
+    """The score of each cup the profile rated, by brew id."""
+    with Session(engine) as session:
+        rows = session.execute(
+            select(CupRatingRow.brew_id, CupRatingRow.score).where(CupRatingRow.profile == profile)
+        ).all()
+    return {brew_id: score for brew_id, score in rows}  # noqa: C416 - rows aren't plain tuples

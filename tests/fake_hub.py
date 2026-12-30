@@ -191,7 +191,12 @@ class SeededHub:
 
 
 class FakeAi:
-    """An AI that answers any key, but for the few that name the failure they bring (#67)."""
+    """An AI that answers any key, but for the few that name the failure they bring (#67).
+
+    A question that names a failure brings it too (#69)."""
+
+    told: ClassVar[list[str | None]] = []
+    """The instructions each reply was asked with, the newest last."""
 
     FAILURES: ClassVar[dict[str, type[CoreError]]] = {
         "fake-refused": AiKeyRefusedError,
@@ -203,7 +208,8 @@ class FakeAi:
         self.key = key
 
     async def reply(self, messages: Sequence[AiMessage], *, system: str | None = None) -> str:
-        failure = self.FAILURES.get(self.key.reveal())
+        self.told.append(system)
+        failure = self.FAILURES.get(self.key.reveal()) or self.FAILURES.get(messages[-1].text)
         if failure is not None:
             raise failure
         return f"Heard: {messages[-1].text}"

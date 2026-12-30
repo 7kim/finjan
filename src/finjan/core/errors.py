@@ -133,6 +133,8 @@ class ErrorCode(StrEnum):
     """Only the owner, Hakim, may do this, such as picking the guest menu (#38)."""
     OWNER_SETUP_INVALID = "owner_setup_invalid"
     """The name or xBloom login typed in Owner Setup couldn't be saved (#192)."""
+    AI_NOT_CONNECTED = "ai_not_connected"
+    """No AI has a key saved, so there is none to chat with (#69)."""
     AI_KEY_REFUSED = "ai_key_refused"
     """The AI doesn't accept the key (#67)."""
     AI_LIMIT_REACHED = "ai_limit_reached"
@@ -582,6 +584,15 @@ class AiKeyRefusedError(CoreError):
 
     def __init__(self) -> None:
         super().__init__("The AI didn't accept this key.")
+
+
+class AiNotConnectedError(CoreError):
+    """No AI has a key saved, so there is none to chat with (#69)."""
+
+    code = ErrorCode.AI_NOT_CONNECTED
+
+    def __init__(self) -> None:
+        super().__init__("No AI is connected yet. The owner can save a key in Setup.")
 
 
 class AiLimitReachedError(CoreError):

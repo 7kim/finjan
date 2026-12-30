@@ -65,6 +65,7 @@ import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { decafNote } from "../i18n/decaf.js";
 import { showBeans } from "./beans.js";
 import { showAi } from "./ai.js";
+import { showChat } from "./chat.js";
 import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
@@ -100,6 +101,7 @@ const VIEWS = [
   "care-edit",
   "problem",
   "setup",
+  "chat",
 ];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
@@ -191,6 +193,7 @@ function unreachable() {
 
 function showSignIn(message = null) {
   state.phone = null;
+  chat.forget();
   state.redraw = () => {
     $("signin-message").textContent = message ? message(state.lang) : "";
   };
@@ -646,6 +649,17 @@ function setupOptions(selected) {
   setupFields();
 }
 
+// Kept while the app is open, so going home and back doesn't lose the conversation (#69).
+const chat = showChat({ call, $, lang: () => state.lang, problem });
+
+function openChat() {
+  if (!state.phone) return;
+  stopStatus();
+  chat.open(state.phone.profile.id);
+  state.redraw = chat.redraw;
+  show("chat");
+}
+
 async function openSetup() {
   const viewer = state.phone;
   if (!viewer?.profile?.admin || $("open-setup").disabled) return;
@@ -791,6 +805,8 @@ $("signout-no").addEventListener("click", () => {
 });
 $("signout-yes").addEventListener("click", signOut);
 $("open-setup").addEventListener("click", openSetup);
+$("open-chat").addEventListener("click", openChat);
+$("chat-back").addEventListener("click", start);
 $("setup-profile").addEventListener("change", setupFields);
 $("setup-name-form").addEventListener("submit", (event) => saveSetup(event, "name"));
 $("setup-account-form").addEventListener("submit", (event) => saveSetup(event, "xbloom"));

@@ -59,7 +59,7 @@ surface and the AI are never guessed.
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, NoReturn, Protocol
@@ -79,7 +79,8 @@ from finjan.core.activity import (
     note_brew,
     record_activity,
 )
-from finjan.core.ai import AiConnection, AiConnections, ConnectableAi
+from finjan.core.ai import AiConnection, AiConnections, AiMessage, ConnectableAi
+from finjan.core.ai.chat import BREWS_TOLD, CHAT_TIMEOUT_S, ChatFacts, chat_instructions
 from finjan.core.backup import (
     BackupRunner,
     BackupStatus,
@@ -132,6 +133,8 @@ from finjan.core.care import (
 )
 from finjan.core.decaf import DecafAdvice, decaf_advice
 from finjan.core.errors import (
+    AiNotConnectedError,
+    AiUnavailableError,
     BrewNotFoundError,
     BrewNotStartedError,
     CoreError,
@@ -207,7 +210,7 @@ from finjan.core.profiles import (
     set_language,
     set_usual,
 )
-from finjan.core.ratings import CupRating, profile_ratings, rate_brew
+from finjan.core.ratings import CupRating, cup_scores, profile_ratings, rate_brew
 from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
 from finjan.core.recipes import (
     OneTimeChange,
@@ -1540,6 +1543,40 @@ class Hub:
         if self._ai is None:
             raise OwnerSetupInvalidError("This hub can't save AI keys.")
         return self._ai
+
+    async def chat(self, secret: str | None, messages: Sequence[AiMessage]) -> str:
+        """Gahwaji's answer to the person this phone belongs to (#69, FR-37).
+
+        The AI in use is told this person's own data and what the household shares, and is
+        given nothing to act with. Finjan keeps none of the conversation.
+
+        Raises:
+            AiNotConnectedError: No AI has a key saved.
+            AiKeyRefusedError, AiLimitReachedError, AiUnavailableError: The AI didn't answer.
+        """
+        _, profile = self.this_phone(secret)
+        provider = None if self._ai is None else self._ai.provider()
+        if provider is None:
+            raise AiNotConnectedError
+        listed = self.profile_recipes(profile.id)
+        facts = ChatFacts(
+            profile=profile,
+            now=self._clock(),
+            recipes=listed.recipes,
+            stats=listed.stats,
+            made=self.made_recipes(profile.id),
+            brews=self.profile_brews(profile.id, limit=BREWS_TOLD),
+            scores=cup_scores(self._engine, profile.id),
+            totals=[self.insights(profile.id, period) for period in InsightPeriod],
+            beans=self.bean_stock(),
+            waters=self.waters(),
+            tank=self.tank(),
+        )
+        try:
+            async with asyncio.timeout(CHAT_TIMEOUT_S):
+                return await provider.reply(messages, system=chat_instructions(facts))
+        except TimeoutError:
+            raise AiUnavailableError from None
 
     def usual_recipe(self, profile_id: str) -> LocalRecipe | None:
         """The local copy of the profile's usual, or None when it has no usual (#34).
