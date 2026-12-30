@@ -7448,6 +7448,30 @@
               }
             ],
             "description": "The water in use when it started (#54); `null` when none was, and for a brew that never started."
+          },
+          "estimated_caffeine_mg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Caffeine Mg",
+            "description": "An estimate from the dose, for the whole cup; `null` for tea and for a brew that never started."
+          },
+          "estimated_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost",
+            "description": "An estimate: the dose's share of the bag's price, in the household's own currency. `null` when it took no beans from a bag, or the bag has no price."
           }
         },
         "additionalProperties": false,
@@ -7471,7 +7495,9 @@
           "requested_at",
           "started_at",
           "ended_at",
-          "water"
+          "water",
+          "estimated_caffeine_mg",
+          "estimated_cost"
         ],
         "title": "Brew",
         "description": "One brew in history: what was asked for, how far it got, and its result or reason."
@@ -9097,6 +9123,42 @@
             "type": "array",
             "title": "Waters",
             "description": "Every water this profile ever brewed with, in any period, to filter by."
+          },
+          "estimated_caffeine_mg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Caffeine Mg",
+            "description": "An estimate from the doses; `null` when no cup has one."
+          },
+          "caffeine_cups": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Caffeine Cups",
+            "description": "How many of the cups the caffeine covers."
+          },
+          "estimated_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost",
+            "description": "An estimate from the bags' prices, in the household's own currency; `null` when no cup has one."
+          },
+          "cost_cups": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cost Cups",
+            "description": "How many of the cups the cost covers."
           }
         },
         "additionalProperties": false,
@@ -9108,7 +9170,11 @@
           "cups",
           "by_recipe",
           "by_bean",
-          "waters"
+          "waters",
+          "estimated_caffeine_mg",
+          "caffeine_cups",
+          "estimated_cost",
+          "cost_cups"
         ],
         "title": "ProfileInsights",
         "description": "One profile's own cups in one period."

@@ -16,6 +16,7 @@ from enum import StrEnum
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from finjan.core.estimates import caffeine_mg, cost
 from finjan.core.storage import (
     BeanBagRow,
     BeanDrawRow,
@@ -49,6 +50,16 @@ class CupGroup:
 
 
 @dataclass(frozen=True)
+class EstimateTotal:
+    """An estimate added up over the cups that have one."""
+
+    total: float | None
+    """None when no cup has one."""
+    cups: int
+    """How many cups it covers, so a part isn't read as the whole."""
+
+
+@dataclass(frozen=True)
 class Insights:
     """One profile's cups in one period."""
 
@@ -61,6 +72,8 @@ class Insights:
     by_bean: tuple[CupGroup, ...]
     waters: tuple[tuple[int, str], ...]
     """Every water this profile ever brewed with, by id and name, to filter by."""
+    caffeine_mg: EstimateTotal
+    cost: EstimateTotal
 
 
 @dataclass(frozen=True)
@@ -69,6 +82,13 @@ class _Cup:
     recipe: str
     bean: str | None
     score: int | None
+    caffeine_mg: float | None
+    cost: float | None
+
+
+def _total(estimates: Iterable[float | None]) -> EstimateTotal:
+    known = [estimate for estimate in estimates if estimate is not None]
+    return EstimateTotal(sum(known) if known else None, len(known))
 
 
 def _groups(cups: Iterable[tuple[Hashable, str | None, int | None]]) -> tuple[CupGroup, ...]:
@@ -96,7 +116,16 @@ def insights(
     start = datetime.combine(first_day, time.min).astimezone().astimezone(UTC)
     own = (BrewRow.profile == profile, BrewRow.started_at.is_not(None))
     query = (
-        select(BrewRow.account_recipe_id, BrewRow.recipe_name, BeanBagRow.name, CupRatingRow.score)
+        select(
+            BrewRow.account_recipe_id,
+            BrewRow.recipe_name,
+            BeanBagRow.name,
+            CupRatingRow.score,
+            BrewRow.recipe,
+            BeanDrawRow.grams,
+            BeanBagRow.price,
+            BeanBagRow.weight_g,
+        )
         .outerjoin(BeanDrawRow, BeanDrawRow.brew_id == BrewRow.id)
         .outerjoin(BeanBagRow, BeanBagRow.id == BeanDrawRow.bag_id)
         .outerjoin(CupRatingRow, CupRatingRow.brew_id == BrewRow.id)
@@ -117,8 +146,15 @@ def insights(
     )
     with Session(engine) as session:
         cups = [
-            _Cup(recipe_id, recipe or recipe_id, bean, score)
-            for recipe_id, recipe, bean, score in session.execute(query)
+            _Cup(
+                recipe_id=row.account_recipe_id,
+                recipe=row.recipe_name or row.account_recipe_id,
+                bean=row.name,
+                score=row.score,
+                caffeine_mg=caffeine_mg(row.recipe),
+                cost=cost(row.grams, row.price, row.weight_g),
+            )
+            for row in session.execute(query)
         ]
         waters = tuple((found, name) for found, name in session.execute(used))
     return Insights(
@@ -129,4 +165,6 @@ def insights(
         by_recipe=_groups((cup.recipe_id, cup.recipe, cup.score) for cup in cups),
         by_bean=_groups((cup.bean and cup.bean.casefold(), cup.bean, cup.score) for cup in cups),
         waters=waters,
+        caffeine_mg=_total(cup.caffeine_mg for cup in cups),
+        cost=_total(cup.cost for cup in cups),
     )
