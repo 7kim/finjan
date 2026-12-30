@@ -10,6 +10,7 @@ All values are fake. Nothing reaches GitHub, xBloom or a machine.
 """
 
 import asyncio
+import hashlib
 import itertools
 import json
 import os
@@ -53,6 +54,8 @@ from finjan.core.backup import (
     scan,
 )
 from finjan.core.backup.git import LocalCopy
+from finjan.core.phones import make_sign_in_code
+from finjan.core.profiles import HAKIM
 from finjan.core.secrets import BackupKeys, Secret, Secrets, XBloomLogin, load_secrets
 from finjan.core.storage import current_revision, migrate
 from finjan.core.storage.database import alembic_config
@@ -193,6 +196,22 @@ def test_no_secret_is_in_the_backup(make_runner: Callable[..., BackupRunner], re
     for secret in SECRETS.all_secrets():
         assert secret.reveal().encode() not in every_byte
     assert scan(files_at(remote), SECRETS.all_secrets()) == []
+
+
+def test_an_open_sign_in_code_stays_out_of_the_backup(
+    make_runner: Callable[..., BackupRunner], remote: Path, engine: Engine
+) -> None:
+    code = make_sign_in_code(engine, HAKIM)
+    run = make_runner().run_once(BackupTrigger.DAILY)
+    assert run.ok, run.error
+    files = files_at(remote)
+    assert hashlib.sha256(code.code.encode()).hexdigest().encode() not in files[SQL_FILE]
+    # The empty table stays, so the restored hub can make codes.
+    assert b"CREATE TABLE phone_sign_in_codes" in files[SQL_FILE]
+    assert json.loads(files[MANIFEST_FILE])["tables"]["phone_sign_in_codes"] == 0
+    # The live code still works: only the copy was changed.
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT COUNT(*) FROM phone_sign_in_codes")) == 1
 
 
 def test_each_run_is_recorded(

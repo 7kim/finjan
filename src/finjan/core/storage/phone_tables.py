@@ -2,8 +2,9 @@
 
 A phone signs in once, with a short code made on the Pi, and from then on
 carries a long secret of its own. The database keeps only a SHA-256 hash of
-each code and each phone's secret, never the values, so the daily backup
-(#48) holds nothing that signs a phone in. Times are stored in UTC.
+each code and each phone's secret, never the values. A 6-digit code can still be
+worked out from its hash, so the daily backup leaves the codes out (#142) and
+holds nothing that signs a phone in. Times are stored in UTC.
 """
 
 from datetime import datetime
