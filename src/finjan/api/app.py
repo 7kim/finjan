@@ -83,6 +83,7 @@ from finjan.api.models import (
     Phone,
     PhoneList,
     PhoneSignInAsk,
+    Picks,
     Profile,
     ProfileInsights,
     ProfileList,
@@ -689,6 +690,20 @@ def get_decaf_advice(
     ],
 ) -> DecafAdvice:
     return DecafAdvice.from_core(hub.decaf_advice(profile_id, recipe_id))
+
+
+@router.get(
+    "/profiles/{profile_id}/picks",
+    operation_id="getPicks",
+    tags=["profiles"],
+    summary="What should I brew?",
+    description="One to three of this profile's own recipes for now, best first, from its own "
+    "ratings, the beans in stock and what it usually has around this hour (#95). After its "
+    "caffeine cut-off, only tea and recipes with a decaf bag. It needs no AI and brews nothing.",
+    responses=documented(*_PROFILE_READ_ERRORS),
+)
+def get_picks(hub: HubDep, profile_id: ProfileId) -> Picks:
+    return Picks.from_core(hub.picks(profile_id))
 
 
 @router.get(

@@ -23,6 +23,11 @@ class DecafAdvice:
     """The decaf bag to use instead. None when there is none, or the recipe takes no bag."""
 
 
+def is_late(cut_off_hour: int | None, hour: int) -> bool:
+    """Whether ``hour`` is past a person's cut-off, which holds until morning."""
+    return cut_off_hour is not None and (hour >= cut_off_hour or hour < DAY_STARTS)
+
+
 def decaf_advice(
     dripper: DripperType, stock: BeanStock, cut_off_hour: int | None, hour: int
 ) -> DecafAdvice:
@@ -30,8 +35,7 @@ def decaf_advice(
 
     None is needed before the cut-off, for tea, or with a decaf bag in use.
     """
-    late = cut_off_hour is not None and (hour >= cut_off_hour or hour < DAY_STARTS)
-    if not late or dripper is DripperType.TEA:
+    if not is_late(cut_off_hour, hour) or dripper is DripperType.TEA:
         return DecafAdvice(suggest=False, cut_off_hour=cut_off_hour)
     bag = stock.decaf if dripper in TAKES_BEANS else None
     return DecafAdvice(suggest=bag is None or not bag.in_use, cut_off_hour=cut_off_hour, bag=bag)

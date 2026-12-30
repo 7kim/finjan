@@ -1946,6 +1946,83 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/picks": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "What should I brew?",
+        "description": "One to three of this profile's own recipes for now, best first, from its own ratings, the beans in stock and what it usually has around this hour (#95). After its caffeine cut-off, only tea and recipes with a decaf bag. It needs no AI and brews nothing.",
+        "operationId": "getPicks",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Picks"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/brews": {
       "get": {
         "tags": [
@@ -13975,6 +14052,16 @@
         "title": "NextBrew",
         "description": "The next brew a schedule will start."
       },
+      "NoPicks": {
+        "type": "string",
+        "enum": [
+          "no_recipes",
+          "no_beans",
+          "too_late"
+        ],
+        "title": "NoPicks",
+        "description": "Why there is nothing to pick."
+      },
       "OneTimeChange": {
         "properties": {
           "dose_g": {
@@ -14173,6 +14260,109 @@
         ],
         "title": "PhoneSignInAsk",
         "description": "The code from the Pi, typed on the phone."
+      },
+      "Pick": {
+        "properties": {
+          "recipe_id": {
+            "type": "string",
+            "title": "Recipe Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "water_ml": {
+            "type": "number",
+            "title": "Water Ml"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/PickReason"
+            },
+            "type": "array",
+            "title": "Reasons",
+            "description": "Why it was picked. It can be empty."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "The person's mean rating of it, 1 to 5, if any."
+          },
+          "bag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BeanBag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The beans for it, which may not be the bag in use. `null` for tea and xPods, or when no bag was ever added."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recipe_id",
+          "name",
+          "water_ml",
+          "reasons",
+          "rating",
+          "bag"
+        ],
+        "title": "Pick",
+        "description": "One of the person's own recipes to brew now, and why."
+      },
+      "PickReason": {
+        "type": "string",
+        "enum": [
+          "rated",
+          "habit",
+          "usual",
+          "favourite",
+          "new",
+          "tea",
+          "decaf"
+        ],
+        "title": "PickReason"
+      },
+      "Picks": {
+        "properties": {
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/Pick"
+            },
+            "type": "array",
+            "title": "Picks",
+            "description": "At most three."
+          },
+          "none_because": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoPicks"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why `picks` is empty; `null` otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "picks",
+          "none_because"
+        ],
+        "title": "Picks",
+        "description": "What this person could brew now, best first (#95)."
       },
       "PourDraft": {
         "properties": {

@@ -16,6 +16,7 @@ from finjan.core.brewing import BrewRecord, BrewStatus
 from finjan.core.brewing.history import StopReason
 from finjan.core.insights import CupGroup, Insights
 from finjan.core.made_recipes import MadeRecipe
+from finjan.core.picks import Picks
 from finjan.core.profiles import Language, Profile
 from finjan.core.ratings import CupTaste
 from finjan.core.recipes import Recipe, machine_limits
@@ -107,6 +108,13 @@ machine before brewing again.
 - not_ready: something in the ready check wasn't in place, or nobody answered it.
 - Don't offer to brew again until they ask.
 
+When they ask what to brew or drink now:
+- Offer picks_now, best first, each with its why in a few words. Finjan chose them from their \
+ratings, the beans in stock, the time of day and their caffeine cut-off, so add no others. If a \
+pick's beans aren't in use, say to choose that bag under Beans first.
+- With none, say why from no_picks_because. too_late means it is past their caffeine cut-off, \
+with no tea recipe and no decaf bag. They may still brew what they like.
+
 When someone describes how a coffee should taste, or asks for a new recipe:
 - Make the recipe yourself with the brewing notes below and call save_recipe. Ask a question \
 first only if you can't tell what they want to drink.
@@ -157,6 +165,7 @@ class ChatFacts:
     now: datetime
     recipes: Sequence[LocalRecipe]
     stats: Mapping[str, RecipeStats]
+    picks: Picks
     made: Sequence[MadeRecipe]
     brews: Sequence[BrewRecord]
     log: Sequence[ActivityEntry]
@@ -308,6 +317,17 @@ def told(facts: ChatFacts) -> dict[str, Any]:
         "now": _when(facts.now),
         "taste_notes": [note.note for note in facts.taste],
         "recipes": [synced(local) for local in facts.recipes],
+        "picks_now": [
+            _known(
+                id=one.recipe.account_recipe_id,
+                name=one.recipe.name,
+                why=[str(reason) for reason in one.reasons],
+                beans=None if one.bag is None else one.bag.name,
+                beans_in_use=None if one.bag is None else one.bag.in_use,
+            )
+            for one in facts.picks.picks
+        ],
+        **_known(no_picks_because=facts.picks.none_because),
         "recipes_made_in_finjan": [
             {"made_id": made.id, **_recipe(made.recipe)} for made in facts.made
         ],

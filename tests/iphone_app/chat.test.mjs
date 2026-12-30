@@ -275,13 +275,13 @@ test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
   assert.deepEqual(names(), []);
 });
 
-test("the 9 skills show first, and those that wait for a later ticket say so", () => {
+test("the 10 skills show first, and those that wait for a later ticket say so", () => {
   const { $, opened } = page([]);
   const skills = $("skills").children;
   skills.find(({ textContent }) => textContent === "Dial in a bean").onclick();
   assert.deepEqual(opened, ["dial_in"]);
   assert.equal($("skill-form").hidden, true);
-  assert.equal(skills.length, 9);
+  assert.equal(skills.length, 10);
   assert.deepEqual(
     skills.filter(({ disabled }) => disabled).map(({ textContent }) => textContent),
     ["Schedule (coming)", "My report (coming)"],

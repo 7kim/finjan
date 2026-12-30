@@ -23,6 +23,7 @@ const PROBLEMS = {
 /** Gahwaji's skills (#72). One with no blanks opens its own screen, or waits for its ticket. */
 export const SKILLS = [
   { id: "coffee", blanks: ["recipe"] },
+  { id: "picks", opens: true }, // its own screen (#95), so it needs no AI
   { id: "recipe", blanks: ["beans", "taste"] },
   { id: "taste", blanks: ["recipe", "fault"] }, // the recipe coach (#92)
   { id: "dial_in", opens: true }, // its own screen (#93), so it needs no AI
