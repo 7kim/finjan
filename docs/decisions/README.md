@@ -70,3 +70,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0064](0064-taste-scores.md) | A cup's sweetness, acidity, bitterness and body are scored 1 to 5, and only what was tapped is kept | Accepted; the Pi's real 5-inch screen is still to check |
 | [0065](0065-recipe-coach.md) | A taste complaint gets one small change, and Finjan makes it, not the AI | Accepted; not tried with a real AI yet |
 | [0066](0066-dial-in-mode.md) | A bean is dialled in with three cups that differ only in grind, planned by Finjan from each rating | Accepted; not tried with real beans yet |
+| [0067](0067-send-to-the-pi.md) | A recipe sent from the iPhone waits 15 minutes on the Pi for its own person, and only the Pi brews it | Accepted; not tried on the real Pi and iPhones yet |

@@ -32,6 +32,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 - Rate a cup from 1 to 5 in one tap, or skip ([0034](docs/decisions/0034-cup-ratings.md)).
 - Score how it tasted, and look back at your last cups ([0064](docs/decisions/0064-taste-scores.md)).
 - Dial in a new bean: three test cups with different grinds, and the best becomes its recipe ([0066](docs/decisions/0066-dial-in-mode.md)).
+- Send a recipe from your iPhone to the Pi, then check it and brew it there ([0067](docs/decisions/0067-send-to-the-pi.md)).
 - Arabic, laid out right to left, and English, set for each profile ([0029](docs/decisions/0029-arabic-and-english.md)).
 
 **Recipes**

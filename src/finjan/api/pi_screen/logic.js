@@ -10,6 +10,7 @@
 // shows as Finjan's Arabic text for its code (decision 0029).
 
 import {
+  formatClock,
   estimateLines,
   formatGrams,
   formatMl,
@@ -22,7 +23,7 @@ import {
   t,
 } from "../i18n/strings.js";
 
-export { formatGrams, formatSeconds };
+export { formatClock, formatGrams, formatSeconds };
 
 /** How often the screen reads a brew request while it waits or runs, in ms. */
 export const POLL_MS = 1000;
@@ -121,13 +122,6 @@ export const IDLE_READ_MS = 60000;
 // Western digits in both languages, as everywhere on Finjan's screens (decision 0029).
 const DATE_LOCALES = { en: "en-GB", ar: "ar-AE-u-nu-latn" };
 
-const pad = (value) => String(value).padStart(2, "0");
-
-/** The clock, in the Pi's own time zone, 24 hours: 07:05, the same in both languages. */
-export function formatClock(when) {
-  const date = new Date(when);
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 /** The day under the clock, such as Sunday 27 December, or الأحد 27 ديسمبر. */
 export function formatToday(when, lang = "en") {

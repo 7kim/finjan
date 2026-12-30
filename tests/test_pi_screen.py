@@ -129,11 +129,13 @@ def test_the_screen_only_calls_api_v1() -> None:
     # Everything else is the person who tapped their name (#32): their own recipes,
     # sync, usual, language, brews and cancels, all under /profiles/{id}.
     assert "return `/profiles/${encodeURIComponent(state.person.id)}${path}`;" in script
-    assert set(re.findall(r'mine\(\s*"(/[a-z/]+)"', script)) == {
+    assert set(re.findall(r'mine\(\s*"(/[a-z/-]+)"', script)) == {
         "/recipes/sync",
         "/usual",
         "/language",
+        "/made-recipes",  # save as new (#171)
         "/cups",  # the last cups and how they tasted (#178)
+        "/sent-recipe",  # the recipe sent from their own iPhone (#179)
     }
     # Save as new after changing a recipe for one cup (#171).
     assert 'call(mine("/made-recipes"), {' in script
@@ -142,7 +144,9 @@ def test_the_screen_only_calls_api_v1() -> None:
     assert "await call(mine(path))" in script
     # Hakim's guest menu settings (#38): his own path, one recipe at a time.
     assert "call(mine(`/guest-menu/${encodeURIComponent(recipe.id)}`), { method })" in script
-    assert "`/profiles/${encodeURIComponent(state.brew.profile)}/brews`" in script
+    # A brew: of a recipe by its id, or of the one sent from the person's iPhone (#179).
+    assert 'const path = sentId === null ? "/brews" : "/sent-recipe/brews";' in script
+    assert "`/profiles/${encodeURIComponent(state.brew.profile)}${path}`" in script
     assert (
         "`/profiles/${encodeURIComponent(state.brew.profile)}/queue/${state.brew.requestId}`"
         in (script)

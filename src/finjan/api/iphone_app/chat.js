@@ -4,7 +4,8 @@
 // What Gahwaji would do comes as a card (#71). Only a tap on Confirm does it, and the hub does
 // what its own copy of the card says.
 
-import { changeLine, formatGrams, formatMl, formatNumber, plainDay, t } from "../i18n/strings.js";
+import { recipeLines } from "../i18n/recipe_lines.js";
+import { formatGrams, formatNumber, plainDay, t } from "../i18n/strings.js";
 import { newIdempotencyKey } from "./logic.js";
 
 const ANSWER_MS = 70000; // the hub gives up on a slow AI before this
@@ -37,29 +38,6 @@ export function sentenceParts(id, lang = "en") {
   return t(lang, `skill.${id}.sentence`).split(/\{(\w+)\}/);
 }
 
-function temperature(value, lang) {
-  if (typeof value === "number") return t(lang, "unit.celsius", { value: formatNumber(value) });
-  return t(lang, value === "boiling point" ? "editor.temp_boiling" : "editor.temp_room");
-}
-
-function pourLine(pour, number, lang) {
-  const line = t(lang, "card.pour", {
-    number,
-    ml: formatMl(pour.water_ml, lang),
-    temperature: temperature(pour.temperature, lang),
-    pattern: t(lang, `pattern.${pour.pattern}`),
-    flow: formatNumber(pour.flow_ml_s),
-  });
-  return [
-    line,
-    pour.agitate_before && t(lang, "card.shake_before"),
-    pour.agitate_after && t(lang, "card.shake_after"),
-    pour.pause_s > 0 && t(lang, "card.pause", { seconds: pour.pause_s }),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 /** The coach's one change in words (#92), such as "Only the grind changes: 50 to 47, finer". */
 function adjustLine({ adjusts: { setting, by }, recipe }, lang) {
   const now = recipe[setting]; // a temperature has none: every pour moves
@@ -88,23 +66,7 @@ export function cardLines(card, lang = "en") {
   return [
     card.adjusts && adjustLine(card, lang),
     ...(card.then_brew ? steps.map((step) => t(lang, `card.step_${step}`)) : []),
-    t(lang, `dripper.${recipe.dripper}`),
-    card.one_time
-      ? changeLine(card.one_time, lang)
-      : t(lang, "card.ratio", {
-          grams: formatGrams(recipe.dose_g, lang),
-          ratio: formatNumber(recipe.ratio),
-        }),
-    recipe.grind === 0
-      ? t(lang, "card.no_grind")
-      : t(lang, "card.grind", { grind: recipe.grind, rpm: recipe.grinder_speed_rpm }),
-    ...recipe.pours.map((pour, at) => pourLine(pour, at + 1, lang)),
-    recipe.bypass &&
-      t(lang, "card.bypass", {
-        ml: formatMl(recipe.bypass.water_ml, lang),
-        temperature: temperature(recipe.bypass.temperature, lang),
-      }),
-    t(lang, "card.water", { ml: formatMl(card.water_ml, lang) }),
+    ...recipeLines(recipe, card.water_ml, lang, card.one_time),
   ].filter(Boolean);
 }
 
