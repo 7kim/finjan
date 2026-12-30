@@ -11,7 +11,7 @@ import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, select, text
 from sqlalchemy.orm import Session
 
 from finjan.core.errors import PhoneNotFoundError, PhoneNotSignedInError, SignInCodeWrongError
@@ -96,6 +96,9 @@ def claim_sign_in_code(engine: Engine, code: str, *, clock: Clock = _now) -> Pho
     """
     now = clock()
     with Session(engine) as session:
+        # Lock out other writers before reading the count, so guesses sent at the same
+        # time are checked one by one and each wrong one counts (#140).
+        session.execute(text("BEGIN IMMEDIATE"))
         open_codes = [
             row
             for row in session.scalars(select(PhoneSignInCodeRow))
