@@ -67,3 +67,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0061](0061-taste-memory.md) | Taste notes belong to one person, are saved only by a confirmed card, and only that person sees or deletes them | Accepted; not tried with a real AI yet |
 | [0062](0062-save-it-and-brew-it.md) | One card saves a recipe, writes it to xBloom, asks the ready check and brews, stopping at the first failure | Accepted; not tried with a real AI, account or machine yet |
 | [0063](0063-screensaver-and-kept-link.md) | A touch wakes the Pi and opens the Bluetooth link, which goes after 15 quiet minutes | Accepted; not tried on the real xBloom Studio yet |
+| [0064](0064-taste-scores.md) | A cup's sweetness, acidity, bitterness and body are scored 1 to 5, and only what was tapped is kept | Accepted; the Pi's real 5-inch screen is still to check |

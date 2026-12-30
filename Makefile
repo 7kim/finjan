@@ -33,6 +33,7 @@ screen:
 	node --check src/finjan/api/iphone_app/recipes.js
 	node --check src/finjan/api/i18n/live.js
 	node --check src/finjan/api/i18n/care.js
+	node --check src/finjan/api/i18n/cup_taste.js
 	node --check src/finjan/api/i18n/adjust.js
 	node --check src/finjan/api/i18n/decaf.js
 	node --check src/finjan/api/iphone_app/cut_off.js

@@ -60,7 +60,9 @@ from finjan.api.models import (
     Chat,
     ChatAnswer,
     CupRating,
+    Cups,
     CupScore,
+    CupTaste,
     DecafAdvice,
     GuestMenu,
     Health,
@@ -1465,6 +1467,35 @@ async def disconnect_machine(hub: HubDep) -> MachineState:
     return MachineState.from_core(await hub.disconnect_machine())
 
 
+@router.put(
+    "/brews/{brew_id}/taste",
+    operation_id="saveCupTaste",
+    tags=["brews"],
+    summary="Say how a cup tasted",
+    description="Only from the Pi itself. Sweetness, acidity, bitterness and body, each from 1 "
+    "to 5 or `null`, for the brew's own profile. They replace what was there, and four `null`s "
+    "remove it. The same brews can be scored as with `PUT /brews/{brew_id}/rating`.",
+    responses=documented(ErrorCode.PI_ONLY, *_RATE_ERRORS),
+    dependencies=PI_ONLY,
+)
+def save_cup_taste(hub: HubDep, source: SourceDep, brew_id: BrewId, body: CupTaste) -> CupTaste:
+    return CupTaste.from_core(hub.save_cup_taste(brew_id, body.to_core(), source=source))
+
+
+@router.get(
+    "/profiles/{profile_id}/cups",
+    operation_id="listProfileCups",
+    tags=["profiles"],
+    summary="One profile's last cups, with their scores",
+    description="Only from the Pi itself; a phone reads its own person's from `/phone/cups`. "
+    "The guest keeps none.",
+    responses=documented(ErrorCode.PI_ONLY, *_PROFILE_READ_ERRORS),
+    dependencies=PI_ONLY,
+)
+def list_profile_cups(hub: HubDep, profile_id: ProfileId) -> Cups:
+    return Cups.from_core(hub.recent_cups(profile_id))
+
+
 OVER_TAILNET = [Depends(_from_a_phone)]
 """Routes a phone calls: only over the tailnet (NFR-08), or from the Pi itself."""
 
@@ -2056,6 +2087,42 @@ def rate_brew_from_this_phone(
 ) -> CupRating:
     rated = hub.rate_brew_from_phone(secret, brew_id, body.score, source=source)
     return CupRating.from_core(rated)
+
+
+@router.put(
+    "/phone/brews/{brew_id}/taste",
+    operation_id="saveCupTasteFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Say how one of this phone's cups tasted",
+    description="Over the tailnet only. `PUT /brews/{brew_id}/taste`, for this phone's own "
+    "person's brews only.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NOT_YOUR_BREW,
+        *_RATE_ERRORS,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def save_cup_taste_from_this_phone(
+    hub: HubDep, source: SourceDep, brew_id: BrewId, body: CupTaste, secret: PhoneSecret = None
+) -> CupTaste:
+    saved = hub.save_cup_taste_from_phone(secret, brew_id, body.to_core(), source=source)
+    return CupTaste.from_core(saved)
+
+
+@router.get(
+    "/phone/cups",
+    operation_id="listThisPhonesCups",
+    tags=["phones"],
+    summary="This person's last cups, with their scores",
+    description="Over the tailnet only. The person comes from the phone, so nobody reads "
+    "another's scores.",
+    responses=documented(*_TASTE_ERRORS, ErrorCode.INVALID_REQUEST),
+    dependencies=OVER_TAILNET,
+)
+def list_this_phones_cups(hub: HubDep, secret: PhoneSecret = None) -> Cups:
+    return Cups.from_core(hub.recent_cups(hub.this_phone(secret)[1].id))
 
 
 @router.delete(

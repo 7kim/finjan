@@ -7,6 +7,8 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Taste scores (#178): after a finished brew the Pi and the iPhone ask how sweet, acidic, bitter and full the cup was, each 1 to 5 or skipped. **My cups** lists a person's own last 10 cups, to change or remove their scores. `PUT /api/v1/brews/{brew_id}/taste`, `GET /api/v1/profiles/{profile_id}/cups`, `PUT /api/v1/phone/brews/{brew_id}/taste`, `GET /api/v1/phone/cups` and migration 0038. Decision 0064.
+- On the Pi, **Done** stays on screen under a long result, and the buttons beside a person's name wrap instead of overlapping (#178).
 - Pi screensaver (#217): after 2 minutes with no touch the Pi shows a large clock, the next brew and the beans left. The first touch only wakes the screen.
 - Bluetooth by itself (#217): the first touch connects to the xBloom Studio, and the link goes 15 minutes after the last brew or touch. The Pi shows where the link stands, with **Disconnect** and **Connect**. `POST /api/v1/machine/connect`, `POST /api/v1/machine/disconnect` and `link` on `GET /api/v1/machine`. The hub lets the link go when it stops. Tested on the simulator only. Decision 0063.
 - `GET /api/v1/machine` gives `water_low` again: the queue's status left it out, so it was always `null` (#217).

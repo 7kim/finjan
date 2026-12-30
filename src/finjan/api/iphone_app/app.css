@@ -625,3 +625,41 @@ h3 {
   width: auto;
   flex: none;
 }
+
+/* How a cup tasted (#178): each taste with five scores and Skip. */
+.taste-rows {
+  display: grid;
+  gap: 12px;
+}
+
+.taste-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.cup {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.cup .name {
+  font-weight: 600;
+}
+
+.cup .detail {
+  color: var(--muted);
+}
+
+.taste-row .scores {
+  grid-column: 1 / -1;
+  gap: 4px;
+  grid-row: 2;
+}
+
+.cup > span {
+  justify-self: start;
+}

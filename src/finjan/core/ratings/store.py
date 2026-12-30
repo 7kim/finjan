@@ -51,10 +51,23 @@ def _rating(row: CupRatingRow) -> CupRating:
     )
 
 
-def _check_score(score: int) -> None:
+def check_score(score: int) -> None:
     whole = isinstance(score, int) and not isinstance(score, bool)
     if not whole or not LOWEST_SCORE <= score <= HIGHEST_SCORE:
         raise RatingOutOfRangeError(score, LOWEST_SCORE, HIGHEST_SCORE)
+
+
+def rateable_brew(engine: Engine, session: Session, brew_id: int) -> BrewRow:
+    """The brew, once its cup can be scored. Raises as :func:`rate_brew` says."""
+    brew = session.get(BrewRow, brew_id)
+    if brew is None:
+        raise BrewNotFoundError(brew_id)
+    require_profile_with_data(engine, brew.profile)
+    if brew.started_at is None:
+        raise BrewNotRateableError(brew_id, started=False)
+    if BrewStatus(brew.status) in UNFINISHED or brew.ended_at is None:
+        raise BrewNotRateableError(brew_id, started=True)
+    return brew
 
 
 def rate_brew(
@@ -75,16 +88,9 @@ def rate_brew(
         ProfileKeepsNothingError: The brew is the guest's, which keeps no ratings.
         BrewNotRateableError: The brew never started, or hasn't ended yet.
     """
-    _check_score(score)
+    check_score(score)
     with Session(engine) as session:
-        brew = session.get(BrewRow, brew_id)
-        if brew is None:
-            raise BrewNotFoundError(brew_id)
-        require_profile_with_data(engine, brew.profile)
-        if brew.started_at is None:
-            raise BrewNotRateableError(brew_id, started=False)
-        if BrewStatus(brew.status) in UNFINISHED or brew.ended_at is None:
-            raise BrewNotRateableError(brew_id, started=True)
+        brew = rateable_brew(engine, session, brew_id)
         row = session.scalars(
             select(CupRatingRow).where(CupRatingRow.brew_id == brew_id)
         ).one_or_none()

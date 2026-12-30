@@ -137,6 +137,9 @@ class ActivityAction(StrEnum):
     CUP_RATED = "cup_rated"
     """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
     A skip writes nothing."""
+    CUP_TASTE_SAVED = "cup_taste_saved"
+    """A person scored how one of their cups tasted, or changed or removed that (#178).
+    The log is for everyone at the Pi, so it never holds the scores."""
     RECIPE_VERSION_RESTORED = "recipe_version_restored"
     """A person made an earlier version of a recipe the newest again, or tried to (#43)."""
     RECIPE_ADDED_FROM_LINK = "recipe_added_from_link"

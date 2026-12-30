@@ -7,7 +7,7 @@ holds and the contract tests catch anything more.
 
 import math
 from datetime import UTC, date, datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
@@ -60,7 +60,9 @@ from finjan.core.phones import SignInCode as CoreSignInCode
 from finjan.core.profiles import Language, ProfileRole
 from finjan.core.profiles import Profile as CoreProfile
 from finjan.core.ratings import HIGHEST_SCORE, LOWEST_SCORE
+from finjan.core.ratings import Cup as CoreCup
 from finjan.core.ratings import CupRating as CoreCupRating
+from finjan.core.ratings import CupTaste as CoreCupTaste
 from finjan.core.ready import ReadyAnswer as CoreReadyAnswer
 from finjan.core.ready import ReadyItem, SaidBy
 from finjan.core.recipes import (
@@ -682,6 +684,69 @@ class CupRating(ApiModel):
             recipe_id=rating.account_recipe_id,
             score=rating.score,
             rated_at=_utc(rating.rated_at),
+        )
+
+
+TasteScore = Annotated[
+    int | None,
+    Field(
+        ge=LOWEST_SCORE,
+        le=HIGHEST_SCORE,
+        description=f"From {LOWEST_SCORE} (a little) to {HIGHEST_SCORE} (a lot). `null` when "
+        "it isn't scored, which is never the same as a low score.",
+    ),
+]
+
+
+class CupTaste(ApiModel):
+    """How a cup tasted to the person who brewed it (#178). All four are always named."""
+
+    sweetness: TasteScore
+    acidity: TasteScore
+    bitterness: TasteScore
+    body: TasteScore
+
+    @classmethod
+    def from_core(cls, taste: CoreCupTaste) -> Self:
+        return cls(
+            sweetness=taste.sweetness,
+            acidity=taste.acidity,
+            bitterness=taste.bitterness,
+            body=taste.body,
+        )
+
+    def to_core(self) -> CoreCupTaste:
+        return CoreCupTaste(self.sweetness, self.acidity, self.bitterness, self.body)
+
+
+class Cup(ApiModel):
+    """One of a person's last cups, with their own scores (#178)."""
+
+    brew_id: int = Field(description="The brew's id in history.")
+    recipe: str = Field(description="The recipe's name.")
+    bean: str | None = Field(description="The bag's name; `null` when it took no beans from one.")
+    brewed_at: datetime = Field(description="When the machine started it (UTC).")
+    score: int | None = Field(description="The one-tap rating, 1 to 5; `null` when not rated.")
+    taste: CupTaste
+
+
+class Cups(ApiModel):
+    cups: list[Cup] = Field(description="This person's own last 10, newest first.")
+
+    @classmethod
+    def from_core(cls, cups: list[CoreCup]) -> Self:
+        return cls(
+            cups=[
+                Cup(
+                    brew_id=cup.brew_id,
+                    recipe=cup.recipe,
+                    bean=cup.bean,
+                    brewed_at=cup.brewed_at,
+                    score=cup.score,
+                    taste=CupTaste.from_core(cup.taste),
+                )
+                for cup in cups
+            ]
         )
 
 
