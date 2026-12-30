@@ -163,6 +163,11 @@ The installer:
 
 **Running it again is safe.** It updates the code and dependencies, keeps the secrets file and `hub.env` as they are, keeps the Pi on the tailnet without using the key again, and restarts the hub. To update the hub: `git pull`, then run it again. To change the xBloom login, edit the secrets file as `finjan` (`sudo -u finjan nano /var/lib/finjan/.config/finjan/secrets.toml`), or move it away and run the installer again.
 
+**Changing the port:** Set `FINJAN_PORT` to a decimal port from 1 to 65535 in
+`/etc/finjan/hub.env`. Single and double quotes are accepted. On a tailnet installation,
+rerun the installer before restarting the hub so it can update the firewall. If the
+firewall still guards the old port, the hub refuses to start on the new one.
+
 **Checking it:**
 
 ```sh
