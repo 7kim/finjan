@@ -51,3 +51,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0045](0045-q09-ai-switcher-order.md) | Q-09: the AI switcher tries Gemini, then OpenAI, then Claude | Accepted |
 | [0046](0046-bean-resting.md) | Bags list oldest roast first, and the oldest that has finished resting is offered first | Accepted; the range, offering a bag past its range and the Pi's Change beans button are working defaults |
 | [0047](0047-water-notes.md) | A brew is noted with the water in use, from a short list the household edits | Accepted; one water in use, noting it at the start and how past brews keep their water are working defaults |
+| [0048](0048-insights.md) | Each person sees their own cups by recipe and by bean, counted from the brews themselves | Accepted; what "type" means, the rolling periods and what counts as a cup are working defaults |

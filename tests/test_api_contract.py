@@ -2668,6 +2668,54 @@ BEAN_CASES = [
 
 CASES += BEAN_CASES
 
+# --- Insights (#56) -----------------------------------------------------------
+
+INSIGHTS = f"{API_PREFIX}/profiles/{{profile_id}}/insights"
+
+
+def _month(body: dict[str, Any]) -> None:
+    assert body["period"] == "month"
+    assert body["cups"] == sum(group["cups"] for group in body["by_recipe"]) >= 1
+    assert body["cups"] == sum(group["cups"] for group in body["by_bean"])
+
+
+CASES += [
+    Case(
+        "Hakim's coffee over a month",
+        "get",
+        INSIGHTS,
+        200,
+        {"profile_id": "hakim"},
+        query={"period": "month"},
+        check=_month,
+    ),
+    Case(
+        "the guest's coffee",
+        "get",
+        INSIGHTS,
+        409,
+        {"profile_id": "guest"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "an unknown profile's coffee",
+        "get",
+        INSIGHTS,
+        404,
+        {"profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "coffee over a year",
+        "get",
+        INSIGHTS,
+        422,
+        {"profile_id": "hakim"},
+        query={"period": "year"},
+        check=_error("invalid_request"),
+    ),
+]
+
 # --- Waters (#54) ---------------------------------------------------------------
 
 WATERS = f"{API_PREFIX}/waters"

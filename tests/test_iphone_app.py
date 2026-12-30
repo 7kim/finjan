@@ -227,6 +227,7 @@ def test_only_owner_setup_has_a_profile_picker() -> None:
     [button] = re.findall(r'<button id="open-setup"[^>]*>', page)
     assert button.endswith(" hidden>")
     assert re.findall(r'<select id="([^"]+)"', page) == [
+        "insights-water",  # one water's cups (#56)
         "bags-sort",  # how the bean bags are listed (#52)
         "bags-filter",
         "setup-profile",
