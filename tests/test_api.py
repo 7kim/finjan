@@ -67,6 +67,7 @@ from finjan.core.errors import (
     ShareLinkInvalidError,
     SignInCodeWrongError,
     SyncFailedError,
+    ToolInputInvalidError,
     XBloomUnavailableError,
 )
 from finjan.core.hub import Hub
@@ -180,6 +181,11 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (OwnerOnlyError(), ErrorCode.OWNER_ONLY, 403),
     (OwnerSetupInvalidError("Not saved."), ErrorCode.OWNER_SETUP_INVALID, 422),
     (AiNotConnectedError(), ErrorCode.AI_NOT_CONNECTED, 409),
+    (
+        ToolInputInvalidError([FieldProblem("recipe_id", "Field required")]),
+        ErrorCode.INVALID_REQUEST,
+        422,
+    ),
     (AiKeyRefusedError(), ErrorCode.AI_KEY_REFUSED, 422),
     (AiLimitReachedError(), ErrorCode.AI_LIMIT_REACHED, 502),
     (AiUnavailableError(), ErrorCode.AI_UNAVAILABLE, 502),
