@@ -6983,7 +6983,7 @@
           "phones"
         ],
         "summary": "Confirm what Gahwaji offered on a card",
-        "description": "Over the tailnet only, for the card's own person. Does exactly what the card says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. It is logged as Gahwaji's, with its AI. A retry with the same `Idempotency-Key` does nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after it was shown.",
+        "description": "Over the tailnet only, for the card's own person. Does exactly what the card says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. A `then_brew` card saves and syncs, then answers with the brew's card in `next`. It is logged as Gahwaji's, with its AI. A retry with the same `Idempotency-Key` does nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after it was shown.",
         "operationId": "confirmCard",
         "parameters": [
           {
@@ -10089,6 +10089,11 @@
                 "type": "null"
               }
             ]
+          },
+          "then_brew": {
+            "type": "boolean",
+            "title": "Then Brew",
+            "description": "True when Confirm saves the recipe, writes it to the person's xBloom account and then gives the brew's own card, in that order."
           }
         },
         "additionalProperties": false,
@@ -10102,7 +10107,8 @@
           "water_ml",
           "one_time",
           "changes",
-          "bag"
+          "bag",
+          "then_brew"
         ],
         "title": "Card",
         "description": "What Gahwaji would do. Nothing happens until its person confirms it."
@@ -10223,13 +10229,25 @@
           "can_undo": {
             "type": "boolean",
             "title": "Can Undo"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After a `then_brew` card: the brew to confirm with the ready check. `null` means the recipe is saved but isn't in xBloom, so nothing brews."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "brew",
-          "can_undo"
+          "can_undo",
+          "next"
         ],
         "title": "CardResult",
         "description": "What became of a card."
