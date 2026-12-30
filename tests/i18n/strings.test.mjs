@@ -43,6 +43,7 @@ const SCRIPTS = [
   "i18n/adjust.js",
   "i18n/decaf.js",
   "iphone_app/cut_off.js",
+  "iphone_app/ai.js",
   "iphone_app/care.js",
   "iphone_app/tank.js",
   "iphone_app/made.js",

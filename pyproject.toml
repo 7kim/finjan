@@ -18,6 +18,8 @@ dependencies = [
     # Reads the share link in a photo of a QR code, from grey levels the iPhone sends (#45,
     # decision 0042). Apache-2.0; abi3 wheels for the Pi (aarch64) and CI.
     "zxing-cpp>=3.2,<4",
+    "anthropic>=2.25,<3",
+    "httpx2>=2.18,<3",
 ]
 
 [project.scripts]

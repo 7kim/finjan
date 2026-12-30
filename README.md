@@ -52,6 +52,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 
 - Profiles for Hakim, his brother and a guest, each with their own usual, favourites and history. The guest keeps nothing ([0017](docs/decisions/0017-profiles.md)).
 - Shared bean bags that count down with each brew and warn when low ([0043](docs/decisions/0043-bean-bags.md)).
+- One AI for the whole hub: a free Gemini key by default, or a Claude API key, tested when saved and kept only on the Pi ([0054](docs/decisions/0054-bring-your-own-ai.md)).
 - An activity log at `/log` of who changed what, and from where ([0018](docs/decisions/0018-activity-log.md)).
 
 **Running it**

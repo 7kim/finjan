@@ -65,6 +65,12 @@ make a sign-in code for the owner, then enter it in the web app and open **Setup
 use the usual Finjan tailnet address. Changing a login in Setup preserves the other secrets and
 rewrites the file in standard TOML layout.
 
+**The AI key** is in Setup too, once for the whole hub: a Google Gemini key (the default, made at
+aistudio.google.com) or a Claude API key (made at platform.claude.com). Finjan asks the AI one short
+question with the key and saves it only if it answers. On Gemini's free tier Google can use what is
+sent to improve its products; a key from a project with billing on avoids that. A Claude
+subscription can't be used. See [decision 0054](decisions/0054-bring-your-own-ai.md).
+
 The hub won't start if the file is missing, in the code folder, a link, owned by another user, or readable by anyone but its owner. It prints one line saying how to fix it and exits with code 78, which the systemd unit doesn't restart on. `finjan-secrets-check` makes the same checks and lists what is set, by name only.
 
 In code, each value is a `Secret` that prints as `[redacted]`; call `reveal()` only where the value goes to the machine or the AI. Once the hub has loaded the file, every log line prints the values as `[redacted]`. Only `finjan.core` may import `finjan.core.secrets`; the layer check keeps the API and the MCP server out. Tests use fake values only. See [decision 0007](decisions/0007-secrets-file.md).

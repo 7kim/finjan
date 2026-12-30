@@ -6,20 +6,28 @@ Brews go through the real brew action and queue, on a simulated xBloom Studio.
 """
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import NoReturn
+from typing import ClassVar, NoReturn
 
 from sqlalchemy import Engine
 
 from finjan.core.about import HubInfo
-from finjan.core.activity import ActivitySource, Surface
+from finjan.core.activity import ActivitySource, AiName, Surface
+from finjan.core.ai import AiConnections, AiMessage, Builders
 from finjan.core.brewing.live import STALE_AFTER_S, LiveBrew
+from finjan.core.errors import (
+    AiKeyRefusedError,
+    AiLimitReachedError,
+    AiUnavailableError,
+    CoreError,
+)
 from finjan.core.hub import BrewRequestView, Hub, brew_queue
 from finjan.core.machine import MachineStatus
 from finjan.core.profiles import ProfileSyncs
 from finjan.core.ready import ReadyAnswer, ReadyGate, ReadyItem, SaidBy
-from finjan.core.secrets import Secret, Secrets, XBloomLogin
+from finjan.core.secrets import AiKeys, Secret, Secrets, XBloomLogin
 from finjan.core.storage import migrate
 from finjan.core.sync import SyncResult
 from finjan.driver.account import AccountPour, AccountRecipe, AccountUnavailableError
@@ -182,6 +190,28 @@ class SeededHub:
         return self.driver.studio
 
 
+class FakeAi:
+    """An AI that answers any key, but for the few that name the failure they bring (#67)."""
+
+    FAILURES: ClassVar[dict[str, type[CoreError]]] = {
+        "fake-refused": AiKeyRefusedError,
+        "fake-limit": AiLimitReachedError,
+        "fake-down": AiUnavailableError,
+    }
+
+    def __init__(self, key: Secret) -> None:
+        self.key = key
+
+    async def reply(self, messages: Sequence[AiMessage], *, system: str | None = None) -> str:
+        failure = self.FAILURES.get(self.key.reveal())
+        if failure is not None:
+            raise failure
+        return f"Heard: {messages[-1].text}"
+
+
+FAKE_AIS: Builders = {AiName.GEMINI: FakeAi, AiName.CLAUDE: FakeAi}
+
+
 def seeded_hub(
     engine: Engine,
     *,
@@ -192,9 +222,8 @@ def seeded_hub(
     """A hub whose database holds one brewable and one not-brewable recipe."""
     migrate(engine)
     account = FakeAccount()
-    syncer = ProfileSyncs(
-        engine, replace(SECRETS, xbloom=SECRETS.xbloom.copy()), account, secrets_path=secrets_path
-    )
+    secrets = replace(SECRETS, xbloom=SECRETS.xbloom.copy(), ai=AiKeys())
+    syncer = ProfileSyncs(engine, secrets, account, secrets_path=secrets_path)
     result = asyncio.run(syncer.sync_now())
     assert result.ok, result.error
     machine = FakeMachine()
@@ -209,6 +238,7 @@ def seeded_hub(
         queue=brew_queue(engine, driver, ready=ready),
         live=live,
         shares=shares,
+        ai=None if secrets_path is None else AiConnections(secrets, secrets_path, FAKE_AIS),
     )
     return SeededHub(
         hub=hub, account=account, machine=machine, driver=driver, live=live, shares=shares

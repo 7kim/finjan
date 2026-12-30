@@ -20,6 +20,7 @@ import uvicorn
 from sqlalchemy import Engine
 
 from finjan.api.app import create_app
+from finjan.core.ai import AiConnections
 from finjan.core.backup import BackupRunner, RestoreTester
 from finjan.core.brewing import interrupt_unfinished_brews, wait_out_running_brew
 from finjan.core.brewing.live import LiveBrew
@@ -198,6 +199,8 @@ def main() -> None:
         restore=RestoreTester(engine, secrets),
         # A friend's recipe, read from its xBloom share link, with no sign-in (#45).
         shares=XBloomSharedRecipes(),
+        # The AI keys the owner saves in Setup, in the same secrets file (#67).
+        ai=AiConnections(secrets, default_secrets_path()),
         # The machine may still be brewing what the last run left (#117).
         at_start=partial(wait_out_running_brew, driver) if driver and interrupted else None,
     )

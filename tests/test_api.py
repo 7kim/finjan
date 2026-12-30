@@ -28,6 +28,9 @@ from finjan.core.brewing.queue import (
 )
 from finjan.core.care import CareInvalidError
 from finjan.core.errors import (
+    AiKeyRefusedError,
+    AiLimitReachedError,
+    AiUnavailableError,
     BrewNotFoundError,
     BrewNotRateableError,
     BrewNotStartedError,
@@ -175,6 +178,9 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (GuestMenuFullError(6), ErrorCode.GUEST_MENU_FULL, 409),
     (OwnerOnlyError(), ErrorCode.OWNER_ONLY, 403),
     (OwnerSetupInvalidError("Not saved."), ErrorCode.OWNER_SETUP_INVALID, 422),
+    (AiKeyRefusedError(), ErrorCode.AI_KEY_REFUSED, 422),
+    (AiLimitReachedError(), ErrorCode.AI_LIMIT_REACHED, 502),
+    (AiUnavailableError(), ErrorCode.AI_UNAVAILABLE, 502),
 ]
 
 

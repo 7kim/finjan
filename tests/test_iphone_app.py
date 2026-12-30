@@ -233,6 +233,7 @@ def test_only_owner_setup_has_a_profile_picker() -> None:
         "bags-filter",
         "cut-off-hour",  # when to suggest decaf (#78)
         "setup-profile",
+        "ai-provider",  # which AI the key is for (#67)
         "field-dripper",
         "field-bypass-temperature_kind",
     ]
