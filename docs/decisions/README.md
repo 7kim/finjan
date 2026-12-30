@@ -52,3 +52,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0046](0046-bean-resting.md) | Bags list oldest roast first, and the oldest that has finished resting is offered first | Accepted; the range, offering a bag past its range and the Pi's Change beans button are working defaults |
 | [0047](0047-water-notes.md) | A brew is noted with the water in use, from a short list the household edits | Accepted; one water in use, noting it at the start and how past brews keep their water are working defaults |
 | [0048](0048-insights.md) | Each person sees their own cups by recipe and by bean, counted from the brews themselves | Accepted; what "type" means, the rolling periods and what counts as a cup are working defaults |
+| [0049](0049-caffeine-and-cost.md) | A cup's caffeine and cost are estimated from its dose and its bag's price | Accepted; 9 mg per gram, no estimate for tea and not showing guests the cost are working defaults |

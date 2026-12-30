@@ -13,6 +13,10 @@ const WEEK = {
   by_recipe: [{ name: "House omni", cups: 3, rating: 4.5 }],
   by_bean: [{ name: "Guji", cups: 2, rating: null }, { name: null, cups: 1, rating: null }],
   waters: [{ id: 2, name: "Bottled" }],
+  estimated_caffeine_mg: 405,
+  caffeine_cups: 3,
+  estimated_cost: 7.8,
+  cost_cups: 2,
 };
 
 function panel(answer) {
@@ -99,4 +103,22 @@ test("no cups, a hub away and the guest each show plainly", async () => {
   const guest = panel(async () => ({ ok: false, data: { error: { code: "profile_keeps_nothing" } } }));
   await guest.shown.loaded;
   assert.equal(guest.$("insights-panel").hidden, true);
+});
+
+test("the period's totals are estimates, and say when they leave cups out", async () => {
+  const lines = async (data) => {
+    const { $, shown } = panel(async () => taken({ ...WEEK, ...data }));
+    await shown.loaded;
+    return $("insights-estimates").children.map((item) => item.textContent);
+  };
+  assert.deepEqual(await lines({}), [
+    "Estimated caffeine: 405 mg",
+    "Estimated cost: 7.80 (for 2 of 3 cups)",
+  ]);
+  assert.deepEqual(await lines({ estimated_cost: null, cost_cups: 0 }), [
+    "Estimated caffeine: 405 mg",
+    "Estimated cost: unknown, as no bag here has a price",
+  ]);
+  const none = { cups: 0, estimated_caffeine_mg: null, caffeine_cups: 0, estimated_cost: null, cost_cups: 0 };
+  assert.deepEqual(await lines(none), []);
 });

@@ -253,6 +253,14 @@ test("every request, error and status line on the Pi reads in Arabic", () => {
     const next = { at, profile_id: "hakim", profile_name: "حكيم", recipe_id: "r-1", recipe_name: "قهوة" };
     noEnglish(pi.nextBrewLine({ next_brew: next }, now, "ar"), `next brew in ${days} days`);
   }
+  // A cup's estimates (#57): the same on both screens, but a guest isn't told the cost.
+  const cup = { status: "finished", profile: "hakim", estimated_caffeine_mg: 135, estimated_cost: 3.9 };
+  const said = ["Estimated caffeine: 135 mg", "Estimated cost: 3.90"];
+  assert.deepEqual(pi.brewView(cup, "en").lines, said);
+  assert.deepEqual(phone.brewView(cup, "en").lines, said);
+  assert.deepEqual(pi.brewView({ ...cup, profile: "guest" }, "en").lines, said.slice(0, 1));
+  assert.deepEqual(pi.brewView({ ...cup, estimated_caffeine_mg: null, estimated_cost: null }, "en").lines, []);
+  for (const line of pi.brewView(cup, "ar").lines) noEnglish(line, "estimate");
   // Where a bag stands in its resting range (#52), on the Pi and the iPhone.
   for (const status of ["resting", "ready", "past", "unknown"]) {
     const bag = { status, roast_date: "2026-12-20", ready_from: "2026-12-27", ready_until: "2027-01-19" };

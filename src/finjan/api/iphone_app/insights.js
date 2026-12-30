@@ -3,7 +3,7 @@
 // The hub counts the cups, for this phone's own profile only. This module asks
 // for a week, a month or 3 months, with any water or one, and shows the answer.
 
-import { plainDay, t } from "../i18n/strings.js";
+import { estimateLines, plainDay, t } from "../i18n/strings.js";
 
 export const PERIODS = ["week", "month", "three_months"];
 
@@ -69,6 +69,11 @@ export function showInsights({ call, $, profileId, lang }) {
       from: plainDay(found.first_day, lang()),
       to: plainDay(found.last_day, lang()),
     });
+    const estimates = estimateLines(found, lang());
+    if (found.cups > 0 && found.estimated_cost === null) estimates.push(t(lang(), "estimate.no_cost"));
+    $("insights-estimates").replaceChildren(
+      ...estimates.map((textContent) => element("li", { textContent })),
+    );
     $("insights-groups").hidden = found.cups === 0;
     $("insights-recipes").replaceChildren(...rows(found.by_recipe));
     $("insights-beans").replaceChildren(...rows(found.by_bean));

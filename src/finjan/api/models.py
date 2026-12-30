@@ -517,6 +517,14 @@ class Brew(ApiModel):
         description="The water in use when it started (#54); `null` when none was, and for a "
         "brew that never started."
     )
+    estimated_caffeine_mg: int | None = Field(
+        description="An estimate from the dose, for the whole cup; `null` for tea and for a "
+        "brew that never started."
+    )
+    estimated_cost: float | None = Field(
+        description="An estimate: the dose's share of the bag's price, in the household's own "
+        "currency. `null` when it took no beans from a bag, or the bag has no price."
+    )
 
     @classmethod
     def from_core(cls, record: BrewRecord) -> Self:
@@ -542,6 +550,8 @@ class Brew(ApiModel):
             water=None
             if record.water_id is None or record.water_name is None
             else Water(id=record.water_id, name=record.water_name),
+            estimated_caffeine_mg=None if record.caffeine_mg is None else round(record.caffeine_mg),
+            estimated_cost=None if record.cost is None else round(record.cost, 2),
         )
 
 
@@ -607,9 +617,19 @@ class ProfileInsights(ApiModel):
     waters: list[Water] = Field(
         description="Every water this profile ever brewed with, in any period, to filter by."
     )
+    estimated_caffeine_mg: int | None = Field(
+        description="An estimate from the doses; `null` when no cup has one."
+    )
+    caffeine_cups: int = Field(ge=0, description="How many of the cups the caffeine covers.")
+    estimated_cost: float | None = Field(
+        description="An estimate from the bags' prices, in the household's own currency; `null` "
+        "when no cup has one."
+    )
+    cost_cups: int = Field(ge=0, description="How many of the cups the cost covers.")
 
     @classmethod
     def from_core(cls, found: CoreInsights) -> Self:
+        caffeine, cost = found.caffeine_mg, found.cost
         return cls(
             period=found.period,
             first_day=found.first_day,
@@ -618,6 +638,10 @@ class ProfileInsights(ApiModel):
             by_recipe=[CupGroup.from_core(group) for group in found.by_recipe],
             by_bean=[CupGroup.from_core(group) for group in found.by_bean],
             waters=[Water(id=water_id, name=name) for water_id, name in found.waters],
+            estimated_caffeine_mg=None if caffeine.total is None else round(caffeine.total),
+            caffeine_cups=caffeine.cups,
+            estimated_cost=None if cost.total is None else round(cost.total, 2),
+            cost_cups=cost.cups,
         )
 
 

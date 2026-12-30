@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from finjan.core.estimates import caffeine_mg, cost
 from finjan.core.storage import BrewRow, BrewWaterRow
 
 
@@ -108,6 +109,10 @@ class BrewRecord:
     water_id: int | None = None
     """The water it was noted with when it started (#54), or None."""
     water_name: str | None = None
+    caffeine_mg: float | None = None
+    """Estimated (#57). None for a brew that never started, and for tea."""
+    cost: float | None = None
+    """Estimated, in the household's currency. None with no bag, or a bag with no price."""
 
     @property
     def ok(self) -> bool:
@@ -125,6 +130,7 @@ def _utc_or_none(moment: datetime | None) -> datetime | None:
 
 
 def _record(row: BrewRow) -> BrewRecord:
+    draw = row.draw
     return BrewRecord(
         id=row.id,
         profile=row.profile,
@@ -144,6 +150,8 @@ def _record(row: BrewRow) -> BrewRecord:
         ended_at=_utc_or_none(row.ended_at),
         water_id=None if row.water is None else row.water.id,
         water_name=None if row.water is None else row.water.name,
+        caffeine_mg=None if row.started_at is None else caffeine_mg(row.recipe),
+        cost=None if draw is None else cost(draw.grams, draw.bag.price, draw.bag.weight_g),
     )
 
 
