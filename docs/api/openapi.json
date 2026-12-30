@@ -6648,6 +6648,119 @@
         }
       }
     },
+    "/api/v1/phone/chat": {
+      "post": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "Ask Gahwaji, as this phone's person",
+        "description": "Over the tailnet only. Sends the conversation to the AI in use, with this person's own recipes, brews and ratings and the shared beans, waters and tank. Gahwaji only answers: it can't change or brew anything. The hub keeps and logs none of it, so the app sends the whole conversation each time.",
+        "operationId": "chatWithGahwaji",
+        "parameters": [
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Chat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `ai_not_connected`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `ai_key_refused`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `ai_limit_reached`, `ai_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone/usual/brews": {
       "post": {
         "tags": [
@@ -9640,6 +9753,68 @@
         "title": "CareTaskState",
         "description": "One job that keeps the machine healthy, as it stands today. A reminder only."
       },
+      "Chat": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            },
+            "type": "array",
+            "maxItems": 21,
+            "minItems": 1,
+            "title": "Messages",
+            "description": "The person and Gahwaji in turn. The person has the first and last."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "title": "Chat",
+        "description": "A conversation with Gahwaji, oldest first. The last turn is the question to answer."
+      },
+      "ChatAnswer": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "Gahwaji's answer, as plain text."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ChatAnswer"
+      },
+      "ChatTurn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "description": "`user` for the person, `assistant` for Gahwaji."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "ChatTurn"
+      },
       "CountUnit": {
         "type": "string",
         "enum": [
@@ -9908,6 +10083,7 @@
           "guest_menu_full",
           "owner_only",
           "owner_setup_invalid",
+          "ai_not_connected",
           "ai_key_refused",
           "ai_limit_reached",
           "ai_unavailable",

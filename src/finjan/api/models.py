@@ -9,13 +9,13 @@ import math
 from datetime import UTC, date, datetime
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivityAction, AiName, Surface
 from finjan.core.activity import ActivityEntry as CoreActivityEntry
 from finjan.core.ai import AiConnection as CoreAiConnection
-from finjan.core.ai import ConnectableAi
+from finjan.core.ai import AiMessage, ConnectableAi
 from finjan.core.backup import (
     BackupErrorCode,
     BackupRun,
@@ -1447,6 +1447,38 @@ class AiKey(ApiModel):
     key: SecretStr = Field(
         min_length=1, max_length=512, description="An API key. Never a subscription sign-in."
     )
+
+
+class ChatTurn(ApiModel):
+    role: Literal["user", "assistant"] = Field(
+        description="`user` for the person, `assistant` for Gahwaji."
+    )
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+class Chat(ApiModel):
+    """A conversation with Gahwaji, oldest first. The last turn is the question to answer."""
+
+    messages: list[ChatTurn] = Field(
+        min_length=1,
+        max_length=21,
+        description="The person and Gahwaji in turn. The person has the first and last.",
+    )
+
+    @field_validator("messages")
+    @classmethod
+    def _in_turn(cls, messages: list[ChatTurn]) -> list[ChatTurn]:
+        roles = [turn.role for turn in messages]
+        if len(roles) % 2 == 0 or roles != (["user", "assistant"] * len(roles))[: len(roles)]:
+            raise ValueError("The person and Gahwaji must take turns, the person first and last.")
+        return messages
+
+    def to_core(self) -> list[AiMessage]:
+        return [AiMessage(turn.role, turn.text) for turn in self.messages]
+
+
+class ChatAnswer(ApiModel):
+    text: str = Field(description="Gahwaji's answer, as plain text.")
 
 
 class UsualChoice(ApiModel):
