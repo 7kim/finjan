@@ -30,6 +30,10 @@ class BeanBagRow(Base):
     """What the bag cost, in the household's own currency."""
     added_by: Mapped[str] = mapped_column(String(32), ForeignKey("profiles.id"))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rest_from_days: Mapped[int | None] = mapped_column(Integer)
+    """Days after roast when it is ready (#52). Set with ``rest_to_days``, or neither is."""
+    rest_to_days: Mapped[int | None] = mapped_column(Integer)
+    """Days after roast when its range ends."""
 
 
 class BeanDrawRow(Base):

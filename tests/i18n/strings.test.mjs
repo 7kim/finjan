@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  bagStatus,
   LANGUAGES,
   STRINGS,
   applyLanguage,
@@ -250,6 +251,12 @@ test("every request, error and status line on the Pi reads in Arabic", () => {
     const next = { at, profile_id: "hakim", profile_name: "حكيم", recipe_id: "r-1", recipe_name: "قهوة" };
     noEnglish(pi.nextBrewLine({ next_brew: next }, now, "ar"), `next brew in ${days} days`);
   }
+  // Where a bag stands in its resting range (#52), on the Pi and the iPhone.
+  for (const status of ["resting", "ready", "past", "unknown"]) {
+    const bag = { status, roast_date: "2026-12-20", ready_from: "2026-12-27", ready_until: "2027-01-19" };
+    noEnglish(bagStatus(bag, "ar"), status);
+  }
+  noEnglish(bagStatus({ status: "unknown", roast_date: null }, "ar"), "no roast date");
   for (const low of [false, true]) noEnglish(pi.beansLine({ beans: { grams: 40, low } }, "ar").text, "beans");
 });
 

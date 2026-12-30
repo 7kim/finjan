@@ -2470,6 +2470,7 @@ BEANS = f"{API_PREFIX}/beans"
 BAGS = f"{API_PREFIX}/beans/bags"
 A_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}"
 IN_USE = f"{API_PREFIX}/beans/in-use"
+RESTING = f"{API_PREFIX}/beans/bags/{{bag_id}}/resting"
 LOW_LEVEL = f"{API_PREFIX}/beans/low-level"
 NEW_BAG: dict[str, Any] = {
     "name": "Ethiopia Guji",
@@ -2485,6 +2486,7 @@ def _no_beans(body: dict[str, Any]) -> None:
     assert body == {
         "bags": [],
         "in_use_bag_id": None,
+        "offered_bag_id": None,
         "grams_left": None,
         "low": False,
         "low_below_g": 50.0,
@@ -2524,6 +2526,12 @@ def _stock_with_bag(body: dict[str, Any]) -> None:
 def _low_now(body: dict[str, Any]) -> None:
     assert (body["low_below_g"], body["low"]) == (300.0, True)
     assert body["bags"][0]["low"] is True
+
+
+def _rested(body: dict[str, Any]) -> None:
+    assert (body["rest_from_days"], body["rest_to_days"]) == (7, 30)
+    assert (body["ready_from"], body["ready_until"]) == ("2026-12-27", "2027-01-19")
+    assert body["status"] in {"resting", "ready", "past"}
 
 
 def _idle_beans(body: dict[str, Any]) -> None:
@@ -2576,6 +2584,34 @@ BEAN_CASES = [
         check=_error("bean_bag_not_found"),
     ),
     Case("read bag 0", "get", A_BAG, 422, {"bag_id": "0"}, check=_error("invalid_request")),
+    Case(
+        "set the bag's resting days",
+        "put",
+        RESTING,
+        200,
+        before=_the_bag,
+        json={"rest_from_days": 7, "rest_to_days": 30},
+        source=FROM_IPHONE,
+        check=_rested,
+    ),
+    Case(
+        "set only one end of the resting days",
+        "put",
+        RESTING,
+        422,
+        before=_the_bag,
+        json={"rest_from_days": 7, "rest_to_days": None},
+        check=_bean_field("rest_to_days"),
+    ),
+    Case(
+        "set the resting days of bag 999",
+        "put",
+        RESTING,
+        404,
+        {"bag_id": "999"},
+        json={"rest_from_days": 7, "rest_to_days": 30},
+        check=_error("bean_bag_not_found"),
+    ),
     Case("choose the bag in use", "put", IN_USE, 200, body=_choose_the_bag, check=_stock_with_bag),
     Case(
         "choose bag 999",

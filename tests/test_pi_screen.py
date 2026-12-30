@@ -111,7 +111,7 @@ def test_the_screen_stays_out_of_the_api_document() -> None:
 def test_the_screen_only_calls_api_v1() -> None:
     script = screen_file("screen.js")
     assert 'const API = "/api/v1";' in script
-    called = set(re.findall(r'call\(\s*[`"](/[a-z/?=0-9]+)', script))
+    called = set(re.findall(r'call\(\s*[`"](/[a-z/?=0-9-]+)', script))
     assert called == {
         "/machine",
         "/queue",
@@ -120,6 +120,8 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/profiles",  # the names on "Who's brewing?" (#32)
         "/profiles/",  # the owner's language before anyone taps a name (#31)
         "/idle",  # the next scheduled brew and the beans left on the idle screen (#37)
+        "/beans",  # every bag, for the confirm screen and Choose beans (#52)
+        "/beans/in-use",  # choosing another bag (#52)
         "/guest/menu",  # the short menu Hakim picked for guests (#38)
     }
     # Everything else is the person who tapped their name (#32): their own recipes,

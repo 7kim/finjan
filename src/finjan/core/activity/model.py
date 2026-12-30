@@ -99,6 +99,8 @@ class ActivityAction(StrEnum):
     """A person typed in a new bag of beans, or tried one with a field that can't be right (#51)."""
     BEAN_BAG_CHOSEN = "bean_bag_chosen"
     """A person chose the bag every brew takes its dose from (#51)."""
+    BEAN_BAG_RESTING_SET = "bean_bag_resting_set"
+    """A person set or cleared a bag's resting range (#52)."""
     LOW_BEANS_LEVEL_SET = "low_beans_level_set"
     """A person changed the grams below which a bag is low (#51)."""
     CUP_RATED = "cup_rated"

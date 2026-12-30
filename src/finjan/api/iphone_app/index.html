@@ -84,6 +84,28 @@
           <h3 data-i18n="app.beans_title">Beans</h3>
           <p id="beans-line" class="note" role="status" aria-live="polite"></p>
           <p id="beans-message" class="message" role="alert" hidden></p>
+          <p id="beans-offer" class="note" dir="auto" hidden></p>
+          <button id="beans-offer-use" class="button primary" type="button" data-i18n="beans.use" hidden>Use this bag</button>
+          <div id="bags-tools" class="stack" hidden>
+            <div class="field">
+              <label for="bags-sort" class="label" data-i18n="beans.sort_label">Sort bags</label>
+              <select id="bags-sort">
+                <option value="roast" data-i18n="beans.sort_roast">Oldest roast first</option>
+                <option value="status" data-i18n="beans.sort_status">By status</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="bags-filter" class="label" data-i18n="beans.filter_label">Show bags</label>
+              <select id="bags-filter">
+                <option value="all" data-i18n="beans.filter_all">All</option>
+                <option value="ready" data-i18n="beans.filter_ready">Ready</option>
+                <option value="past" data-i18n="beans.filter_past">Past their range</option>
+                <option value="resting" data-i18n="beans.filter_resting">Resting</option>
+                <option value="unknown" data-i18n="beans.filter_unknown">Unknown</option>
+              </select>
+            </div>
+          </div>
+          <p id="bags-none" class="note" role="status" data-i18n="beans.filter_none" hidden>No bags with that status.</p>
           <ul id="bags" class="recipes" data-i18n-label="app.beans_title" aria-label="Beans"></ul>
           <button id="add-bag" class="button secondary" type="button" data-i18n="beans.add">Add a bag</button>
           <div class="field">
@@ -251,9 +273,40 @@
             <input id="bag-field-price" class="number" type="text" inputmode="decimal" aria-describedby="bag-error-price">
             <p id="bag-error-price" class="message field-message" role="alert" hidden></p>
           </div>
+          <p class="note" data-i18n="beans.rest_note">Counted from the roast date, such as 7 to 30. Leave both empty for no range. It's only advice: you can brew any bag.</p>
+          <div class="field">
+            <label for="bag-field-rest_from_days" class="label" data-i18n="beans.rest_from">Ready from day (optional)</label>
+            <input id="bag-field-rest_from_days" class="number" type="text" inputmode="numeric" aria-describedby="bag-error-rest_from_days">
+            <p id="bag-error-rest_from_days" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="bag-field-rest_to_days" class="label" data-i18n="beans.rest_to">Best until day (optional)</label>
+            <input id="bag-field-rest_to_days" class="number" type="text" inputmode="numeric" aria-describedby="bag-error-rest_to_days">
+            <p id="bag-error-rest_to_days" class="message field-message" role="alert" hidden></p>
+          </div>
           <p id="bag-message" class="message" role="alert" hidden></p>
           <button id="bag-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
           <button id="bag-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+        </form>
+      </section>
+
+      <section id="bag-rest" class="view" hidden>
+        <h2 id="rest-title" dir="auto"></h2>
+        <form id="rest-form" class="stack" novalidate>
+          <p class="note" data-i18n="beans.rest_note">Counted from the roast date, such as 7 to 30. Leave both empty for no range. It's only advice: you can brew any bag.</p>
+          <div class="field">
+            <label for="rest-field-rest_from_days" class="label" data-i18n="beans.rest_from">Ready from day (optional)</label>
+            <input id="rest-field-rest_from_days" class="number" type="text" inputmode="numeric" aria-describedby="rest-error-rest_from_days">
+            <p id="rest-error-rest_from_days" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="rest-field-rest_to_days" class="label" data-i18n="beans.rest_to">Best until day (optional)</label>
+            <input id="rest-field-rest_to_days" class="number" type="text" inputmode="numeric" aria-describedby="rest-error-rest_to_days">
+            <p id="rest-error-rest_to_days" class="message field-message" role="alert" hidden></p>
+          </div>
+          <p id="rest-message" class="message" role="alert" hidden></p>
+          <button id="rest-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
+          <button id="rest-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
         </form>
       </section>
 
