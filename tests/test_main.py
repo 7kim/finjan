@@ -61,6 +61,21 @@ def test_bad_port_stops_with_exit_78(port: str, capsys: pytest.CaptureFixture[st
     assert "FINJAN_PORT" in capsys.readouterr().err
 
 
+def test_address_matches_the_firewall_port() -> None:
+    assert listen_address({"FINJAN_PORT": "08081", "FINJAN_FIREWALL_PORT": "8081"}) == Address(
+        DEFAULT_HOST, 8081
+    )
+
+
+def test_port_change_cannot_start_the_hub_behind_stale_firewall_rules(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        listen_address({"FINJAN_PORT": "8081", "FINJAN_FIREWALL_PORT": "8000"})
+    assert caught.value.code == EXIT_CONFIG
+    assert "rerun the installer" in capsys.readouterr().err
+
+
 def test_no_machine_by_default() -> None:
     assert isinstance(machine_source({}), NoMachineDriver)
     assert isinstance(machine_source({"FINJAN_MACHINE": "none"}), NoMachineDriver)

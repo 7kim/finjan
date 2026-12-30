@@ -175,6 +175,10 @@ def test_hub_opens_only_with_the_firewall() -> None:
     assert unit["Unit"]["Requires"] == ["finjan-firewall.service"]
     assert unit["Unit"]["After"] == ["finjan-firewall.service"]
     assert unit["Service"]["Environment"] == ["FINJAN_HOST=0.0.0.0"]
+    assert unit["Service"]["ExecStart"] == [
+        "",
+        "/usr/bin/env FINJAN_FIREWALL_PORT=@PORT@ /opt/finjan/venv/bin/finjan-hub",
+    ]
 
 
 def test_firewall_loads_before_the_network_and_the_hub() -> None:

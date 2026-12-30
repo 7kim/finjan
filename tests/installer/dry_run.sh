@@ -157,7 +157,7 @@ backup_public="$(grep '^ssh-ed25519 ' "$OUTPUT")"
 
 echo "--- second run, with nothing typed"
 echo "FINJAN_MACHINE=simulator" >>/etc/finjan/hub.env
-echo "FINJAN_PORT=8123" >>/etc/finjan/hub.env
+printf '%s\n' 'FINJAN_PORT=8000' 'FINJAN_PORT = "08123"' >>/etc/finjan/hub.env
 before="$(sha256sum "$SECRETS")"
 install_with ""
 check "second run keeps the secrets file" test "$(sha256sum "$SECRETS")" = "$before"
@@ -169,6 +169,37 @@ check "the tailnet address has the new port" grep -qF 'http://finjan.example-tai
 check "second run keeps hub.env" grep -qx 'FINJAN_MACHINE=simulator' /etc/finjan/hub.env
 check "hub still installed" /opt/finjan/venv/bin/python -c 'import finjan.main'
 check "hub still starts on boot" test -L /etc/systemd/system/multi-user.target.wants/finjan-hub.service
+
+echo "--- already open, with Tailscale unavailable"
+echo NeedsLogin >"$MOCK/state"
+touch "$MOCK/refuse"
+printf "%s\n" "FINJAN_PORT='8123'" >>/etc/finjan/hub.env
+install_with "" --no-screen
+check "the installer kept the already-open hub" grep -q 'keeping the hub open' "$OUTPUT"
+check "firewall still guards the configured port" grep -q 'tcp dport 8123 counter drop' /etc/finjan/firewall.nft
+check "hub startup is guarded on that port" \
+    grep -qx 'ExecStart=/usr/bin/env FINJAN_FIREWALL_PORT=8123 /opt/finjan/venv/bin/finjan-hub' \
+    /etc/systemd/system/finjan-hub.service.d/tailnet.conf
+
+echo "--- fail closed if the port changes with Tailscale unavailable"
+printf '%s\n' 'FINJAN_PORT=8124' >>/etc/finjan/hub.env
+status=0
+install_with "" --no-screen || status=$?
+check "installer rejects the changed port" test "$status" -ne 0
+check "installer explains the disagreement" grep -q 'installed firewall does not guard port 8124' "$OUTPUT"
+check "the old rule remains in place" grep -q 'tcp dport 8123 counter drop' /etc/finjan/firewall.nft
+
+echo "--- reject an invalid port instead of opening on the default"
+printf '%s\n' 'FINJAN_PORT="65536"' >>/etc/finjan/hub.env
+status=0
+install_with "" --no-screen || status=$?
+check "installer rejects the invalid port" test "$status" -ne 0
+check "installer explains the port requirement" grep -q 'FINJAN_PORT must be a port from 1 to 65535' "$OUTPUT"
+check "the old rule remains in place" grep -q 'tcp dport 8123 counter drop' /etc/finjan/firewall.nft
+
+printf '%s\n' 'FINJAN_PORT="8123"' >>/etc/finjan/hub.env
+rm -f "$MOCK/refuse"
+echo Running >"$MOCK/state"
 
 echo "--- third run, without the screen"
 install_with "" --no-screen
@@ -191,7 +222,7 @@ touch "$MOCK/refuse"
 status=0
 install_with "" --no-screen || status=$?
 check "installer still finishes" test "$status" -eq 0
-check "it tried the key from the secrets file" test "$(up_calls)" -eq 2
+check "it tried the key from the secrets file" test "$(up_calls)" -eq 4
 check "it says the Pi isn't on the tailnet" grep -q "isn't on the tailnet" "$OUTPUT"
 check "hub stays on this Pi only" test ! -e /etc/systemd/system/finjan-hub.service.d/tailnet.conf
 check "the spent key isn't in the output" bash -c "! grep -qF -- '$FAKE_TAILSCALE_KEY' $OUTPUT"
@@ -199,7 +230,7 @@ check "the spent key isn't in the output" bash -c "! grep -qF -- '$FAKE_TAILSCAL
 echo "--- back on the tailnet"
 rm -f "$MOCK/refuse"
 install_with "" --no-screen
-check "it used the key again" test "$(up_calls)" -eq 3
+check "it used the key again" test "$(up_calls)" -eq 5
 check "hub open to the tailnet again" test -f /etc/systemd/system/finjan-hub.service.d/tailnet.conf
 check "firewall starts on boot again" test -L /etc/systemd/system/sysinit.target.wants/finjan-firewall.service
 check "the key was never on a command line" test ! -e "$MOCK/leaked"
