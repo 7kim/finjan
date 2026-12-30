@@ -124,8 +124,9 @@ class ErrorCode(StrEnum):
     GUEST_MENU_FULL = "guest_menu_full"
     """The guest menu already has as many recipes as a short menu holds (#38, FR-06)."""
     OWNER_ONLY = "owner_only"
-    OWNER_SETUP_INVALID = "owner_setup_invalid"
     """Only the owner, Hakim, may do this, such as picking the guest menu (#38)."""
+    OWNER_SETUP_INVALID = "owner_setup_invalid"
+    """The name or xBloom login typed in Owner Setup couldn't be saved (#192)."""
 
     # From the surface itself: the request, not a core action.
     INVALID_REQUEST = "invalid_request"

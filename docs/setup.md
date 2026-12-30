@@ -54,7 +54,6 @@ install -m 600 docs/secrets.example.toml ~/.config/finjan/secrets.toml
 uv run finjan-secrets-check
 ```
 
-
 With the owner signed in to the Finjan web app, **Setup** edits either household profile's display
 name and xBloom login. Save a login to sync that profile's recipes immediately. Setup shows that
 the login was saved, the last successful sync and any error from the latest attempt separately.

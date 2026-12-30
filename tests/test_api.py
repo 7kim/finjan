@@ -47,6 +47,7 @@ from finjan.core.errors import (
     NoUsualError,
     NoXBloomAccountError,
     OwnerOnlyError,
+    OwnerSetupInvalidError,
     PhoneNotFoundError,
     PhoneNotSignedInError,
     PiOnlyError,
@@ -168,6 +169,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (NotOnGuestMenuError("r-9"), ErrorCode.NOT_ON_GUEST_MENU, 404),
     (GuestMenuFullError(6), ErrorCode.GUEST_MENU_FULL, 409),
     (OwnerOnlyError(), ErrorCode.OWNER_ONLY, 403),
+    (OwnerSetupInvalidError("Not saved."), ErrorCode.OWNER_SETUP_INVALID, 422),
 ]
 
 
