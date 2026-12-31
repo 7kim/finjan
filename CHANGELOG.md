@@ -7,6 +7,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- The Pi's screensaver is Celestial Orbit, going round slowly with the clock, the beans left and the next brew. The first touch connects to the machine as before and plays First Roast once; a second tap skips it. Decision 0072.
 - Startup animation on the Pi (#225): each time the Pi's browser starts, one of Omar's two five-second clips covers the screen with one of 12 example coffees, in English or Arabic. The screen loads underneath. A tap, a running brew, a lost hub or a clip that can't play ends it at once. Not tried on the Pi yet. Decision 0071.
 - When the machine leaves a command unanswered, the hub logs the last message of each kind it sent, with its time, to find out why. Never the status reply, which holds the serial number.
 - Offline commands (FR-45, NFR-06, #90): in Gahwaji's chat, "brew my usual", "brew" and a recipe's name, "stop" and "what's next" are answered by the Pi itself, in English and Arabic, with no AI. A brew still shows its card and runs the ready check. When no AI answers, Gahwaji says it is offline and which commands work. Decision 0070.
