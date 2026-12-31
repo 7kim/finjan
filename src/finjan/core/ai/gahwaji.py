@@ -167,7 +167,7 @@ class Gahwaji:
                     if reply.call is None:
                         return ChatReply(reply.text)
                     try:
-                        card = self._propose(profile.id, source, reply.call)
+                        card = self.propose(profile.id, source, reply.call)
                     except CoreError as error:
                         why = "; ".join((error.message, *error.details))
                         talk += [
@@ -206,9 +206,9 @@ class Gahwaji:
                 raise NoUsualError(profile.name)
             recipe_id = usual.account_recipe_id
         call = AiCall("brew", {"recipe_id": recipe_id})
-        return ChatReply("", self._propose(profile.id, source, call))
+        return ChatReply("", self.propose(profile.id, source, call))
 
-    def _propose(self, profile: str, source: ActivitySource, call: AiCall) -> Card:
+    def propose(self, profile: str, source: ActivitySource, call: AiCall) -> Card:
         """A card for what was asked, once the hub's own checks would take it."""
         tool, given = check_input(call.tool, call.given)
         adjusts = None
@@ -260,12 +260,17 @@ class Gahwaji:
         return card
 
     async def confirm(
-        self, secret: str | None, card_id: str, key: str, ready: ReadyAnswer | None = None
+        self,
+        secret: str | None,
+        card_id: str,
+        key: str | None = None,
+        ready: ReadyAnswer | None = None,
     ) -> Confirmed:
         """Do what the card says, because its person tapped Confirm.
 
         ``ready`` is the person's ready check answer, for a brew. A repeat with the same
-        ``key`` gives the same answer and does nothing new. A Confirm the hub refused leaves
+        ``key`` gives the same answer and does nothing new, and so does one with no key once
+        a Confirm was taken. A Confirm the hub refused leaves
         the card open, so the person can put the cup in and try again.
 
         Raises:
@@ -273,6 +278,7 @@ class Gahwaji:
             And everything the tool's hub action raises.
         """
         card = self._card(secret, card_id)
+        key = key or card.key or secrets.token_urlsafe(16)
         if card.key not in {None, key}:
             raise CardClosedError
         if card.result is not None and card.tool != "brew":
@@ -316,7 +322,7 @@ class Gahwaji:
             if card.next is None:  # a repeated tap may have waited for the same sync
                 call = AiCall("brew", {"recipe_id": copy.account_recipe_id})
                 try:
-                    card.next = self._propose(card.profile, card.source, call)
+                    card.next = self.propose(card.profile, card.source, call)
                 except CoreError:
                     return Confirmed(can_undo=card.changes is not None)
         return Confirmed(next=card.next)
