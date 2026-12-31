@@ -1,8 +1,8 @@
 // The live brew panel of the Pi touchscreen and the iPhone app (#36, FR-04).
 //
 // Both surfaces show the running brew the same way, so it is written once,
-// here, next to the words it uses: the current pour, the water poured in ml as on
-// the machine's own screen (decision 0081) and the time left as the machine reports them, and the temperature as the recipe's
+// here, next to the words it uses: what the machine is doing, a ring that
+// fills with the water poured in ml (decisions 0081 and 0082) and the time left as the machine reports them, and the temperature as the recipe's
 // target, named as a target, because the machine never reports a measured
 // one. The hub streams the status (decision 0022): when the machine stops
 // reporting, the status goes stale and its readings are null, and the panel
@@ -35,17 +35,66 @@ export function targetText(target, lang = "en") {
   return String(target);
 }
 
-function pourText(status, lang) {
-  if (status.pour === null || status.pour === undefined) return t(lang, "live.before_pour");
-  if (status.pours) return t(lang, "live.pour", { pour: status.pour, pours: status.pours });
-  return t(lang, "live.pour_only", { pour: status.pour });
+/** How many ml past a pour's end still counts as its end, as the readings are whole ml. */
+const POUR_END_ML = 1;
+
+/** What the machine is doing now, in a few words, from its own readings. */
+export function stateKey({ pour, pours_ml: plan, water_ml: poured, grinding }) {
+  if (pour === null || pour === undefined) return grinding ? "live.grinding" : "live.ready_soon";
+  if (!plan || typeof poured !== "number") return "live.pouring";
+  const end = plan.slice(0, pour).reduce((sum, ml) => sum + ml, 0);
+  if (poured < end - POUR_END_ML) return "live.pouring";
+  return pour < plan.length ? "live.resting" : "live.last_drops";
 }
 
-function waterText(status, lang) {
-  if (typeof status.water_ml !== "number") return t(lang, "live.not_reported");
-  const poured = Math.round(status.water_ml);
-  if (typeof status.water_of_ml !== "number") return formatMl(poured, lang);
-  return t(lang, "live.water_of", { poured, total: formatMl(status.water_of_ml, lang) });
+/** The water in the ring: each pour's ml and how much of it has poured. */
+function ringView(status, lang) {
+  const plan = status.pours_ml ?? (status.water_of_ml ? [status.water_of_ml] : null);
+  if (!plan) return null;
+  let left = status.water_ml ?? 0;
+  const parts = plan.map((ml) => {
+    const poured = Math.min(Math.max(left, 0), ml);
+    left -= ml;
+    return { ml, poured };
+  });
+  const total = plan.reduce((sum, ml) => sum + ml, 0);
+  const before = status.pour === null || status.pour === undefined;
+  const poured = status.water_ml ?? (before ? 0 : null);
+  return {
+    parts,
+    busy: before,
+    poured: poured === null ? "–" : formatNumber(Math.round(poured)),
+    total: t(lang, "live.of", { total: formatMl(total, lang) }),
+  };
+}
+
+const RADIUS = 86;
+const ROUND = 2 * Math.PI * RADIUS;
+const GAP = 24; // between two pours: the round ends take half of it
+
+/** The ring as SVG: one arc for each pour, as long as its water, filled as it pours. */
+export function ringSvg({ parts, busy }) {
+  const gap = parts.length > 1 ? GAP : 0;
+  const perMl = (ROUND - gap * parts.length) / parts.reduce((sum, { ml }) => sum + ml, 0);
+  const arc = (name, length, from) =>
+    `<circle class="${name}" cx="100" cy="100" r="${RADIUS}" ` +
+    `stroke-dasharray="${length.toFixed(1)} ${ROUND.toFixed(1)}" stroke-dashoffset="${(-from).toFixed(1)}"/>`;
+  let from = gap / 2;
+  const tracks = [];
+  const fills = [];
+  for (const { ml, poured } of parts) {
+    tracks.push(arc("track", ml * perMl, from));
+    if (poured > 0) fills.push(arc("fill", poured * perMl, from));
+    from += ml * perMl + gap;
+  }
+  const sweep = busy ? arc("sweep", ROUND / 6, 0) : "";
+  return `<svg viewBox="0 0 200 200" aria-hidden="true"><g transform="rotate(-90 100 100)">${tracks.join("")}${fills.join("")}</g>${sweep}</svg>`;
+}
+
+function pourText(status, lang) {
+  if (status.pour === null || status.pour === undefined) return null;
+  if (status.pours) return t(lang, "live.pour", { pour: status.pour, pours: status.pours });
+  return t(lang, "live.pour_only", { pour: status.pour });
 }
 
 /** A built-in brew's name in the screen's language, or the recipe's own. */
@@ -84,6 +133,8 @@ export function liveView(status, lang = "en", { viewer = null, lost = false, any
     stale: false,
     staleTitle: null,
     staleMessage: null,
+    ring: null,
+    state: null,
     pour: null,
     rows: [],
   };
@@ -101,9 +152,10 @@ export function liveView(status, lang = "en", { viewer = null, lost = false, any
     return view;
   }
   if (status.recipe_id === WATER_TEST) return view; // its name says it all
+  view.ring = ringView(status, lang);
+  view.state = t(lang, stateKey(status));
   view.pour = pourText(status, lang);
   view.rows = [
-    { label: t(lang, "live.water"), value: waterText(status, lang) },
     { label: t(lang, "live.time_left"), value: timeLeftText(status, lang) },
     { label: t(lang, "live.target"), value: targetText(status.target_temperature, lang) },
   ];
@@ -124,8 +176,8 @@ export function stopNote(answer, lang = "en") {
 }
 
 /**
- * The live panel on a page with the elements `live`, `live-recipe`, `live-pour`,
- * `live-readings`, `live-stale`, `live-hint`, `live-note` and `stop`.
+ * The live panel on a page with the elements `live`, `live-recipe`, `live-ring`,
+ * `live-arcs`, `live-water`, `live-total`, `live-state`, `live-pour`, `live-readings`, `live-stale`, `live-hint`, `live-note` and `stop`.
  *
  * ``call(path, options)`` is the page's own call to the hub, which sends its
  * surface; it resolves to ``{ok, status, data}`` and throws when the hub can't be
@@ -152,8 +204,15 @@ export function livePanel({
     lost: false,
     note: null, // { brewId, key: () => text, again }
     stopping: false,
+    drawn: null, // the ring's arcs, as last drawn
     source: null,
   };
+
+  function say(id, text) {
+    // The same words again would be read out again.
+    if ($(id).textContent !== (text ?? "")) $(id).textContent = text ?? "";
+    $(id).hidden = text === null;
+  }
 
   function redraw() {
     const view = shown()
@@ -163,8 +222,15 @@ export function livePanel({
     if (view === null) return;
     $("live-recipe").textContent = view.recipe;
     $("live-recipe").dir = "auto"; // a recipe's own name keeps its own direction
-    $("live-pour").textContent = view.pour ?? "";
-    $("live-pour").hidden = view.pour === null;
+    const svg = view.ring === null ? "" : ringSvg(view.ring);
+    // Only when it changed, so its turning arc doesn't start over with each reading.
+    if (panel.drawn !== svg) $("live-arcs").innerHTML = svg;
+    panel.drawn = svg;
+    $("live-ring").hidden = view.ring === null;
+    $("live-water").textContent = view.ring?.poured ?? "";
+    $("live-total").textContent = view.ring?.total ?? "";
+    say("live-state", view.state);
+    say("live-pour", view.pour);
     const rows = view.rows.flatMap((row) => {
       const label = doc.createElement("dt");
       label.textContent = row.label;

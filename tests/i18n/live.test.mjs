@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { STREAM_PATH, livePanel, liveView, stopNote, targetText } from "../../src/finjan/api/i18n/live.js";
+import { STREAM_PATH, livePanel, liveView, ringSvg, stateKey, stopNote, targetText } from "../../src/finjan/api/i18n/live.js";
 
 const BREWING = {
   sequence: 12,
@@ -25,6 +25,8 @@ const BREWING = {
   grams: 120.5,
   water_ml: 151.6,
   water_of_ml: 240,
+  pours_ml: [90, 150],
+  grinding: false,
   seconds_left: 95,
   seconds_left_estimated: false,
   stale: false,
@@ -48,7 +50,6 @@ test("a running brew shows its pour, water, time left and target temperature", (
   const view = liveView(BREWING, "en", { viewer: "hakim" });
   assert.equal(view.pour, "Pour 1 of 2");
   assert.deepEqual(rows(view), [
-    ["Water poured", "152 of 240 ml"],
     ["Time left", "1:35"],
     ["Target temperature", "93 °C"],
   ]);
@@ -57,15 +58,43 @@ test("a running brew shows its pour, water, time left and target temperature", (
   assert.equal(view.brewId, 7);
 });
 
+test("the ring has an arc for each pour, filled by the water the machine poured", () => {
+  const { ring, state } = liveView({ ...BREWING, pour: 2 }, "en");
+  assert.deepEqual(ring.parts, [{ ml: 90, poured: 90 }, { ml: 150, poured: 151.6 - 90 }]);
+  assert.deepEqual([ring.poured, ring.total, ring.busy, state], ["152", "of 240 ml", false, "Pouring"]);
+  const svg = ringSvg(ring);
+  assert.equal(svg.match(/class="track"/g).length, 2);
+  assert.equal(svg.match(/class="fill"/g).length, 2);
+  assert.doesNotMatch(svg, /sweep|NaN/);
+  // The arcs and their gaps go around once.
+  const tracks = [...svg.matchAll(/class="track".*?dasharray="([\d.]+)/g)].map(([, length]) => Number(length));
+  assert.ok(Math.abs(tracks[0] + tracks[1] + 48 - 2 * Math.PI * 86) < 0.2);
+  assert.match(ringSvg(liveView({ ...BREWING, pour: null, water_ml: 0 }, "en").ring), /sweep/);
+  // A recipe the hub doesn't know is one arc, or no ring.
+  assert.equal(liveView({ ...BREWING, pours_ml: null }, "en").ring.parts.length, 1);
+  assert.equal(liveView({ ...BREWING, pours_ml: null, water_of_ml: null }, "en").ring, null);
+});
+
+test("the words say what the machine is doing", () => {
+  const at = (fields) => stateKey({ ...BREWING, ...fields });
+  assert.equal(at({ pour: null, grinding: true }), "live.grinding");
+  assert.equal(at({ pour: null, grinding: false }), "live.ready_soon");
+  assert.equal(at({ pour: 1, water_ml: 40 }), "live.pouring");
+  assert.equal(at({ pour: 1, water_ml: 90 }), "live.resting");
+  assert.equal(at({ pour: 2, water_ml: 90 }), "live.pouring");
+  assert.equal(at({ pour: 2, water_ml: 240 }), "live.last_drops");
+  assert.equal(at({ pour: 2, water_ml: null }), "live.pouring");
+});
+
 test("temperature is always the recipe's target, named as a target", () => {
   assert.equal(targetText(93, "en"), "93 °C");
   assert.equal(targetText(92.5, "ar"), "92.5 °م");
   assert.equal(targetText("boiling point", "en"), "Boiling point");
   assert.equal(targetText("room temperature", "ar"), "حرارة الغرفة");
   const view = liveView({ ...BREWING, target_temperature: "boiling point" }, "en");
-  assert.deepEqual(view.rows[2], { label: "Target temperature", value: "Boiling point" });
+  assert.deepEqual(view.rows[1], { label: "Target temperature", value: "Boiling point" });
   for (const lang of ["en", "ar"]) {
-    const label = liveView(BREWING, lang).rows[2].label;
+    const label = liveView(BREWING, lang).rows[1].label;
     assert.match(label, lang === "en" ? /Target/ : /المستهدفة/);
   }
 });
@@ -73,14 +102,16 @@ test("temperature is always the recipe's target, named as a target", () => {
 test("a reading the machine hasn't sent yet says so, and a worked-out time left says about", () => {
   const early = { ...BREWING, pour: null, water_ml: null, seconds_left: null, target_temperature: null };
   const view = liveView(early, "en");
-  assert.equal(view.pour, "Before the first pour");
+  assert.equal(view.pour, null);
+  assert.equal(view.state, "Getting ready");
+  assert.equal(view.ring.poured, "0");
+  assert.equal(liveView({ ...BREWING, water_ml: null }, "en").ring.poured, "–");
   assert.deepEqual(rows(view).map(([, value]) => value), [
-    "Not reported yet",
     "Not reported yet",
     "Not reported yet",
   ]);
   const estimated = liveView({ ...BREWING, seconds_left_estimated: true, seconds_left: 61.4 }, "en");
-  assert.equal(estimated.rows[1].value, "About 1:01");
+  assert.equal(estimated.rows[0].value, "About 1:01");
   assert.equal(liveView({ ...BREWING, pours: null }, "en").pour, "Pour 1");
 });
 
@@ -138,7 +169,6 @@ test("in Arabic the panel reads in Arabic, with Western digits", () => {
   const view = liveView(BREWING, "ar", { viewer: "brother" });
   assert.equal(view.pour, "الصبّة 1 من 2");
   assert.deepEqual(rows(view), [
-    ["الماء المصبوب", "152 من 240 مل"],
     ["الوقت المتبقي", "1:35"],
     ["درجة الحرارة المستهدفة", "93 °م"],
   ]);
@@ -195,7 +225,7 @@ class FakeElement {
   }
 }
 
-const IDS = ["live", "live-recipe", "live-pour", "live-readings", "live-stale", "live-hint", "live-note", "stop"];
+const IDS = ["live", "live-recipe", "live-pour", "live-state", "live-ring", "live-arcs", "live-water", "live-total", "live-readings", "live-stale", "live-hint", "live-note", "stop"];
 
 class FakeEventSource {
   static last = null;
@@ -241,10 +271,10 @@ test("the panel listens to the hub's stream and shows each new status", () => {
   stream.send(BREWING);
   assert.equal($("live").hidden, false);
   assert.equal($("live-pour").textContent, "Pour 1 of 2");
-  assert.deepEqual(readings($), ["Water poured", "152 of 240 ml", "Time left", "1:35", "Target temperature", "93 °C"]);
+  assert.deepEqual(readings($), ["Time left", "1:35", "Target temperature", "93 °C"]);
   assert.equal($("stop").hidden, false);
   stream.send({ ...BREWING, sequence: 14, pour: 2, water_ml: 240, target_temperature: "boiling point" });
-  assert.deepEqual(readings($), ["Water poured", "240 of 240 ml", "Time left", "1:35", "Target temperature", "Boiling point"]);
+  assert.deepEqual(readings($), ["Time left", "1:35", "Target temperature", "Boiling point"]);
   // An older status that arrives late is dropped.
   stream.send({ ...BREWING, sequence: 13 });
   assert.equal($("live-pour").textContent, "Pour 2 of 2");
@@ -263,7 +293,7 @@ test("stale, the panel drops the numbers and says the machine stopped reporting"
   assert.equal($("live-pour").hidden, true);
   stream.send({ ...BREWING, sequence: 14 });
   assert.equal($("live-stale").hidden, true);
-  assert.equal(readings($).length, 6);
+  assert.equal(readings($).length, 4);
 });
 
 test("losing the hub hides the numbers until the stream is back", () => {
@@ -275,7 +305,7 @@ test("losing the hub hides the numbers until the stream is back", () => {
   // After a reconnect the first event is the status now, whatever its number.
   stream.send({ ...BREWING, sequence: 1 });
   assert.equal($("live-stale").hidden, true);
-  assert.equal(readings($).length, 6);
+  assert.equal(readings($).length, 4);
 });
 
 test("Stop sends one stop for the person's own brew and says it was sent", async () => {

@@ -117,7 +117,6 @@ def test_the_screen_only_calls_api_v1() -> None:
         "/machine/",  # connect on a touch, or disconnect (decision 0063)
         "/queue",
         "/queue/",  # followed by the request id
-        "/brews?limit=1",
         "/profiles",  # the names on "Who's brewing?" (#32)
         "/profiles/",  # the owner's language before anyone taps a name (#31)
         "/idle",  # the next scheduled brew and the beans left on the idle screen (#37)

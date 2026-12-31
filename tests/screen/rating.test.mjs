@@ -129,7 +129,6 @@ function hub({ brew = FINISHED_CUP, onRate = () => json(200, {}) } = {}) {
     calls.push({ url, method, ...options });
     if (url === "/api/v1/machine") return json(200, { busy: false, firmware_warning: null });
     if (url === "/api/v1/queue") return json(200, { busy: false, running: null, waiting: [] });
-    if (url === "/api/v1/brews?limit=1") return json(200, { brews: [] });
     if (url === "/api/v1/profiles") return json(200, { profiles: PROFILES });
     if (url.endsWith("/rating") && method === "PUT") return onRate(url, options);
     const mine = url.match(/^\/api\/v1\/profiles\/(\w+)(\/[^?]*)?/);

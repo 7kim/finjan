@@ -57,7 +57,6 @@ import {
   suppliesLowLine,
   dripperLabel,
   errorView,
-  firmwareWarning,
   formatClock,
   formatToday,
   guestMenuCount,
@@ -777,11 +776,7 @@ async function loadRecipes() {
 async function refreshStatus() {
   if (state.view === "home" || state.view === "confirm") loadSent();
   try {
-    const [machine, queue, history] = await Promise.all([
-      call("/machine"),
-      call("/queue"),
-      call("/brews?limit=1"),
-    ]);
+    const [machine, queue] = await Promise.all([call("/machine"), call("/queue")]);
     const busy = busyView(machine.data, queue.data, state.lang);
     state.busy = busy.busy;
     if (busy.busy) splash.end();
@@ -790,10 +785,6 @@ async function refreshStatus() {
     $("busy").textContent = busy.text;
     $("busy").classList.toggle("is-busy", busy.busy);
     $("confirm-busy").hidden = !busy.busy;
-    const newest = history.data && history.data.brews ? history.data.brews[0] : null;
-    const warning = firmwareWarning(machine.data, newest, state.lang);
-    $("firmware").textContent = warning ?? "";
-    $("firmware").hidden = warning === null;
   } catch {
     splash.end();
     $("busy").textContent = t(state.lang, "pi.hub_unreachable_line");
