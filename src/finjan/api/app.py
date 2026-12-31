@@ -125,6 +125,7 @@ from finjan.api.models import (
     WaterChoice,
     WaterList,
     WaterName,
+    WaterTestStart,
 )
 from finjan.api.phone_view import install_phone_view
 from finjan.core.activity import MAX_ENTRIES, ActivitySource, AiName, Surface
@@ -2519,6 +2520,48 @@ async def rinse_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a separate 
     return BrewRequest.from_core(started.view)
 
 
+_WATER_TEST_DESCRIPTION = (
+    "45 ml of room temperature water and no coffee, to see that the machine pours. It is a "
+    "brew request like any other (`Idempotency-Key`, stop, live status), but it never waits "
+    "in the queue: while the machine isn't free it is `machine_busy`. It is in no history "
+    "or count."
+)
+
+
+@router.post(
+    "/phone/water-test",
+    operation_id="testWaterFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Test the water",
+    description=f"Over the tailnet only. {_WATER_TEST_DESCRIPTION}",
+    status_code=202,
+    responses=_test_cup_responses(ErrorCode.MACHINE_BUSY),
+    dependencies=OVER_TAILNET,
+)
+async def water_test_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    body: WaterTestStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this test. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> BrewRequest:
+    started = await hub.test_water(idempotency_key, hub.this_phone(secret)[1].id, source=source)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
 def _phone_brew_responses() -> dict[int | str, dict[str, Any]]:
     responses = documented(
         ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN, *_START_ERRORS
@@ -2715,6 +2758,14 @@ def sign_out_this_phone(
 # --- The Pi's name tap (#32) ---------------------------------------------------
 
 
+def _water_test_responses() -> dict[int | str, dict[str, Any]]:
+    # It is built in, so it is always found.
+    codes = {*_START_ERRORS, ErrorCode.PI_ONLY} - {ErrorCode.RECIPE_NOT_FOUND}
+    responses = documented(*sorted(codes))
+    responses[202] = _start_responses()[202]
+    return responses
+
+
 def _pi_start_responses(*more: ErrorCode) -> dict[int | str, dict[str, Any]]:
     responses = documented(
         *_START_ERRORS,
@@ -2756,6 +2807,40 @@ async def rinse_for_profile(  # noqa: PLR0913, PLR0917 - each is a separate inpu
     ],
 ) -> BrewRequest:
     started = await hub.rinse(profile_id, idempotency_key, body.dripper, source=source)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
+@router.post(
+    "/water-test",
+    operation_id="testWater",
+    tags=["brews"],
+    summary="Test the water, from the Pi",
+    description="Only from the Pi's own touchscreen, and nobody has to tap a name. "
+    f"{_WATER_TEST_DESCRIPTION}",
+    status_code=202,
+    responses=_water_test_responses(),
+    dependencies=PI_ONLY,
+)
+async def water_test_from_the_pi(
+    hub: HubDep,
+    source: SourceDep,
+    body: WaterTestStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this test. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+) -> BrewRequest:
+    started = await hub.test_water(idempotency_key, source=source)
     if started.replayed:
         response.headers[REPLAYED] = "true"
     return BrewRequest.from_core(started.view)

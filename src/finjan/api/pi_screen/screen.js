@@ -85,6 +85,7 @@ import { careList } from "../i18n/care.js";
 import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
 import { rinsePanel } from "../i18n/rinse.js";
+import { waterTest } from "../i18n/water_test.js";
 import { livePanel } from "../i18n/live.js";
 import { recipeLines } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
@@ -113,7 +114,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm", "beans", "adjust", "care", "cups", "tank", "guest-home", "guest-settings"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "beans", "adjust", "care", "cups", "tank", "guest-home", "guest-settings", "water-test"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -212,6 +213,7 @@ const live = livePanel({
   lang: () => state.lang,
   viewer: () => state.brew?.profile ?? state.person?.id ?? null,
   anyoneCanStop: true,
+  shown: () => !water.testing(), // the water test's own view has the one button it needs
   stopPath: (brewId, profile, owner) =>
     `/profiles/${encodeURIComponent(profile ?? owner)}/brews/${encodeURIComponent(brewId)}/stop`,
 });
@@ -288,7 +290,7 @@ function openCups() {
 function show(id) {
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "cups", "tank", "turn", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "cups", "tank", "turn", "water-test", "progress"]) {
     $(section).hidden = section !== id;
   }
   live.redraw();
@@ -542,7 +544,7 @@ async function loadIdle() {
 
 /** Back to "Who's brewing?" once a person's own screens have had no tap for a while. */
 function checkIdle() {
-  if (PERSON_VIEWS.has(state.view) && Date.now() - state.lastTouch >= IDLE_MS) {
+  if (PERSON_VIEWS.has(state.view) && !water.testing() && Date.now() - state.lastTouch >= IDLE_MS) {
     backToPeople();
   }
 }
@@ -983,6 +985,25 @@ const rinse = rinsePanel({
   },
 });
 
+// The water test (decision 0081): from "Who's brewing?", with no name to tap.
+const water = waterTest({
+  call,
+  $,
+  lang: () => state.lang,
+  path: "/water-test",
+  newKey: newIdempotencyKey,
+  requestView,
+  errorView,
+  stop: live.tapStop,
+  onClose: backToPeople,
+});
+
+function openWaterTest() {
+  show("water-test");
+  water.open();
+  live.redraw();
+}
+
 function loadDecaf() {
   if (keepsCups()) decaf.load(state.person.id, state.selected.id);
   else decaf.hide();
@@ -1105,8 +1126,6 @@ function renderProgress(shown) {
       return item;
     }),
   );
-  $("result-warning").textContent = shown.warning ?? "";
-  $("result-warning").hidden = !shown.warning;
   $("cancel").hidden = !shown.cancellable;
   $("brew-anyway").hidden = !shown.brewAnyway;
   $("retry").hidden = !shown.retry;
@@ -1205,7 +1224,6 @@ async function startBrew() {
     title: t(state.lang, "view.starting"),
     message: t(state.lang, state.busy ? "pi.queue_asking" : "pi.sending"),
     lines: [],
-    warning: null,
     over: false,
   });
   state.redraw = () => renderProgress(starting());
@@ -1380,6 +1398,7 @@ function showLanguage(lang) {
   adjust.redraw();
   decaf.redraw();
   rinse.redraw();
+  water.redraw();
   renderChange();
   renderTank();
   if (!$("guest-settings").hidden) renderGuestChoices();
@@ -1447,6 +1466,7 @@ function start() {
   $("beans-back").addEventListener("click", () => show("confirm"));
   $("not-me").addEventListener("click", backToPeople);
   $("guest").addEventListener("click", pickGuest);
+  $("open-water-test").addEventListener("click", openWaterTest);
   $("guest-back").addEventListener("click", backToPeople);
   $("open-guest-settings").addEventListener("click", openGuestSettings);
   $("guest-settings-back").addEventListener("click", backHome);

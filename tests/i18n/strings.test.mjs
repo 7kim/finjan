@@ -45,6 +45,7 @@ const SCRIPTS = [
   "i18n/decaf.js",
   "i18n/brew_graph.js",
   "i18n/rinse.js",
+  "i18n/water_test.js",
   "iphone_app/rinse_setting.js",
   "iphone_app/back_button.js",
   "iphone_app/cut_off.js",
@@ -228,7 +229,7 @@ test("every brew the Pi can show reads in Arabic", () => {
   assert.match(warned.message, /520 مل/);
   assert.equal(warned.brewAnyway, true);
   const finished = pi.brewView(brew({ grams: 241.46, seconds: 185 }), "ar");
-  assert.deepEqual(finished.lines, ["الوزن: 241.5 غ", "الوقت: 3:05"]);
+  assert.deepEqual(finished.lines, ["في الكوب: 241 مل", "الوقت: 3:05"]);
 });
 
 test("every request, error and status line on the Pi reads in Arabic", () => {

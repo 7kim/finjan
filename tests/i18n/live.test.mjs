@@ -23,6 +23,8 @@ const BREWING = {
   pours: 2,
   target_temperature: 93.0,
   grams: 120.5,
+  water_ml: 151.6,
+  water_of_ml: 240,
   seconds_left: 95,
   seconds_left_estimated: false,
   stale: false,
@@ -35,17 +37,18 @@ const STALE = {
   pour: null,
   target_temperature: null,
   grams: null,
+  water_ml: null,
   seconds_left: null,
   stale: true,
 };
 
 const rows = (view) => view.rows.map((row) => [row.label, row.value]);
 
-test("a running brew shows its pour, weight, time left and target temperature", () => {
+test("a running brew shows its pour, water, time left and target temperature", () => {
   const view = liveView(BREWING, "en", { viewer: "hakim" });
   assert.equal(view.pour, "Pour 1 of 2");
   assert.deepEqual(rows(view), [
-    ["Weight", "120.5 g"],
+    ["Water poured", "152 of 240 ml"],
     ["Time left", "1:35"],
     ["Target temperature", "93 °C"],
   ]);
@@ -68,7 +71,7 @@ test("temperature is always the recipe's target, named as a target", () => {
 });
 
 test("a reading the machine hasn't sent yet says so, and a worked-out time left says about", () => {
-  const early = { ...BREWING, pour: null, grams: null, seconds_left: null, target_temperature: null };
+  const early = { ...BREWING, pour: null, water_ml: null, seconds_left: null, target_temperature: null };
   const view = liveView(early, "en");
   assert.equal(view.pour, "Before the first pour");
   assert.deepEqual(rows(view).map(([, value]) => value), [
@@ -135,7 +138,7 @@ test("in Arabic the panel reads in Arabic, with Western digits", () => {
   const view = liveView(BREWING, "ar", { viewer: "brother" });
   assert.equal(view.pour, "الصبّة 1 من 2");
   assert.deepEqual(rows(view), [
-    ["الوزن", "120.5 غ"],
+    ["الماء المصبوب", "152 من 240 مل"],
     ["الوقت المتبقي", "1:35"],
     ["درجة الحرارة المستهدفة", "93 °م"],
   ]);
@@ -238,10 +241,10 @@ test("the panel listens to the hub's stream and shows each new status", () => {
   stream.send(BREWING);
   assert.equal($("live").hidden, false);
   assert.equal($("live-pour").textContent, "Pour 1 of 2");
-  assert.deepEqual(readings($), ["Weight", "120.5 g", "Time left", "1:35", "Target temperature", "93 °C"]);
+  assert.deepEqual(readings($), ["Water poured", "152 of 240 ml", "Time left", "1:35", "Target temperature", "93 °C"]);
   assert.equal($("stop").hidden, false);
-  stream.send({ ...BREWING, sequence: 14, pour: 2, grams: 300, target_temperature: "boiling point" });
-  assert.deepEqual(readings($), ["Weight", "300 g", "Time left", "1:35", "Target temperature", "Boiling point"]);
+  stream.send({ ...BREWING, sequence: 14, pour: 2, water_ml: 240, target_temperature: "boiling point" });
+  assert.deepEqual(readings($), ["Water poured", "240 of 240 ml", "Time left", "1:35", "Target temperature", "Boiling point"]);
   // An older status that arrives late is dropped.
   stream.send({ ...BREWING, sequence: 13 });
   assert.equal($("live-pour").textContent, "Pour 2 of 2");

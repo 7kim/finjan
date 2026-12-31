@@ -39,6 +39,7 @@ screen:
 	node --check src/finjan/api/i18n/decaf.js
 	node --check src/finjan/api/i18n/brew_graph.js
 	node --check src/finjan/api/i18n/rinse.js
+	node --check src/finjan/api/i18n/water_test.js
 	node --check src/finjan/api/iphone_app/rinse_setting.js
 	node --check src/finjan/api/iphone_app/back_button.js
 	node --check src/finjan/api/i18n/recipe_lines.js

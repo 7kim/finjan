@@ -267,7 +267,15 @@ from finjan.core.recipes.sort import (
     profile_recipe_stats,
     sort_recipes,
 )
-from finjan.core.rinse import RINSES, RinseMl, RinseNotNowError, is_rinse, rinse_id
+from finjan.core.rinse import (
+    RINSES,
+    WATER_TEST,
+    RinseMl,
+    RinseNotNowError,
+    WaterTestNotNowError,
+    is_rinse,
+    rinse_id,
+)
 from finjan.core.secrets import redact
 from finjan.core.sent_recipe import WAITS_FOR, SentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview, read_qr_code, read_shared_recipe
@@ -741,7 +749,8 @@ class Hub:
         """
         require_profile(self._engine, profile)
         if is_rinse(recipe_id) and not (ready is not None and ready.rinse):
-            raise LocalRecipeNotFoundError(recipe_id)  # only :meth:`rinse` asks for one
+            # Only :meth:`rinse` and :meth:`test_water` ask for one.
+            raise LocalRecipeNotFoundError(recipe_id)
         with self._logged(
             ActivityAction.BREW_REQUESTED, source, profile, _Logged(recipe_id=recipe_id)
         ) as logged:
@@ -1175,6 +1184,28 @@ class Hub:
         in_place = frozenset({ReadyItem.FILTER, ReadyItem.WATER, ReadyItem.CUP})
         ready = ReadyAnswer(SaidBy.PERSON, in_place, rinse=True)
         return await self.start_brew(recipe_id, key, profile_id, source=source, ready=ready)
+
+    async def test_water(
+        self, key: str, profile_id: str = GUEST, *, source: ActivitySource
+    ) -> StartedBrewRequest:
+        """Pour a little water, to see that the machine works. Call it only once a person said
+        there is water in the tank and an empty cup in place.
+
+        For the guest when nobody tapped a name. Like :meth:`rinse` it never waits in the
+        queue. The tank's estimate doesn't hold it back: the person just looked, and the
+        machine still refuses when its own switch says there is no water.
+        """
+        if source.ai is not None or source.surface not in OVERRIDE_SURFACES:
+            raise ReadyCheckNeedsAPersonError(
+                "Only a person on the Pi touchscreen or their iPhone can test the water."
+            )
+        if find_key(self._engine, profile_id, key, self._clock()) is None:
+            queue = self.brew_queue()
+            if queue.running is not None or queue.waiting:
+                raise WaterTestNotNowError("The machine isn't free, so no water was poured.")
+        in_place = frozenset({ReadyItem.FILTER, ReadyItem.WATER, ReadyItem.CUP})
+        ready = ReadyAnswer(SaidBy.PERSON, in_place, brew_on_low_water=True, rinse=True)
+        return await self.start_brew(WATER_TEST, key, profile_id, source=source, ready=ready)
 
     # --- The blind taste test (#102) ------------------------------------------
 

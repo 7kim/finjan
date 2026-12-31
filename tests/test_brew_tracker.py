@@ -71,7 +71,7 @@ def test_the_whole_bean_path_shows_watering_before_the_grinder_ran() -> None:
         {"cmd": 40523, "water_ml": 5.0},
         {"cmd": 40507},
     )
-    order = [kind for kind in kinds(events) if kind is not EventKind.TIME_LEFT]
+    order = [kind for kind in kinds(events) if kind not in (EventKind.WATER, EventKind.TIME_LEFT)]
     assert order == [EventKind.WATERING_STARTED, EventKind.GRINDER_RAN]
 
 
@@ -108,7 +108,10 @@ def test_time_left_is_estimated_from_the_water_poured() -> None:
     brew, clock = tracker()
     # Pours of 45, 90 and 90 ml at 3 ml/s, with 30 s and 10 s pauses: 115 s in all.
     first = feed(brew, {"cmd": 40523, "water_ml": 0.0})
-    assert first == [MachineEvent(EventKind.TIME_LEFT, {"seconds": 115, "estimated": True})]
+    assert first == [
+        MachineEvent(EventKind.WATER, {"ml": 0, "of_ml": 225.0}),
+        MachineEvent(EventKind.TIME_LEFT, {"seconds": 115, "estimated": True}),
+    ]
     assert feed(brew, {"cmd": 40523, "water_ml": 0.0}) == []
     # Half of pour 1 poured.
     assert feed(brew, {"cmd": 40523, "water_ml": 22.5})[-1].detail["seconds"] == 108
@@ -123,6 +126,15 @@ def test_time_left_is_estimated_from_the_water_poured() -> None:
     # All poured.
     assert feed(brew, {"cmd": 40523, "water_ml": 225.0})[-1].detail["seconds"] == 0
     assert feed(brew, {"cmd": 40523, "water_ml": "lots"}) == []
+
+
+def test_water_poured_is_passed_on_in_whole_ml() -> None:
+    brew, _ = tracker()
+    # 500 ml is the last brew's: this one starts from nothing.
+    readings = (500.0, 500.0, 0.0, 30.2, 30.4, 31.0)
+    events = feed(brew, *({"cmd": 40523, "water_ml": ml} for ml in readings))
+    water = [event.detail["ml"] for event in events if event.kind is EventKind.WATER]
+    assert water == [0, 30, 31]
 
 
 def test_the_water_count_left_from_the_last_brew_is_its_zero() -> None:

@@ -58,6 +58,7 @@ _READINGS = frozenset(
         EventKind.WATERING_STARTED,
         EventKind.POUR,
         EventKind.WEIGHT,
+        EventKind.WATER,
         EventKind.TIME_LEFT,
     }
 )
@@ -98,7 +99,7 @@ _RECORD_ENDS: Mapping[BrewStatus, LivePhase] = {
 class LiveStatus:
     """The running brew as every surface sees it, at one moment.
 
-    The pour, the weight, the time left and the pour's target temperature are
+    The pour, the weight, the water, the time left and the pour's target temperature are
     ``None`` until the machine has reported them, and while the status is
     stale. After the brew ends they hold its last report, and ``stale`` is
     false: nothing more is coming.
@@ -121,6 +122,10 @@ class LiveStatus:
     """The recipe's target for the current pour: never a measurement."""
     grams: float | None
     """The weight on the scale, as the machine reported it."""
+    water_ml: float | None
+    """The water poured so far, as the machine reported it (decision 0081)."""
+    water_of_ml: float | None
+    """All the water the recipe pours."""
     seconds_left: float | None
     seconds_left_estimated: bool
     """True when the time left was worked out rather than reported by the machine."""
@@ -148,6 +153,8 @@ IDLE = LiveStatus(
     pours=None,
     target_temperature=None,
     grams=None,
+    water_ml=None,
+    water_of_ml=None,
     seconds_left=None,
     seconds_left_estimated=False,
     stale=False,
@@ -206,12 +213,19 @@ class LiveBrew:
                 pours=None,
                 target_temperature=None,
                 grams=None,
+                water_ml=None,
+                water_of_ml=None,
                 seconds_left=None,
                 seconds_left_estimated=False,
             )
         if status.stale:
             return replace(
-                status, pour=None, target_temperature=None, grams=None, seconds_left=None
+                status,
+                pour=None,
+                target_temperature=None,
+                grams=None,
+                water_ml=None,
+                seconds_left=None,
             )
         return status
 
@@ -286,6 +300,8 @@ class LiveBrew:
             pours=pours,
             target_temperature=None,
             grams=None,
+            water_ml=None,
+            water_of_ml=None,
             seconds_left=None,
             seconds_left_estimated=False,
             stale=False,
@@ -362,6 +378,8 @@ class LiveBrew:
             pours=None,
             target_temperature=None,
             grams=None,
+            water_ml=None,
+            water_of_ml=None,
             seconds_left=None,
             seconds_left_estimated=False,
             stale=False,
@@ -369,7 +387,8 @@ class LiveBrew:
             message=None,
         )
 
-    def _reading(self, event: MachineEvent) -> dict[str, object]:
+    # One return for each kind.
+    def _reading(self, event: MachineEvent) -> dict[str, object]:  # noqa: PLR0911
         detail = event.detail
         if event.kind is EventKind.POUR:
             pour = _whole(detail.get("pour"))
@@ -385,6 +404,10 @@ class LiveBrew:
         if event.kind is EventKind.WEIGHT:
             grams = _number(detail.get("grams"))
             return {} if grams is None else {"grams": grams}
+        if event.kind is EventKind.WATER:
+            ml = _number(detail.get("ml"))
+            of_ml = _number(detail.get("of_ml"))
+            return {} if ml is None else {"water_ml": ml, "water_of_ml": of_ml}
         if event.kind is EventKind.TIME_LEFT:
             seconds = _number(detail.get("seconds"))
             if seconds is None:

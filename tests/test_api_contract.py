@@ -4938,6 +4938,69 @@ def _rinse_cases() -> list[Case]:
 CASES += _rinse_cases()
 
 
+PHONE_WATER_TEST = f"{API_PREFIX}/phone/water-test"
+PI_WATER_TEST = f"{API_PREFIX}/water-test"
+
+
+def _tests_water(body: dict[str, Any]) -> None:
+    assert body["recipe_id"] == "rinse-water-test"
+    assert body["brew"]["settings"]["grind"] == 0
+
+
+def _water_test_cases() -> list[Case]:
+    """The one-tap water test (decision 0081)."""
+
+    def case(path: str, name: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {"json": {"cup_in_place": True}}
+        if path == PHONE_WATER_TEST:
+            given |= {"phone_cookie": True, "source": FROM_IPHONE}
+        key = _key(f"water-{path[-16:]}-{name}".replace(" ", "-").replace("/", "-"))
+        given |= {**other, "headers": {**key, **other.get("headers", {})}}
+        return Case(f"water test: {path} {name}", "post", path, status, **given)
+
+    def machine(step: Callable[[Any], None]) -> dict[str, Any]:
+        return {"before": _then(lambda running: step(running.seeded.studio))}
+
+    long_cookie = {"Cookie": f"{PHONE_COOKIE}=" + "x" * 129}
+    return [
+        *(
+            one
+            for path in (PHONE_WATER_TEST, PI_WATER_TEST)
+            for one in (
+                case(
+                    path,
+                    "test",
+                    202,
+                    check=_tests_water,
+                    **machine(lambda studio: studio.fill_tank()),
+                ),
+                case(path, "not said ready", 422, json={"cup_in_place": False}),
+                case(path, "switched off", 503, **machine(lambda studio: studio.switch_off())),
+                case(
+                    path,
+                    "no reply",
+                    504,
+                    **machine(lambda studio: studio.stay_silent_next("load_recipe")),
+                ),
+                case(path, "broken driver", 502, before=_break_the_driver_once),
+                case(
+                    path,
+                    "no water",
+                    409,
+                    **machine(lambda studio: studio.tank_reads_low(refuses=True)),
+                ),
+            )
+        ),
+        case(PHONE_WATER_TEST, "signed out", 401, phone_cookie=False),
+        case(PHONE_WATER_TEST, "at home", 403, headers=HOME_NETWORK),
+        case(PHONE_WATER_TEST, "bad cookie", 422, phone_cookie=False, headers=long_cookie),
+        case(PI_WATER_TEST, "from a phone", 403, headers=OVER_TAILNET, check=_error("pi_only")),
+    ]
+
+
+CASES += _water_test_cases()
+
+
 PHONE_SENT = f"{API_PREFIX}/phone/sent-recipe"
 PI_SENT = f"{API_PREFIX}/profiles/{{profile_id}}/sent-recipe"
 

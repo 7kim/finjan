@@ -91,6 +91,7 @@
         <ul id="people" class="people" data-i18n-label="pi.people_label" aria-label="People"></ul>
         <p id="no-people" class="note" data-i18n="pi.no_people" hidden>Finjan can't find anyone to brew for yet.</p>
         <button id="guest" class="button secondary" type="button" data-i18n="pi.guest" hidden>Guest</button>
+        <button id="open-water-test" class="button secondary" type="button" data-i18n="water_test.open">Test water</button>
       </section>
 
       <section id="guest-home" class="view" hidden>
@@ -279,13 +280,24 @@
         </div>
       </section>
 
+      <!-- The water test (decision 0081): one question, then it runs. -->
+      <section id="water-test" class="view water-test" hidden>
+        <h2 id="water-test-title"></h2>
+        <div id="water-test-wait" class="waiting" aria-hidden="true" hidden></div>
+        <p id="water-test-text" role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button id="water-test-close" class="button secondary" type="button"></button>
+          <button id="water-test-go" class="button primary" type="button"></button>
+          <button id="water-test-stop" class="button danger" type="button" data-i18n="water_test.stop" hidden>Stop</button>
+        </div>
+      </section>
+
       <section id="progress" class="view" hidden>
         <div id="result" class="result" role="status" aria-live="assertive">
           <h2 id="result-title"></h2>
           <p id="result-recipe" class="recipe-name"></p>
           <p id="result-message" class="message"></p>
           <ul id="result-lines" class="lines"></ul>
-          <p id="result-warning" class="warning" hidden></p>
         </div>
         <div id="rating" class="rating" hidden>
           <p class="rating-ask" data-i18n="rating.ask">How was this cup?</p>
