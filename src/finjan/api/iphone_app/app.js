@@ -73,6 +73,7 @@ import { showBlindTest } from "./blind_test.js";
 import { showDialIn } from "./dial_in.js";
 import { showFirstRecipe } from "./first_recipe.js";
 import { showPicks } from "./picks.js";
+import { backButton } from "./back_button.js";
 import { showCutOff } from "./cut_off.js";
 import { showRinseSetting } from "./rinse_setting.js";
 import { showCare } from "./care.js";
@@ -188,9 +189,13 @@ const live = livePanel({
 const tastePath = (brewId) => `/phone/brews/${encodeURIComponent(brewId)}/taste`;
 const cups = cupsList({ call, $, lang: () => state.lang, cupsPath: () => "/phone/cups", tastePath });
 
+// The phone's Back button goes back inside the app.
+const shownView = backButton({ $ });
+
 function show(view) {
   for (const name of VIEWS) $(name).hidden = name !== view;
   live.redraw();
+  shownView(view);
 }
 
 // Each view takes a function that gives its words, so a language switch can
