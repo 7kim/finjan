@@ -1,8 +1,8 @@
 // The live brew panel of the Pi touchscreen and the iPhone app (#36, FR-04).
 //
 // Both surfaces show the running brew the same way, so it is written once,
-// here, next to the words it uses: the current pour, the weight and the time
-// left as the machine reports them, and the temperature as the recipe's
+// here, next to the words it uses: the current pour, the water poured in ml as on
+// the machine's own screen (decision 0081) and the time left as the machine reports them, and the temperature as the recipe's
 // target, named as a target, because the machine never reports a measured
 // one. The hub streams the status (decision 0022): when the machine stops
 // reporting, the status goes stale and its readings are null, and the panel
@@ -19,10 +19,12 @@
 // it into the page's `live*` elements and listens to the hub's stream with the
 // browser's own `EventSource`, which reconnects by itself.
 
-import { formatGrams, formatNumber, formatSeconds, hubText, t } from "./strings.js";
+import { formatMl, formatNumber, formatSeconds, hubText, t } from "./strings.js";
 
 /** The hub's live brew stream (decision 0022). */
 export const STREAM_PATH = "/api/v1/live-brew/stream";
+
+const WATER_TEST = "rinse-water-test";
 
 /** The recipe's target temperature for the pour, as words: never a measured one. */
 export function targetText(target, lang = "en") {
@@ -37,6 +39,20 @@ function pourText(status, lang) {
   if (status.pour === null || status.pour === undefined) return t(lang, "live.before_pour");
   if (status.pours) return t(lang, "live.pour", { pour: status.pour, pours: status.pours });
   return t(lang, "live.pour_only", { pour: status.pour });
+}
+
+function waterText(status, lang) {
+  if (typeof status.water_ml !== "number") return t(lang, "live.not_reported");
+  const poured = Math.round(status.water_ml);
+  if (typeof status.water_of_ml !== "number") return formatMl(poured, lang);
+  return t(lang, "live.water_of", { poured, total: formatMl(status.water_of_ml, lang) });
+}
+
+/** A built-in brew's name in the screen's language, or the recipe's own. */
+function brewName(status, lang) {
+  if (status.recipe_id === WATER_TEST) return t(lang, "water_test.title");
+  if (status.recipe_id?.startsWith("rinse-")) return t(lang, "rinse.title");
+  return status.recipe_name ?? "";
 }
 
 function timeLeftText(status, lang) {
@@ -62,7 +78,7 @@ export function liveView(status, lang = "en", { viewer = null, lost = false, any
   const mine = anyone || (viewer !== null && viewer !== undefined && status.profile === viewer);
   const view = {
     brewId: status.brew_id ?? null,
-    recipe: status.recipe_id?.startsWith("rinse-") ? t(lang, "rinse.title") : (status.recipe_name ?? ""),
+    recipe: brewName(status, lang),
     canStop: mine && status.brew_id !== null && status.brew_id !== undefined,
     stopHint: null,
     stale: false,
@@ -84,13 +100,10 @@ export function liveView(status, lang = "en", { viewer = null, lost = false, any
     view.pour = t(lang, "live.blind");
     return view;
   }
+  if (status.recipe_id === WATER_TEST) return view; // its name says it all
   view.pour = pourText(status, lang);
   view.rows = [
-    {
-      label: t(lang, "live.weight"),
-      value:
-        typeof status.grams === "number" ? formatGrams(status.grams, lang) : t(lang, "live.not_reported"),
-    },
+    { label: t(lang, "live.water"), value: waterText(status, lang) },
     { label: t(lang, "live.time_left"), value: timeLeftText(status, lang) },
     { label: t(lang, "live.target"), value: targetText(status.target_temperature, lang) },
   ];
@@ -187,10 +200,11 @@ export function livePanel({
     redraw();
   }
 
+  /** Send one stop, and give its note. Null when there is no brew here to stop. */
   async function tapStop() {
     const view = liveView(panel.status, lang(), { viewer: viewer(), anyone: anyoneCanStop });
     const owner = panel.status?.profile ?? null;
-    if (!view || !view.canStop || panel.stopping) return;
+    if (!view || !view.canStop || panel.stopping) return null;
     const brewId = view.brewId;
     panel.stopping = true;
     panel.note = { brewId, text: (l) => t(l, "live.stopping"), again: false };
@@ -205,6 +219,7 @@ export function livePanel({
     const again = stopNote(answer, lang()).again;
     panel.note = { brewId, text: (l) => stopNote(answer, l).text, again };
     redraw();
+    return panel.note;
   }
 
   function start() {

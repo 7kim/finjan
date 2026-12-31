@@ -10388,6 +10388,193 @@
         }
       }
     },
+    "/api/v1/phone/water-test": {
+      "post": {
+        "tags": [
+          "phones",
+          "brews"
+        ],
+        "summary": "Test the water",
+        "description": "Over the tailnet only. 45 ml of room temperature water and no coffee, to see that the machine pours. It is a brew request like any other (`Idempotency-Key`, stop, live status), but it never waits in the queue: while the machine isn't free it is `machine_busy`. It is in no history or count.",
+        "operationId": "testWaterFromThisPhone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this test. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this test. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaterTestStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone/brews": {
       "post": {
         "tags": [
@@ -11354,6 +11541,163 @@
           },
           "422": {
             "description": "Unprocessable Entity. Codes: `recipe_outside_limits`, `recipe_not_supported`, `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/water-test": {
+      "post": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Test the water, from the Pi",
+        "description": "Only from the Pi's own touchscreen, and nobody has to tap a name. 45 ml of room temperature water and no coffee, to see that the machine pours. It is a brew request like any other (`Idempotency-Key`, stop, live status), but it never waits in the queue: while the machine isn't free it is `machine_busy`. It is in no history or count.",
+        "operationId": "testWater",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this test. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this test. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaterTestStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`, `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `recipe_not_brewable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
             "content": {
               "application/json": {
                 "schema": {
@@ -15719,6 +16063,30 @@
             "title": "Grams",
             "description": "The weight on the scale, as the machine reported it."
           },
+          "water_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Ml",
+            "description": "The water poured so far in ml, as the machine reported it. More than `grams`, because the coffee grounds keep some."
+          },
+          "water_of_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Of Ml",
+            "description": "All the water the recipe pours, in ml."
+          },
           "seconds_left": {
             "anyOf": [
               {
@@ -15780,6 +16148,8 @@
           "pours",
           "target_temperature",
           "grams",
+          "water_ml",
+          "water_of_ml",
           "seconds_left",
           "seconds_left_estimated",
           "stale",
@@ -18738,6 +19108,22 @@
         ],
         "title": "WaterName",
         "description": "A water as a person typed it in."
+      },
+      "WaterTestStart": {
+        "properties": {
+          "cup_in_place": {
+            "type": "boolean",
+            "const": true,
+            "title": "Cup In Place"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cup_in_place"
+        ],
+        "title": "WaterTestStart",
+        "description": "A person says there is water in the tank and an empty cup under the dripper."
       },
       "XBloomState": {
         "type": "string",

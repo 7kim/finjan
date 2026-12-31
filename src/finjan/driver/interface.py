@@ -102,6 +102,9 @@ class EventKind(StrEnum):
     machine never reports a measured temperature, so no event carries one."""
     WEIGHT = "weight"
     """A scale reading. Detail: ``grams``."""
+    WATER = "water"
+    """The water poured so far, as the machine measured it. Detail: ``ml`` and ``of_ml``, all
+    the recipe's water."""
     TIME_LEFT = "time_left"
     """The brew time left. Detail: ``seconds``. The real driver works it out from
     the water the machine reports poured and the recipe's flow rates and pauses,

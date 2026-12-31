@@ -27,6 +27,7 @@ export const BACK_BUTTONS = {
   "first-recipe": "first-back",
   picks: "picks-back",
   report: "report-back",
+  "water-test": "water-test-close",
 };
 
 /** Call the answer with each screen shown. ``page`` is the window. */

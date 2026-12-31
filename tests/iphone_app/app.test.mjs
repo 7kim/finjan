@@ -367,7 +367,7 @@ test("the ready check comes first, and Brew works once all four are ticked", asy
   await settle();
   assert.deepEqual(shown(els), ["progress"]);
   assert.equal(els.get("result-title").textContent, "Finished");
-  assert.equal(els.get("result-detail").textContent, "Weight: 241.5 g · Time: 3:05");
+  assert.equal(els.get("result-detail").textContent, "In the cup: 242 ml · Time: 3:05");
   const post = calls.find((call) => call.method === "POST");
   assert.equal(post.url, "/api/v1/phone/usual/brews");
   // No profile and no recipe: the hub takes both from this phone's cookie.
@@ -675,6 +675,8 @@ const LIVE = {
   pours: 2,
   target_temperature: 93,
   grams: 80,
+  water_ml: 96,
+  water_of_ml: 150,
   seconds_left: 125,
   seconds_left_estimated: false,
   stale: false,
@@ -706,7 +708,7 @@ test("a running brew shows live, and Stop stops it for this phone's own person",
     FakeEventSource.last.send(LIVE);
     assert.equal(els.get("live").hidden, false);
     assert.equal(els.get("live-pour").textContent, "Pour 1 of 2");
-    assert.deepEqual(values(els), ["Weight", "80 g", "Time left", "2:05", "Target temperature", "93 °C"]);
+    assert.deepEqual(values(els), ["Water poured", "96 of 150 ml", "Time left", "2:05", "Target temperature", "93 °C"]);
     assert.equal(els.get("stop").hidden, false);
     els.get("stop").fire("click");
     await settle();

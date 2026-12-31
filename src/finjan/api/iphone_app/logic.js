@@ -292,7 +292,7 @@ export function brewView(brew, lang = "en") {
     case "finished": {
       const lines = [];
       if (typeof brew.grams === "number") {
-        lines.push(t(lang, "view.weight", { value: formatGrams(brew.grams, lang) }));
+        lines.push(t(lang, "view.weight", { value: formatMl(Math.round(brew.grams), lang) }));
       }
       if (typeof brew.seconds === "number") {
         lines.push(t(lang, "view.time", { value: formatSeconds(brew.seconds) }));
