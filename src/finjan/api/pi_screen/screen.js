@@ -54,6 +54,7 @@ import {
   STATUS_MS,
   busyView,
   careDueLine,
+  suppliesLowLine,
   dripperLabel,
   errorView,
   firmwareWarning,
@@ -519,6 +520,9 @@ function renderIdle() {
   const careDue = careDueLine(state.idle, state.lang);
   $("care-line").hidden = careDue === null;
   $("care-due").textContent = careDue ?? "";
+  const low = suppliesLowLine(state.idle, state.lang);
+  $("supplies-line").hidden = low === null;
+  $("supplies-low").textContent = low ?? "";
   $("beans-left").classList.toggle("is-low", Boolean(beans && beans.low));
 }
 

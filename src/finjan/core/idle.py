@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:  # care reads beans, and beans reads this module
     from finjan.core.care import CareTask
+    from finjan.core.supplies import Supply
     from finjan.core.tank import Tank
 
 
@@ -107,5 +108,7 @@ class IdleScreen:
     """None while Finjan doesn't count beans: the screen leaves them out."""
     care: "tuple[CareTask, ...]" = ()
     """The care tasks that are due and not snoozed (#58)."""
+    supplies_low: "tuple[Supply, ...]" = ()
+    """The supplies at their low level or below (#169)."""
     tank: "Tank | None" = None
     """The estimated water left in the tank (#166)."""

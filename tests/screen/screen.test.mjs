@@ -493,13 +493,15 @@ test("the idle screen says about how much water is left, or that it isn't known"
 });
 
 test("care that is due shows on the idle screen, by name", async () => {
-  const idle = { next_brew: null, beans: null, care: ["descale", "clean_tank"] };
+  const idle = { next_brew: null, beans: null, care: ["descale", "clean_tank"], supplies_low: ["paper_filters", "descaler"] };
   const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);
   const $ = (id) => page.elements.get(id);
   assert.equal($("care-line").hidden, false);
   assert.equal($("care-due").textContent, "Descale the machine, Clean the water tank");
+  assert.equal($("supplies-low").textContent, "Paper filters, Descaler");
   const quiet = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
   assert.equal(quiet.elements.get("care-line").hidden, true);
+  assert.equal(quiet.elements.get("supplies-line").hidden, true);
 });
 
 test("one tap of a name leaves the idle screen", async () => {

@@ -86,6 +86,7 @@ from finjan.core.recipes import Recipe as CoreRecipe
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.sent_recipe import SentRecipe as CoreSentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
+from finjan.core.supplies import MAX_SUPPLY, Supply, SupplyStatus
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
 from finjan.core.sync.local import recipe_from_json
 from finjan.core.tank import TANK_ML, Tank
@@ -1077,6 +1078,9 @@ class IdleScreenState(ApiModel):
         "is added, and the screen then leaves them out."
     )
     care: list[CareTask] = Field(description="The care tasks due now and not snoozed (#58).")
+    supplies_low: list[Supply] = Field(
+        description="The supplies at their low level or below (#169)."
+    )
     tank: TankWater = Field(description="The estimated water left in the tank (#166).")
 
     @classmethod
@@ -1085,6 +1089,7 @@ class IdleScreenState(ApiModel):
             next_brew=None if idle.next_brew is None else NextBrew.from_core(idle.next_brew),
             beans=None if idle.beans is None else BeansLeft.from_core(idle.beans),
             care=list(idle.care),
+            supplies_low=list(idle.supplies_low),
             tank=TankWater.from_core(idle.tank or Tank()),
         )
 
@@ -1413,6 +1418,9 @@ class CareTaskState(ApiModel):
     count_unit: CountUnit | None
     interval: int | None = Field(description="Due again after this long; `null` with none.")
     interval_unit: IntervalUnit | None
+    uses: Supply | None = Field(
+        description="The supply it can take one of; `null` when it uses none, or none is left."
+    )
 
     @classmethod
     def from_core(cls, status: CareStatus) -> Self:
@@ -1428,6 +1436,7 @@ class CareTaskState(ApiModel):
             count_unit=status.rule.count_unit,
             interval=status.rule.interval,
             interval_unit=status.rule.interval_unit,
+            uses=status.uses,
         )
 
 
@@ -1447,6 +1456,11 @@ class CareDone(ApiModel):
     done_on: date | None = Field(
         default=None, description="Today or earlier. Left out or `null`: done just now."
     )
+    use_supply: bool = Field(
+        default=False,
+        description="Also take one of the supply it `uses`, when there is one. Never twice for "
+        "the same day.",
+    )
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
 
@@ -1463,6 +1477,58 @@ class CareRuleChange(ApiModel):
     count: int | None = Field(default=None, description="Brews or grams, from 1 to 100000.")
     interval: int | None = Field(
         default=None, description="1 to 365 for a task in days, 1 to 24 for one in months."
+    )
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class SupplyState(ApiModel):
+    """One supply: paper filters, or tablets or descaler counted in cleanings."""
+
+    item: Supply
+    count: int | None = Field(description="How many are left; `null` until a person counts them.")
+    low_level: int = Field(description="Low at this many or fewer.")
+    low: bool
+    on_list: bool = Field(
+        description="On the shopping list: while it is low, unless a person changed that."
+    )
+
+
+class SupplyList(ApiModel):
+    """Every supply, shared by every profile."""
+
+    supplies: list[SupplyState]
+
+    @classmethod
+    def from_core(cls, found: list[SupplyStatus]) -> Self:
+        return cls(
+            supplies=[
+                SupplyState(
+                    item=one.item,
+                    count=one.count,
+                    low_level=one.low_level,
+                    low=one.low,
+                    on_list=one.on_list,
+                )
+                for one in found
+            ]
+        )
+
+
+class SupplyChange(ApiModel):
+    """What to change. A field left out or `null` stays as it is."""
+
+    count: int | None = Field(
+        default=None, ge=0, le=MAX_SUPPLY, description="How many are left now."
+    )
+    was: int | None = Field(
+        default=None,
+        description="With `count`: the count the person saw, `null` when there was none. If it "
+        "has changed, nothing is saved.",
+    )
+    low_level: int | None = Field(default=None, ge=0, le=MAX_SUPPLY)
+    on_list: bool | None = Field(
+        default=None,
+        description="Put it on the shopping list, or take it off, until it is restocked.",
     )
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 

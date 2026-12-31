@@ -65,6 +65,7 @@ async function panel(answer = () => taken) {
     lang: () => "en",
     show: (view) => views.push(view),
     home: () => views.push("home"),
+    onSaved: () => {},
   });
   await care.loaded;
   const buttons = (row) => $("care-list").children[row].children.filter((node) => node.onclick);
@@ -132,4 +133,18 @@ test("a date the hub refuses says so next to the date, and the form stays", asyn
   await $("care-save").onclick();
   assert.equal($("care-error-done_on").textContent, "Pick today or an earlier date.");
   assert.deepEqual(views, ["care-edit"]);
+});
+
+test("a task with a supply in stock can take one, or not", async () => {
+  const { calls, tap, buttons } = await panel(() => ({
+    ok: true,
+    data: { tasks: [{ ...DESCALE, uses: "descaler" }, BRUSH] },
+  }));
+  await tap(0, "Done today, used one: Descaler");
+  await tap(0, "Done today");
+  assert.deepEqual(calls.map(([, body]) => body), [
+    { use_supply: true, profile_id: "brother" },
+    { profile_id: "brother" },
+  ]);
+  assert.ok(!buttons(1).some((node) => node.textContent.includes("used one")));
 });
