@@ -4160,7 +4160,33 @@ def _chat_cases(*, connected: bool) -> list[Case]:
         return Case(name, "post", CHAT, status, **given)
 
     if not connected:
-        return [ask("chat with no AI", 409, check=_error("ai_not_connected"))]
+        return [
+            ask("chat with no AI", 409, check=_error("ai_not_connected")),
+            ask("offline brew", 200, "Brew House Omni"),
+            ask("offline what's next", 200, "What's next?"),
+            ask("offline stop", 200, "stop"),
+            ask(
+                "offline brew with no usual",
+                409,
+                "Brew my usual",
+                before=_no_usual_set,
+                check=_error("no_usual"),
+            ),
+            ask(
+                "offline brew over the limits",
+                409,
+                "Brew odd one",
+                check=_error("recipe_not_brewable"),
+            ),
+            ask(
+                "offline stop the machine doesn't take",
+                502,
+                "stop",
+                before=_running("hakim", _phone_secret_for("hakim"), _break_the_stop_once),
+                phone_secret="hakim_phone",
+                check=_error("brew_not_stopped"),
+            ),
+        ]
     return [
         ask("chat", 200),
         ask("chat with an AI that is down", 502, "fake-down", check=_error("ai_unavailable")),

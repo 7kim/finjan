@@ -73,3 +73,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0067](0067-send-to-the-pi.md) | A recipe sent from the iPhone waits 15 minutes on the Pi for its own person, and only the Pi brews it | Accepted; not tried on the real Pi and iPhones yet |
 | [0068](0068-what-should-i-brew.md) | "What should I brew?" is answered by the hub, from ratings, beans, the hour and the caffeine cut-off, with no AI | Accepted; the weights are to be tuned with real ratings |
 | [0069](0069-low-water-not-taken.md) | A recipe the machine doesn't take while its tank reads low is a water problem, not a missing answer | Accepted; to be confirmed on the real machine |
+| [0070](0070-offline-commands.md) | The Pi answers a few fixed chat commands itself, always, so they work with no AI | Accepted |

@@ -308,6 +308,11 @@ export const STRINGS = {
     "chat.key_refused": "The AI no longer accepts the hub's key. The owner can save a new one in Setup.",
     "chat.limit_reached": "The AI has no use left for now: its limit or credit is used up. Try again later.",
     "chat.no_reply": "The hub did not reply. Try again.",
+    "chat.offline":
+      "Gahwaji is offline, but these still work: \"brew my usual\", \"brew\" and a recipe's name, \"stop\" and \"what's next\".",
+    "chat.stopped": "Stopping your brew.",
+    "chat.nothing_to_stop": "None of your brews is running, so there is nothing to stop.",
+    "chat.next_none": "Finjan has no brew running or waiting.",
     "ai.title": "AI for the whole hub",
     "ai.provider": "AI",
     "ai.key": "API key",
@@ -1103,6 +1108,11 @@ export const STRINGS = {
     "chat.key_refused": "لم يعد الذكاء الاصطناعي يقبل مفتاح المركز. يمكن للمالك حفظ مفتاح جديد في الإعداد.",
     "chat.limit_reached": "لم يبقَ للذكاء الاصطناعي استخدام الآن: انتهى حدّه أو رصيده. حاول لاحقًا.",
     "chat.no_reply": "لم يردّ المركز. حاول مجددًا.",
+    "chat.offline":
+      "قهوجي غير متصل، لكن هذه الأوامر تعمل: «حضّر قهوتي المعتادة»، و«حضّر» مع اسم وصفة، و«أوقف»، و«ما التالي».",
+    "chat.stopped": "يجري إيقاف تحضيرك.",
+    "chat.nothing_to_stop": "لا يوجد تحضير لك يعمل الآن، فلا شيء لإيقافه.",
+    "chat.next_none": "لا يوجد في فنجان تحضير جارٍ أو في الانتظار.",
     "ai.title": "الذكاء الاصطناعي للمركز كله",
     "ai.provider": "الذكاء الاصطناعي",
     "ai.key": "مفتاح API",

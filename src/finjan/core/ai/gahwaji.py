@@ -21,6 +21,7 @@ from pydantic import TypeAdapter
 
 from finjan.core.activity import ActivitySource, Surface
 from finjan.core.ai.chat import CHAT_TIMEOUT_S, chat_instructions
+from finjan.core.ai.offline import Command, command_in
 from finjan.core.ai.provider import AiCall, AiMessage, AiTool
 from finjan.core.ai.tools import (
     TOOLS,
@@ -38,16 +39,19 @@ from finjan.core.ai.tools import (
 )
 from finjan.core.beans import BagDraft
 from finjan.core.beans.model import check_draft
+from finjan.core.brewing.brew import BrewNotRunningError
 from finjan.core.errors import (
     AiUnavailableError,
     CardClosedError,
     CoreError,
     FieldProblem,
+    NoUsualError,
     ToolInputInvalidError,
     UndoTooLateError,
 )
-from finjan.core.hub import BrewRequestView, Hub
+from finjan.core.hub import BrewRequestView, Hub, QueueView
 from finjan.core.made_recipes import MadeRecipe, XBloomState
+from finjan.core.profiles import Profile
 from finjan.core.ready import ReadyAnswer
 from finjan.core.recipes import Recipe, RecipeSource, check_before_save
 from finjan.core.recipes.coach import Adjustment
@@ -108,6 +112,10 @@ class Card:
 class ChatReply:
     text: str
     card: Card | None = None
+    did: Literal["stopped", "nothing_to_stop", "next"] | None = None
+    """What the Pi answered by itself (#90). The app has the words for it."""
+    queue: QueueView | None = None
+    """With ``next``: who is brewing and who waits."""
 
 
 @dataclass(frozen=True)
@@ -132,13 +140,22 @@ class Gahwaji:
         """Answer the person this phone belongs to (#69, FR-37), with a card for an action.
 
         The AI in use is told this person's own data and what the household shares. Finjan
-        keeps none of the conversation, and nothing changes here.
+        keeps none of the conversation.
+
+        A fixed command, such as "brew my usual", is answered here with no AI (#90), so it
+        works offline. Only "stop" changes something: the person typed it, and it can't wait.
 
         Raises:
+            NoUsualError, RecipeNotBrewableError, BrewNotStoppedError: A command that can't be.
             AiNotConnectedError: No AI has a key saved.
             AiKeyRefusedError, AiLimitReachedError, AiUnavailableError: The AI didn't answer.
         """
         _, profile = self._hub.this_phone(secret)
+        recipes = self._hub.profile_recipes(profile.id).recipes
+        names = {recipe.account_recipe_id: recipe.name for recipe in recipes}
+        command = command_in(messages[-1].text, names)
+        if command is not None:
+            return await self._do(command, secret, profile)
         ai, provider = self._hub.ai_in_use()
         system = chat_instructions(self._hub.chat_facts(profile.id))
         source = ActivitySource(Surface.GAHWAJI, ai)
@@ -168,8 +185,31 @@ class Gahwaji:
             pass
         raise AiUnavailableError
 
+    async def _do(self, command: Command, secret: str | None, profile: Profile) -> ChatReply:
+        """Answer a fixed command. No AI takes part, so the log names the iPhone alone."""
+        source = ActivitySource(Surface.IPHONE)
+        if command.do == "next":
+            return ChatReply("", did="next", queue=self._hub.brew_queue())
+        if command.do == "stop":
+            running = self._hub.brew_queue().running
+            if running is None or running.brew is None or running.request.profile != profile.id:
+                return ChatReply("", did="nothing_to_stop")
+            try:
+                await self._hub.stop_brew_from_this_phone(secret, running.brew.id, source=source)
+            except BrewNotRunningError:  # it ended by itself just now
+                return ChatReply("", did="nothing_to_stop")
+            return ChatReply("", did="stopped")
+        recipe_id = command.recipe_id
+        if recipe_id is None:
+            usual = self._hub.usual_recipe(profile.id)
+            if usual is None:
+                raise NoUsualError(profile.name)
+            recipe_id = usual.account_recipe_id
+        call = AiCall("brew", {"recipe_id": recipe_id})
+        return ChatReply("", self._propose(profile.id, source, call))
+
     def _propose(self, profile: str, source: ActivitySource, call: AiCall) -> Card:
-        """A card for what the AI asked, once the hub's own checks would take it."""
+        """A card for what was asked, once the hub's own checks would take it."""
         tool, given = check_input(call.tool, call.given)
         adjusts = None
         if isinstance(given, AdjustRecipeInput):
