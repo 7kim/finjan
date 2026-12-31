@@ -104,6 +104,8 @@ class ErrorCode(StrEnum):
     weight of 0 g; ``fields`` names each one (#51)."""
     CARE_INVALID = "care_invalid"
     """A care task's done date, snooze or setting can't be right; ``fields`` names it (#58)."""
+    SUPPLY_CHANGED = "supply_changed"
+    """The supply's count isn't the one the person saw; nothing was saved (#169)."""
     WATER_NOT_FOUND = "water_not_found"
     """The list of waters has none with that id (#54)."""
     WATER_INVALID = "water_invalid"

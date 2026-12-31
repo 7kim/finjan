@@ -75,6 +75,7 @@ import { showPicks } from "./picks.js";
 import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
+import { showSupplies } from "./supplies.js";
 import { showTank } from "./tank.js";
 import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
@@ -107,6 +108,7 @@ const VIEWS = [
   "bag",
   "bag-rest",
   "care-edit",
+  "supply-edit",
   "problem",
   "setup",
   "chat",
@@ -291,6 +293,17 @@ async function showHome(thisPhone) {
     lang: () => state.lang,
     show,
     home: start,
+    onSaved: () => supplies.load(),
+  });
+  // Paper filters, grinder tablets and descaler, and the shopping list (#169).
+  const supplies = showSupplies({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+    onSaved: () => care.load(),
   });
   // A friend's recipe, from an xBloom share link or its QR code (#45).
   const shared = showSharedRecipes({
@@ -335,6 +348,7 @@ async function showHome(thisPhone) {
     beans.redraw();
     waters.redraw();
     care.redraw();
+    supplies.redraw();
     cutOff.redraw();
     tank.redraw();
     shared.redraw();

@@ -258,6 +258,7 @@ from finjan.core.recipes.sort import (
 from finjan.core.secrets import redact
 from finjan.core.sent_recipe import WAITS_FOR, SentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview, read_qr_code, read_shared_recipe
+from finjan.core.supplies import Supply, SupplyEdit, SupplyStatus, change_supply, supplies
 from finjan.core.sync import (
     DEFAULT_PROFILE,
     LocalRecipe,
@@ -1331,7 +1332,11 @@ class Hub:
                 )
         care = tuple(status.task for status in self.care() if status.reminds)
         return IdleScreen(
-            next_brew=next_brew, beans=self._beans.beans_left(), care=care, tank=self.tank()
+            next_brew=next_brew,
+            beans=self._beans.beans_left(),
+            care=care,
+            supplies_low=tuple(one.item for one in self.supplies() if one.low),
+            tank=self.tank(),
         )
 
     # --- The water in the tank (#166) ---------------------------------------
@@ -1366,9 +1371,11 @@ class Hub:
         done_on: date | None = None,
         profile_id: str | None = None,
         *,
+        use_supply: bool = False,
         source: ActivitySource,
     ) -> list[CareStatus]:
         """Mark a task done now, or enter or correct the date it was last done.
+        ``use_supply`` also takes one of the supply it uses (#169).
 
         The log keeps the date it replaced. Raises
         :class:`~finjan.core.care.CareInvalidError` for a date that can't be right.
@@ -1377,8 +1384,11 @@ class Hub:
         with self._logged(
             ActivityAction.CARE_DONE, source, profile, _Logged(detail=f"{task} {done_on or ''}")
         ) as logged:
-            day, before = mark_done(self._engine, task, done_on, profile, clock=self._clock)
-            logged.detail = f"{task} {day}, was {before or 'unknown'}"
+            day, before, took = mark_done(
+                self._engine, task, done_on, profile, use_supply=use_supply, clock=self._clock
+            )
+            used = "" if took is None else f", used one {took}"
+            logged.detail = f"{task} {day}, was {before or 'unknown'}{used}"
         return self.care()
 
     def snooze_care(
@@ -1409,6 +1419,31 @@ class Hub:
         with self._logged(ActivityAction.CARE_RULE_SET, source, profile, _Logged(detail=detail)):
             set_care_rule(self._engine, task, count, interval, profile)
         return self.care()
+
+    # --- Supplies (#169) ----------------------------------------------------
+
+    def supplies(self) -> list[SupplyStatus]:
+        """How many of each supply are left. Shared by every profile."""
+        return supplies(self._engine)
+
+    def change_supply(
+        self,
+        item: Supply,
+        edit: SupplyEdit,
+        profile_id: str | None = None,
+        *,
+        source: ActivitySource,
+    ) -> list[SupplyStatus]:
+        """Change a supply's count, low level or place on the shopping list.
+
+        Raises :class:`~finjan.core.supplies.SupplyChangedError` when the count is no
+        longer the one the person saw.
+        """
+        profile = self._profile if profile_id is None else profile_id
+        logged = _Logged(detail=f"{item}: {edit}")
+        with self._logged(ActivityAction.SUPPLY_CHANGED, source, profile, logged):
+            change_supply(self._engine, item, edit, profile)
+        return self.supplies()
 
     # --- Bean bags (#51) ----------------------------------------------------
 

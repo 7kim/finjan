@@ -108,6 +108,8 @@ from finjan.api.models import (
     SharedRecipePreview,
     SignInCode,
     SignInCodeAsk,
+    SupplyChange,
+    SupplyList,
     SyncOutcome,
     SyncRunSummary,
     TankChange,
@@ -135,6 +137,7 @@ from finjan.core.phones import require_phone_network, require_the_pi
 from finjan.core.profiles import Profile as CoreProfile
 from finjan.core.recipes.sort import NO_STATS, RecipeSort
 from finjan.core.shared_recipes import MAX_SIDE as QR_MAX_SIDE
+from finjan.core.supplies import Supply, SupplyEdit
 
 API_PREFIX = "/api/v1"
 OPENAPI_PATH = f"{API_PREFIX}/openapi.json"
@@ -1112,7 +1115,11 @@ def list_care(hub: HubDep) -> CareList:
     responses=documented(*_CARE_ERRORS),
 )
 def mark_care_done(hub: HubDep, source: SourceDep, task: CareTaskName, body: CareDone) -> CareList:
-    return CareList.from_core(hub.care_done(task, body.done_on, body.profile_id, source=source))
+    return CareList.from_core(
+        hub.care_done(
+            task, body.done_on, body.profile_id, use_supply=body.use_supply, source=source
+        )
+    )
 
 
 @router.put(
@@ -1141,6 +1148,40 @@ def set_care_rule(
     return CareList.from_core(
         hub.set_care_rule(task, body.count, body.interval, body.profile_id, source=source)
     )
+
+
+# --- Supplies (#169) ----------------------------------------------------------
+
+
+@router.get(
+    "/supplies",
+    operation_id="listSupplies",
+    tags=["care"],
+    summary="How many paper filters, grinder tablets and descaler are left",
+    description="Shared by everyone. A low or missing supply never stops a brew.",
+    responses=documented(),
+)
+def list_supplies(hub: HubDep) -> SupplyList:
+    return SupplyList.from_core(hub.supplies())
+
+
+@router.put(
+    "/supplies/{item}",
+    operation_id="changeSupply",
+    tags=["care"],
+    summary="Change a supply's count, low level or place on the shopping list",
+    description="A new `count` is saved only while the old one is still `was`; otherwise it is "
+    "`supply_changed`. So one use sent twice takes one.",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.SUPPLY_CHANGED),
+)
+def change_supply(
+    hub: HubDep,
+    source: SourceDep,
+    item: Annotated[Supply, Path(description="The supply.")],
+    body: SupplyChange,
+) -> SupplyList:
+    edit = SupplyEdit(body.was, body.count, body.low_level, body.on_list)
+    return SupplyList.from_core(hub.change_supply(item, edit, body.profile_id, source=source))
 
 
 # --- Waters (#54) ------------------------------------------------------------

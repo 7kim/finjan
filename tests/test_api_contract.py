@@ -170,7 +170,13 @@ _NO_WATER_NOTED = {"left_ml": None, "uncertain": False, "full_ml": 946}
 
 def _idle(body: dict[str, Any]) -> None:
     # Nothing is scheduled until #65, and no bag of beans is added yet (#37, #51).
-    assert body == {"next_brew": None, "beans": None, "care": [], "tank": _NO_WATER_NOTED}
+    assert body == {
+        "next_brew": None,
+        "beans": None,
+        "care": [],
+        "supplies_low": [],
+        "tank": _NO_WATER_NOTED,
+    }
 
 
 def _recipe_list(body: dict[str, Any]) -> None:
@@ -3598,6 +3604,68 @@ CASES += [
             ("snooze", CARE_SNOOZE, {"days": 3}),
             ("rule", CARE_RULE, {"interval": 2}),
         )
+    ),
+]
+
+
+# --- Supplies (#169) -----------------------------------------------------------
+
+SUPPLIES = f"{API_PREFIX}/supplies"
+SUPPLY = f"{API_PREFIX}/supplies/{{item}}"
+
+
+def _supply(item: str, **expected: int | bool | None) -> Callable[[dict[str, Any]], None]:
+    def check(body: dict[str, Any]) -> None:
+        [found] = [one for one in body["supplies"] if one["item"] == item]
+        assert {name: found[name] for name in expected} == expected
+
+    return check
+
+
+CASES += [
+    Case(
+        "read the supplies",
+        "get",
+        SUPPLIES,
+        200,
+        check=_supply("descaler", count=None, low=False, on_list=False),
+    ),
+    Case(
+        "count the paper filters",
+        "put",
+        SUPPLY,
+        200,
+        {"item": "paper_filters"},
+        json={"count": 12, "low_level": 12, "profile_id": "brother"},
+        source=FROM_IPHONE,
+        check=_supply("paper_filters", count=12, low=True, on_list=True),
+    ),
+    Case(
+        "use a filter from an old count",
+        "put",
+        SUPPLY,
+        409,
+        {"item": "paper_filters"},
+        json={"was": 13, "count": 12},
+        check=_error("supply_changed"),
+    ),
+    Case(
+        "count fewer than no filters",
+        "put",
+        SUPPLY,
+        422,
+        {"item": "paper_filters"},
+        json={"was": 12, "count": -1},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "count filters for an unknown profile",
+        "put",
+        SUPPLY,
+        404,
+        {"item": "paper_filters"},
+        json={"was": 12, "count": 11, "profile_id": "cousin"},
+        check=_error("profile_not_found"),
     ),
 ]
 

@@ -196,6 +196,16 @@
           <p id="care-message" class="message" role="alert" hidden></p>
           <ul id="care-list" class="recipes" data-i18n-label="care.title" aria-label="Machine care"></ul>
         </div>
+        <div id="supplies-panel" class="panel">
+          <h3 data-i18n="supplies.title">Supplies</h3>
+          <p id="supplies-message" class="message" role="alert" hidden></p>
+          <ul id="supplies-list" class="recipes" data-i18n-label="supplies.title" aria-label="Supplies"></ul>
+          <div id="shopping" class="stack" hidden>
+            <h4 data-i18n="supplies.shopping">Shopping list</h4>
+            <ul id="shopping-list" class="lines" data-i18n-label="supplies.shopping" aria-label="Shopping list"></ul>
+            <button id="shopping-clear" class="button secondary" type="button" data-i18n="supplies.clear">Clear the list</button>
+          </div>
+        </div>
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
@@ -511,6 +521,31 @@
           <p id="rest-message" class="message" role="alert" hidden></p>
           <button id="rest-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
           <button id="rest-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+        </form>
+      </section>
+
+      <section id="supply-edit" class="view" hidden>
+        <h2 id="supply-title"></h2>
+        <p id="supply-cleanings" class="note" data-i18n="supplies.cleanings" hidden>Count what you need for one cleaning as 1.</p>
+        <form id="supply-form" class="stack" novalidate>
+          <div class="field">
+            <label for="supply-field-added" class="label" data-i18n="supplies.added">Just bought (added to the count)</label>
+            <input id="supply-field-added" class="number" type="text" inputmode="numeric" autocomplete="off" aria-describedby="supply-error-added">
+            <p id="supply-error-added" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="supply-field-count" class="label" data-i18n="supplies.count">How many you have</label>
+            <input id="supply-field-count" class="number" type="text" inputmode="numeric" autocomplete="off" aria-describedby="supply-error-count">
+            <p id="supply-error-count" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="supply-field-low_level" class="label" data-i18n="supplies.low_level">Running low at this many or fewer</label>
+            <input id="supply-field-low_level" class="number" type="text" inputmode="numeric" autocomplete="off" aria-describedby="supply-error-low_level">
+            <p id="supply-error-low_level" class="message field-message" role="alert" hidden></p>
+          </div>
+          <p id="supply-message" class="message" role="alert" hidden></p>
+          <button id="supply-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
+          <button id="supply-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
         </form>
       </section>
 

@@ -12,7 +12,7 @@ export const SNOOZE_DAYS = 3;
  * Draw the list into `care-list` and its problem line into `care-message`.
  * ``call``, ``$`` and ``lang`` are the page's own; ``profileId()`` is who is looking.
  */
-export function careList({ call, $, lang, profileId, onEdit = null }) {
+export function careList({ call, $, lang, profileId, onEdit = null, onSaved = () => {} }) {
   let tasks = null; // the hub's last answer
   let problem = null; // the key of the line over the list
   let busy = false;
@@ -41,6 +41,10 @@ export function careList({ call, $, lang, profileId, onEdit = null }) {
         ...careLines(task, lang()).map((text) => line("detail", text)),
         button(t(lang(), "care.done"), () => send(task, "done", {})),
       );
+      if (task.uses) {
+        const used = t(lang(), "care.done_used", { supply: t(lang(), `supplies.${task.uses}`) });
+        item.append(button(used, () => send(task, "done", { use_supply: true })));
+      }
       if (task.reminds) {
         const snooze = () => send(task, "snooze", { days: SNOOZE_DAYS });
         item.append(button(t(lang(), "care.snooze"), snooze));
@@ -76,6 +80,7 @@ export function careList({ call, $, lang, profileId, onEdit = null }) {
     });
     busy = false;
     redraw();
+    if (answer?.ok) onSaved();
     return answer;
   }
 

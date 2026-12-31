@@ -145,6 +145,7 @@ def test_the_api_gives_the_next_brew_and_the_beans_left(client: TestClient) -> N
         # A count below zero never shows as one.
         "beans": {"grams": 0.0, "low": True},
         "care": [],
+        "supplies_low": [],
         "tank": NO_WATER_NOTED,
     }
 
@@ -160,4 +161,10 @@ def test_reading_the_idle_screen_needs_no_surface_and_logs_nothing(
 def test_the_api_says_nothing_scheduled_and_no_beans_by_default(engine: Engine) -> None:
     with TestClient(create_app(make_hub(engine), run_background=False)) as test_client:
         idle = test_client.get(f"{API_PREFIX}/idle").json()
-        assert idle == {"next_brew": None, "beans": None, "care": [], "tank": NO_WATER_NOTED}
+        assert idle == {
+            "next_brew": None,
+            "beans": None,
+            "care": [],
+            "supplies_low": [],
+            "tank": NO_WATER_NOTED,
+        }
