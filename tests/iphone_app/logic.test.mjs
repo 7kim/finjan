@@ -117,7 +117,7 @@ test("a brew request shows where it stands", () => {
   assert.ok(isOver(done));
   assert.deepEqual(
     [requestView(done).title, requestView(done).lines, requestView(done).over],
-    ["Finished", ["Weight: 240 g", "Time: 1:01"], true],
+    ["Finished", ["In the cup: 240 ml", "Time: 1:01"], true],
   );
   const low = brewView({ status: "failed", failure: "low_water", message: "Fill it." });
   assert.deepEqual([low.title, low.message], ["Water needed", "Fill it."]);

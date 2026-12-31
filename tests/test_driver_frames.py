@@ -269,6 +269,7 @@ def test_brew_notifications_decode_into_brew_events() -> None:
         EventKind.GRINDER_RAN,
         EventKind.WATERING_STARTED,
         EventKind.POUR,
+        EventKind.WATER,
         EventKind.TIME_LEFT,
         EventKind.WEIGHT,
         EventKind.BREW_FINISHED,

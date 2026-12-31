@@ -84,3 +84,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0078](0078-brew-graphs.md) | A brew's graph keeps only what the machine reported, on the Pi, for 90 days | Accepted |
 | [0079](0079-iced-recipes.md) | An iced cup is the same recipe with ice in place of some of the water | Accepted |
 | [0080](0080-mcp-server.md) | Claude and Codex get the AI tools over MCP, with a preview and a separate confirm | Accepted |
+| [0081](0081-easy-water-test.md) | The water test is one tap and one question, and water shows in ml | Accepted |

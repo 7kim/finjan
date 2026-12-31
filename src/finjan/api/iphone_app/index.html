@@ -156,6 +156,7 @@
         </div>
         <div id="tank-panel" class="panel">
           <h3 data-i18n="tank.title">Water tank</h3>
+          <button id="open-water-test" class="button secondary" type="button" data-i18n="water_test.open">Test water</button>
           <ul id="tank-lines" class="lines" aria-live="polite"></ul>
           <p id="tank-message" class="message" role="alert" hidden></p>
           <button id="tank-full" class="button secondary" type="button" data-i18n="tank.full">I filled it to the top</button>
@@ -396,6 +397,16 @@
         <button id="check-brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
         <button id="check-skip" class="button secondary" type="button" data-i18n="pi.skip">Skip the check this once</button>
         <button id="check-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+      </section>
+
+      <!-- The water test (decision 0081): one question, then it runs. -->
+      <section id="water-test" class="view water-test" hidden>
+        <h2 id="water-test-title"></h2>
+        <div id="water-test-wait" class="waiting" aria-hidden="true" hidden></div>
+        <p id="water-test-text" role="status" aria-live="polite"></p>
+        <button id="water-test-close" class="button secondary" type="button"></button>
+        <button id="water-test-go" class="button primary" type="button"></button>
+        <button id="water-test-stop" class="button danger" type="button" data-i18n="water_test.stop" hidden>Stop</button>
       </section>
 
       <section id="progress" class="view" hidden>

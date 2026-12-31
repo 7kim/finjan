@@ -1027,6 +1027,11 @@ class LiveBrewStatus(ApiModel):
         examples=[93.0, "boiling point"],
     )
     grams: float | None = Field(description="The weight on the scale, as the machine reported it.")
+    water_ml: float | None = Field(
+        description="The water poured so far in ml, as the machine reported it. More than "
+        "`grams`, because the coffee grounds keep some."
+    )
+    water_of_ml: float | None = Field(description="All the water the recipe pours, in ml.")
     seconds_left: float | None = Field(description="The brew time left.")
     seconds_left_estimated: bool = Field(
         description="True when the time left was worked out from the water poured and the "
@@ -1059,6 +1064,8 @@ class LiveBrewStatus(ApiModel):
             if status.target_temperature is None
             else _live_temperature(status.target_temperature),
             grams=_optional_number(status.grams),
+            water_ml=_optional_number(status.water_ml),
+            water_of_ml=_optional_number(status.water_of_ml),
             seconds_left=_optional_number(status.seconds_left),
             seconds_left_estimated=status.seconds_left_estimated,
             stale=status.stale,
@@ -1403,6 +1410,12 @@ class RinseStart(ApiModel):
     dripper: DripperType = Field(
         default=DripperType.OMNI, description="The dripper in the machine: `omni` or `other`."
     )
+
+
+class WaterTestStart(ApiModel):
+    """A person says there is water in the tank and an empty cup under the dripper."""
+
+    cup_in_place: Literal[True]
 
 
 class DecafAdvice(ApiModel):

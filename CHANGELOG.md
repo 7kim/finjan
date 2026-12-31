@@ -7,6 +7,8 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- Water test (#243): **Test water**, on the Pi's first screen and in the iPhone's water tank panel, asks for an empty cup once, pours 45 ml with no coffee and says whether it worked. It is no cup, so it isn't in your history.
+- The live brew shows the water poured in ml, out of the recipe's water, as the machine measures it (#243). Coffee in the cup and the brew graph are in ml too. Beans and ice stay in grams.
 - Claude and Codex can use Finjan from a computer on the tailnet (#79): an MCP server at `/mcp` with the same tools Gahwaji has. They read your recipes, history and beans, and brew or save only after a preview and a separate `confirm`. A computer signs in with a code from the Pi, like a phone. See [setup](docs/setup.md#claude-and-codex-on-a-computer). Decision 0080.
 - Iced recipes (#174): **Make it iced**, under **Change or make iced** on the iPhone and the Pi, swaps part of a recipe's water for ice at the same dose, 40% to start with. The ready check says how many grams of ice to put in the cup. Brew it once, or save it as its own recipe; the hot one stays as it is. New: `ice_percent` on `GET /profiles/{profile_id}/recipes/{recipe_id}/one-time` and in `one_time`, and `ice_g` on recipes and picks. Not tried on the real machine yet. Decision 0079.
 - Brew graphs (#172): under My cups on the iPhone and the Pi, **Show the graph** draws a cup's weight over time and the start of each pour, beside the water its recipe asked for, and compares it with another of the person's cups. Measured and planned lines are told apart, and silence from the machine is a gap. Readings are saved after the brew, for 90 days, on the Pi only. Only brews from now on have one. New: `GET /profiles/{profile_id}/cups/{brew_id}/graph`, `GET /phone/cups/{brew_id}/graph`, `has_graph` on each cup, and migration 0044. Decision 0078.
@@ -199,6 +201,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Fixed
 
+- The first tap on the Pi's screen could miss its button, because the page moved up while the connection row changed (#243).
 - The daily backup (#48) on a Pi where root made the hub's `~/.local` folder: the installer gives that folder back to the hub, so the backup can write there. Before, every run failed with `PermissionError`.
 - The phone's own Back button (or swipe) goes to the previous screen of the phone app, instead of leaving it. On the home screen it still leaves.
 - A brew the machine refuses or ignores while it reports a low tank now says the tank needs water, not that the machine didn't answer (#224). A refusal that comes without a reason is named and logged as one. Decision 0069.

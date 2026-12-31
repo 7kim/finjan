@@ -559,6 +559,9 @@ main {
   justify-content: space-between;
   gap: var(--gap);
   padding: 8px 24px;
+  /* As tall with its button as without: a tap that hides it must not move the page. */
+  min-height: calc(var(--touch-target) + 16px);
+  box-sizing: border-box;
   color: var(--muted);
 }
 
@@ -787,4 +790,31 @@ main {
 .graph .others [aria-pressed="true"] {
   background: var(--primary);
   color: var(--primary-text);
+}
+
+/* The water test (decision 0081): one line, a turning ring, and one button. */
+.water-test {
+  text-align: center;
+}
+
+.waiting {
+  align-self: center;
+  width: 96px;
+  height: 96px;
+  border: 10px solid var(--line);
+  border-block-start-color: var(--primary);
+  border-radius: 50%;
+  animation: waiting 1.2s linear infinite;
+}
+
+@keyframes waiting {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+  }
 }

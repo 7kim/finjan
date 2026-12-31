@@ -724,3 +724,30 @@ h3 {
   background: var(--primary);
   color: var(--primary-text);
 }
+
+/* The water test (decision 0081): one line, a turning ring, and one button. */
+.water-test {
+  text-align: center;
+}
+
+.waiting {
+  align-self: center;
+  width: 96px;
+  height: 96px;
+  border: 10px solid var(--line);
+  border-block-start-color: var(--primary);
+  border-radius: 50%;
+  animation: waiting 1.2s linear infinite;
+}
+
+@keyframes waiting {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+  }
+}

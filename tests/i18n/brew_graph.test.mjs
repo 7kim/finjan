@@ -23,7 +23,7 @@ test("the axis covers the most, in round steps", () => {
 });
 
 test("the pours and the end read in words, in both languages", () => {
-  assert.deepEqual(pourRows(GRAPH), [["1", "0:00", "0 g"], ["2", "0:12", "90 g"], ["End", "0:30", "200 g"]]);
+  assert.deepEqual(pourRows(GRAPH), [["1", "0:00", "0 ml"], ["2", "0:12", "90 ml"], ["End", "0:30", "200 ml"]]);
   assert.equal(cupFacts(GRAPH), "16 g · 1:15.5 · Grind 60 · Rated 4");
   assert.match(cupFacts(GRAPH, "ar"), /الطحن 60/);
   assert.equal(cupFacts({ dose_g: null, score: null }), "");
@@ -64,7 +64,7 @@ test("a second cup is drawn beside it, and a touch reads both", async () => {
   await tap("Sweet");
   assert.match(box.words, /Compared cup · Sweet/);
   box.all().find((el) => el.pointerdown).pointerdown({ clientX: 34 });
-  assert.match(box.words, /At 0:00: This cup 0 g · Compared cup 0 g/);
+  assert.match(box.words, /At 0:00: This cup 0 ml · Compared cup 0 ml/);
   await tap("Lost");
   assert.match(box.words, /couldn't be read/);
   assert.doesNotMatch(box.words, /Compared cup/);

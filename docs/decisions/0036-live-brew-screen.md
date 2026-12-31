@@ -1,6 +1,6 @@
 # 0036: One live brew panel on the Pi and the iPhone; anyone at the Pi can stop a brew, a phone only its own
 
-- Status: Accepted; where the panel shows, who sees whose brew, the Stop button and its wording, and the target temperature's units are working defaults for Hakim to confirm. To check on the real Pi, both iPhones and the machine.
+- Status: Accepted; decision 0081 shows the water poured instead of the weight; where the panel shows, who sees whose brew, the Stop button and its wording, and the target temperature's units are working defaults for Hakim to confirm. To check on the real Pi, both iPhones and the machine.
 - Date: 27 Dec 2026
 - Ticket: #36. Spec: FR-04 (reuse: xBloom Panel's live pour screen, spec section 10), NFR-04, NFR-16, NFR-19
 - Source: the Finjan product spec (version 2, approved 27 Dec 2026), issues #36, #35, #32 and #30, and decision records 0022, 0024, 0026, 0029 and 0032.

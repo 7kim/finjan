@@ -543,6 +543,7 @@ class SimulatedStudio:
         self._weight = 0.0
         self._elapsed = 0.0
         grind_s = recipe.dose_g * self.timing.grind_s_per_g if recipe.grinds else 0.0
+        self._recipe_ml = sum(pour.water_ml for pour in recipe.pours)
         self._total = grind_s + sum(pour.seconds + pour.pause_s for pour in recipe.pours)
 
     async def _run(self, recipe: SimulatedRecipe) -> None:
@@ -593,6 +594,7 @@ class SimulatedStudio:
                 if self.water_left_ml is not None:
                     self.water_left_ml = max(self.water_left_ml - flow_ml_s * step, 0.0)
                 self._emit(EventKind.WEIGHT, {"grams": round(self._weight, 1)})
+                self._emit(EventKind.WATER, {"ml": round(self._weight), "of_ml": self._recipe_ml})
             self._emit(
                 EventKind.TIME_LEFT, {"seconds": round(max(self._total - self._elapsed, 0.0), 1)}
             )

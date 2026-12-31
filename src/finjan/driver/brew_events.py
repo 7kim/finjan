@@ -100,6 +100,7 @@ class BrewTracker:
     _grams: float
     _sent_grams: float | None
     _sent_time_left: float | None
+    _sent_ml: int | None
     _water_zero: float | None
     _watering: bool
     _grinder_ran: bool
@@ -190,6 +191,11 @@ class BrewTracker:
         events: list[MachineEvent] = []
         if poured > WATER_STARTED_ML:
             events.extend(self._watering_started())
+        if round(poured) != self._sent_ml:
+            self._sent_ml = round(poured)
+            events.append(
+                MachineEvent(EventKind.WATER, {"ml": self._sent_ml, "of_ml": plan.water_ml})
+            )
         seconds = self._time_left(plan, poured)
         if seconds != self._sent_time_left:
             self._sent_time_left = seconds
@@ -266,6 +272,7 @@ class BrewTracker:
         self._grams = 0.0
         self._sent_grams = None
         self._sent_time_left = None
+        self._sent_ml = None
         self._water_zero = None
         self._watering = False
         self._grinder_ran = False
