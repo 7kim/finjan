@@ -84,6 +84,7 @@ import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { careList } from "../i18n/care.js";
 import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
+import { rinsePanel } from "../i18n/rinse.js";
 import { livePanel } from "../i18n/live.js";
 import { recipeLines } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
@@ -902,6 +903,7 @@ function openRecipe(recipe, change = null, sent = null) {
   renderChange();
   loadBagDose();
   loadDecaf();
+  rinse.open(state.person, recipe.brewable ? recipe : null);
 }
 
 // --- Another dose or ratio for one cup (#171) -------------------------------
@@ -955,6 +957,23 @@ const decaf = decafNote({
     state.stock = stock;
     renderBeans();
     loadBagDose();
+  },
+});
+
+// The filter rinse (#160): its own tap, and then the check starts over.
+const rinse = rinsePanel({
+  call,
+  $,
+  lang: () => state.lang,
+  path: (profile) => `/profiles/${encodeURIComponent(profile.id)}/rinse`,
+  newKey: newIdempotencyKey,
+  requestView,
+  errorView,
+  onBusy: (busy) => {
+    resetChecklist("confirm-ready", "brew");
+    for (const box of boxes("confirm-ready")) box.disabled = busy;
+    $("skip-check").disabled = busy;
+    refreshStatus();
   },
 });
 
@@ -1353,6 +1372,7 @@ function showLanguage(lang) {
   care.redraw();
   adjust.redraw();
   decaf.redraw();
+  rinse.redraw();
   renderChange();
   renderTank();
   if (!$("guest-settings").hidden) renderGuestChoices();

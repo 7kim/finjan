@@ -146,6 +146,8 @@ class ErrorCode(StrEnum):
     """That card can't be confirmed or undone any more (#71)."""
     UNDO_TOO_LATE = "undo_too_late"
     DIAL_IN_NOT_NOW = "dial_in_not_now"
+    RINSE_NOT_NOW = "rinse_not_now"
+    """The filter rinse is off, or the machine isn't free for it (#160)."""
     BLIND_TEST_NOT_NOW = "blind_test_not_now"
     RECIPE_CHANGED = "recipe_changed"
     SENT_RECIPE_GONE = "sent_recipe_gone"

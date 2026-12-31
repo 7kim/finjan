@@ -49,6 +49,8 @@ class Profile:
     xbloom_sync_after_id: int | None = None
     caffeine_cut_off_hour: int | None = None
     """The hour at home after which Finjan suggests decaf (#78), or None."""
+    rinse_ml: int | None = None
+    """The water of the filter rinse offered before each brew (#160), or None."""
 
     @property
     def is_admin(self) -> bool:

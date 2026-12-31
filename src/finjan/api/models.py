@@ -84,6 +84,7 @@ from finjan.core.recipes import (
 from finjan.core.recipes import OneTimeChange as CoreOneTimeChange
 from finjan.core.recipes import Recipe as CoreRecipe
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
+from finjan.core.rinse import RinseMl
 from finjan.core.sent_recipe import SentRecipe as CoreSentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.supplies import MAX_SUPPLY, Supply, SupplyStatus
@@ -1321,6 +1322,21 @@ class CaffeineCutOff(ApiModel):
     )
 
 
+class FilterRinse(ApiModel):
+    """The water of the filter rinse offered before each brew (#160)."""
+
+    ml: RinseMl | None = Field(description="In ml, or `null` for no rinse.")
+
+
+class RinseStart(ApiModel):
+    """A person says the paper filter is empty, with water in the tank and a cup under it."""
+
+    filter_empty: Literal[True]
+    dripper: DripperType = Field(
+        default=DripperType.OMNI, description="The dripper in the machine: `omni` or `other`."
+    )
+
+
 class DecafAdvice(ApiModel):
     """Whether to suggest decaf before a brew. Advice only: it never stops one."""
 
@@ -1604,6 +1620,10 @@ class Profile(ApiModel):
     caffeine_cut_off_hour: int | None = Field(
         description="The hour at home after which Finjan suggests decaf (#78); `null` for never."
     )
+    rinse_ml: int | None = Field(
+        description="The water of the filter rinse offered before each brew (#160); `null` for "
+        "no rinse."
+    )
 
     @classmethod
     def from_core(cls, profile: CoreProfile) -> Self:
@@ -1618,6 +1638,7 @@ class Profile(ApiModel):
             favourite_recipe_ids=list(profile.favourite_recipe_ids),
             has_xbloom_account=profile.has_xbloom_account,
             caffeine_cut_off_hour=profile.caffeine_cut_off_hour,
+            rinse_ml=profile.rinse_ml,
         )
 
 

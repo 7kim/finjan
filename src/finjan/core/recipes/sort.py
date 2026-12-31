@@ -20,7 +20,7 @@ from enum import StrEnum
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
-from finjan.core.storage.brew_tables import BrewRow
+from finjan.core.storage.brew_tables import IS_A_CUP, BrewRow
 from finjan.core.sync.local import LocalRecipe
 
 
@@ -162,7 +162,7 @@ def profile_recipe_stats(
                 func.count(BrewRow.id),
                 func.max(BrewRow.started_at),
             )
-            .where(BrewRow.profile == profile, BrewRow.started_at.is_not(None))
+            .where(BrewRow.profile == profile, BrewRow.started_at.is_not(None), IS_A_CUP)
             .group_by(BrewRow.account_recipe_id)
         ).all()
     used = {recipe_id: (count, last) for recipe_id, count, last in rows}

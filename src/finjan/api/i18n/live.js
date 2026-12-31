@@ -62,7 +62,7 @@ export function liveView(status, lang = "en", { viewer = null, lost = false, any
   const mine = anyone || (viewer !== null && viewer !== undefined && status.profile === viewer);
   const view = {
     brewId: status.brew_id ?? null,
-    recipe: status.recipe_name ?? "",
+    recipe: status.recipe_id?.startsWith("rinse-") ? t(lang, "rinse.title") : (status.recipe_name ?? ""),
     canStop: mine && status.brew_id !== null && status.brew_id !== undefined,
     stopHint: null,
     stale: false,

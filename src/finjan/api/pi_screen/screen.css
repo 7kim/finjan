@@ -298,6 +298,30 @@ main {
   color: var(--muted);
 }
 
+/* The filter rinse (#160), above the ready check. */
+.rinse {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px var(--gap);
+  padding: 12px 16px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.rinse[hidden] {
+  display: none;
+}
+
+.rinse h3,
+.rinse p {
+  margin: 0;
+}
+
+.rinse p {
+  flex: 1 1 320px;
+}
+
 /* The ready check (#28): four large ticks, each a 48 px target or more. */
 .ready-check {
   display: grid;

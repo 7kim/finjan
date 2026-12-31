@@ -83,6 +83,8 @@ class ActivityAction(StrEnum):
     LANGUAGE_SET = "language_set"
     CAFFEINE_CUT_OFF_SET = "caffeine_cut_off_set"
     """A person set or cleared the hour after which Finjan suggests decaf (#78)."""
+    FILTER_RINSE_SET = "filter_rinse_set"
+    """A person turned the filter rinse on or off, or changed its water (#160)."""
     READY_CHECK_ANSWERED = "ready_check_answered"
     """A person answered the ready check for one brew: all in place, or what is missing (#28)."""
     READY_CHECK_OVERRIDDEN = "ready_check_overridden"

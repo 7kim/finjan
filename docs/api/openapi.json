@@ -1856,6 +1856,121 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/filter-rinse": {
+      "put": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Offer a filter rinse before each brew, or not",
+        "description": "45, 60 or 75 ml, or `null` for no rinse. It is only offered: a brew never waits for it.",
+        "operationId": "setFilterRinse",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterRinse"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/decaf": {
       "get": {
         "tags": [
@@ -9973,6 +10088,193 @@
         }
       }
     },
+    "/api/v1/phone/rinse": {
+      "post": {
+        "tags": [
+          "phones",
+          "brews"
+        ],
+        "summary": "Rinse the empty paper filter",
+        "description": "Over the tailnet only. A little hot water through the empty paper filter, as much as the profile's `rinse_ml`. It is a brew request like any other (`Idempotency-Key`, stop, live status), but it never waits in the queue: while the machine isn't free, or with the rinse off, it is `rinse_not_now`. No brew follows it by itself, and it is in no history or count.",
+        "operationId": "rinseFromThisPhone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this rinse. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this rinse. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RinseStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`, `ready_check_needs_a_person`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `low_water`, `low_water_warning`, `machine_busy`, `machine_held`, `machine_refused`, `not_on_standby`, `not_ready`, `recipe_not_brewable`, `rinse_not_now`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`, `recipe_not_supported`, `recipe_outside_limits`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone/brews": {
       "post": {
         "tags": [
@@ -10705,6 +11007,186 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/rinse": {
+      "post": {
+        "tags": [
+          "brews"
+        ],
+        "summary": "Rinse the empty paper filter, from the Pi",
+        "description": "Only from the Pi's own touchscreen. A little hot water through the empty paper filter, as much as the profile's `rinse_ml`. It is a brew request like any other (`Idempotency-Key`, stop, live status), but it never waits in the queue: while the machine isn't free, or with the rinse off, it is `rinse_not_now`. No brew follows it by itself, and it is in no history or count.",
+        "operationId": "rinseForProfile",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$",
+              "description": "A key the app makes up for this rinse. Send the same key when retrying the same request.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A key the app makes up for this rinse. Send the same key when retrying the same request."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RinseStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, new or as a retry with the same key found it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewRequest"
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when the key had already asked: this is that request, not a new one.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `ready_check_needs_a_person`, `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `recipe_not_found`, `profile_not_found`, `not_on_guest_menu`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `recipe_not_brewable`, `not_on_standby`, `machine_held`, `low_water`, `low_water_warning`, `machine_busy`, `machine_refused`, `not_ready`, `rinse_not_now`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `recipe_outside_limits`, `recipe_not_supported`, `idempotency_key_reused`, `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Codes: `driver_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Codes: `machine_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout. Codes: `machine_no_reply`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/queue/{request_id}": {
       "delete": {
         "tags": [
@@ -11328,6 +11810,7 @@
           "favourite_removed",
           "language_set",
           "caffeine_cut_off_set",
+          "filter_rinse_set",
           "ready_check_answered",
           "ready_check_overridden",
           "phone_code_made",
@@ -14302,6 +14785,7 @@
           "card_closed",
           "undo_too_late",
           "dial_in_not_now",
+          "rinse_not_now",
           "blind_test_not_now",
           "recipe_changed",
           "sent_recipe_gone",
@@ -14355,6 +14839,34 @@
         ],
         "title": "ErrorResponse",
         "description": "Every error response from API v1."
+      },
+      "FilterRinse": {
+        "properties": {
+          "ml": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  45,
+                  60,
+                  75
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ml",
+            "description": "In ml, or `null` for no rinse."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ml"
+        ],
+        "title": "FilterRinse",
+        "description": "The water of the filter rinse offered before each brew (#160)."
       },
       "FirstRecipe": {
         "properties": {
@@ -15778,6 +16290,18 @@
             ],
             "title": "Caffeine Cut Off Hour",
             "description": "The hour at home after which Finjan suggests decaf (#78); `null` for never."
+          },
+          "rinse_ml": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rinse Ml",
+            "description": "The water of the filter rinse offered before each brew (#160); `null` for no rinse."
           }
         },
         "additionalProperties": false,
@@ -15792,7 +16316,8 @@
           "usual_recipe_id",
           "favourite_recipe_ids",
           "has_xbloom_account",
-          "caffeine_cut_off_hour"
+          "caffeine_cut_off_hour",
+          "rinse_ml"
         ],
         "title": "Profile",
         "description": "One profile and what it keeps of its own. Beans, the machine and the schedule\nare shared, so they aren't here."
@@ -16834,6 +17359,27 @@
         ],
         "title": "RestoreTrigger",
         "description": "Why a restore test ran."
+      },
+      "RinseStart": {
+        "properties": {
+          "filter_empty": {
+            "type": "boolean",
+            "const": true,
+            "title": "Filter Empty"
+          },
+          "dripper": {
+            "$ref": "#/components/schemas/DripperType",
+            "description": "The dripper in the machine: `omni` or `other`.",
+            "default": "omni"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "filter_empty"
+        ],
+        "title": "RinseStart",
+        "description": "A person says the paper filter is empty, with water in the tank and a cup under it."
       },
       "Roast": {
         "type": "string",

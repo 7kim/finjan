@@ -64,6 +64,7 @@ import {
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
+import { rinsePanel } from "../i18n/rinse.js";
 import { showBeans } from "./beans.js";
 import { showAi } from "./ai.js";
 import { showChat } from "./chat.js";
@@ -73,6 +74,7 @@ import { showDialIn } from "./dial_in.js";
 import { showFirstRecipe } from "./first_recipe.js";
 import { showPicks } from "./picks.js";
 import { showCutOff } from "./cut_off.js";
+import { showRinseSetting } from "./rinse_setting.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
 import { showSupplies } from "./supplies.js";
@@ -284,6 +286,7 @@ async function showHome(thisPhone) {
     lang: () => state.lang,
   });
   // The hour after which Finjan suggests decaf to this person (#78).
+  const rinseSetting = showRinseSetting({ call, $, profile: thisPhone.profile, lang: () => state.lang });
   const cutOff = showCutOff({ call, $, profile: thisPhone.profile, lang: () => state.lang });
   // Looking after the machine: what is due, and when each task was last done (#58).
   const care = showCare({
@@ -350,6 +353,7 @@ async function showHome(thisPhone) {
     care.redraw();
     supplies.redraw();
     cutOff.redraw();
+    rinseSetting.redraw();
     tank.redraw();
     shared.redraw();
   };
@@ -474,6 +478,26 @@ function openAdjust(recipe, dose = null) {
 // A suggestion after this person's caffeine cut-off (#78).
 const decaf = decafNote({ call, $, lang: () => state.lang, onUsed: () => offerBag() });
 
+// The filter rinse (#160): its own tap, and then the check starts over.
+const rinse = rinsePanel({
+  call,
+  $,
+  lang: () => state.lang,
+  path: () => "/phone/rinse",
+  newKey: newIdempotencyKey,
+  requestView,
+  errorView: brewErrorView,
+  onBusy: (busy) => {
+    if (state.turn) return; // a queued brew's own turn: not this check
+    for (const item of READY_ITEMS) {
+      readyBox(item).checked = false;
+      readyBox(item).disabled = busy;
+    }
+    $("check-brew").disabled = true;
+    $("check-skip").disabled = busy;
+  },
+});
+
 /** On the usual's ready check: offer what is left when the bag in use is short for it. */
 async function offerBag() {
   $("check-bag").hidden = true;
@@ -513,6 +537,7 @@ function openCheck({ turn }) {
     $("check-title").textContent = t(state.lang, turn ? "pi.turn_title" : "ready.legend");
     if (!$("check-note").hidden) $("check-note").textContent = t(state.lang, "pi.sending");
     decaf.redraw();
+    rinse.redraw();
   };
   state.redraw();
   $("check-recipe").textContent = brewingName();
@@ -530,6 +555,8 @@ function openCheck({ turn }) {
   const recipe = brewing();
   if (recipe && state.phone) decaf.load(state.phone.profile.id, recipe.id);
   else decaf.hide();
+  for (const item of READY_ITEMS) readyBox(item).disabled = false;
+  rinse.open(state.phone?.profile, turn ? null : recipe); // no rinse in the middle of a turn
 }
 
 // The progress screen takes a function that gives its view, so a language

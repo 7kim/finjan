@@ -90,6 +90,7 @@ from finjan.core.recipes import (
     RecipeRefusedError,
     RecipeSource,
 )
+from finjan.core.rinse import RinseNotNowError
 from finjan.core.supplies import SupplyChangedError
 from finjan.core.sync import (
     LocalRecipe,
@@ -175,6 +176,7 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     ),
     (CareInvalidError("days", "must be from 1 to 30"), ErrorCode.CARE_INVALID, 422),
     (SupplyChangedError(), ErrorCode.SUPPLY_CHANGED, 409),
+    (RinseNotNowError("It is off."), ErrorCode.RINSE_NOT_NOW, 409),
     (WaterNotFoundError(7), ErrorCode.WATER_NOT_FOUND, 404),
     (WaterInvalidError("is already on the list"), ErrorCode.WATER_INVALID, 422),
     (ShareLinkInvalidError("Not a share link."), ErrorCode.SHARE_LINK_INVALID, 422),
