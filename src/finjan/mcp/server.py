@@ -4,7 +4,7 @@ Reading answers at once. A tool that brews or saves only makes a card, as Gahwaj
 (#71), and returns it as a preview. ``confirm`` is a call of its own, so no single call can
 start a brew, and a brew still needs what the person said for the ready check.
 
-A computer signs in like a phone, with a code from the Pi, and sends the secret it got as a
+A computer signs in like a phone, with a one-time code, and sends the secret it got as a
 bearer token. So each link belongs to one person, and the Pi can sign it out.
 """
 
@@ -251,7 +251,7 @@ class _Gate:
                     self._hub.this_phone(_secret(request))
                 except CoreError:
                     refused = JSONResponse(
-                        {"error": "Sign this computer in with a code from the Pi first."},
+                        {"error": "Connect this computer with a code from the Finjan app first."},
                         status_code=401,
                         headers={"WWW-Authenticate": "Bearer"},
                     )

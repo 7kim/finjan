@@ -31,6 +31,7 @@ from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
 
 import finjan
+from finjan.api.connect import install_connect_script
 from finjan.api.errors import documented, install_error_handlers
 from finjan.api.log_view import install_log_view
 from finjan.api.models import (
@@ -1790,6 +1791,65 @@ def get_this_phone(
     return _this_phone(hub, phone, profile)
 
 
+@router.post(
+    "/phone/computers/code",
+    operation_id="makeComputerCode",
+    tags=["phones"],
+    summary="Make a one-time code that connects an AI on a computer to this phone's person",
+    description="Over the tailnet only. The code works as one made on the Pi: once, for 10 "
+    "minutes, and it ends any code still open. `/connect` serves the script that uses it.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.INVALID_REQUEST,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def make_computer_code(hub: HubDep, source: SourceDep, secret: PhoneSecret = None) -> SignInCode:
+    return SignInCode.from_core(hub.make_computer_code(secret, source=source))
+
+
+@router.get(
+    "/phone/computers",
+    operation_id="listComputers",
+    tags=["phones"],
+    summary="List the computers connected for this phone's person",
+    description="Over the tailnet only. Each has the AI it is for and when it was last used.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN, ErrorCode.INVALID_REQUEST
+    ),
+    dependencies=OVER_TAILNET,
+)
+def list_computers(hub: HubDep, secret: PhoneSecret = None) -> PhoneList:
+    return PhoneList(phones=[Phone.from_core(one) for one in hub.computers(secret)])
+
+
+@router.delete(
+    "/phone/computers/{computer_id}",
+    operation_id="removeComputer",
+    tags=["phones"],
+    summary="Disconnect one of this person's computers",
+    description="Over the tailnet only. Its secret stops working at once. A phone, or another "
+    "person's computer, is `phone_not_found`.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.PHONE_NOT_FOUND,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.INVALID_REQUEST,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def remove_computer(
+    hub: HubDep,
+    source: SourceDep,
+    computer_id: Annotated[int, Path(ge=1, description="The hub's id for the computer.")],
+    secret: PhoneSecret = None,
+) -> Phone:
+    return Phone.from_core(hub.remove_computer(secret, computer_id, source=source))
+
+
 _SETUP_ERRORS = (
     ErrorCode.NOT_OVER_TAILSCALE,
     ErrorCode.PHONE_NOT_SIGNED_IN,
@@ -3067,6 +3127,7 @@ def _build(*, run_background: bool) -> FastAPI:
     _serve_strings(app)
     install_log_view(app)
     install_phone_view(app)
+    install_connect_script(app, OVER_TAILNET)
     return app
 
 

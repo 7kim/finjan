@@ -300,18 +300,21 @@ sudo nft list table inet finjan
 
 Claude Code and Codex can read your recipes, beans and brews, and brew or save after you confirm (#79, decision 0080). The computer needs Tailscale, on the same tailnet as the Pi.
 
-1. On the Pi's touchscreen, tap **Phones** and make a code for the person whose data it is. It works once, for 10 minutes.
-2. On the computer, put the code and your tailnet's name in these lines, and run them in a terminal:
+1. In the phone app, under **This phone**, tap **Connect Claude**, then **Connect a computer**. It shows one line with a one-time code, which works for 10 minutes.
+2. On the computer, type that line in a terminal and press Enter. It needs `bash`, `curl` and Claude Code, so on Windows run it in WSL:
+
+   ```bash
+   curl -s http://finjan.<your-tailnet>.ts.net:8000/connect | bash -s 123456
+   ```
+
+   For Codex, get the link by hand with a code from the same place, then add it to `~/.codex/config.toml`:
 
    ```bash
    FINJAN=http://finjan.<your-tailnet>.ts.net:8000
-   LINK=$(curl -s -o /dev/null -c - -X POST "$FINJAN/api/v1/phone/sign-in" \
-     -H 'Content-Type: application/json' -H 'Finjan-Surface: mcp' -H 'Finjan-AI: claude' \
-     -d '{"code":"123456"}' | awk '$6=="finjan_phone"{print $7}')
-   claude mcp add --transport http --scope user finjan "$FINJAN/mcp" -H "Authorization: Bearer $LINK"
+   curl -s -o /dev/null -c - -X POST "$FINJAN/api/v1/phone/sign-in" \
+     -H 'Content-Type: application/json' -H 'Finjan-Surface: mcp' -H 'Finjan-AI: codex' \
+     -d '{"code":"123456"}' | awk '$6=="finjan_phone"{print $7}'
    ```
-
-   For Codex, send `Finjan-AI: codex` too, so the log names it. In `~/.codex/config.toml`:
 
    ```toml
    [mcp_servers.finjan]
@@ -321,7 +324,7 @@ Claude Code and Codex can read your recipes, beans and brews, and brew or save a
 
 3. Start a new Claude Code session and ask "What's my usual coffee?"
 
-The link is a password for that person's Finjan. Keep it on that computer. To end it, remove it under **Phones** on the Pi, where the computer is listed as one more phone. Claude Code asks before each tool; keep that on for `confirm`.
+The link is a password for that person's Finjan. Keep it on that computer. To end it, tap **Remove** next to the computer in the phone app, or sign it out under **Phones** on the Pi. Claude Code asks before each tool; keep that on for `confirm`.
 
 ### The daily backup
 
