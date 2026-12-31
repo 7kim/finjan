@@ -228,6 +228,7 @@
         <div class="panel">
           <h3 data-i18n="app.this_phone">This phone</h3>
           <p id="phone-note" class="note"></p>
+          <button id="open-connect" class="button secondary" type="button" data-i18n="connect.title">Connect Claude</button>
           <button id="open-setup" class="button secondary" type="button" data-i18n="setup.title" hidden>Setup</button>
           <button id="signout" class="button secondary" type="button" data-i18n="app.signout">Sign out of this phone</button>
           <div id="signout-confirm" class="stack" hidden>
@@ -282,6 +283,23 @@
         <p id="report-message" class="message" role="alert" hidden></p>
         <ul id="report-lines" class="lines" data-i18n-label="skill.report" aria-label="My report"></ul>
         <button id="report-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
+      </section>
+
+      <section id="connect" class="view" hidden>
+        <h2 data-i18n="connect.title">Connect Claude</h2>
+        <p class="note" data-i18n="connect.note">Claude Code on a computer can answer about your coffee, and brew after you say yes. The computer needs Tailscale and Claude Code.</p>
+        <button id="connect-make" class="button primary" type="button" data-i18n="connect.make">Connect a computer</button>
+        <p id="connect-message" class="message" role="alert" hidden></p>
+        <div id="connect-made" class="panel stack" role="status" hidden>
+          <p data-i18n="connect.run">On the computer, open a terminal, type this line and press Enter:</p>
+          <code id="connect-line" class="command" dir="ltr"></code>
+          <p id="connect-until" class="note"></p>
+          <button id="connect-check" class="button secondary" type="button" data-i18n="connect.check">I ran it</button>
+        </div>
+        <h3 data-i18n="connect.computers">Connected computers</h3>
+        <p id="connect-none" class="note" data-i18n="connect.none" hidden>None yet.</p>
+        <ul id="connect-computers" class="plain stack"></ul>
+        <button id="connect-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
       </section>
 
       <section id="first-recipe" class="view" hidden>

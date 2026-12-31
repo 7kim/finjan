@@ -7,6 +7,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- **Connect Claude** in the phone app (#247): it makes one short line to run on a computer, which connects Claude Code to your own Finjan. The app lists your connected computers, and you can remove one.
 - A new brewing screen on the Pi and the iPhone (#245): a ring with one arc for each pour fills as the machine pours, with the water in ml in the middle and what the machine is doing under it.
 - Water test (#243): **Test water**, on the Pi's first screen and in the iPhone's water tank panel, asks for an empty cup once, pours 45 ml with no coffee and says whether it worked. It is no cup, so it isn't in your history.
 - The live brew shows the water poured in ml, out of the recipe's water, as the machine measures it (#243). Coffee in the cup and the brew graph are in ml too. Beans and ice stay in grams.

@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from finjan.core.activity import AiName
+
 CODE_DIGITS = 6
 """A sign-in code is this many digits, so the iPhone shows its number pad."""
 CODE_LIFETIME = timedelta(minutes=10)
@@ -21,6 +23,8 @@ class Phone:
     profile: str
     signed_in_at: datetime
     last_seen_at: datetime
+    ai: AiName | None = None
+    """The AI this link is for, on a computer (#247). ``None`` for a phone."""
 
 
 @dataclass(frozen=True)

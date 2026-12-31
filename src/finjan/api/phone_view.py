@@ -65,6 +65,7 @@ TEXT: dict[Language, dict[str, str]] = {
             "Sign out a phone that is lost, sold or replaced. It needs a new code to come back."
         ),
         "phone_row": "{name}'s phone, signed in {signed_in}, last opened {last_seen}",
+        "computer_row": "{name}'s computer with {ai}, connected {signed_in}, last used {last_seen}",
         "sign_out": "Sign out",
         "no_phones": "No phone is signed in yet.",
         "when": "%d %b %Y, %H:%M UTC",
@@ -84,6 +85,7 @@ TEXT: dict[Language, dict[str, str]] = {
         "signed_in_heading": "الهواتف المسجّلة الدخول",
         "signed_in_note": ("سجّل خروج هاتف ضاع أو بِيع أو استُبدل. سيحتاج إلى رمز جديد ليعود."),
         "phone_row": "هاتف {name}، سُجّل دخوله {signed_in}، وآخر فتح له {last_seen}",
+        "computer_row": "حاسوب {name} مع {ai}، وُصل {signed_in}، وآخر استخدام له {last_seen}",
         "sign_out": "تسجيل الخروج",
         "no_phones": "لا يوجد هاتف مسجّل الدخول بعد.",
         # Western digits, as on the touchscreen.
@@ -147,8 +149,9 @@ def render_phones(
     rows = (
         "".join(
             "<li>"
-            + text["phone_row"].format(
+            + text["computer_row" if phone.ai else "phone_row"].format(
                 name=name(phone.profile),
+                ai=(phone.ai or "").capitalize(),
                 signed_in=escape(_when(phone.signed_in_at, text)),
                 last_seen=escape(_when(phone.last_seen_at, text)),
             )

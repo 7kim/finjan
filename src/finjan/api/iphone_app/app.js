@@ -75,6 +75,7 @@ import { showDialIn } from "./dial_in.js";
 import { showFirstRecipe } from "./first_recipe.js";
 import { showPicks } from "./picks.js";
 import { backButton } from "./back_button.js";
+import { showConnect } from "./connect.js";
 import { showCutOff } from "./cut_off.js";
 import { showRinseSetting } from "./rinse_setting.js";
 import { showCare } from "./care.js";
@@ -122,6 +123,7 @@ const VIEWS = [
   "first-recipe",
   "picks",
   "report",
+  "connect",
   "water-test",
 ];
 
@@ -896,6 +898,16 @@ function openReport() {
   return report.open(state.phone.profile.id);
 }
 
+const connect = showConnect({ call, $, lang: () => state.lang });
+
+function openConnect() {
+  if (!state.phone) return undefined;
+  stopStatus();
+  state.redraw = connect.redraw;
+  show("connect");
+  return connect.open();
+}
+
 async function openSetup() {
   const viewer = state.phone;
   if (!viewer?.profile?.admin || $("open-setup").disabled) return;
@@ -1060,6 +1072,8 @@ $("open-picks").addEventListener("click", openPicks);
 $("picks-back").addEventListener("click", start);
 $("open-report").addEventListener("click", openReport);
 $("report-back").addEventListener("click", start);
+$("open-connect").addEventListener("click", openConnect);
+$("connect-back").addEventListener("click", start);
 $("open-water-test").addEventListener("click", openWaterTest);
 $("setup-profile").addEventListener("change", setupFields);
 $("setup-name-form").addEventListener("submit", (event) => saveSetup(event, "name"));

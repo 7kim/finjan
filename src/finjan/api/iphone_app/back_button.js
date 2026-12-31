@@ -27,6 +27,7 @@ export const BACK_BUTTONS = {
   "first-recipe": "first-back",
   picks: "picks-back",
   report: "report-back",
+  connect: "connect-back",
   "water-test": "water-test-close",
 };
 
