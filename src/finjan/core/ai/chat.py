@@ -242,6 +242,7 @@ def _recipe(recipe: Recipe) -> dict[str, Any]:
         bypass=None
         if recipe.bypass is None
         else f"{recipe.bypass.water_ml:g} ml, {_degrees(recipe.bypass.temperature)}",
+        ice_g_put_in_the_cup_by_hand=recipe.ice_g or None,
     )
 
 

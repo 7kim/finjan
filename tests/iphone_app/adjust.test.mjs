@@ -88,7 +88,8 @@ const PHONE = {
 const RECIPE = { id: "r-1", name: "House omni", dripper: "omni", brewable: true, favourite: false };
 
 /** The hub's answer for one dose and ratio: a 40 ml and a 200 ml pour at 15 g, 1:16. */
-function found(dose = 15, ratio = 16, bag = null) {
+function found(dose = 15, asked = 16, bag = null, ice = 0) {
+  const ratio = Math.round(asked * (1 - ice / 100) * 2) / 2;
   const factor = (dose * ratio) / 240;
   const pours = [40, 200].map((saved) => ({
     saved_ml: saved,
@@ -106,6 +107,7 @@ function found(dose = 15, ratio = 16, bag = null) {
       grinder_speed_rpm: 90,
       pours: pours.map(({ water_ml }) => ({ ...pour, water_ml, agitate_before: false, agitate_after: false })),
       bypass: null,
+      ice_g: Math.round(dose * (asked - ratio)),
     },
     water_ml: dose * ratio,
     pours,
@@ -131,7 +133,7 @@ async function openApp({ bag = null, decaf = null } = {}) {
     if (url.endsWith("/caffeine-cut-off")) return answer(200, {});
     if (url.includes("/one-time")) {
       const query = new URL(url, "http://hub").searchParams;
-      return answer(200, found(Number(query.get("dose_g") ?? 15), Number(query.get("ratio") ?? 16), bag));
+      return answer(200, found(Number(query.get("dose_g") ?? 15), Number(query.get("ratio") ?? 16), bag, Number(query.get("ice_percent") ?? 0)));
     }
     if (url.includes("/recipes?")) {
       return answer(200, { recipes: [RECIPE], last_sync: null, sort: "name", sort_note: null });
@@ -148,7 +150,7 @@ async function openApp({ bag = null, decaf = null } = {}) {
 
 async function openAdjust(app) {
   const [item] = app.els.get("recipes").children;
-  item.children.find((child) => child.textContent === "Change for one cup").fire("click");
+  item.children.find((child) => child.textContent === "Change or make iced").fire("click");
   await settle();
   assert.equal(app.els.get("adjust").hidden, false);
 }
@@ -182,7 +184,37 @@ test("Brew once sends the changed numbers through the ready check", async () => 
   const [post] = app.calls.filter((call) => call.method === "POST");
   assert.equal(post.url, "/api/v1/phone/brews");
   assert.equal(post.body.recipe_id, "r-1");
-  assert.deepEqual(post.body.one_time, { dose_g: 14, ratio: 15.5 });
+  assert.deepEqual(post.body.one_time, { dose_g: 14, ratio: 15.5, ice_percent: 0 });
+});
+
+test("Make it iced swaps water for ice, and the ready check names the ice", async () => {
+  const app = await openApp();
+  await openAdjust(app);
+  assert.equal(app.els.get("adjust-ice-row").hidden, true);
+  await app.tap("adjust-ice-toggle");
+  assert.equal(app.els.get("adjust-ice").textContent, "40%");
+  assert.equal(app.els.get("adjust-ratio").textContent, "1:16", "the ratio tapped still counts the ice");
+  await app.tap("adjust-less-ice");
+  assert.equal(app.els.get("adjust-ice").textContent, "35%");
+  assert.match(app.els.get("adjust-lines").children.map((line) => line.textContent).join("|"), /Ice you put in the cup: 83 g/);
+  await app.tap("adjust-brew");
+  assert.equal(app.els.get("ready-cup-text").textContent, "A cup with 83 g of ice under the dripper");
+  assert.equal(app.els.get("check-change").textContent, "For this cup only: 15 g at 1:10.5 · 83 g of ice");
+  await app.tap("check-skip");
+  const [post] = app.calls.filter((call) => call.method === "POST");
+  assert.deepEqual(post.body.one_time, { dose_g: 15, ratio: 16, ice_percent: 35 });
+});
+
+test("an iced recipe is saved with its ice and a name that says so, and can go hot again", async () => {
+  const app = await openApp();
+  await openAdjust(app);
+  await app.tap("adjust-ice-toggle");
+  await app.tap("adjust-ice-toggle");
+  assert.equal(app.els.get("adjust-ice-row").hidden, true);
+  await app.tap("adjust-ice-toggle");
+  await app.tap("adjust-save");
+  assert.equal(app.els.get("field-name").value, "House omni, iced");
+  assert.equal(String(app.els.get("field-ice_g").value), "98");
 });
 
 test("outside the limits, the reason shows and nothing can be brewed or saved", async () => {

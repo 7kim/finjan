@@ -1,7 +1,7 @@
 // A recipe's settings in words, the same on the Pi and the iPhone: Gahwaji's cards (#71), a
 // dial-in's test cups (#93) and a recipe sent to the Pi (#179).
 
-import { changeLine, formatGrams, formatMl, formatNumber, t } from "./strings.js";
+import { changeLine, formatGrams, formatMl, formatNumber, iceLine, t } from "./strings.js";
 
 function temperature(value, lang) {
   if (typeof value === "number") return t(lang, "unit.celsius", { value: formatNumber(value) });
@@ -31,7 +31,7 @@ export function recipeLines(recipe, waterMl, lang = "en", change = null) {
   return [
     t(lang, `dripper.${recipe.dripper}`),
     change
-      ? changeLine(change, lang)
+      ? changeLine({ ...change, ice_g: recipe.ice_g }, lang)
       : t(lang, "card.ratio", {
           grams: formatGrams(recipe.dose_g, lang),
           ratio: formatNumber(recipe.ratio),
@@ -45,6 +45,7 @@ export function recipeLines(recipe, waterMl, lang = "en", change = null) {
         ml: formatMl(recipe.bypass.water_ml, lang),
         temperature: temperature(recipe.bypass.temperature, lang),
       }),
+    !change && recipe.ice_g > 0 && iceLine(recipe.ice_g, lang),
     t(lang, "card.water", { ml: formatMl(waterMl, lang) }),
   ].filter(Boolean);
 }

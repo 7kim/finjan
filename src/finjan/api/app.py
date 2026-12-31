@@ -34,6 +34,7 @@ import finjan
 from finjan.api.errors import documented, install_error_handlers
 from finjan.api.log_view import install_log_view
 from finjan.api.models import (
+    MOST_ICE_PERCENT,
     ActivityEntry,
     ActivityLog,
     AiKey,
@@ -824,7 +825,7 @@ _ChangedNumber = Query(gt=0, le=100, allow_inf_nan=False)
     "/profiles/{profile_id}/recipes/{recipe_id}/one-time",
     operation_id="previewOneTimeRecipe",
     tags=["recipes"],
-    summary="Look at a recipe with another dose or ratio",
+    summary="Look at a recipe with another dose or ratio, or iced",
     description="Works out one of this profile's synced recipes with another dose or ratio "
     "(#171): each pour, the water and what is outside the limits. A number left out is the "
     "recipe's own. Nothing is saved, brewed or logged. To brew it once, send the same numbers "
@@ -833,7 +834,7 @@ _ChangedNumber = Query(gt=0, le=100, allow_inf_nan=False)
         *_PROFILE_READ_ERRORS, ErrorCode.RECIPE_NOT_FOUND, ErrorCode.RECIPE_NOT_BREWABLE
     ),
 )
-def preview_one_time_recipe(
+def preview_one_time_recipe(  # noqa: PLR0913, PLR0917 - each is one query value
     hub: HubDep,
     profile_id: ProfileId,
     recipe_id: Annotated[
@@ -842,8 +843,14 @@ def preview_one_time_recipe(
     ],
     dose_g: Annotated[float | None, _ChangedNumber] = None,
     ratio: Annotated[float | None, _ChangedNumber] = None,
+    ice_percent: Annotated[
+        int,
+        Query(ge=0, le=MOST_ICE_PERCENT, description="How much of the water becomes ice (#174)."),
+    ] = 0,
 ) -> OneTimeRecipe:
-    return OneTimeRecipe.from_core(hub.one_time_recipe(profile_id, recipe_id, dose_g, ratio))
+    return OneTimeRecipe.from_core(
+        hub.one_time_recipe(profile_id, recipe_id, dose_g, ratio, ice_percent)
+    )
 
 
 @router.get(

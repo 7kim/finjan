@@ -33,7 +33,7 @@ import {
 } from "./editor_logic.js";
 import { t } from "../i18n/strings.js";
 
-const NUMBER_FIELDS = ["dose_g", "ratio", "grind", "grinder_speed_rpm"];
+const NUMBER_FIELDS = ["dose_g", "ratio", "ice_g", "grind", "grinder_speed_rpm"];
 const POUR_NUMBERS = ["water_ml", "flow_ml_s", "pause_s"];
 const LABELS = {
   water_ml: "editor.water",

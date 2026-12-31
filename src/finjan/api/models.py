@@ -235,6 +235,9 @@ class RecipeBypass(ApiModel):
         return cls(water_ml=_number(bypass.water_ml), temperature=_temperature(bypass.temperature))
 
 
+_ICE = "Grams of ice a person puts in the cup before the brew (#174); 0 for none."
+
+
 class RecipeSettings(ApiModel):
     """A recipe's settings, as the hub keeps them."""
 
@@ -250,6 +253,7 @@ class RecipeSettings(ApiModel):
     grinder_speed_rpm: float | None = Field(description=f"Grinder speed. {_UNREADABLE}")
     pours: list[RecipePour]
     bypass: RecipeBypass | None = Field(description="`null` when the recipe has no bypass.")
+    ice_g: float = Field(description=_ICE)
 
     @classmethod
     def from_core(cls, recipe: Recipe) -> Self:
@@ -261,6 +265,7 @@ class RecipeSettings(ApiModel):
             grinder_speed_rpm=_number(recipe.grinder_speed_rpm),
             pours=[RecipePour.from_core(pour) for pour in recipe.pours],
             bypass=None if recipe.bypass is None else RecipeBypass.from_core(recipe.bypass),
+            ice_g=recipe.ice_g,
         )
 
 
@@ -283,6 +288,7 @@ class RecipeSummary(ApiModel):
         description="All the water a brew of it takes from the tank, every pour and the "
         "bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
     )
+    ice_g: float = Field(description=_ICE)
     last_seen_at: datetime = Field(description="The last sync that found it in the account (UTC).")
     changed_at: datetime = Field(description="The last sync that changed the local copy (UTC).")
 
@@ -300,6 +306,7 @@ def _summary_fields(local: LocalRecipe) -> dict[str, object]:
         "not_brewable_reason": local.not_brewable_reason,
         "in_account": local.in_account,
         "water_ml": _water_ml(local),
+        "ice_g": local.recipe.ice_g,
         "last_seen_at": _utc(local.last_seen_at),
         "changed_at": _utc(local.changed_at),
     }
@@ -479,6 +486,9 @@ class ReadyAnswer(ApiModel):
         )
 
 
+MOST_ICE_PERCENT = 60
+
+
 class OneTimeChange(ApiModel):
     """Another dose and ratio for one cup (#171). Every pour scales by the same factor, and
     the saved recipe never changes. The hub checks the result against the machine's limits."""
@@ -487,11 +497,20 @@ class OneTimeChange(ApiModel):
         gt=0, le=100, allow_inf_nan=False, description="Coffee or tea in grams, whole."
     )
     ratio: float = Field(
-        gt=0, le=100, allow_inf_nan=False, description="The N in 1:N, water to coffee."
+        gt=0,
+        le=100,
+        allow_inf_nan=False,
+        description="The N in 1:N, water to coffee, with any ice counted as water.",
+    )
+    ice_percent: int = Field(
+        default=0,
+        ge=0,
+        le=MOST_ICE_PERCENT,
+        description="How much of that water a person puts in the cup as ice instead (#174).",
     )
 
     def to_core(self) -> CoreOneTimeChange:
-        return CoreOneTimeChange(self.dose_g, self.ratio)
+        return CoreOneTimeChange(self.dose_g, self.ratio, ice_percent=self.ice_percent)
 
 
 class OneTimePour(ApiModel):
@@ -1414,6 +1433,7 @@ class Pick(ApiModel):
     recipe_id: str
     name: str
     water_ml: float
+    ice_g: float = Field(description=_ICE)
     reasons: list[PickReason] = Field(description="Why it was picked. It can be empty.")
     rating: float | None = Field(description="The person's mean rating of it, 1 to 5, if any.")
     bag: BeanBag | None = Field(
@@ -1436,6 +1456,7 @@ class Picks(ApiModel):
                     recipe_id=one.recipe.account_recipe_id,
                     name=one.recipe.name,
                     water_ml=one.recipe.recipe.water_ml,
+                    ice_g=one.recipe.recipe.ice_g,
                     reasons=list(one.reasons),
                     rating=one.rating,
                     bag=None if one.bag is None else BeanBag.from_core(one.bag),
@@ -2058,6 +2079,7 @@ class RecipeDraft(ApiModel):
         max_length=20, description="In order. The limits check says how many the machine takes."
     )
     bypass: BypassDraft | None = Field(default=None, description="`null` for no bypass.")
+    ice_g: float = Field(default=0, allow_inf_nan=False, description=_ICE)
 
     def to_core(self) -> Recipe:
         return Recipe(
@@ -2069,6 +2091,7 @@ class RecipeDraft(ApiModel):
             grinder_speed_rpm=_whole(self.grinder_speed_rpm),
             pours=tuple(pour.to_core() for pour in self.pours),
             bypass=None if self.bypass is None else self.bypass.to_core(),
+            ice_g=self.ice_g,
         )
 
 

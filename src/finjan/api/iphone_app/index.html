@@ -356,6 +356,14 @@
           <span id="adjust-ratio" class="value" role="status" aria-live="polite" dir="ltr"></span>
           <button id="adjust-more-ratio" class="button secondary" type="button" data-i18n-label="adjust.more_ratio" aria-label="More water"></button>
         </div>
+        <button id="adjust-ice-toggle" class="button secondary" type="button"></button>
+        <div id="adjust-ice-row" class="stepper" hidden>
+          <span class="label" data-i18n="adjust.ice">Ice</span>
+          <button id="adjust-less-ice" class="button secondary" type="button" data-i18n-label="adjust.less_ice" aria-label="Less ice"></button>
+          <span id="adjust-ice" class="value" role="status" aria-live="polite"></span>
+          <button id="adjust-more-ice" class="button secondary" type="button" data-i18n-label="adjust.more_ice" aria-label="More ice"></button>
+        </div>
+        <p id="adjust-ice-note" class="note" data-i18n="adjust.ice_note" hidden>The ice takes the place of that much water, at the same dose. How it melts and tastes is an estimate, so check that the cup fits under the dripper.</p>
         <button id="adjust-bag" class="button secondary" type="button" dir="auto" hidden></button>
         <ul id="adjust-lines" class="lines"></ul>
         <p id="adjust-problem" class="message" role="alert" hidden></p>
@@ -382,7 +390,7 @@
           <label class="tick" for="ready-beans"><input id="ready-beans" type="checkbox" name="ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
           <label class="tick" for="ready-filter"><input id="ready-filter" type="checkbox" name="ready" value="filter"> <span data-i18n="ready.filter">A filter in the dripper</span></label>
           <label class="tick" for="ready-water"><input id="ready-water" type="checkbox" name="ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
-          <label class="tick" for="ready-cup"><input id="ready-cup" type="checkbox" name="ready" value="cup"> <span data-i18n="ready.cup">A cup under the dripper</span></label>
+          <label class="tick" for="ready-cup"><input id="ready-cup" type="checkbox" name="ready" value="cup"> <span id="ready-cup-text" data-i18n="ready.cup">A cup under the dripper</span></label>
         </fieldset>
         <p id="check-note" class="note" role="status" aria-live="polite" hidden></p>
         <button id="check-brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
@@ -437,6 +445,11 @@
             <label for="field-ratio" class="label" data-i18n="editor.ratio">Ratio, water to coffee (1:N)</label>
             <input id="field-ratio" class="number" type="text" inputmode="decimal" aria-describedby="error-ratio">
             <p id="error-ratio" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="field-ice_g" class="label" data-i18n="editor.ice">Ice you put in the cup, in grams (0 for none)</label>
+            <input id="field-ice_g" class="number" type="text" inputmode="numeric" aria-describedby="error-ice_g">
+            <p id="error-ice_g" class="message field-message" role="alert" hidden></p>
           </div>
           <div class="field">
             <label for="field-grind" class="label" data-i18n="editor.grind">Grind (1 is finest, 0 skips the grinder)</label>
