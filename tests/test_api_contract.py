@@ -605,6 +605,12 @@ def _no_recipes_yet(body: dict[str, Any]) -> None:
     assert body == {"recipes": [], "last_sync": None, "sort": "name", "sort_note": None}
 
 
+def _iced(body: dict[str, Any]) -> None:
+    assert body["problems"] == []
+    assert body["settings"]["ice_g"] > 0
+    assert sum(pour["water_ml"] for pour in body["pours"]) < 240
+
+
 def _scaled_to_12_g(body: dict[str, Any]) -> None:
     assert (body["settings"]["dose_g"], body["settings"]["ratio"]) == (12, 15)
     assert sum(pour["water_ml"] for pour in body["pours"]) == 180
@@ -1781,6 +1787,24 @@ CASES = [
         {"profile_id": "hakim", "recipe_id": "r-1"},
         query={"dose_g": "12", "ratio": "15"},
         check=_scaled_to_12_g,
+    ),
+    Case(
+        "look at a recipe iced",
+        "get",
+        ONE_TIME,
+        200,
+        {"profile_id": "hakim", "recipe_id": "r-1"},
+        query={"ice_percent": "40"},
+        check=_iced,
+    ),
+    Case(
+        "make a recipe all ice",
+        "get",
+        ONE_TIME,
+        422,
+        {"profile_id": "hakim", "recipe_id": "r-1"},
+        query={"ice_percent": "100"},
+        check=_error("invalid_request"),
     ),
     Case(
         "change a recipe that isn't there",

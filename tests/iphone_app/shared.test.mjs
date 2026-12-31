@@ -31,6 +31,7 @@ const PREVIEW = {
     dripper: "omni",
     dose_g: 16,
     ratio: 15,
+    ice_g: 0,
     grind: 55,
     grinder_speed_rpm: 90,
     pours: [

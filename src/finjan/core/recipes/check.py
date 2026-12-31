@@ -201,6 +201,10 @@ def _ratio_can_be_compared(found: list[LimitViolation]) -> bool:
     )
 
 
+MOST_ICE_G = 500.0
+"""More than any cup holds. The ice is put in by hand, so this is no machine limit."""
+
+
 def check_recipe(recipe: Recipe, limits: MachineLimits | None = None) -> tuple[LimitViolation, ...]:
     """Every setting in ``recipe`` that is outside the limits, or nothing if it passes.
 
@@ -223,6 +227,11 @@ def check_recipe(recipe: Recipe, limits: MachineLimits | None = None) -> tuple[L
             LimitViolation(
                 "ratio", f"1:{_shown(recipe.ratio)}", f"1:{limits.ratio.describe()}", "ratio"
             )
+        )
+
+    if not 0 <= recipe.ice_g <= MOST_ICE_G:
+        found.append(
+            LimitViolation("ice", _shown(recipe.ice_g, " g"), f"0 to {MOST_ICE_G:g} g", "ice_g")
         )
 
     if recipe.grind != NO_GRINDING or isinstance(recipe.grind, bool):

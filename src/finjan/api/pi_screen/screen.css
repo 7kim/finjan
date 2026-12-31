@@ -348,6 +348,7 @@ main {
 }
 
 .check input {
+  flex: none;
   width: 40px;
   height: 40px;
   margin: 0;
@@ -544,7 +545,11 @@ main {
 
 /* Up to 9 pours, side by side so Brew once stays on the screen. */
 #adjust-lines {
-  columns: 3;
+  columns: 2;
+}
+
+#adjust-lines li {
+  break-inside: avoid;
 }
 
 /* The Bluetooth link: where it stands, and one button to let it go or try again. */

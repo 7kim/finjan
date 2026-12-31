@@ -57,6 +57,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 - A ready check before every brew: beans, filter, water and cup, or one tap to skip it ([0024](docs/decisions/0024-ready-check.md)).
 - A warning when the tank is low and the recipe needs more ([0039](docs/decisions/0039-low-water-warning.md)).
 - A suggestion of decaf after each person's caffeine cut-off hour, which never stops a brew ([0053](docs/decisions/0053-decaf-after-the-cut-off.md)).
+- An iced version of any recipe: less hot water, and how much ice to put in the cup ([0079](docs/decisions/0079-iced-recipes.md)).
 - Another dose or ratio for one cup, with every pour scaled to match, to brew once or save as new ([0052](docs/decisions/0052-one-time-changes.md)).
 - The brew stops if water starts before the grinder has run ([0015](docs/decisions/0015-whole-bean-check.md)).
 - A brew cut short by a power cut is recorded as interrupted and never resumed ([0025](docs/decisions/0025-brew-interrupted-by-a-restart.md)).

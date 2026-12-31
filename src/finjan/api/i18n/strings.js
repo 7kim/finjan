@@ -459,7 +459,7 @@ export const STRINGS = {
     "app.made_title": "Recipes you made",
     "app.no_made": "No recipes made in Finjan yet.",
     "app.made_unread": "Finjan couldn't read the recipes you made just now.",
-    "adjust.open": "Change for one cup",
+    "adjust.open": "Change or make iced",
     "first.open": "Starting recipe",
     "first.title": "A starting recipe for {name}",
     "first.roast": "How dark is the roast?",
@@ -498,6 +498,17 @@ export const STRINGS = {
     "sent.newer": "You sent this version. The saved recipe has changed since, so send it again to brew the newer one.",
     "sent.left": "That recipe isn't waiting any more. Send it again from your iPhone.",
     "adjust.title": "Change {name} for one cup",
+    "adjust.iced": "Make it iced",
+    "adjust.hot": "Make it hot again",
+    "adjust.ice": "Ice",
+    "adjust.less_ice": "Less ice",
+    "adjust.more_ice": "More ice",
+    "adjust.ice_line": "Ice you put in the cup: {grams}",
+    "adjust.ice_note": "The ice takes the place of that much water, at the same dose. How it melts and tastes is an estimate, so check that the cup fits under the dripper.",
+    "adjust.iced_name": "{name}, iced",
+    "ready.cup_ice": "A cup with {grams} of ice under the dripper",
+    "editor.ice": "Ice you put in the cup, in grams (0 for none)",
+    "recipe.ice": "{grams} of ice",
     "adjust.note": "Your saved recipe stays as it is. Every pour changes by the same share.",
     "adjust.dose": "Dose",
     "adjust.ratio": "Ratio",
@@ -903,7 +914,7 @@ export const STRINGS = {
     "hub.sent_recipe_gone": "That recipe isn't waiting on the Pi any more. Send it again.",
     "hub.supply_changed": "The count has changed since you saw it. Check it and try again.",
     "hub.rinse_not_now": "The filter wasn't rinsed: the machine is busy, or the rinse is off.",
-    "hub.blind_test_not_now": "That can't be done now. Check that your last brew is over, and that both recipes use the same dripper and grams.",
+    "hub.blind_test_not_now": "That can't be done now. Check that your last brew is over, and that both recipes use the same dripper and grams, and no ice.",
     "hub.dial_in_not_now": "That can't be done now. Check that the bag is in use, that the recipe grinds beans, and that your last cup is over and rated.",
     "hub.undo_too_late": "It's too late to undo this: it was used, changed or written to xBloom since.",
     "hub.ai_not_connected": "No AI is connected yet. The owner can save a key in Setup.",
@@ -1382,7 +1393,7 @@ export const STRINGS = {
     "app.made_title": "وصفات صنعتها",
     "app.no_made": "لم تصنع أي وصفة في فنجان بعد.",
     "app.made_unread": "تعذّر على فنجان قراءة الوصفات التي صنعتها الآن.",
-    "adjust.open": "غيّر لكوب واحد",
+    "adjust.open": "غيّرها أو ثلّجها",
     "first.open": "وصفة البداية",
     "first.title": "وصفة بداية لـ {name}",
     "first.roast": "ما درجة التحميص؟",
@@ -1421,6 +1432,17 @@ export const STRINGS = {
     "sent.newer": "هذه هي النسخة التي أرسلتها. تغيّرت الوصفة المحفوظة بعدها، فأرسلها من جديد لتحضير الأحدث.",
     "sent.left": "لم تعد هذه الوصفة تنتظر. أرسلها من هاتفك مرة أخرى.",
     "adjust.title": "غيّر {name} لكوب واحد",
+    "adjust.iced": "اجعلها مثلّجة",
+    "adjust.hot": "أعدها ساخنة",
+    "adjust.ice": "الثلج",
+    "adjust.less_ice": "ثلج أقل",
+    "adjust.more_ice": "ثلج أكثر",
+    "adjust.ice_line": "الثلج الذي تضعه في الكوب: {grams}",
+    "adjust.ice_note": "يحل الثلج محل هذا القدر من الماء، بالجرعة نفسها. ذوبانه والطعم تقديريان، فتأكد أن الكوب يتسع تحت المقطّر.",
+    "adjust.iced_name": "{name}، مثلّجة",
+    "ready.cup_ice": "كوب فيه {grams} من الثلج تحت المقطّر",
+    "editor.ice": "الثلج الذي تضعه في الكوب بالغرام (0 بلا ثلج)",
+    "recipe.ice": "{grams} من الثلج",
     "adjust.note": "تبقى وصفتك المحفوظة كما هي. تتغير كل الصبّات بالنسبة نفسها.",
     "adjust.dose": "الجرعة",
     "adjust.ratio": "النسبة",
@@ -1824,7 +1846,7 @@ export const STRINGS = {
     "hub.sent_recipe_gone": "لم تعد هذه الوصفة تنتظر على شاشة Pi. أرسلها من جديد.",
     "hub.supply_changed": "تغيّر العدد منذ أن رأيته. تحقق منه ثم حاول مرة أخرى.",
     "hub.rinse_not_now": "لم يُشطف الفلتر: الآلة مشغولة، أو الشطف متوقف.",
-    "hub.blind_test_not_now": "لا يمكن ذلك الآن. تأكد أن تحضيرك الأخير انتهى، وأن للوصفتين المقطّر نفسه وكمية البن نفسها.",
+    "hub.blind_test_not_now": "لا يمكن ذلك الآن. تأكد أن تحضيرك الأخير انتهى، وأن للوصفتين المقطّر نفسه وكمية البن نفسها، وبلا ثلج.",
     "hub.dial_in_not_now": "لا يمكن ذلك الآن. تأكد أن الكيس مستخدم، وأن الوصفة تطحن الحبوب، وأن كوبك الأخير انتهى وقُيّم.",
     "hub.undo_too_late": "فات أوان التراجع: استُخدم هذا أو تغيّر أو كُتب إلى xBloom منذ ذلك الحين.",
     "hub.ai_not_connected": "لا يوجد ذكاء اصطناعي متصل بعد. يمكن للمالك حفظ مفتاح في الإعداد.",
@@ -2011,9 +2033,18 @@ export function oneTimeLines(brew, language = DEFAULT_LANGUAGE) {
 }
 
 /** Another dose and ratio in words: a brew's settings, or the change itself. */
-export function changeLine({ dose_g: dose, ratio }, language = DEFAULT_LANGUAGE) {
+export function changeLine({ dose_g: dose, ratio, ice_g: ice }, language = DEFAULT_LANGUAGE) {
   const grams = formatGrams(dose, language);
-  return t(language, "adjust.line", { grams, ratio: formatNumber(ratio) });
+  const line = t(language, "adjust.line", { grams, ratio: formatNumber(ratio) });
+  return ice > 0 ? `${line} · ${iceLine(ice, language)}` : line;
+}
+
+/** A recipe's ice in words (#174), such as 96 g of ice. */
+export const iceLine = (ice, language) => t(language, "recipe.ice", { grams: formatGrams(ice, language) });
+
+/** The ready check's words for the cup, which name the ice to put in it first. */
+export function cupTick(ice, language) {
+  return ice > 0 ? t(language, "ready.cup_ice", { grams: formatGrams(ice, language) }) : t(language, "ready.cup");
 }
 
 /** How many whole cups of a recipe the tank's estimate allows (#166), or null when unknown. */

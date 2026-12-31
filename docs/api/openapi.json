@@ -2741,7 +2741,7 @@
         "tags": [
           "recipes"
         ],
-        "summary": "Look at a recipe with another dose or ratio",
+        "summary": "Look at a recipe with another dose or ratio, or iced",
         "description": "Works out one of this profile's synced recipes with another dose or ratio (#171): each pour, the water and what is outside the limits. A number left out is the recipe's own. Nothing is saved, brewed or logged. To brew it once, send the same numbers as `one_time` when starting the brew; to keep it, send `settings` as a new made recipe.",
         "operationId": "previewOneTimeRecipe",
         "parameters": [
@@ -2806,6 +2806,20 @@
               ],
               "title": "Ratio"
             }
+          },
+          {
+            "name": "ice_percent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 60,
+              "minimum": 0,
+              "description": "How much of the water becomes ice (#174).",
+              "default": 0,
+              "title": "Ice Percent"
+            },
+            "description": "How much of the water becomes ice (#174)."
           }
         ],
         "responses": {
@@ -15517,6 +15531,11 @@
             "title": "Water Ml",
             "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
           },
+          "ice_g": {
+            "type": "number",
+            "title": "Ice G",
+            "description": "Grams of ice a person puts in the cup before the brew (#174); 0 for none."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -15575,6 +15594,7 @@
           "not_brewable_reason",
           "in_account",
           "water_ml",
+          "ice_g",
           "last_seen_at",
           "changed_at",
           "favourite",
@@ -16205,7 +16225,15 @@
             "maximum": 100.0,
             "exclusiveMinimum": 0.0,
             "title": "Ratio",
-            "description": "The N in 1:N, water to coffee."
+            "description": "The N in 1:N, water to coffee, with any ice counted as water."
+          },
+          "ice_percent": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Ice Percent",
+            "description": "How much of that water a person puts in the cup as ice instead (#174).",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -16404,6 +16432,11 @@
             "type": "number",
             "title": "Water Ml"
           },
+          "ice_g": {
+            "type": "number",
+            "title": "Ice G",
+            "description": "Grams of ice a person puts in the cup before the brew (#174); 0 for none."
+          },
           "reasons": {
             "items": {
               "$ref": "#/components/schemas/PickReason"
@@ -16442,6 +16475,7 @@
           "recipe_id",
           "name",
           "water_ml",
+          "ice_g",
           "reasons",
           "rating",
           "bag"
@@ -16998,6 +17032,11 @@
             "title": "Water Ml",
             "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
           },
+          "ice_g": {
+            "type": "number",
+            "title": "Ice G",
+            "description": "Grams of ice a person puts in the cup before the brew (#174); 0 for none."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -17024,6 +17063,7 @@
           "not_brewable_reason",
           "in_account",
           "water_ml",
+          "ice_g",
           "last_seen_at",
           "changed_at",
           "settings"
@@ -17083,6 +17123,12 @@
               }
             ],
             "description": "`null` for no bypass."
+          },
+          "ice_g": {
+            "type": "number",
+            "title": "Ice G",
+            "description": "Grams of ice a person puts in the cup before the brew (#174); 0 for none.",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -17341,6 +17387,11 @@
               }
             ],
             "description": "`null` when the recipe has no bypass."
+          },
+          "ice_g": {
+            "type": "number",
+            "title": "Ice G",
+            "description": "Grams of ice a person puts in the cup before the brew (#174); 0 for none."
           }
         },
         "additionalProperties": false,
@@ -17352,7 +17403,8 @@
           "grind",
           "grinder_speed_rpm",
           "pours",
-          "bypass"
+          "bypass",
+          "ice_g"
         ],
         "title": "RecipeSettings",
         "description": "A recipe's settings, as the hub keeps them."
@@ -17426,6 +17478,11 @@
             "title": "Water Ml",
             "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
           },
+          "ice_g": {
+            "type": "number",
+            "title": "Ice G",
+            "description": "Grams of ice a person puts in the cup before the brew (#174); 0 for none."
+          },
           "last_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -17449,6 +17506,7 @@
           "not_brewable_reason",
           "in_account",
           "water_ml",
+          "ice_g",
           "last_seen_at",
           "changed_at"
         ],
