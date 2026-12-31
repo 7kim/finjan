@@ -2317,7 +2317,7 @@
           "profiles"
         ],
         "summary": "One profile's coffee by recipe and by bean",
-        "description": "The cups this profile brewed in the last 7 days, 30 days or 90 days, today included. A cup counts once the machine started it. `water_id` keeps only the cups noted with one water. The guest keeps none.",
+        "description": "The cups this profile brewed in the last 7 days, 30 days or 90 days, today included, or in the last full week, Monday to Sunday (`last_week`, the weekly report). A cup counts once the machine started it. `water_id` keeps only the cups noted with one water. The guest keeps none.",
         "operationId": "getProfileInsights",
         "parameters": [
           {
@@ -14366,10 +14366,11 @@
         "enum": [
           "week",
           "month",
-          "three_months"
+          "three_months",
+          "last_week"
         ],
         "title": "InsightPeriod",
-        "description": "How far back to look. Each ends today and counts whole days at home."
+        "description": "How far back to look, in whole days at home. Each ends today, but for the last week."
       },
       "IntervalUnit": {
         "type": "string",
@@ -15638,13 +15639,31 @@
             "type": "string",
             "format": "date",
             "title": "Last Day",
-            "description": "Today, in the Pi's time zone."
+            "description": "Today, in the Pi's time zone; for `last_week`, the Sunday that ended it."
           },
           "cups": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Cups",
             "description": "Brews the machine started, however they ended."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "The mean of the cups' scores, 1 to 5; `null` when none was rated."
+          },
+          "rated_cups": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Rated Cups",
+            "description": "How many of the cups were rated."
           },
           "by_recipe": {
             "items": {
@@ -15714,6 +15733,8 @@
           "first_day",
           "last_day",
           "cups",
+          "rating",
+          "rated_cups",
           "by_recipe",
           "by_bean",
           "waters",

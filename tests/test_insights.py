@@ -128,6 +128,42 @@ def dubai_time(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 @pytest.mark.usefixtures("dubai_time")
 @pytest.mark.parametrize(
+    ("now", "monday"),
+    [
+        (datetime(2026, 12, 27, 19, 59, tzinfo=UTC), date(2026, 12, 14)),  # Sunday, 23:59
+        (datetime(2026, 12, 27, 20, 0, tzinfo=UTC), date(2026, 12, 21)),  # Monday, 00:00
+        (datetime(2026, 12, 31, 9, 0, tzinfo=UTC), date(2026, 12, 21)),
+    ],
+)
+def test_the_weekly_report_is_the_last_full_week(
+    seeded: SeededHub, engine: Engine, now: datetime, monday: date
+) -> None:
+    start = datetime(monday.year, monday.month, monday.day, tzinfo=UTC) - timedelta(hours=4)
+    end = start + timedelta(days=7)
+    keep_copy(engine, "brother", "r-1")
+    second = timedelta(seconds=1)
+    for profile, when, score in (
+        ("hakim", start - second, 1),
+        ("hakim", start, 5),
+        ("hakim", start + timedelta(days=3), None),
+        ("hakim", end - second, 4),
+        ("hakim", end, 1),
+        ("brother", start, 2),
+    ):
+        brew = _brew(seeded, profile)
+        if score is not None:
+            seeded.hub.rate_brew(brew, score, source=PI)
+        _move(engine, brew, when)
+
+    found = insights(engine, "hakim", InsightPeriod.LAST_WEEK, now)
+    assert (found.first_day, found.last_day) == (monday, monday + timedelta(days=6))
+    assert (found.cups, found.rating, found.rated_cups) == (3, 4.5, 2)
+    other = insights(engine, "brother", InsightPeriod.LAST_WEEK, now)
+    assert (other.cups, other.rating) == (1, 2.0)
+
+
+@pytest.mark.usefixtures("dubai_time")
+@pytest.mark.parametrize(
     ("period", "first_day"),
     [
         (InsightPeriod.WEEK, date(2026, 12, 25)),

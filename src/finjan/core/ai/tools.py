@@ -265,8 +265,8 @@ _ALL: tuple[Tool[Any], ...] = (
     ),
     Tool(
         "read_history",
-        "Read the person's own newest brews, and their totals for a week, a month and three "
-        "months by recipe and by bean.",
+        "Read the person's own newest brews, and their totals for a week, a month, three "
+        "months and the last full week by recipe and by bean.",
         NoInput,
         _read_history,
     ),
