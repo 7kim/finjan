@@ -1748,3 +1748,92 @@ test("one cancelled, replaced or out of time while open can't be brewed, and say
   assert.equal($("confirm-newer").hidden, true);
   assert.equal($("confirm-detail").textContent, "Omni dripper");
 });
+
+// --- The startup animation (#225, decision 0071) -------------------------------
+
+const store = (kept = {}) => ({
+  kept,
+  getItem: (key) => kept[key] ?? null,
+  setItem: (key, value) => (kept[key] = value),
+});
+
+/** Start the screen in a browser that can play, with what it kept from before. */
+async function withSplash({ session = store(), local = store(), play = async () => {}, still = false, ...options } = {}) {
+  const before = ["sessionStorage", "localStorage", "matchMedia", "performance"].map((name) => [
+    name,
+    Object.getOwnPropertyDescriptor(globalThis, name),
+  ]);
+  const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true });
+  set("sessionStorage", session);
+  set("localStorage", local);
+  set("matchMedia", () => ({ matches: still }));
+  set("performance", { now: () => 100 });
+  FakeElement.prototype.play = play;
+  FakeElement.prototype.getComputedTextLength = function () {
+    const px = parseFloat(this.style.fontSize);
+    return this.textContent.length * (px * 0.6 + parseFloat(this.style.letterSpacing));
+  };
+  const fake = hub(() => assert.fail("must not brew"), undefined, undefined, {
+    machine: { busy: false, firmware_warning: null, link: "disconnected" },
+    ...options,
+  });
+  try {
+    const page = await loadScreen(options.fetch ?? fake.fetch);
+    return { fake, page, session, local, $: (id) => page.elements.get(id) };
+  } finally {
+    delete FakeElement.prototype.play;
+    delete FakeElement.prototype.getComputedTextLength;
+    for (const [name, was] of before) {
+      if (was) Object.defineProperty(globalThis, name, was);
+      else delete globalThis[name];
+    }
+  }
+}
+
+test("the animation covers a working screen, and a tap only takes it away", async () => {
+  const { fake, page, $, local } = await withSplash();
+  assert.equal($("splash").hidden, false);
+  assert.match($("splash-film").src, /^splash\/(celestial-orbit|first-roast)\.mp4$/);
+  assert.notEqual($("splash-coffee").textContent, "");
+  assert.ok(personButton(page, "Hakim"), "the names are ready under it");
+  assert.ok(JSON.parse(local.kept["finjan.splashLast"]));
+  $("splash").tap();
+  assert.equal($("splash").hidden, true);
+  assert.equal($("who").hidden, false, "nothing under it was pressed");
+  await settle();
+  assert.deepEqual(linkCalls(fake), ["connect"], "the first touch still connects (#217)");
+  assert.deepEqual(posts(fake), []);
+});
+
+test("the animation shows the owner's language", async () => {
+  const { $ } = await withSplash({ language: "ar" });
+  assert.match($("splash-coffee").textContent, /[\u0600-\u06ff]/);
+  assert.equal($("splash-coffee").style.letterSpacing, "0px");
+  $("splash").tap();
+});
+
+test("the animation plays once until the browser closes", async () => {
+  const { session, local, $ } = await withSplash();
+  $("splash").tap();
+  const again = await withSplash({ session, local });
+  assert.equal(again.$("splash").hidden, true);
+});
+
+test("the animation gives way to a brew, a lost hub, a failure and reduced motion", async () => {
+  const hidden = async (options) => (await withSplash(options)).$("splash").hidden;
+  assert.equal(await hidden({ machine: { busy: true, firmware_warning: null } }), true, "a brew");
+  assert.equal(await hidden({ fetch: async () => Promise.reject(new Error("away")) }), true, "no hub");
+  assert.equal(await hidden({ play: async () => Promise.reject(new Error("blocked")) }), true, "no autoplay");
+  assert.equal(await hidden({ still: true }), true, "reduced motion");
+  const { $ } = await withSplash();
+  for (const listener of $("splash-film").listeners.error) listener({});
+  assert.equal($("splash").hidden, true, "a missing file");
+});
+
+test("a browser that keeps nothing still shows the animation and can leave it", async () => {
+  const broken = { getItem: () => assert.fail("no storage"), setItem: () => assert.fail("no storage") };
+  const { $ } = await withSplash({ session: broken, local: broken });
+  assert.equal($("splash").hidden, false);
+  $("splash").tap();
+  assert.equal($("splash").hidden, true);
+});

@@ -35,6 +35,7 @@ const SCRIPTS = [
   "pi_screen/screen.js",
   "pi_screen/logic.js",
   "pi_screen/rating.js",
+  "pi_screen/splash.js",
   "iphone_app/app.js",
   "iphone_app/logic.js",
   "iphone_app/recipes.js",
