@@ -296,6 +296,33 @@ sudo nft list table inet finjan
 
 **Taking it out:** `sudo ./deploy/pi/install.sh --no-tailscale` puts the hub back on the Pi only and removes the firewall. Tailscale stays installed and logged in; `sudo tailscale logout` takes the Pi off the tailnet.
 
+### Claude and Codex on a computer
+
+Claude Code and Codex can read your recipes, beans and brews, and brew or save after you confirm (#79, decision 0080). The computer needs Tailscale, on the same tailnet as the Pi.
+
+1. On the Pi's touchscreen, tap **Phones** and make a code for the person whose data it is. It works once, for 10 minutes.
+2. On the computer, put the code and your tailnet's name in these lines, and run them in a terminal:
+
+   ```bash
+   FINJAN=http://finjan.<your-tailnet>.ts.net:8000
+   LINK=$(curl -s -o /dev/null -c - -X POST "$FINJAN/api/v1/phone/sign-in" \
+     -H 'Content-Type: application/json' -H 'Finjan-Surface: mcp' -H 'Finjan-AI: claude' \
+     -d '{"code":"123456"}' | awk '$6=="finjan_phone"{print $7}')
+   claude mcp add --transport http --scope user finjan "$FINJAN/mcp" -H "Authorization: Bearer $LINK"
+   ```
+
+   For Codex, send `Finjan-AI: codex` too, so the log names it. In `~/.codex/config.toml`:
+
+   ```toml
+   [mcp_servers.finjan]
+   url = "http://finjan.<your-tailnet>.ts.net:8000/mcp"
+   http_headers = { "Authorization" = "Bearer <the link>", "Finjan-AI" = "codex" }
+   ```
+
+3. Start a new Claude Code session and ask "What's my usual coffee?"
+
+The link is a password for that person's Finjan. Keep it on that computer. To end it, remove it under **Phones** on the Pi, where the computer is listed as one more phone. Claude Code asks before each tool; keep that on for `confirm`.
+
 ### The daily backup
 
 Once a day the hub pushes its data to the private repo `7kim/finjan-backup` (FR-50, #48): the database as SQL text, `finjan.sql`, and a `manifest.json`. Never code or secrets: a secret scan runs first, and stops the backup if it finds anything. It only ever adds commits, and never force-pushes. A failed backup shows in red at the top of the log page (`/log`), in `GET /api/v1/backup`, and in `journalctl -u finjan-hub`. See [decision 0027](decisions/0027-daily-backup.md).

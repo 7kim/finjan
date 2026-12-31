@@ -95,7 +95,7 @@ def test_a_room_temperature_pour_stays_as_it_is() -> None:
 
 
 def propose(gahwaji: Gahwaji, given: dict[str, Any]) -> Card:
-    return gahwaji._propose(HAKIM, GAHWAJI, AiCall("adjust_recipe", given))
+    return gahwaji.propose(HAKIM, GAHWAJI, AiCall("adjust_recipe", given))
 
 
 def sour(**given: Any) -> dict[str, Any]:  # noqa: ANN401

@@ -46,6 +46,7 @@ from finjan.driver.simulator import SimulatedDriver
 from finjan.driver.xbloom_account import XBloomAccount
 from finjan.driver.xbloom_driver import XBloomDriver
 from finjan.driver.xbloom_share import XBloomSharedRecipes
+from finjan.mcp import add_mcp
 
 MACHINE_ENV = "FINJAN_MACHINE"
 BLUETOOTH_NAME_ENV = "FINJAN_BLUETOOTH_NAME"
@@ -216,8 +217,11 @@ def main() -> None:
         at_start=partial(wait_out_running_brew, driver) if driver and interrupted else None,
     )
     log.info("Finjan hub %s starting on %s:%d", hub.info().hub_version, address.host, address.port)
+    app = create_app(hub)
+    # Claude and Codex, on a computer on the tailnet (#79, decision 0080).
+    add_mcp(app, hub)
     uvicorn.run(
-        create_app(hub),
+        app,
         host=address.host,
         port=address.port,
         log_config=None,
