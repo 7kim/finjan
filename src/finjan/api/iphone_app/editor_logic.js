@@ -6,7 +6,7 @@
 // failed, which the editor shows next to that field. So no limit is written
 // here. Every word comes from ../i18n/strings.js, in English or Arabic (#31).
 
-import { formatDay, formatGrams, formatNumber, pickLanguage, t } from "../i18n/strings.js";
+import { formatDay, formatGrams, formatNumber, iceLine, pickLanguage, t } from "../i18n/strings.js";
 
 /** The cup types and pour patterns the hub takes, as it names them. */
 export const DRIPPERS = ["omni", "other", "xpod", "tea"];
@@ -38,6 +38,7 @@ export function newForm() {
     dripper: "omni",
     dose_g: "15",
     ratio: "16",
+    ice_g: "0",
     grind: "60",
     grinder_speed_rpm: "100",
     pours: [{ ...newPour("40"), pause_s: "30" }, newPour("100"), newPour("100")],
@@ -64,6 +65,7 @@ export function formFromRecipe(made) {
     dripper: DRIPPERS.includes(settings.dripper) ? settings.dripper : "omni",
     dose_g: text(settings.dose_g),
     ratio: text(settings.ratio),
+    ice_g: text(settings.ice_g ?? 0),
     grind: text(settings.grind),
     grinder_speed_rpm: text(settings.grinder_speed_rpm),
     pours: settings.pours.map((pour) => ({
@@ -135,6 +137,7 @@ export function draftFromForm(form) {
     dripper: form.dripper,
     dose_g: number("dose_g", form.dose_g),
     ratio: number("ratio", form.ratio),
+    ice_g: number("ice_g", form.ice_g),
     grind: number("grind", form.grind),
     grinder_speed_rpm: number("grinder_speed_rpm", form.grinder_speed_rpm),
     pours: form.pours.map((pour, index) => {
@@ -269,6 +272,7 @@ export function versionView(version, { newest, lang = "en", names = {} }) {
       grind: settings.grind ?? 0,
     }),
     t(lang, "history.pours", { count: (settings.pours ?? []).length }),
+    ...(settings.ice_g > 0 ? [iceLine(settings.ice_g, lang)] : []),
   ].join(pickLanguage(lang) === "ar" ? "، " : ", ");
   return {
     number: version.number,

@@ -94,6 +94,7 @@ import {
   bagLine,
   bagStatus,
   changeLine,
+  cupTick,
   formatDay,
   formatGrams,
   formatMl,
@@ -702,6 +703,7 @@ const sentAsRecipe = (sent) => ({
   dripper: sent.recipe.dripper,
   brewable: true,
   water_ml: sent.water_ml,
+  ice_g: sent.recipe.ice_g,
 });
 
 function renderSent() {
@@ -914,7 +916,11 @@ const canAdjust = () => keepsCups() && state.sentOpen === null;
 
 function renderChange() {
   $("open-adjust").hidden = !canAdjust();
-  $("confirm-change").textContent = state.change ? changeLine(state.change, state.lang) : "";
+  $("confirm-change").textContent = state.change
+    ? changeLine(state.selected?.changed ?? state.change, state.lang)
+    : "";
+  $("confirm-ready-cup-text").textContent = cupTick(state.selected?.ice_g, state.lang);
+  $("turn-ready-cup-text").textContent = cupTick(state.brew?.recipe.ice_g, state.lang);
   $("confirm-change").hidden = !state.change;
   const dose = state.change ? null : state.bagDose;
   $("confirm-bag").hidden = dose === null;
@@ -1144,6 +1150,7 @@ function showTurn() {
   if ($("turn").hidden) {
     resetChecklist("turn-ready", "turn-brew");
     $("turn-recipe").textContent = state.brew ? state.brew.recipe.name : "";
+    $("turn-ready-cup-text").textContent = cupTick(state.brew?.recipe.ice_g, state.lang);
     show("turn");
   }
   for (const box of boxes("turn-ready")) box.disabled = false;
