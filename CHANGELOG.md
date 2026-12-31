@@ -196,6 +196,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Fixed
 
+- The phone's own Back button (or swipe) goes to the previous screen of the phone app, instead of leaving it. On the home screen it still leaves.
 - A brew the machine refuses or ignores while it reports a low tank now says the tank needs water, not that the machine didn't answer (#224). A refusal that comes without a reason is named and logged as one. Decision 0069.
 - A recipe set in Fahrenheit can brew: its temperatures are rounded to whole °C when it is synced or shared, so 198 °F is 92 °C.
 - The firmware warning no longer says to change the machine to V12.0D.500.
