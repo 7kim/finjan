@@ -86,3 +86,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0080](0080-mcp-server.md) | Claude and Codex get the AI tools over MCP, with a preview and a separate confirm | Accepted |
 | [0081](0081-easy-water-test.md) | The water test is one tap and one question, and water shows in ml | Accepted |
 | [0082](0082-brewing-ring.md) | A brew shows as a ring that fills with water, and no firmware warning | Accepted |
+| [0083](0083-connect-claude.md) | Each person connects Claude on a computer from their own phone, with one line to type | Accepted |

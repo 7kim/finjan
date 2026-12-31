@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, PHONE_COOKIE, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
 from finjan.core import blind_test, dial_in
-from finjan.core.activity import ActivitySource, Surface
+from finjan.core.activity import ActivitySource, AiName, Surface
 from finjan.core.beans import BagDraft, take_dose
 from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
@@ -451,6 +451,9 @@ PHONES = f"{API_PREFIX}/phones"
 A_PHONE = f"{API_PREFIX}/phones/{{phone_id}}"
 PHONE_SIGN_IN = f"{API_PREFIX}/phone/sign-in"
 THIS_PHONE = f"{API_PREFIX}/phone"
+COMPUTERS = f"{API_PREFIX}/phone/computers"
+COMPUTER_CODE = f"{COMPUTERS}/code"
+A_COMPUTER = f"{COMPUTERS}/{{computer_id}}"
 USUAL_BREWS = f"{API_PREFIX}/phone/usual/brews"
 PHONE_BREWS = f"{API_PREFIX}/phone/brews"
 ONE_TIME = f"{API_PREFIX}/profiles/{{profile_id}}/recipes/{{recipe_id}}/one-time"
@@ -493,6 +496,27 @@ def _keep_phone_secret(running: RunningHub) -> None:
     made = hub.make_phone_code("hakim", source=PI_SOURCE)
     SEEN["phone_secret"] = hub.sign_in_phone(made.code, source=IPHONE_SOURCE).secret
     SEEN["second_phone"] = hub.this_phone(SEEN["phone_secret"])[0].id
+
+
+def _connect_a_computer(running: RunningHub) -> dict[str, str]:
+    """Connect Claude to Hakim's profile, as a computer does."""
+    hub = running.seeded.hub
+    made = hub.make_phone_code("hakim", source=PI_SOURCE)
+    signed = hub.sign_in_phone(made.code, source=ActivitySource(Surface.MCP, AiName.CLAUDE))
+    return {"computer_id": str(signed.phone.id)}
+
+
+def _the_computer(running: RunningHub) -> dict[str, str]:
+    (computer,) = running.seeded.hub.computers(SEEN["phone_secret"])
+    return {"computer_id": str(computer.id)}
+
+
+def _a_phone_as_a_computer(_running: RunningHub) -> dict[str, str]:
+    return {"computer_id": str(SEEN["second_phone"])}
+
+
+def _one_computer(body: dict[str, Any]) -> None:
+    assert [(one["profile"], one["ai"]) for one in body["phones"]] == [("hakim", "claude")]
 
 
 def _the_signed_in_phone(_running: RunningHub) -> dict[str, str]:
@@ -2373,6 +2397,134 @@ CASES = [
         headers=OVER_TAILNET,
         source=FROM_IPHONE,
         phone_cookie=True,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "make a computer code with no sign-in",
+        "post",
+        COMPUTER_CODE,
+        401,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "make a computer code on the home network",
+        "post",
+        COMPUTER_CODE,
+        403,
+        headers=HOME_NETWORK,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "list the computers with no sign-in",
+        "get",
+        COMPUTERS,
+        401,
+        headers=OVER_TAILNET,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "list the computers on the home network",
+        "get",
+        COMPUTERS,
+        403,
+        headers=HOME_NETWORK,
+        phone_cookie=True,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "remove a computer with no sign-in",
+        "delete",
+        A_COMPUTER,
+        401,
+        {"computer_id": "999"},
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "remove a computer on the home network",
+        "delete",
+        A_COMPUTER,
+        403,
+        {"computer_id": "999"},
+        headers=HOME_NETWORK,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "make a computer code",
+        "post",
+        COMPUTER_CODE,
+        200,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_a_code_for("hakim"),
+    ),
+    Case(
+        "make a computer code from MCP with no AI",
+        "post",
+        COMPUTER_CODE,
+        422,
+        headers=OVER_TAILNET,
+        source={"Finjan-Surface": "mcp"},
+        phone_cookie=True,
+        check=_error("invalid_activity_source"),
+    ),
+    Case(
+        "list the computers",
+        "get",
+        COMPUTERS,
+        200,
+        before=_connect_a_computer,
+        headers=OVER_TAILNET,
+        phone_cookie=True,
+        check=_one_computer,
+    ),
+    Case(
+        "remove a computer",
+        "delete",
+        A_COMPUTER,
+        200,
+        before=_the_computer,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_phone_for("hakim"),
+    ),
+    Case(
+        "remove a computer that is a phone",
+        "delete",
+        A_COMPUTER,
+        404,
+        before=_a_phone_as_a_computer,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("phone_not_found"),
+    ),
+    Case(
+        "remove computer 0",
+        "delete",
+        A_COMPUTER,
+        422,
+        {"computer_id": "0"},
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "list the computers with a too-long cookie",
+        "get",
+        COMPUTERS,
+        422,
+        headers={**OVER_TAILNET, "Cookie": "finjan_phone=" + "x" * 200},
         check=_error("invalid_request"),
     ),
     Case("list the phones on the Pi", "get", PHONES, 200, before=_fresh, check=_hakims_two_phones),

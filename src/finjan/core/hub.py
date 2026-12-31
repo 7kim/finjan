@@ -160,6 +160,7 @@ from finjan.core.errors import (
     NoUsualError,
     OwnerOnlyError,
     OwnerSetupInvalidError,
+    PhoneNotFoundError,
     ProfileNotFoundError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
@@ -2048,7 +2049,8 @@ class Hub:
         Raises :class:`~finjan.core.errors.SignInCodeWrongError`.
         """
         try:
-            signed = claim_sign_in_code(self._engine, code, clock=self._clock)
+            ai = source.ai if source.surface is Surface.MCP else None
+            signed = claim_sign_in_code(self._engine, code, ai=ai, clock=self._clock)
         except SignInCodeWrongError as err:
             if err.profile is not None:
                 self._write(
@@ -2071,6 +2073,35 @@ class Hub:
         """
         phone = phone_for_secret(self._engine, secret, clock=self._clock)
         return phone, get_profile(self._engine, phone.profile)
+
+    def make_computer_code(self, secret: str | None, *, source: ActivitySource) -> SignInCode:
+        """A code for the phone's own person, to connect an AI on a computer (#247).
+
+        Raises :class:`~finjan.core.errors.PhoneNotSignedInError`.
+        """
+        phone, _ = self.this_phone(secret)
+        return self.make_phone_code(phone.profile, source=source)
+
+    def computers(self, secret: str | None) -> list[Phone]:
+        """The computers connected for the phone's own person (#247).
+
+        Raises :class:`~finjan.core.errors.PhoneNotSignedInError`.
+        """
+        mine, _ = self.this_phone(secret)
+        return [one for one in self.phones() if one.ai and one.profile == mine.profile]
+
+    def remove_computer(
+        self, secret: str | None, computer_id: int, *, source: ActivitySource
+    ) -> Phone:
+        """Disconnect one of the phone's own person's computers. It stops working at once.
+
+        Raises:
+            PhoneNotSignedInError: No signed-in phone holds ``secret``.
+            PhoneNotFoundError: Not a computer, or another person's.
+        """
+        if computer_id not in {one.id for one in self.computers(secret)}:
+            raise PhoneNotFoundError(computer_id)
+        return self.remove_phone(computer_id, source=source)
 
     def _setup_owner(self, secret: str | None) -> Profile:
         _, profile = self.this_phone(secret)
@@ -2580,7 +2611,7 @@ def _made_detail(made: MadeRecipe) -> str:
 
 
 def _phone_detail(phone: Phone) -> str:
-    return f"phone {phone.id}"
+    return f"{'computer' if phone.ai else 'phone'} {phone.id}"
 
 
 def _not_started(brew: BrewRecord) -> BrewNotStartedError:

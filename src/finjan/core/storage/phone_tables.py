@@ -33,6 +33,8 @@ class PhoneRow(Base):
     signed_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     """When the phone last asked who it is: each time the web app opens."""
+    ai: Mapped[str | None] = mapped_column(String(16))
+    """The AI this link is for, on a computer (#247). ``None`` for a phone."""
 
 
 class PhoneSignInCodeRow(Base):
