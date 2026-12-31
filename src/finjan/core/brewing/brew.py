@@ -39,7 +39,9 @@ from datetime import UTC, datetime
 from typing import Any, NoReturn
 
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
+from finjan.core import blind_test
 from finjan.core.beans import take_dose
 from finjan.core.brewing.history import (
     BrewFailure,
@@ -54,7 +56,13 @@ from finjan.core.brewing.water import low_water_warning, warns_on_low_water
 from finjan.core.brewing.whole_beans import WHOLE_BEANS_STOPPED, WholeBeanCheck
 from finjan.core.errors import CoreError, ErrorCode
 from finjan.core.guest.menu import brewing_profile_for
-from finjan.core.recipes import CheckedRecipe, OneTimeChange, RecipeRefusedError
+from finjan.core.recipes import (
+    CheckedRecipe,
+    OneTimeChange,
+    RecipeRefusedError,
+    RecipeSource,
+    check_before_send,
+)
 from finjan.core.sync.local import (
     DEFAULT_PROFILE,
     LocalRecipeNotFoundError,
@@ -316,6 +324,8 @@ class Brewer:
     # --- The steps --------------------------------------------------------
 
     def _checked_recipe(self, record: BrewRecord, change: OneTimeChange | None) -> CheckedRecipe:
+        if blind_test.is_blind(record.account_recipe_id):
+            return self._blind_cup(record)
         # A guest brews the owner's copy of a recipe on the guest menu (#38).
         owner = brewing_profile_for(self._engine, record.profile, record.account_recipe_id)
         try:
@@ -342,6 +352,21 @@ class Brewer:
                 record,
                 BrewFailure.LIMITS,
                 f"{local.name} is outside the machine's limits, so it wasn't sent: {reasons}.",
+            )
+
+    def _blind_cup(self, record: BrewRecord) -> CheckedRecipe:
+        """A blind taste test's hidden cup (#102). No message says anything about its recipe."""
+        recipe = blind_test.recipe_behind(self._engine, record.profile, record.account_recipe_id)
+        if recipe is None:
+            self._fail(record, BrewFailure.NO_LOCAL_COPY, "This blind taste test is over.")
+        update_brew(self._engine, record.id, recipe_name=recipe.name)
+        try:
+            return check_before_send(recipe, RecipeSource.SYNC)
+        except RecipeRefusedError:
+            self._fail(
+                record,
+                BrewFailure.LIMITS,
+                f"{recipe.name} is outside the machine's limits, so it wasn't sent.",
             )
 
     async def _run_ready_check(
@@ -382,7 +407,8 @@ class Brewer:
                 self._cap_tank()
             self._check_water(record, checked, status.water_low, ready)
             sent = recipe_to_json(checked.recipe)
-            update_brew(self._engine, record.id, recipe=sent)
+            if not blind_test.is_blind(record.account_recipe_id):  # kept out until the reveal
+                update_brew(self._engine, record.id, recipe=sent)
             await self._command(record, driver.load_recipe(sent))
             check = WholeBeanCheck(checked.recipe)
             await self._command(record, driver.start())
@@ -449,9 +475,14 @@ class Brewer:
         The reading is the one the machine gave on this connect. The brew goes
         on when the person already said to brew it anyway.
         """
-        if not warns_on_low_water(checked.recipe, water_low):
+        recipe = checked.recipe
+        if blind_test.is_blind(record.account_recipe_id):
+            # Both cups warn alike, or the warning would tell them apart.
+            with Session(self._engine) as session:
+                recipe = blind_test.most_water(session, record.account_recipe_id)
+        if not warns_on_low_water(recipe, water_low):
             return
-        needed = checked.recipe.water_ml
+        needed = recipe.water_ml
         if ready.brew_on_low_water:
             log.info(
                 "Brew %s needs %s ml and the tank reads low; the person said to brew it anyway",
@@ -485,10 +516,11 @@ class Brewer:
 
     def _refused(self, record: BrewRecord, err: MachineRefusedError) -> None:
         reasons = tuple(dict.fromkeys(err.reasons))
+        needed = None if blind_test.is_blind(record.account_recipe_id) else err.water_needed_ml
         parts = [
             GO_TO_HOME_SCREEN
             if reason is CommandRefusal.NOT_ON_HOME_SCREEN
-            else refusal_message((reason,), err.water_needed_ml)
+            else refusal_message((reason,), needed)
             for reason in reasons
         ]
         if CommandRefusal.NOT_ON_HOME_SCREEN in reasons:
@@ -505,7 +537,7 @@ class Brewer:
             failure,
             " ".join(parts),
             machine_reasons=[reason.value for reason in reasons],
-            water_needed_ml=err.water_needed_ml,
+            water_needed_ml=needed,
         )
 
     # --- Following the brew -----------------------------------------------
