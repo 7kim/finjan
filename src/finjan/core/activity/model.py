@@ -116,6 +116,8 @@ class ActivityAction(StrEnum):
     """A person set or cleared a bag's resting range (#52)."""
     BEAN_BAG_DECAF_SET = "bean_bag_decaf_set"
     """A person marked a bag as decaf, or not (#78)."""
+    BEAN_BAG_ROAST_SET = "bean_bag_roast_set"
+    """A person said how dark a bag was roasted (#94)."""
     LOW_BEANS_LEVEL_SET = "low_beans_level_set"
     """A person changed the grams below which a bag is low (#51)."""
     WATER_ADDED = "water_added"

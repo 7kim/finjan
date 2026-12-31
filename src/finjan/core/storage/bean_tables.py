@@ -37,6 +37,8 @@ class BeanBagRow(Base):
     """Days after roast when its range ends."""
     decaf: Mapped[bool] = mapped_column(Boolean, server_default=false())
     """True once a person marked it as decaf (#78)."""
+    roast: Mapped[str | None] = mapped_column(String(16))
+    """``light``, ``medium`` or ``dark`` once a person said so (#94)."""
 
 
 class BeanDrawRow(Base):
