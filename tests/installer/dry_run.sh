@@ -180,7 +180,10 @@ echo "--- second run, with nothing typed"
 echo "FINJAN_MACHINE=simulator" >>/etc/finjan/hub.env
 printf '%s\n%s\r\n' 'FINJAN_PORT=8000' 'FINJAN_PORT = "08123"' >>/etc/finjan/hub.env
 before="$(sha256sum "$SECRETS")"
+# As on Hakim's Pi: root made ~/.local, so the backup had nowhere to write (#48).
+install -d -m 755 -o root -g root /var/lib/finjan/.local
 install_with ""
+check "the hub can make its backup folder" runuser -u finjan -- mkdir -p /var/lib/finjan/.local/state/finjan
 check "second run keeps the secrets file" test "$(sha256sum "$SECRETS")" = "$before"
 check "second run keeps the backup key" test "$(grep '^ssh-ed25519 ' "$OUTPUT")" = "$backup_public"
 check "second run doesn't use the key again" test "$(up_calls)" -eq 1
