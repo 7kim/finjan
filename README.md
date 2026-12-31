@@ -14,6 +14,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 
 **On the Pi touchscreen**
 
+- A five-second startup animation with a different example coffee each time ([0071](docs/decisions/0071-startup-animation.md)).
 - An idle screen with a clock and the grams of beans left ([0037](docs/decisions/0037-pi-idle-screen.md)).
 - Tap your name, then your usual, then **It's ready**: three taps to a brew ([0032](docs/decisions/0032-pi-brew-flow.md)).
 - Guest mode: a short menu Hakim picks, with no names, history or settings shown ([0038](docs/decisions/0038-pi-guest-mode.md)).

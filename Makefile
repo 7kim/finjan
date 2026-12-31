@@ -28,6 +28,7 @@ screen:
 	node --check src/finjan/api/pi_screen/screen.js
 	node --check src/finjan/api/pi_screen/logic.js
 	node --check src/finjan/api/pi_screen/rating.js
+	node --check src/finjan/api/pi_screen/splash.js
 	node --check src/finjan/api/iphone_app/app.js
 	node --check src/finjan/api/iphone_app/logic.js
 	node --check src/finjan/api/iphone_app/recipes.js
