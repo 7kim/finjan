@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 
 from finjan.core.profiles import require_profile_with_data
 from finjan.core.ratings.store import check_score, rateable_brew
-from finjan.core.storage import BeanBagRow, BeanDrawRow, BrewRow, CupRatingRow, CupTasteRow
+from finjan.core.storage import (
+    IS_A_CUP,
+    BeanBagRow,
+    BeanDrawRow,
+    BrewRow,
+    CupRatingRow,
+    CupTasteRow,
+)
 
 RECENT_CUPS = 10
 """How many of a person's last cups can be looked back at."""
@@ -102,6 +109,7 @@ def recent_cups(engine: Engine, profile: str) -> list[Cup]:
             BrewRow.profile == profile,
             BrewRow.started_at.is_not(None),
             BrewRow.ended_at.is_not(None),
+            IS_A_CUP,
         )
         .order_by(BrewRow.id.desc())
         .limit(RECENT_CUPS)

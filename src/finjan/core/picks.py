@@ -16,7 +16,7 @@ from finjan.core.beans import TAKES_BEANS, BeanBag, BeanStock, RestStatus
 from finjan.core.brewing.history import utc
 from finjan.core.recipes import DripperType
 from finjan.core.recipes.sort import NO_STATS, RecipeStats
-from finjan.core.storage import BrewRow
+from finjan.core.storage import IS_A_CUP, BrewRow
 from finjan.core.sync import LocalRecipe
 
 MOST = 3
@@ -73,7 +73,7 @@ class Picks:
 def cups_around(engine: Engine, profile: str, hour: int) -> Counter[str]:
     """How many of the person's own cups of each recipe started around ``hour``, at home."""
     query = select(BrewRow.account_recipe_id, BrewRow.started_at).where(
-        BrewRow.profile == profile, BrewRow.started_at.is_not(None)
+        BrewRow.profile == profile, BrewRow.started_at.is_not(None), IS_A_CUP
     )
     with Session(engine) as session:
         rows = session.execute(query).all()

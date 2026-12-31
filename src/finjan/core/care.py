@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from finjan.core.beans import TAKES_BEANS
 from finjan.core.errors import CoreError, ErrorCode, FieldProblem
 from finjan.core.profiles import require_profile
-from finjan.core.storage import BrewRow, CareTaskRow, SupplyRow
+from finjan.core.storage import IS_A_CUP, BrewRow, CareTaskRow, SupplyRow
 from finjan.core.supplies import Supply, take_one
 
 
@@ -164,7 +164,7 @@ def _uses(session: Session) -> list[_Use]:
     # ponytail: reads every brew each time; keep a running count if history gets slow.
     rows = session.execute(
         select(BrewRow.started_at, BrewRow.recipe)
-        .where(BrewRow.started_at.is_not(None))
+        .where(BrewRow.started_at.is_not(None), IS_A_CUP)
         .order_by(BrewRow.started_at)
     )
     return [

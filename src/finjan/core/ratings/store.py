@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from finjan.core.brewing.history import UNFINISHED, BrewStatus
 from finjan.core.errors import BrewNotFoundError, BrewNotRateableError, RatingOutOfRangeError
 from finjan.core.profiles import require_profile_with_data
+from finjan.core.rinse import is_rinse
 from finjan.core.storage import BrewRow, CupRatingRow
 
 LOWEST_SCORE = 1
@@ -60,7 +61,7 @@ def check_score(score: int) -> None:
 def rateable_brew(engine: Engine, session: Session, brew_id: int) -> BrewRow:
     """The brew, once its cup can be scored. Raises as :func:`rate_brew` says."""
     brew = session.get(BrewRow, brew_id)
-    if brew is None:
+    if brew is None or is_rinse(brew.account_recipe_id):  # a rinse is no cup (#160)
         raise BrewNotFoundError(brew_id)
     require_profile_with_data(engine, brew.profile)
     if brew.started_at is None:

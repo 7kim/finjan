@@ -190,6 +190,15 @@
           </div>
           <p id="cut-off-note" class="note" role="status" aria-live="polite" hidden></p>
         </div>
+        <div id="rinse-panel" class="panel">
+          <h3 data-i18n="rinse.title">Filter rinse</h3>
+          <p class="note" data-i18n="rinse.note">Before each brew, Finjan offers to rinse the empty paper filter with hot water. Your coffee waits until you've emptied the cup and tapped Brew.</p>
+          <div class="field">
+            <label for="rinse-ml" class="label" data-i18n="rinse.label">Water for the rinse</label>
+            <select id="rinse-ml"></select>
+          </div>
+          <p id="rinse-note" class="note" role="status" aria-live="polite" hidden></p>
+        </div>
         <div id="care-panel" class="panel">
           <h3 data-i18n="care.title">Machine care</h3>
           <p class="note" data-i18n="care.only_reminds">These are only reminders. Finjan never starts a cleaning by itself.</p>
@@ -363,6 +372,11 @@
         <button id="check-bag" class="button secondary" type="button" dir="auto" hidden></button>
         <p id="decaf-note" class="note" role="status" aria-live="polite" dir="auto" hidden></p>
         <button id="decaf-use" class="button secondary" type="button" data-i18n="beans.use" hidden>Use this bag</button>
+        <div id="rinse" class="panel rinse" hidden>
+          <h3 data-i18n="rinse.title">Filter rinse</h3>
+          <p id="rinse-text" role="status" aria-live="polite"></p>
+          <button id="rinse-start" class="button secondary" type="button"></button>
+        </div>
         <p class="note" data-i18n="view.asking_message">Put in fresh beans, a filter, water and a cup, then tick each one.</p>
         <fieldset class="ticks">
           <label class="tick" for="ready-beans"><input id="ready-beans" type="checkbox" name="ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>

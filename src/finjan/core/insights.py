@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from finjan.core.estimates import caffeine_mg, cost
 from finjan.core.storage import (
+    IS_A_CUP,
     BeanBagRow,
     BeanDrawRow,
     BrewRow,
@@ -132,7 +133,7 @@ def insights(
 ) -> Insights:
     """The profile's cups in the period up to now, with any water or one."""
     first_day, last_day = _days(period, now.astimezone().date())
-    own = (BrewRow.profile == profile, BrewRow.started_at.is_not(None))
+    own = (BrewRow.profile == profile, BrewRow.started_at.is_not(None), IS_A_CUP)
     query = (
         select(
             BrewRow.account_recipe_id,
