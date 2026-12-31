@@ -28,6 +28,7 @@ from finjan.core.profiles.store import (
     require_profile_with_data,
     set_caffeine_cut_off,
     set_language,
+    set_rinse,
     set_usual,
     set_xbloom_login,
 )
@@ -52,6 +53,7 @@ __all__ = [
     "require_profile_with_data",
     "set_caffeine_cut_off",
     "set_language",
+    "set_rinse",
     "set_usual",
     "set_xbloom_login",
 ]

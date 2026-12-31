@@ -11,7 +11,7 @@ from finjan.core.storage.activity_tables import ActivityRow
 from finjan.core.storage.backup_tables import BackupRunRow
 from finjan.core.storage.bean_tables import BeanBagRow, BeanDrawRow, BeanStockRow
 from finjan.core.storage.blind_test_tables import BlindTestRow
-from finjan.core.storage.brew_tables import BrewRow
+from finjan.core.storage.brew_tables import IS_A_CUP, RINSE_PREFIX, BrewRow
 from finjan.core.storage.care_tables import CareTaskRow
 from finjan.core.storage.database import (
     Base,
@@ -40,6 +40,8 @@ from finjan.core.storage.taste_tables import TasteNoteRow
 from finjan.core.storage.water_tables import BrewWaterRow, WaterRow
 
 __all__ = [
+    "IS_A_CUP",
+    "RINSE_PREFIX",
     "ActivityRow",
     "BackupRunRow",
     "Base",

@@ -16,13 +16,14 @@ from finjan.driver.interface import LOW_WATER_LEFT_ML
 __all__ = ["LOW_WATER_LEFT_ML", "low_water_warning", "warns_on_low_water"]
 
 
-def warns_on_low_water(recipe: Recipe, water_low: bool | None) -> bool:
+def warns_on_low_water(recipe: Recipe, water_low: bool | None, rinsed_ml: float = 0) -> bool:
     """True when the tank reads low and ``recipe`` needs more than is left in it.
 
+    ``rinsed_ml`` is what a filter rinse just took from it (#160).
     A tank the hub has no reading for (``None``) gets no warning: the machine's
     own refusal still says so if it is short (stage 1, decision 0012).
     """
-    return water_low is True and recipe.water_ml > LOW_WATER_LEFT_ML
+    return water_low is True and recipe.water_ml + rinsed_ml > LOW_WATER_LEFT_ML
 
 
 def low_water_warning(water_needed_ml: float) -> str:

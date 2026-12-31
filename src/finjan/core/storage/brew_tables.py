@@ -63,3 +63,10 @@ class BrewRow(Base):
     """The water it was noted with (#54). None before it started, or with none in use."""
     draw: Mapped[BeanDrawRow | None] = relationship(lazy="joined", viewonly=True, uselist=False)
     """The dose it took from a bag (#51). None before it started, or when it took none."""
+
+
+RINSE_PREFIX = "rinse-"
+"""What a filter rinse's ``account_recipe_id`` starts with (#160)."""
+
+IS_A_CUP = BrewRow.account_recipe_id.not_like(f"{RINSE_PREFIX}%")
+"""For a query that lists or counts cups: leaves out the filter rinses (#160)."""

@@ -69,6 +69,7 @@ from finjan.api.models import (
     DecafAdvice,
     DialInStart,
     DialInState,
+    FilterRinse,
     FirstRecipe,
     GuestMenu,
     Health,
@@ -99,6 +100,7 @@ from finjan.api.models import (
     RecipeSend,
     RecipeSummary,
     RestoreTestState,
+    RinseStart,
     SentRecipeBrew,
     SentRecipeState,
     SetupAccount,
@@ -677,6 +679,21 @@ def set_caffeine_cut_off(
     hub: HubDep, source: SourceDep, profile_id: ProfileId, body: CaffeineCutOff
 ) -> Profile:
     return Profile.from_core(hub.set_caffeine_cut_off(profile_id, body.hour, source=source))
+
+
+@router.put(
+    "/profiles/{profile_id}/filter-rinse",
+    operation_id="setFilterRinse",
+    tags=["profiles"],
+    summary="Offer a filter rinse before each brew, or not",
+    description="45, 60 or 75 ml, or `null` for no rinse. It is only offered: a brew never "
+    "waits for it.",
+    responses=documented(*_PROFILE_WRITE_ERRORS),
+)
+def set_filter_rinse(
+    hub: HubDep, source: SourceDep, profile_id: ProfileId, body: FilterRinse
+) -> Profile:
+    return Profile.from_core(hub.set_rinse(profile_id, body.ml, source=source))
 
 
 @router.get(
@@ -2431,6 +2448,49 @@ async def brew_blind_cup(  # noqa: PLR0913, PLR0917 - each is a separate input F
     return BrewRequest.from_core(started.view)
 
 
+_RINSE_DESCRIPTION = (
+    "A little hot water through the empty paper filter, as much as the profile's `rinse_ml`. "
+    "It is a brew request like any other (`Idempotency-Key`, stop, live status), but it never "
+    "waits in the queue: while the machine isn't free, or with the rinse off, it is "
+    "`rinse_not_now`. No brew follows it by itself, and it is in no history or count."
+)
+
+
+@router.post(
+    "/phone/rinse",
+    operation_id="rinseFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Rinse the empty paper filter",
+    description=f"Over the tailnet only. {_RINSE_DESCRIPTION}",
+    status_code=202,
+    responses=_test_cup_responses(ErrorCode.RINSE_NOT_NOW),
+    dependencies=OVER_TAILNET,
+)
+async def rinse_from_this_phone(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    body: RinseStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this rinse. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> BrewRequest:
+    profile_id = hub.this_phone(secret)[1].id
+    started = await hub.rinse(profile_id, idempotency_key, body.dripper, source=source)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
 def _phone_brew_responses() -> dict[int | str, dict[str, Any]]:
     responses = documented(
         ErrorCode.NOT_OVER_TAILSCALE, ErrorCode.PHONE_NOT_SIGNED_IN, *_START_ERRORS
@@ -2612,15 +2672,50 @@ def sign_out_this_phone(
 # --- The Pi's name tap (#32) ---------------------------------------------------
 
 
-def _pi_start_responses() -> dict[int | str, dict[str, Any]]:
+def _pi_start_responses(*more: ErrorCode) -> dict[int | str, dict[str, Any]]:
     responses = documented(
         *_START_ERRORS,
+        *more,
         ErrorCode.PROFILE_NOT_FOUND,
         ErrorCode.PI_ONLY,
         ErrorCode.NOT_ON_GUEST_MENU,
     )
     responses[202] = _start_responses()[202]
     return responses
+
+
+@router.post(
+    "/profiles/{profile_id}/rinse",
+    operation_id="rinseForProfile",
+    tags=["brews"],
+    summary="Rinse the empty paper filter, from the Pi",
+    description=f"Only from the Pi's own touchscreen. {_RINSE_DESCRIPTION}",
+    status_code=202,
+    responses=_pi_start_responses(ErrorCode.RINSE_NOT_NOW),
+    dependencies=PI_ONLY,
+)
+async def rinse_for_profile(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    profile_id: ProfileId,
+    body: RinseStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this rinse. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+) -> BrewRequest:
+    started = await hub.rinse(profile_id, idempotency_key, body.dripper, source=source)
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
 
 
 @router.post(

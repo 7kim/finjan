@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from finjan.core import blind_test
@@ -63,6 +63,8 @@ from finjan.core.recipes import (
     RecipeSource,
     check_before_send,
 )
+from finjan.core.rinse import RINSES, is_rinse
+from finjan.core.storage import BrewRow
 from finjan.core.sync.local import (
     DEFAULT_PROFILE,
     LocalRecipeNotFoundError,
@@ -326,6 +328,8 @@ class Brewer:
     def _checked_recipe(self, record: BrewRecord, change: OneTimeChange | None) -> CheckedRecipe:
         if blind_test.is_blind(record.account_recipe_id):
             return self._blind_cup(record)
+        if is_rinse(record.account_recipe_id):
+            return self._rinse(record)
         # A guest brews the owner's copy of a recipe on the guest menu (#38).
         owner = brewing_profile_for(self._engine, record.profile, record.account_recipe_id)
         try:
@@ -353,6 +357,12 @@ class Brewer:
                 BrewFailure.LIMITS,
                 f"{local.name} is outside the machine's limits, so it wasn't sent: {reasons}.",
             )
+
+    def _rinse(self, record: BrewRecord) -> CheckedRecipe:
+        """A filter rinse (#160): Finjan's own water-only recipe, checked like any other."""
+        recipe = RINSES[record.account_recipe_id]
+        update_brew(self._engine, record.id, recipe_name=recipe.name)
+        return check_before_send(recipe, RecipeSource.BUTTON)
 
     def _blind_cup(self, record: BrewRecord) -> CheckedRecipe:
         """A blind taste test's hidden cup (#102). No message says anything about its recipe."""
@@ -417,8 +427,9 @@ class Brewer:
             await driver.release()
             raise
         update_brew(self._engine, record.id, status=BrewStatus.STARTED, started_at=self._clock())
-        self._take_beans(record, checked)
-        self._note_water(record)
+        if not is_rinse(record.account_recipe_id):  # it uses no beans, and is no cup
+            self._take_beans(record, checked)
+            self._note_water(record)
         # The driver keeps the link while the brew runs, so its events are heard.
         await driver.release()
         log.info("Brew %s of %r started", record.id, checked.recipe.name)
@@ -480,9 +491,10 @@ class Brewer:
             # Both cups warn alike, or the warning would tell them apart.
             with Session(self._engine) as session:
                 recipe = blind_test.most_water(session, record.account_recipe_id)
-        if not warns_on_low_water(recipe, water_low):
+        rinsed = self._rinsed_ml(record)
+        if not warns_on_low_water(recipe, water_low, rinsed):
             return
-        needed = recipe.water_ml
+        needed = recipe.water_ml + rinsed
         if ready.brew_on_low_water:
             log.info(
                 "Brew %s needs %s ml and the tank reads low; the person said to brew it anyway",
@@ -496,6 +508,18 @@ class Brewer:
             low_water_warning(needed),
             water_needed_ml=needed,
         )
+
+    def _rinsed_ml(self, record: BrewRecord) -> float:
+        """The water a filter rinse took just before this brew (#160), or 0."""
+        before = (
+            select(BrewRow.account_recipe_id)
+            .where(BrewRow.id < record.id, BrewRow.started_at.is_not(None))
+            .order_by(BrewRow.id.desc())
+            .limit(1)
+        )
+        with Session(self._engine) as session:
+            rinse = RINSES.get(session.scalar(before) or "")
+        return 0 if rinse is None else rinse.water_ml
 
     async def _command(self, record: BrewRecord, command: Awaitable[None]) -> None:
         """Run one driver command, once. Any problem ends the brew (NFR-04)."""

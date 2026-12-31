@@ -37,6 +37,8 @@ screen:
 	node --check src/finjan/api/i18n/cup_taste.js
 	node --check src/finjan/api/i18n/adjust.js
 	node --check src/finjan/api/i18n/decaf.js
+	node --check src/finjan/api/i18n/rinse.js
+	node --check src/finjan/api/iphone_app/rinse_setting.js
 	node --check src/finjan/api/i18n/recipe_lines.js
 	node --check src/finjan/api/iphone_app/sent.js
 	node --check src/finjan/api/iphone_app/picks.js

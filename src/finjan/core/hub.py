@@ -160,6 +160,7 @@ from finjan.core.errors import (
     OwnerOnlyError,
     OwnerSetupInvalidError,
     ProfileNotFoundError,
+    ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
     RecipeChangedError,
     SentRecipeGoneError,
@@ -226,6 +227,7 @@ from finjan.core.profiles import (
     require_profile_with_data,
     set_caffeine_cut_off,
     set_language,
+    set_rinse,
     set_usual,
 )
 from finjan.core.ratings import (
@@ -239,8 +241,17 @@ from finjan.core.ratings import (
     recent_cups,
     save_cup_taste,
 )
-from finjan.core.ready import GivenAnswer, ReadyAnswer, ReadyGate, accept_answer
+from finjan.core.ready import (
+    OVERRIDE_SURFACES,
+    GivenAnswer,
+    ReadyAnswer,
+    ReadyGate,
+    ReadyItem,
+    SaidBy,
+    accept_answer,
+)
 from finjan.core.recipes import (
+    DripperType,
     OneTimeChange,
     Recipe,
     RecipeSource,
@@ -255,6 +266,7 @@ from finjan.core.recipes.sort import (
     profile_recipe_stats,
     sort_recipes,
 )
+from finjan.core.rinse import RINSES, RinseMl, RinseNotNowError, is_rinse, rinse_id
 from finjan.core.secrets import redact
 from finjan.core.sent_recipe import WAITS_FOR, SentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview, read_qr_code, read_shared_recipe
@@ -724,6 +736,8 @@ class Hub:
             ConfirmNeededError: An AI asked, and no person confirmed it.
         """
         require_profile(self._engine, profile)
+        if is_rinse(recipe_id) and not (ready is not None and ready.rinse):
+            raise LocalRecipeNotFoundError(recipe_id)  # only :meth:`rinse` asks for one
         with self._logged(
             ActivityAction.BREW_REQUESTED, source, profile, _Logged(recipe_id=recipe_id)
         ) as logged:
@@ -1115,6 +1129,43 @@ class Hub:
         queue = self.brew_queue()
         asked = [*([] if queue.running is None else [queue.running]), *queue.waiting]
         return [view.request for view in asked if view.request.profile == profile_id]
+
+    # --- The filter rinse (#160) ----------------------------------------------
+
+    def set_rinse(self, profile_id: str, ml: RinseMl | None, *, source: ActivitySource) -> Profile:
+        """Offer a filter rinse before each of this person's brews, or None for no rinse."""
+        said = _Logged(detail="off" if ml is None else f"{ml} ml")
+        with self._logged(ActivityAction.FILTER_RINSE_SET, source, profile_id, said):
+            return set_rinse(self._engine, profile_id, ml)
+
+    async def rinse(
+        self, profile_id: str, key: str, dripper: DripperType, *, source: ActivitySource
+    ) -> StartedBrewRequest:
+        """Rinse the empty paper filter. Call it only once a person said the filter is empty,
+        with water in the tank and a cup under it.
+
+        It never waits in the queue, so the answer is always for the filter as it is now, and
+        no brew follows it by itself. Raises as :meth:`start_brew`, and ``RinseNotNowError``
+        when the person has it off or the machine isn't free.
+        """
+        if source.ai is not None or source.surface not in OVERRIDE_SURFACES:
+            raise ReadyCheckNeedsAPersonError(
+                "Only a person on the Pi touchscreen or their iPhone can rinse the filter."
+            )
+        kept = find_key(self._engine, profile_id, key, self._clock())
+        if kept is not None:
+            recipe_id = kept.account_recipe_id
+        else:
+            ml = self.profile(profile_id).rinse_ml
+            recipe_id = "" if ml is None else rinse_id(ml, dripper)
+            if recipe_id not in RINSES:
+                raise RinseNotNowError("The filter rinse is off, or this dripper has no filter.")
+            queue = self.brew_queue()
+            if queue.running is not None or queue.waiting:
+                raise RinseNotNowError("The machine isn't free, so nothing was rinsed.")
+        in_place = frozenset({ReadyItem.FILTER, ReadyItem.WATER, ReadyItem.CUP})
+        ready = ReadyAnswer(SaidBy.PERSON, in_place, rinse=True)
+        return await self.start_brew(recipe_id, key, profile_id, source=source, ready=ready)
 
     # --- The blind taste test (#102) ------------------------------------------
 

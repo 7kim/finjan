@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from finjan.core.blind_test import is_blind
 from finjan.core.estimates import caffeine_mg, cost
-from finjan.core.storage import BrewRow, BrewWaterRow
+from finjan.core.rinse import is_rinse
+from finjan.core.storage import IS_A_CUP, BrewRow, BrewWaterRow
 
 
 class BrewStatus(StrEnum):
@@ -159,7 +160,7 @@ def _record(row: BrewRow) -> BrewRecord:
         water_id=None if row.water is None else row.water.id,
         water_name=None if row.water is None else row.water.name,
         caffeine_mg=None
-        if row.started_at is None
+        if row.started_at is None or is_rinse(row.account_recipe_id)
         else caffeine_mg(row.recipe, decaf=draw is not None and draw.bag.decaf),
         cost=None if draw is None else cost(draw.grams, draw.bag.price, draw.bag.weight_g),
         one_time=row.one_time,
@@ -212,7 +213,7 @@ def list_brews(
     engine: Engine, profile: str | None = None, limit: int = 50, water_id: int | None = None
 ) -> list[BrewRecord]:
     """The newest brews first, for one profile or for everyone, with any water or one."""
-    query = select(BrewRow).order_by(BrewRow.id.desc()).limit(limit)
+    query = select(BrewRow).where(IS_A_CUP).order_by(BrewRow.id.desc()).limit(limit)
     if profile is not None:
         query = query.where(BrewRow.profile == profile)
     if water_id is not None:

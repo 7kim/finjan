@@ -132,9 +132,12 @@ export function brewAnywayAnswer(ready) {
   return { ...ready, brew_on_low_water: true };
 }
 
+const LOW_WATER_LEFT_ML = 270; // what a tank that reads low has left (decision 0039)
+
 /** The low-water warning's text, with the water the brew needs when it is known. */
 function lowWaterWarning(english, waterMl, lang) {
-  if (typeof waterMl === "number") {
+  // Without the amount when the recipe alone would fit: a filter rinse took the rest (#160).
+  if (typeof waterMl === "number" && waterMl > LOW_WATER_LEFT_ML) {
     return hubText(lang, "hub.low_water_warning_ml", english, { ml: formatMl(waterMl, lang) });
   }
   return hubText(lang, "hub.low_water_warning", english);

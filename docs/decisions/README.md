@@ -80,3 +80,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0074](0074-blind-taste-test.md) | A blind test's cups are saved under stand-ins until both are rated | Accepted |
 | [0075](0075-weekly-report.md) | The weekly report is the last full week, counted when it is opened | Accepted |
 | [0076](0076-supplies.md) | Supplies are counted by people, and only shown | Accepted |
+| [0077](0077-filter-rinse.md) | A filter rinse is its own short brew, and the coffee is another | Accepted |
