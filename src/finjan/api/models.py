@@ -1955,6 +1955,9 @@ class Phone(ApiModel):
     profile: str = Field(description="The profile the phone belongs to.")
     signed_in_at: datetime = Field(description="When the phone signed in, in UTC.")
     last_seen_at: datetime = Field(description="When the phone last opened Finjan, in UTC.")
+    ai: AiName | None = Field(
+        description="The AI this link is for, on a computer; `null` for a phone."
+    )
 
     @classmethod
     def from_core(cls, phone: CorePhone) -> Self:
@@ -1963,6 +1966,7 @@ class Phone(ApiModel):
             profile=phone.profile,
             signed_in_at=_utc(phone.signed_in_at),
             last_seen_at=_utc(phone.last_seen_at),
+            ai=phone.ai,
         )
 
 

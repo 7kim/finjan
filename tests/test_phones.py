@@ -10,6 +10,7 @@ migration. Every value is fake.
 import hashlib
 import html
 import re
+import subprocess
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -22,7 +23,14 @@ from sqlalchemy.orm import Session
 
 from finjan.api.app import API_PREFIX, PHONE_COOKIE, SCREEN_DIR, SURFACE_HEADER, create_app
 from finjan.api.phone_view import PHONES_PATH, render_phones
-from finjan.core.activity import MAX_ENTRIES, ActivityAction, ActivitySource, Surface, list_activity
+from finjan.core.activity import (
+    MAX_ENTRIES,
+    ActivityAction,
+    ActivitySource,
+    AiName,
+    Surface,
+    list_activity,
+)
 from finjan.core.errors import (
     NotOverTailscaleError,
     PhoneNotFoundError,
@@ -497,3 +505,52 @@ def test_the_migration_goes_up_from_the_activity_log_and_back_down(engine: Engin
     assert current_revision(engine) == "0009"
     tables = set(inspect(engine).get_table_names())
     assert not {"phones", "phone_sign_in_codes"} & tables
+
+
+# --- Computers (#247) ----------------------------------------------------------
+
+
+def test_a_person_connects_and_removes_only_their_own_computers(
+    seeded: SeededHub, pi: TestClient
+) -> None:
+    hub = seeded.hub
+    claude = ActivitySource(Surface.MCP, AiName.CLAUDE)
+
+    def signed(code: str, source: ActivitySource) -> str:
+        return hub.sign_in_phone(code, source=source).secret
+
+    mine = signed(hub.make_phone_code(HAKIM, source=PI).code, IPHONE)
+    theirs = signed(hub.make_phone_code(BROTHER, source=PI).code, IPHONE)
+    computer = signed(hub.make_computer_code(mine, source=IPHONE).code, claude)
+
+    assert hub.this_phone(computer)[1].id == HAKIM
+    (listed,) = hub.computers(mine)
+    assert listed.ai is AiName.CLAUDE
+    assert hub.computers(theirs) == []
+    assert "Hakim's computer with Claude" in html.unescape(pi.get(PHONES_PATH).text)
+    for other in (listed.id, hub.this_phone(mine)[0].id):
+        with pytest.raises(PhoneNotFoundError):
+            hub.remove_computer(theirs, other, source=IPHONE)
+    with pytest.raises(PhoneNotFoundError):  # their own phone isn't a computer
+        hub.remove_computer(mine, hub.this_phone(mine)[0].id, source=IPHONE)
+
+    hub.remove_computer(mine, listed.id, source=IPHONE)
+    with pytest.raises(PhoneNotSignedInError):
+        hub.this_phone(computer)
+    assert hub.this_phone(mine)[1].id == HAKIM
+
+
+def test_the_connect_script_has_the_address_asked_and_nothing_a_shell_would_run(
+    phone: TestClient, seeded: SeededHub
+) -> None:
+    script = phone.get("/connect", headers={"Host": "finjan.example.ts.net:8000"})
+    assert script.status_code == 200
+    assert 'hub="http://finjan.example.ts.net:8000"' in script.text
+    assert (
+        subprocess.run(["/bin/bash", "-n"], input=script.text, text=True, check=False).returncode
+        == 0
+    )
+    for host in ("a$(id)", 'a"b', "a`id`", "a;id", "a b"):
+        assert phone.get("/connect", headers={"Host": host}).status_code == 400
+    with client_from(seeded, HOME_WIFI) as outside:
+        assert outside.get("/connect").status_code == 403

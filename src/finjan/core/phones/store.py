@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import Engine, delete, select, text
 from sqlalchemy.orm import Session
 
+from finjan.core.activity import AiName
 from finjan.core.errors import PhoneNotFoundError, PhoneNotSignedInError, SignInCodeWrongError
 from finjan.core.phones.model import (
     CODE_DIGITS,
@@ -52,6 +53,7 @@ def _phone(row: PhoneRow) -> Phone:
         profile=row.profile,
         signed_in_at=_utc(row.signed_in_at),
         last_seen_at=_utc(row.last_seen_at),
+        ai=None if row.ai is None else AiName(row.ai),
     )
 
 
@@ -83,8 +85,10 @@ def make_sign_in_code(engine: Engine, profile_id: str, *, clock: Clock = _now) -
     return SignInCode(code=code, profile=profile_id, expires_at=now + CODE_LIFETIME)
 
 
-def claim_sign_in_code(engine: Engine, code: str, *, clock: Clock = _now) -> PhoneSignIn:
-    """Sign a phone in with ``code``, which then stops working.
+def claim_sign_in_code(
+    engine: Engine, code: str, *, ai: AiName | None = None, clock: Clock = _now
+) -> PhoneSignIn:
+    """Sign a phone in with ``code``, which then stops working. With ``ai``, a computer (#247).
 
     A wrong code counts against the code that is open; after
     :data:`~finjan.core.phones.model.MAX_WRONG_TRIES` wrong tries that code
@@ -117,6 +121,7 @@ def claim_sign_in_code(engine: Engine, code: str, *, clock: Clock = _now) -> Pho
             secret_hash=_hash(secret),
             signed_in_at=now,
             last_seen_at=now,
+            ai=ai,
         )
         session.delete(match)
         session.add(phone)

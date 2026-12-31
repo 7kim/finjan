@@ -517,6 +517,22 @@ h3 {
   white-space: pre-line;
 }
 
+.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A line to type on a computer (#247): long pressing it selects it all. */
+.command {
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
 .lines {
   margin: 0 0 8px;
   padding-inline-start: 20px;
