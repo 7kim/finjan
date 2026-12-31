@@ -175,7 +175,14 @@ class XBloomDriver:
             except LinkRefusedError as err:
                 raise self._refused(LOAD_RECIPE, err, plan) from err
             except LinkNoReplyError as err:
-                raise self._unanswered(LOAD_RECIPE, err) from err
+                unanswered = self._unanswered(LOAD_RECIPE, err)
+                if not (link.is_connected and self._status.water_low):
+                    raise unanswered from err
+                # The machine itself said the tank is low, and nothing was started, so
+                # the water is what to fix first (#224).
+                raise MachineRefusedError(
+                    LOAD_RECIPE, CommandRefusal.NO_WATER, 0, water_needed_ml=plan.water_ml
+                ) from err
             log.info("The xBloom Studio took the recipe %r; it waits for start", plan.name)
             self._hold_loaded(plan)
 
@@ -423,6 +430,9 @@ class XBloomDriver:
         self, command: str, err: LinkRefusedError, plan: BrewPlan | None
     ) -> MachineRefusedError:
         reasons = refusals_for(err.code) or (CommandRefusal.MACHINE_BUSY,)
+        if err.unexplained:
+            low = plan is not None and self._status.water_low
+            reasons = (CommandRefusal.NO_WATER if low else CommandRefusal.COMMAND_ERROR,)
         water = plan.water_ml if plan is not None and CommandRefusal.NO_WATER in reasons else None
         if CommandRefusal.NO_WATER in reasons:
             self._set_water_low(low=True)

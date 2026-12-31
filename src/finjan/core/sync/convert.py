@@ -1,5 +1,6 @@
 """Turn a recipe from the xBloom account into Finjan's typed recipe."""
 
+import math
 from enum import StrEnum
 from typing import cast
 
@@ -37,7 +38,8 @@ def _whole(value: float) -> int:
 def _temperature(value: float | str) -> Temperature:
     if isinstance(value, str):
         return known(SpecialTemperature, value)
-    return _whole(value)
+    # The machine takes whole degrees C. One set in Fahrenheit isn't: 198 °F is 92.22 °C.
+    return round(value) if math.isfinite(value) else _whole(value)
 
 
 def _pour(pour: AccountPour) -> Pour:

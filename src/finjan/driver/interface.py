@@ -137,6 +137,8 @@ class CommandRefusal(StrEnum):
     RESTORE_INCOMPLETE = "restore_incomplete"
     RECIPE_REJECTED = "recipe_rejected"
     MACHINE_BUSY = "machine_busy"
+    COMMAND_ERROR = "command_error"
+    """It refused without a reason, so there is no code for it (#224)."""
 
 
 class BrewErrorReason(StrEnum):
@@ -221,6 +223,10 @@ _REFUSAL_MESSAGES: dict[CommandRefusal, str] = {
     ),
     CommandRefusal.MACHINE_BUSY: (
         "The xBloom Studio is busy. Wait until it has finished and try again."
+    ),
+    CommandRefusal.COMMAND_ERROR: (
+        "The xBloom Studio refused the brew without saying why. Check that the tank has water "
+        "and sits well, and that the machine shows its home screen, then try again."
     ),
 }
 
