@@ -187,6 +187,9 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Fixed
 
+- A brew the machine refuses or ignores while it reports a low tank now says the tank needs water, not that the machine didn't answer (#224). A refusal that comes without a reason is named and logged as one. Decision 0069.
+- A recipe set in Fahrenheit can brew: its temperatures are rounded to whole °C when it is synced or shared, so 198 °F is 92 °C.
+- The firmware warning no longer says to change the machine to V12.0D.500.
 - The machine status keeps the firmware from the last connect after the Bluetooth link is let go, drops or can't be opened, so the untested-firmware warning no longer disappears between brews (#132).
 - A recipe sync that could read only part of the xBloom account no longer marks the rest as gone or counts as a success. It saves what it read and is recorded as failed with the reason: the shared list failed, a recipe couldn't be read, or a list has 100 recipes or more, because only the first 100 are read (#120).
 - Doses are whole grams, in the limits check and in the driver. Half grams passed the check but were rounded on the way to the machine, so 15.5 g and 16.5 g both brewed as 16 g. A recipe already saved or synced with a half-gram dose can't be brewed until its dose is changed (#119).

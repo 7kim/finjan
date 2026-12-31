@@ -18,6 +18,7 @@ import pytest
 from finjan.driver.brew_events import BrewTracker
 from finjan.driver.interface import EventKind
 from finjan.driver.link import (
+    COMMAND_ERROR,
     START_FRAME,
     STOP_FRAME,
     LinkNoReplyError,
@@ -178,6 +179,19 @@ def test_an_unanswered_recipe_frame_stops_the_load() -> None:
     with pytest.raises(LinkNoReplyError, match="recipe"):
         asyncio.run(link.send_recipe(PLAN, timeout_s=0.05))
     assert hexes(fake.written) == [BYPASS_DOSE, SET_CUP, RECIPE_FRAME]
+
+
+def test_an_error_answer_is_a_refusal_without_a_reason() -> None:
+    fake = FakeBleakClient(lambda _code: machine_frame(COMMAND_ERROR))
+    link, _ = link_with(fake)
+    with pytest.raises(LinkRefusedError) as caught:
+        asyncio.run(link.send_recipe(PLAN, timeout_s=0.05))
+    assert (caught.value.step, caught.value.unexplained) == ("bypass+dose", True)
+    assert hexes(fake.written) == [BYPASS_DOSE]
+    # An old error isn't taken for the answer to the next command.
+    fake.answer = lambda _code: None
+    with pytest.raises(LinkNoReplyError):
+        asyncio.run(link.send_start(timeout_s=0.05))
 
 
 def test_a_refusal_with_an_unreadable_field_reads_as_zero() -> None:

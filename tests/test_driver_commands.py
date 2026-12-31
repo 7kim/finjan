@@ -18,7 +18,8 @@ from finjan.driver.interface import (
     RecipeFormatError,
     RecipeNotSupportedError,
 )
-from finjan.driver.link import NotificationHandler
+from finjan.driver.link import LinkNoReplyError, NotificationHandler
+from finjan.driver.recipe import BrewPlan
 from finjan.driver.xbloom_driver import XBloomDriver
 from tests.fake_link import FakeLink, FakeLinkFactory, LinkScript
 from tests.sim_helpers import RECIPE
@@ -210,6 +211,64 @@ def test_a_refusal_is_read_bit_by_bit_with_the_water_needed() -> None:
         assert "standby screen" in str(err)
         # Nothing waits for start, so the link is let go.
         assert not factory.links[0].is_connected
+
+    asyncio.run(scenario())
+
+
+LOW = {"cmd": 40521, "fw_version": "V12.0D.530", "water_enough": 0}
+ENOUGH = {**LOW, "water_enough": 1}
+
+
+@pytest.mark.parametrize("how", ["silent", "unexplained"])
+def test_a_recipe_not_taken_with_a_low_tank_is_about_water(how: str) -> None:
+    script = LinkScript(machine_info=LOW)
+    getattr(script, how).add("load_recipe")
+    factory = FakeLinkFactory(script)
+
+    async def scenario() -> None:
+        with pytest.raises(MachineRefusedError) as caught:
+            await XBloomDriver(factory).load_recipe(RECIPE)
+        assert caught.value.reasons == (CommandRefusal.NO_WATER,)
+        assert caught.value.water_needed_ml == 225.0
+        assert factory.links[0].sent == ["load_recipe"]  # never re-sent
+
+    asyncio.run(scenario())
+
+
+def test_without_a_low_reading_water_is_not_blamed() -> None:
+    async def load(script: LinkScript) -> None:
+        await XBloomDriver(FakeLinkFactory(script)).load_recipe(RECIPE)
+
+    for info in (ENOUGH, None):
+        with pytest.raises(MachineNoReplyError):
+            asyncio.run(load(LinkScript(machine_info=info, silent={"load_recipe"})))
+        with pytest.raises(MachineRefusedError, match="without saying why") as caught:
+            asyncio.run(load(LinkScript(machine_info=info, unexplained={"load_recipe"})))
+        assert caught.value.reasons == (CommandRefusal.COMMAND_ERROR,)
+
+
+def test_a_silent_start_may_have_brewed_so_a_low_tank_changes_nothing() -> None:
+    factory = FakeLinkFactory(LinkScript(machine_info=LOW, silent={"start"}))
+
+    async def scenario() -> None:
+        driver = XBloomDriver(factory)
+        await driver.load_recipe(RECIPE)
+        with pytest.raises(MachineNoReplyError):
+            await driver.start()
+
+    asyncio.run(scenario())
+
+
+def test_a_link_that_dropped_during_the_load_is_not_about_water() -> None:
+    class Dropping(FakeLink):
+        async def send_recipe(self, plan: BrewPlan, timeout_s: float) -> None:
+            self.drop()
+            raise LinkNoReplyError("bypass+dose")
+
+    async def scenario() -> None:
+        driver = XBloomDriver(lambda heard: Dropping(LinkScript(machine_info=LOW), heard))
+        with pytest.raises(MachineNoReplyError):
+            await driver.load_recipe(RECIPE)
 
     asyncio.run(scenario())
 

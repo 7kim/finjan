@@ -21,6 +21,8 @@ class LinkScript:
     """Commands ("load_recipe", "start", "stop") the machine refuses, with the refusal field."""
     silent: set[str] = field(default_factory=set)
     """Commands the machine leaves unanswered."""
+    unexplained: set[str] = field(default_factory=set)
+    """Commands the machine refuses without a reason (#224)."""
 
 
 class FakeLink:
@@ -77,6 +79,8 @@ class FakeLink:
         code = self.script.refuse.get(command)
         if code is not None:
             raise LinkRefusedError(step, code)
+        if command in self.script.unexplained:
+            raise LinkRefusedError(step, 0, unexplained=True)
 
     def drop(self) -> None:
         """The link drops, as when the machine is switched off."""

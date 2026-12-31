@@ -24,7 +24,7 @@ def test_no_warning_before_the_machine_reports_one() -> None:
 def test_another_firmware_names_both_versions() -> None:
     warning = firmware_warning(" V12.0D.410 ")
     assert warning is not None
-    assert "V12.0D.410," in warning
+    assert "V12.0D.410." in warning
     assert TESTED_FIRMWARE in warning
 
 

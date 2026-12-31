@@ -11,12 +11,16 @@ def test_the_table_matches_xbloom_py() -> None:
     assert [(bit, reason.value) for bit, reason in REFUSAL_BITS] == list(spec.REFUSAL_BITS)
 
 
+WITH_A_CODE = [reason for reason in CommandRefusal if reason is not CommandRefusal.COMMAND_ERROR]
+"""The machine gives no code with a command error (#224)."""
+
+
 def test_every_reason_xbloom_py_knows_is_a_command_refusal() -> None:
-    assert {reason for _, reason in spec.REFUSAL_BITS} == {r.value for r in CommandRefusal}
+    assert {reason for _, reason in spec.REFUSAL_BITS} == {r.value for r in WITH_A_CODE}
 
 
 def test_each_reason_has_a_code_that_reads_back_as_it() -> None:
-    assert set(REFUSAL_CODES) == set(CommandRefusal)
+    assert set(REFUSAL_CODES) == set(WITH_A_CODE)
     for reason, code in REFUSAL_CODES.items():
         assert refusal_for(code) is reason
         assert spec.refusal_for(code) == reason.value
@@ -50,7 +54,7 @@ def test_brew_error_reasons_are_the_machine_faults() -> None:
     assert {status for status, _ in spec.FAULTS.values()} == {r.value for r in BrewErrorReason}
 
 
-@pytest.mark.parametrize("reason", list(CommandRefusal))
+@pytest.mark.parametrize("reason", WITH_A_CODE)
 def test_every_refusal_has_a_plain_message(reason: CommandRefusal) -> None:
     error = MachineRefusedError("start", reason, REFUSAL_CODES[reason])
     assert error.command == "start"

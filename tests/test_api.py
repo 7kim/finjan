@@ -388,9 +388,8 @@ def test_machine_status_comes_from_core(engine: Engine) -> None:
             "connected": True,
             "firmware": "V12.0D.600",
             "firmware_warning": (
-                "The machine runs firmware V12.0D.600, but Finjan was tested on V12.0D.500. "
-                "Brews may be refused or behave differently until the machine is updated "
-                "to V12.0D.500."
+                "The machine runs firmware V12.0D.600. Finjan was tested on V12.0D.500, so a "
+                "brew may be refused or behave differently. You don't need to change the firmware."
             ),
             "link": None,
             "busy": True,

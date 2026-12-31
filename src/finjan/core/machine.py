@@ -28,9 +28,9 @@ def firmware_warning(version: str | None) -> str | None:
     if version is None or is_tested_firmware(version):
         return None
     return (
-        f"The machine runs firmware {version.strip()}, but Finjan was tested on "
-        f"{TESTED_FIRMWARE}. Brews may be refused or behave differently until the "
-        f"machine is updated to {TESTED_FIRMWARE}."
+        f"The machine runs firmware {version.strip()}. Finjan was tested on "
+        f"{TESTED_FIRMWARE}, so a brew may be refused or behave differently. "
+        "You don't need to change the firmware."
     )
 
 
