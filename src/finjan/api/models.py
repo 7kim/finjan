@@ -32,6 +32,8 @@ from finjan.core.backup import (
 from finjan.core.beans import BagDraft, RestStatus, Roast
 from finjan.core.beans import BeanBag as CoreBeanBag
 from finjan.core.beans import BeanStock as CoreBeanStock
+from finjan.core.blind_test import BlindResult as CoreBlindResult
+from finjan.core.blind_test import BlindTest as CoreBlindTest
 from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
@@ -2313,6 +2315,89 @@ class DialInState(ApiModel):
                 ),
                 best=found.best,
             )
+        )
+
+
+class BlindTestStart(ApiModel):
+    recipe_ids: tuple[str, str] = Field(
+        description="Two of this person's recipes, with the same dripper and dose."
+    )
+
+
+class BlindChoice(ApiModel):
+    id: str
+    name: str
+    dripper: str
+    dose_g: float
+
+
+class BlindCup(ApiModel):
+    brew_id: int | None = Field(description="Its brew; `null` while it still has to be brewed.")
+    score: int | None = Field(description="Its rating, 1 to 5; `null` while it isn't rated.")
+
+
+class BlindTest(ApiModel):
+    """An open blind taste test (#102). It never says which cup is which."""
+
+    recipes: list[str] = Field(description="The two recipes, by name: not in the cups' order.")
+    cups: list[BlindCup] = Field(description="Cup A, then cup B.")
+    next: int | None = Field(description="The place in `cups` to brew next, or `null`.")
+    recipe_id: str | None = Field(description="The stand-in the next cup is brewed under.")
+    water_ml: float = Field(description="The most water either cup takes.")
+
+
+class BlindResult(ApiModel):
+    """A finished test, revealed: cup A first."""
+
+    started_at: datetime
+    recipes: list[str]
+    scores: list[int]
+
+
+class BlindTestState(ApiModel):
+    test: BlindTest | None = Field(description="`null` when this person has none open.")
+    choices: list[BlindChoice] = Field(
+        description="The recipes that can be compared: each has at least one other with the "
+        "same dripper and dose."
+    )
+    results: list[BlindResult] = Field(description="Finished tests, newest first.")
+
+    @classmethod
+    def from_core(
+        cls,
+        state: tuple[CoreBlindTest | None, list[CoreBlindResult]],
+        choices: list[LocalRecipe],
+    ) -> Self:
+        found, results = state
+        test = None
+        if found is not None:
+            cup = found.to_brew
+            test = BlindTest(
+                recipes=list(found.recipes),
+                cups=[BlindCup(brew_id=one.brew_id, score=one.score) for one in found.cups],
+                next=None if cup is None else found.cups.index(cup),
+                recipe_id=None if cup is None else cup.stand_in,
+                water_ml=found.water_ml,
+            )
+        return cls(
+            test=test,
+            choices=[
+                BlindChoice(
+                    id=one.account_recipe_id,
+                    name=one.name,
+                    dripper=str(one.recipe.dripper),
+                    dose_g=one.recipe.dose_g,
+                )
+                for one in choices
+            ],
+            results=[
+                BlindResult(
+                    started_at=one.started_at,
+                    recipes=list(one.recipes),
+                    scores=list(one.scores),
+                )
+                for one in results
+            ],
         )
 
 
