@@ -22,7 +22,9 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:  # care reads beans, and beans reads this module
+    from finjan.core.beans import BeanBag
     from finjan.core.care import CareTask
+    from finjan.core.screensaver import ScreensaverMode
     from finjan.core.supplies import Supply
     from finjan.core.tank import Tank
 
@@ -112,3 +114,7 @@ class IdleScreen:
     """The supplies at their low level or below (#169)."""
     tank: "Tank | None" = None
     """The estimated water left in the tank (#166)."""
+    screensaver: "ScreensaverMode | None" = None
+    """What the screensaver shows. None means both."""
+    bag: "BeanBag | None" = None
+    """The bag in use, for the screensaver. None with no bag, or an empty one."""

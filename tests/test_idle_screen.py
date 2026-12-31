@@ -26,6 +26,7 @@ from finjan.core.idle import (
 )
 from finjan.core.machine import NoMachineDriver
 from finjan.core.profiles import BROTHER, HAKIM
+from finjan.core.screensaver import ScreensaverMode
 from finjan.core.storage import migrate
 from finjan.core.sync import SyncResult, SyncTrigger
 from finjan.core.tank import Tank
@@ -34,6 +35,7 @@ from tests.fake_hub import FAKE_INFO, FakeSync
 NOW = datetime(2026, 12, 27, 21, 30, tzinfo=UTC)
 TOMORROW_7 = datetime(2026, 12, 28, 3, 0, tzinfo=UTC)  # 7:00 in Dubai
 
+NO_CHOICE = {"mode": "both", "bag": None}
 NO_WATER_NOTED = {"left_ml": None, "uncertain": False, "full_ml": 946}
 
 
@@ -80,7 +82,9 @@ def brew_at(at: datetime, profile: str = HAKIM) -> ScheduledBrew:
 def test_until_the_schedule_and_bean_bags_arrive_nothing_is_scheduled_or_counted(
     engine: Engine,
 ) -> None:
-    assert make_hub(engine).idle_screen() == IdleScreen(next_brew=None, beans=None, tank=Tank())
+    assert make_hub(engine).idle_screen() == IdleScreen(
+        next_brew=None, beans=None, tank=Tank(), screensaver=ScreensaverMode.BOTH
+    )
 
 
 def test_the_next_brew_comes_from_the_schedule_with_the_persons_name(engine: Engine) -> None:
@@ -147,6 +151,7 @@ def test_the_api_gives_the_next_brew_and_the_beans_left(client: TestClient) -> N
         "care": [],
         "supplies_low": [],
         "tank": NO_WATER_NOTED,
+        "screensaver": NO_CHOICE,
     }
 
 
@@ -167,4 +172,5 @@ def test_the_api_says_nothing_scheduled_and_no_beans_by_default(engine: Engine) 
             "care": [],
             "supplies_low": [],
             "tank": NO_WATER_NOTED,
+            "screensaver": NO_CHOICE,
         }

@@ -59,6 +59,38 @@ export const KEEP_LINK_MS = 60000;
 /** Opening the link can take a while when the machine is off or out of range. */
 export const LINK_TIMEOUT_MS = 90000;
 
+// Each digit is 5 by 7 lights, one number per row, with its leftmost light the highest bit.
+const DIGITS = [
+  [14, 17, 19, 21, 25, 17, 14],
+  [4, 12, 4, 4, 4, 4, 14],
+  [14, 17, 1, 2, 4, 8, 31],
+  [31, 2, 4, 2, 1, 17, 14],
+  [2, 6, 10, 18, 31, 2, 2],
+  [31, 16, 30, 1, 1, 17, 14],
+  [6, 8, 16, 30, 17, 17, 14],
+  [31, 1, 2, 4, 8, 8, 8],
+  [14, 17, 17, 14, 17, 17, 14],
+  [14, 17, 17, 15, 1, 2, 12],
+];
+const DIGIT_AT = [0, 6, 14, 20]; // the first column of each digit, with the colon in 12
+
+/**
+ * The clock in lights on the drawn machine: `lit` and `unlit` are SVG paths of dots, 25
+ * wide and 7 high. `clock` is such as 07:05.
+ */
+export function lightClock(clock) {
+  const paths = { lit: "M12.5 2.5h0M12.5 4.5h0", unlit: "" };
+  [...clock.replace(":", "")].forEach((digit, place) => {
+    DIGITS[digit].forEach((bits, row) => {
+      for (let column = 0; column < 5; column += 1) {
+        const dot = `M${DIGIT_AT[place] + column + 0.5} ${row + 0.5}h0`;
+        paths[(bits >> (4 - column)) & 1 ? "lit" : "unlit"] += dot;
+      }
+    });
+  });
+  return paths;
+}
+
 /** Where the screensaver sits this minute, in px, so no edge stays lit in one place. */
 export function saverShift(when) {
   const minute = Math.floor(new Date(when).getTime() / 60000);

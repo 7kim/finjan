@@ -5,8 +5,9 @@ See ``docs/decisions/0004-local-database-sqlite.md`` for the choice.
 
 # Every table module (activity_tables, backup_tables, bean_tables, blind_test_tables, brew_tables,
 # care_tables, dial_in_tables, guest_tables, phone_tables, profile_tables, rating_tables,
-# recipe_tables, request_tables, restore_tables, supply_tables, tank_tables, taste_tables and
-# water_tables) is imported here, so Base.metadata is complete for the migrations and their check.
+# recipe_tables, request_tables, restore_tables, screensaver_tables, supply_tables, tank_tables,
+# taste_tables and water_tables) is imported here, so Base.metadata is complete for the
+# migrations and their check.
 from finjan.core.storage.activity_tables import ActivityRow
 from finjan.core.storage.backup_tables import BackupRunRow
 from finjan.core.storage.bean_tables import BeanBagRow, BeanDrawRow, BeanStockRow
@@ -34,6 +35,7 @@ from finjan.core.storage.recipe_tables import (
 )
 from finjan.core.storage.request_tables import BrewRequestKeyRow
 from finjan.core.storage.restore_tables import RestoreRunRow
+from finjan.core.storage.screensaver_tables import ScreensaverRow
 from finjan.core.storage.supply_tables import SupplyRow
 from finjan.core.storage.tank_tables import TankRow
 from finjan.core.storage.taste_tables import TasteNoteRow
@@ -67,6 +69,7 @@ __all__ = [
     "ProfileRow",
     "RecipeSyncRunRow",
     "RestoreRunRow",
+    "ScreensaverRow",
     "SupplyRow",
     "SyncedRecipeRow",
     "TankRow",

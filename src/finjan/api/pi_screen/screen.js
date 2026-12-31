@@ -39,6 +39,7 @@ import {
   KEEP_LINK_MS,
   LINK_TIMEOUT_MS,
   SAVER_MS,
+  lightClock,
   linkView,
   saverShift,
   IDLE_MS,
@@ -88,7 +89,7 @@ import { waterTest } from "../i18n/water_test.js";
 import { livePanel } from "../i18n/live.js";
 import { recipeLines } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
-import { FIRST_ROAST, fit, startSplash, wantsStill } from "./splash.js";
+import { FIRST_ROAST, featured, fit, startSplash, wantsStill, writeCoffee } from "./splash.js";
 import {
   applyLanguage,
   bagLine,
@@ -162,6 +163,8 @@ const state = {
   pollVersion: 0,
   idle: null, // the hub's last answer for the idle screen: next brew and beans left
   lastPress: Date.now(), // the last touch by a person, for the screensaver
+  saverCoffee: null, // the coffee the screensaver shows, which First Roast shows next
+  saverKey: null, // that coffee and its language, to write it only when it changes
   woken: false, // whether a touch has asked for the link since the screen last slept
   link: null, // where the machine's Bluetooth link stands, as the hub last said
   linking: null, // "connect" or "disconnect" while the hub works on it
@@ -595,13 +598,39 @@ function touched(event) {
 
 function renderSaver() {
   const now = new Date();
-  $("saver-clock").textContent = formatClock(now);
-  $("saver-next").textContent = nextBrewLine(state.idle, now, state.lang);
-  fit($("saver-next"), { max: 660, size: 25, least: 14 }, state.lang);
+  const { lit, unlit } = lightClock(formatClock(now));
+  $("saver-lit").setAttribute("d", lit);
+  $("saver-unlit").setAttribute("d", unlit);
+  // The beans left stay away from the coffee's name, which may not be in the machine.
   const beans = beansLine(state.idle, state.lang);
-  $("saver-beans").textContent = beans ? t(state.lang, "saver.beans", { left: beans.text }) : "";
+  const left = beans ? [t(state.lang, "saver.beans", { left: beans.text })] : [];
+  $("saver-next").textContent = [...left, nextBrewLine(state.idle, now, state.lang)].join(" · ");
+  fit($("saver-next"), { max: 660, size: 25, least: 14 }, state.lang);
+  renderCoffee(featured(state.idle?.screensaver, now));
   const { x, y } = saverShift(now);
   $("saver-face").style.transform = `translate(${x}px, ${y}px)`;
+}
+
+/** The coffee under the machine. A new one fades in once the last has faded out. */
+function renderCoffee(coffee) {
+  const key = JSON.stringify([coffee, state.lang]);
+  if (key === state.saverKey) return;
+  const first = state.saverKey === null;
+  state.saverKey = key;
+  state.saverCoffee = coffee;
+  const put = () => writeCoffee($, "saver", coffee, state.lang);
+  const write = () => {
+    put();
+    // Its width is only right once the font is there.
+    document.fonts?.ready.then(() => state.saverKey === key && put());
+  };
+  const lines = $("saver-now");
+  if (first || wantsStill() || !lines.animate) return write();
+  lines.animate({ opacity: [1, 0] }, { duration: 900, fill: "forwards" }).onfinish = (event) => {
+    write();
+    lines.animate({ opacity: [0, 1] }, 900);
+    event.target.cancel();
+  };
 }
 
 /** Whether the screen waits on a person, or on a brew, so the screensaver stays away. */
@@ -628,6 +657,7 @@ function checkSaver() {
   if (Date.now() - state.lastPress < SAVER_MS) return;
   if (state.view !== "who") backToPeople();
   state.woken = false;
+  state.saverKey = null;
   $("saver").hidden = false;
   renderSaver();
   if (wantsStill()) return;
@@ -640,7 +670,7 @@ function checkSaver() {
 function wake() {
   if ($("saver").hidden) return;
   hideSaver();
-  splash.play(state.lang, FIRST_ROAST);
+  splash.play(state.lang, FIRST_ROAST, state.saverCoffee);
   state.lastPress = Date.now();
   state.woken = true;
   askLink("connect");

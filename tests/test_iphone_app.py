@@ -238,6 +238,7 @@ def test_only_owner_setup_has_a_profile_picker() -> None:
         "bags-filter",
         "cut-off-hour",  # when to suggest decaf (#78)
         "rinse-ml",  # the water of the filter rinse (#160)
+        "saver-mode",  # what the Pi shows, for everyone (decision 0084)
         "setup-profile",
         "ai-provider",  # which AI the key is for (#67)
         "field-dripper",

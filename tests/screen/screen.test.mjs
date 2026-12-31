@@ -607,7 +607,9 @@ test("the screensaver shows after two minutes, and the first touch only wakes th
   assert.equal($("saver").hidden, true);
   await after(121000, check);
   assert.equal($("saver").hidden, false);
-  assert.match($("saver-clock").textContent, /^\d\d:\d\d$/);
+  assert.match($("saver-lit").getAttribute("d"), /^(M[\d.]+ [\d.]+h0)+$/);
+  assert.notEqual($("saver-coffee").textContent, "", "an example, with no bag");
+  assert.equal($("saver-label").textContent, "");
   assert.equal($("saver-next").textContent, "Nothing scheduled");
   assert.match($("saver-face").style.transform, /^translate\(/);
   assert.deepEqual(linkCalls(fake), [], "nobody touched it, so nothing connects");
@@ -1821,9 +1823,11 @@ test("Celestial Orbit is the screensaver, and the touch that ends it plays First
     assert.equal($("saver").hidden, false);
     assert.equal($("saver-film").playbackRate, 0.5);
     assert.equal($("splash").hidden, true);
+    const coffee = $("saver-coffee").textContent;
     $("saver").tap();
     assert.equal($("saver").hidden, true);
     assert.equal($("splash").hidden, false);
+    assert.equal($("splash-coffee").textContent, coffee, "the coffee that was on the screensaver");
     assert.equal($("splash-film").src, "splash/first-roast.mp4");
     assert.equal(JSON.parse(local.kept["finjan.splashLast"]).clip, turn, "the next start keeps its turn");
     $("splash").tap();

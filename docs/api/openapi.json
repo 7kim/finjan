@@ -3781,6 +3781,110 @@
         }
       }
     },
+    "/api/v1/beans/bags/{bag_id}/coffee": {
+      "put": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "Say a bag's variety and process",
+        "description": "The Pi's screensaver shows them with the bag's name.",
+        "operationId": "setBeanBagCoffee",
+        "parameters": [
+          {
+            "name": "bag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The bag's id in Finjan.",
+              "title": "Bag Id"
+            },
+            "description": "The bag's id in Finjan."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeanBagCoffee"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanBag"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `bean_bag_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`, `bean_bag_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/first-recipe/{bag_id}": {
       "get": {
         "tags": [
@@ -4138,6 +4242,98 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TankWater"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/screensaver": {
+      "put": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "Choose what the Pi's screensaver shows",
+        "description": "One choice for everyone. `GET /idle` has it, and the Pi follows within a minute.",
+        "operationId": "setScreensaver",
+        "parameters": [
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreensaverChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreensaverChoice"
                 }
               }
             }
@@ -12718,6 +12914,8 @@
           "bean_bag_resting_set",
           "bean_bag_decaf_set",
           "bean_bag_roast_set",
+          "bean_bag_coffee_set",
+          "screensaver_set",
           "low_beans_level_set",
           "water_added",
           "water_renamed",
@@ -13261,6 +13459,30 @@
               }
             ],
             "description": "`light`, `medium` or `dark`; `null` until a person says (#94)."
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety",
+            "description": "Such as Geisha; `null` if not typed in."
+          },
+          "process": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process",
+            "description": "Such as Washed; `null` if not typed in."
           }
         },
         "additionalProperties": false,
@@ -13284,7 +13506,9 @@
           "ready_from",
           "ready_until",
           "decaf",
-          "roast"
+          "roast",
+          "variety",
+          "process"
         ],
         "title": "BeanBag",
         "description": "One bag of beans in the shared stock. Every profile sees the same bags."
@@ -13318,6 +13542,57 @@
         ],
         "title": "BeanBagChoice",
         "description": "The bag every brew should take its dose from."
+      },
+      "BeanBagCoffee": {
+        "properties": {
+          "variety": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety",
+            "description": "Such as Geisha."
+          },
+          "process": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process",
+            "description": "Such as Washed."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variety",
+          "process"
+        ],
+        "title": "BeanBagCoffee",
+        "description": "A bag's variety and process, as typed. `null` clears one."
       },
       "BeanBagDecaf": {
         "properties": {
@@ -13421,6 +13696,32 @@
             ],
             "title": "Rest To Days",
             "description": "Days after roast when their range ends, from `rest_from_days` to 365."
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety",
+            "description": "Such as Geisha."
+          },
+          "process": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process",
+            "description": "Such as Washed."
           },
           "profile_id": {
             "anyOf": [
@@ -16053,6 +16354,9 @@
           "tank": {
             "$ref": "#/components/schemas/TankWater",
             "description": "The estimated water left in the tank (#166)."
+          },
+          "screensaver": {
+            "$ref": "#/components/schemas/Screensaver"
           }
         },
         "additionalProperties": false,
@@ -16062,7 +16366,8 @@
           "beans",
           "care",
           "supplies_low",
-          "tank"
+          "tank",
+          "screensaver"
         ],
         "title": "IdleScreenState",
         "description": "What the Pi's idle screen shows besides its own clock (FR-05)."
@@ -18531,6 +18836,121 @@
         ],
         "title": "SaidBy",
         "description": "Who decided the answer: a person, or an AI on its own."
+      },
+      "Screensaver": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ScreensaverMode",
+            "description": "`both` (where it starts) turns between the bag in use and example coffees; `bag` and `examples` show only those."
+          },
+          "bag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreensaverBag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bag in use; `null` with no bag, or one with nothing left."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "bag"
+        ],
+        "title": "Screensaver",
+        "description": "What the Pi's screensaver shows under the machine."
+      },
+      "ScreensaverBag": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety"
+          },
+          "process": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "origin",
+          "variety",
+          "process"
+        ],
+        "title": "ScreensaverBag",
+        "description": "The bag in use, as the screensaver names it."
+      },
+      "ScreensaverChoice": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ScreensaverMode"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "Who says so."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "ScreensaverChoice",
+        "description": "What the Pi's screensaver should show, for everyone."
+      },
+      "ScreensaverMode": {
+        "type": "string",
+        "enum": [
+          "both",
+          "bag",
+          "examples"
+        ],
+        "title": "ScreensaverMode",
+        "description": "Which coffees take turns on the screensaver."
       },
       "SentRecipe": {
         "properties": {

@@ -177,6 +177,7 @@ def _idle(body: dict[str, Any]) -> None:
         "care": [],
         "supplies_low": [],
         "tank": _NO_WATER_NOTED,
+        "screensaver": {"mode": "both", "bag": None},
     }
 
 
@@ -3206,6 +3207,8 @@ A_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}"
 IN_USE = f"{API_PREFIX}/beans/in-use"
 DECAF_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}/decaf"
 ROAST = f"{API_PREFIX}/beans/bags/{{bag_id}}/roast"
+SCREENSAVER = f"{API_PREFIX}/screensaver"
+COFFEE = f"{API_PREFIX}/beans/bags/{{bag_id}}/coffee"
 FIRST_RECIPE = f"{API_PREFIX}/profiles/{{profile_id}}/first-recipe/{{bag_id}}"
 CUT_OFF = f"{API_PREFIX}/profiles/{{profile_id}}/caffeine-cut-off"
 DECAF = f"{API_PREFIX}/profiles/{{profile_id}}/decaf"
@@ -3271,6 +3274,10 @@ def _rested(body: dict[str, Any]) -> None:
     assert (body["rest_from_days"], body["rest_to_days"]) == (7, 30)
     assert (body["ready_from"], body["ready_until"]) == ("2026-12-27", "2027-01-19")
     assert body["status"] in {"resting", "ready", "past"}
+
+
+def _is_washed_geisha(body: dict[str, Any]) -> None:
+    assert (body["variety"], body["process"]) == ("Geisha", "Washed")
 
 
 def _idle_beans(body: dict[str, Any]) -> None:
@@ -3478,6 +3485,59 @@ BEAN_CASES = [
         422,
         {"bag_id": "1"},
         json={"roast": "burnt"},
+        check=_error("invalid_request"),
+    ),
+    # A bag's variety and process, and the Pi's screensaver (decision 0084).
+    Case(
+        "say a bag's variety and process",
+        "put",
+        COFFEE,
+        200,
+        before=_the_bag,
+        json={"variety": "Geisha", "process": "Washed"},
+        source=FROM_IPHONE,
+        check=_is_washed_geisha,
+    ),
+    Case(
+        "say bag 999's variety",
+        "put",
+        COFFEE,
+        404,
+        {"bag_id": "999"},
+        json={"variety": "Geisha", "process": None},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case(
+        "say a variety that is too long",
+        "put",
+        COFFEE,
+        422,
+        before=_the_bag,
+        json={"variety": "x" * 201, "process": None},
+        check=_bean_field("variety"),
+    ),
+    Case(
+        "choose what the screensaver shows",
+        "put",
+        SCREENSAVER,
+        200,
+        json={"mode": "bag", "profile_id": "brother"},
+        source=FROM_IPHONE,
+    ),
+    Case(
+        "choose the screensaver for an unknown profile",
+        "put",
+        SCREENSAVER,
+        404,
+        json={"mode": "bag", "profile_id": "cousin"},
+        check=_error("profile_not_found"),
+    ),
+    Case(
+        "choose a screensaver there isn't",
+        "put",
+        SCREENSAVER,
+        422,
+        json={"mode": "fish"},
         check=_error("invalid_request"),
     ),
     Case(

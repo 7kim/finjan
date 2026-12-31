@@ -18,6 +18,7 @@ export const BACK_BUTTONS = {
   shared: "shared-cancel",
   bag: "bag-cancel",
   "bag-rest": "rest-cancel",
+  "bag-coffee": "coffee-cancel",
   "care-edit": "care-cancel",
   "supply-edit": "supply-cancel",
   setup: "setup-back",

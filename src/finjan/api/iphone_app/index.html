@@ -209,6 +209,15 @@
           </div>
           <p id="rinse-note" class="note" role="status" aria-live="polite" hidden></p>
         </div>
+        <div id="saver-panel" class="panel">
+          <h3 data-i18n="saver.title">Screensaver</h3>
+          <p class="note" data-i18n="saver.note">The coffee the Pi names while nobody is using it. It's the same for everyone.</p>
+          <div class="field">
+            <label for="saver-mode" class="label" data-i18n="saver.label">Show</label>
+            <select id="saver-mode"></select>
+          </div>
+          <p id="saver-note" class="note" role="status" aria-live="polite" hidden></p>
+        </div>
         <div id="care-panel" class="panel">
           <h3 data-i18n="care.title">Machine care</h3>
           <p class="note" data-i18n="care.only_reminds">These are only reminders. Finjan never starts a cleaning by itself.</p>
@@ -538,6 +547,16 @@
             <p id="bag-error-origin" class="message field-message" role="alert" hidden></p>
           </div>
           <div class="field">
+            <label for="bag-field-variety" class="label" data-i18n="beans.variety">Variety (optional)</label>
+            <input id="bag-field-variety" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="bag-error-variety">
+            <p id="bag-error-variety" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="bag-field-process" class="label" data-i18n="beans.process">Process (optional)</label>
+            <input id="bag-field-process" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="bag-error-process">
+            <p id="bag-error-process" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
             <label for="bag-field-roast_date" class="label" data-i18n="beans.roast_date">Roast date (optional)</label>
             <input id="bag-field-roast_date" type="date" aria-describedby="bag-error-roast_date">
             <p id="bag-error-roast_date" class="message field-message" role="alert" hidden></p>
@@ -586,6 +605,26 @@
           <p id="rest-message" class="message" role="alert" hidden></p>
           <button id="rest-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
           <button id="rest-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
+        </form>
+      </section>
+
+      <section id="bag-coffee" class="view" hidden>
+        <h2 id="coffee-title" dir="auto"></h2>
+        <form id="coffee-form" class="stack" novalidate>
+          <p class="note" data-i18n="beans.coffee_note">The Pi's screensaver shows them with the bag's name.</p>
+          <div class="field">
+            <label for="coffee-field-variety" class="label" data-i18n="beans.variety">Variety (optional)</label>
+            <input id="coffee-field-variety" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="coffee-error-variety">
+            <p id="coffee-error-variety" class="message field-message" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="coffee-field-process" class="label" data-i18n="beans.process">Process (optional)</label>
+            <input id="coffee-field-process" type="text" maxlength="200" dir="auto" autocomplete="off" aria-describedby="coffee-error-process">
+            <p id="coffee-error-process" class="message field-message" role="alert" hidden></p>
+          </div>
+          <p id="coffee-message" class="message" role="alert" hidden></p>
+          <button id="coffee-save" class="button primary" type="button" data-i18n="editor.save">Save</button>
+          <button id="coffee-cancel" class="button secondary" type="button" data-i18n="editor.cancel">Cancel</button>
         </form>
       </section>
 

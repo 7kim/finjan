@@ -87,6 +87,7 @@ from finjan.core.recipes import OneTimeChange as CoreOneTimeChange
 from finjan.core.recipes import Recipe as CoreRecipe
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.rinse import RinseMl
+from finjan.core.screensaver import ScreensaverMode
 from finjan.core.sent_recipe import SentRecipe as CoreSentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.supplies import MAX_SUPPLY, Supply, SupplyStatus
@@ -1150,6 +1151,34 @@ class BeansLeft(ApiModel):
         return cls(grams=max(0.0, float(beans.grams)), low=beans.low)
 
 
+class ScreensaverBag(ApiModel):
+    """The bag in use, as the screensaver names it."""
+
+    name: str
+    origin: str | None
+    variety: str | None
+    process: str | None
+
+
+class Screensaver(ApiModel):
+    """What the Pi's screensaver shows under the machine."""
+
+    mode: ScreensaverMode = Field(
+        description="`both` (where it starts) turns between the bag in use and example coffees; "
+        "`bag` and `examples` show only those."
+    )
+    bag: ScreensaverBag | None = Field(
+        description="The bag in use; `null` with no bag, or one with nothing left."
+    )
+
+
+class ScreensaverChoice(ApiModel):
+    """What the Pi's screensaver should show, for everyone."""
+
+    mode: ScreensaverMode
+    profile_id: str | None = Field(default=None, max_length=32, description="Who says so.")
+
+
 class IdleScreenState(ApiModel):
     """What the Pi's idle screen shows besides its own clock (FR-05)."""
 
@@ -1166,6 +1195,7 @@ class IdleScreenState(ApiModel):
         description="The supplies at their low level or below (#169)."
     )
     tank: TankWater = Field(description="The estimated water left in the tank (#166).")
+    screensaver: Screensaver
 
     @classmethod
     def from_core(cls, idle: CoreIdleScreen) -> Self:
@@ -1175,6 +1205,17 @@ class IdleScreenState(ApiModel):
             care=list(idle.care),
             supplies_low=list(idle.supplies_low),
             tank=TankWater.from_core(idle.tank or Tank()),
+            screensaver=Screensaver(
+                mode=idle.screensaver or ScreensaverMode.BOTH,
+                bag=None
+                if idle.bag is None
+                else ScreensaverBag(
+                    name=idle.bag.name,
+                    origin=idle.bag.origin,
+                    variety=idle.bag.variety,
+                    process=idle.bag.process,
+                ),
+            ),
         )
 
 
@@ -1216,6 +1257,8 @@ class BeanBag(ApiModel):
     roast: Roast | None = Field(
         description="`light`, `medium` or `dark`; `null` until a person says (#94)."
     )
+    variety: str | None = Field(description="Such as Geisha; `null` if not typed in.")
+    process: str | None = Field(description="Such as Washed; `null` if not typed in.")
 
     @classmethod
     def from_core(cls, bag: CoreBeanBag) -> Self:
@@ -1239,6 +1282,8 @@ class BeanBag(ApiModel):
             ready_until=bag.ready_until,
             decaf=bag.decaf,
             roast=bag.roast,
+            variety=bag.variety,
+            process=bag.process,
         )
 
 
@@ -1315,6 +1360,8 @@ class BeanBagDraft(ApiModel):
     )
     rest_from_days: int | None = Field(default=None, description=_REST_FROM)
     rest_to_days: int | None = Field(default=None, description=_REST_TO)
+    variety: str | None = Field(default=None, max_length=400, description="Such as Geisha.")
+    process: str | None = Field(default=None, max_length=400, description="Such as Washed.")
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
     def to_core(self) -> BagDraft:
@@ -1326,6 +1373,8 @@ class BeanBagDraft(ApiModel):
             price=self.price,
             rest_from_days=self.rest_from_days,
             rest_to_days=self.rest_to_days,
+            variety=self.variety,
+            process=self.process,
         )
 
 
@@ -1348,6 +1397,14 @@ class BeanBagDecaf(ApiModel):
     """Whether a bag is decaf."""
 
     decaf: bool
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class BeanBagCoffee(ApiModel):
+    """A bag's variety and process, as typed. `null` clears one."""
+
+    variety: str | None = Field(max_length=400, description="Such as Geisha.")
+    process: str | None = Field(max_length=400, description="Such as Washed.")
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
 
 

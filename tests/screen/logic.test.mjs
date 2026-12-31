@@ -19,6 +19,7 @@ import {
   formatClock,
   formatGrams,
   formatToday,
+  lightClock,
   formatSeconds,
   isOver,
   knownSort,
@@ -378,4 +379,12 @@ test("the beans are left out until the hub counts them, and never show below zer
   assert.deepEqual(beansLine({ beans: { grams: 182.46, low: false } }, "en"), { text: "182.5 g", low: false });
   assert.deepEqual(beansLine({ beans: { grams: -2, low: true } }, "en"), { text: "0 g, running low", low: true });
   assert.deepEqual(beansLine({ beans: { grams: 40, low: true } }, "ar"), { text: "40 غ، أوشكت على النفاد", low: true });
+});
+
+test("the clock's lights draw each digit, 5 by 7", () => {
+  const dots = (path) => path.match(/M/g).length;
+  const { lit, unlit } = lightClock("11:11");
+  assert.equal(dots(lit), 2 + 4 * 10, "the colon, and four ones");
+  assert.equal(dots(lit) + dots(unlit), 2 + 4 * 35);
+  assert.notEqual(lightClock("07:05").lit, lightClock("07:06").lit);
 });
