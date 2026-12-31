@@ -820,7 +820,7 @@ export const STRINGS = {
       "Water started before the grinder had run, so it was pouring onto whole beans. Finjan stopped the brew.",
     "hub.stopped_by_person": "The brew was stopped from Finjan, as asked.",
     "hub.firmware_warning":
-      "The machine runs firmware {firmware}, but Finjan was tested on V12.0D.500. Brews may be refused or behave differently until it is updated.",
+      "The machine runs firmware {firmware}. Finjan was tested on V12.0D.500, so a brew may be refused or behave differently. You don't need to change the firmware.",
   },
 
   ar: {
@@ -1620,7 +1620,7 @@ export const STRINGS = {
     "hub.stopped_whole_beans": "بدأ الماء قبل أن تعمل المطحنة، فكان يُصبّ على حبوب كاملة. أوقف فنجان التحضير.",
     "hub.stopped_by_person": "أُوقف التحضير من فنجان، كما طُلب.",
     "hub.firmware_warning":
-      "تعمل الآلة بالبرنامج الثابت {firmware}، لكن فنجان اختُبر على V12.0D.500. قد تُرفض التحضيرات أو تعمل بشكل مختلف حتى تُحدَّث الآلة.",
+      "تعمل الآلة بالبرنامج الثابت {firmware}. اختُبر فنجان على V12.0D.500، لذلك قد يُرفض تحضير أو يعمل بشكل مختلف. لا حاجة إلى تغيير البرنامج الثابت.",
   },
 };
 

@@ -6,6 +6,7 @@ so nothing in the test suite needs a real machine or a Bluetooth adapter.
 """
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Protocol
 
@@ -29,6 +30,8 @@ from finjan.driver.interface import (
     MachineUnavailableError,
 )
 from finjan.driver.recipe import BrewPlan, to_xbloom_recipe
+
+log = logging.getLogger("finjan.driver")
 
 NotificationHandler = Callable[[Mapping[str, object]], Awaitable[None]]
 """Called with each decoded notification the machine sends."""
@@ -79,12 +82,14 @@ class LinkRefusedError(Exception):
     Attributes:
         step: The frame's name, such as "recipe" or "execute".
         code: The raw 24-bit refusal field from the reply, 0 if it couldn't be read.
+        unexplained: True for :data:`COMMAND_ERROR`, which carries no reason.
     """
 
-    def __init__(self, step: str, code: int) -> None:
+    def __init__(self, step: str, code: int, *, unexplained: bool = False) -> None:
         super().__init__(f"The machine refused {step!r} (0x{code:06X})")
         self.step = step
         self.code = code
+        self.unexplained = unexplained
 
 
 class LinkNoReplyError(Exception):
@@ -98,6 +103,10 @@ class LinkNoReplyError(Exception):
 LinkFactory = Callable[[NotificationHandler], BleLink]
 """Makes a fresh, unopened link that passes notifications to the handler."""
 
+
+COMMAND_ERROR = 52000
+"""Some machines refuse a command with this notification, and no reason, instead of the
+command's own code (xbloom-py 0.9.0's changelog). The pinned 0.8.0 hears it as no answer."""
 
 LOAD_STEPS = ("bypass+dose", "set_cup", "recipe")
 """The frames that load a recipe, in order. The handshake went out on connect."""
@@ -194,6 +203,7 @@ class XBloomLink:
         code = frame_command_code(frame)
         if code is not None:
             self._client.replies.pop(code, None)
+        self._client.replies.pop(COMMAND_ERROR, None)
         try:
             accepted = await self._client.send_command(
                 step,
@@ -209,6 +219,9 @@ class XBloomLink:
             # The Bluetooth stack's own error, as when the link drops mid-command:
             # the frame may or may not have arrived (#117).
             raise LinkNoReplyError(step) from err
+        if not accepted and COMMAND_ERROR in self._client.replies:
+            log.warning("The xBloom Studio answered %r with error %d", step, COMMAND_ERROR)
+            raise LinkRefusedError(step, 0, unexplained=True)
         if not accepted:
             # No answer, or no way to read answers on this link: either way the
             # machine's side is unknown.

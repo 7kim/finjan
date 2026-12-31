@@ -212,6 +212,20 @@ def test_unreadable_numbers_are_kept_and_not_brewable(db: Engine) -> None:
     assert sync(db, FakeAccount([replace(GOOD, dose_g=float("nan"))])).unchanged == 1
 
 
+def test_a_recipe_set_in_fahrenheit_is_rounded_to_whole_degrees(db: Engine) -> None:
+    pours = (replace(GOOD_POUR, temperature=92.22),)  # 198 °F
+    fahrenheit = replace(GOOD, pours=pours, bypass_water_ml=50.0, bypass_temperature=87.78)
+    sync(db, FakeAccount([fahrenheit]))
+    local = get_local_recipe(db, "1")
+    assert local.brewable
+    assert local.recipe.pours[0].temperature == 92
+    assert local.recipe.bypass == Bypass(water_ml=50.0, temperature=88)
+    # Too hot is still refused, and a number that can't be read stops no sync.
+    for wrong in (98.89, float("nan")):
+        sync(db, FakeAccount([replace(GOOD, pours=(replace(GOOD_POUR, temperature=wrong),))]))
+        assert not get_local_recipe(db, "1").brewable
+
+
 def test_special_temperatures_and_bypass_are_kept(db: Engine) -> None:
     pours = (
         replace(GOOD_POUR, water_ml=120.0, temperature=ROOM_TEMPERATURE),
