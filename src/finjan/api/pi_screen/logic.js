@@ -59,10 +59,10 @@ export const KEEP_LINK_MS = 60000;
 /** Opening the link can take a while when the machine is off or out of range. */
 export const LINK_TIMEOUT_MS = 90000;
 
-/** Where the screensaver's clock sits this minute, in px, so nothing stays lit in one place. */
+/** Where the screensaver sits this minute, in px, so no edge stays lit in one place. */
 export function saverShift(when) {
   const minute = Math.floor(new Date(when).getTime() / 60000);
-  return { x: ((minute % 5) - 2) * 12, y: ((Math.floor(minute / 5) % 7) - 3) * 40 };
+  return { x: ((minute % 5) - 2) * 5, y: ((Math.floor(minute / 5) % 7) - 3) * 4 };
 }
 
 /**

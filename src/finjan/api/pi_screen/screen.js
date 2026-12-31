@@ -26,9 +26,10 @@
 // passes the same ready check and goes to the activity log as the guest's.
 // Hakim picks the menu from his own screen, under Guest menu.
 //
-// With no touch for SAVER_MS a screensaver covers the screen (decision 0063). The
-// first touch only takes it away, and opens the machine's Bluetooth link so the
-// next brew starts sooner. It never starts a brew.
+// With no touch for SAVER_MS a screensaver covers the screen (decisions 0063, 0072):
+// Celestial Orbit, going round, with the clock. The first touch only takes it away,
+// with First Roast, and opens the machine's Bluetooth link so the next brew starts
+// sooner. It never starts a brew.
 //
 // Each time the browser starts, a five-second animation covers the screen once while it
 // loads (#225, splash.js). A tap, a running brew or a hub that can't be reached ends it.
@@ -85,7 +86,7 @@ import { decafNote } from "../i18n/decaf.js";
 import { livePanel } from "../i18n/live.js";
 import { recipeLines } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
-import { startSplash } from "./splash.js";
+import { FIRST_ROAST, fit, startSplash, wantsStill } from "./splash.js";
 import {
   applyLanguage,
   bagLine,
@@ -589,8 +590,8 @@ function renderSaver() {
   const now = new Date();
   $("saver-clock").textContent = formatClock(now);
   $("saver-next").textContent = nextBrewLine(state.idle, now, state.lang);
+  fit($("saver-next"), { max: 660, size: 25, least: 14 }, state.lang);
   const beans = beansLine(state.idle, state.lang);
-  $("saver-beans").hidden = beans === null;
   $("saver-beans").textContent = beans ? t(state.lang, "saver.beans", { left: beans.text }) : "";
   const { x, y } = saverShift(now);
   $("saver-face").style.transform = `translate(${x}px, ${y}px)`;
@@ -604,10 +605,15 @@ function waitsOnSomeone() {
   return $("done").hidden || !$("retry").hidden || !$("brew-anyway").hidden;
 }
 
+function hideSaver() {
+  $("saver").hidden = true;
+  $("saver-film").pause?.();
+}
+
 function checkSaver() {
   if (state.busy) {
     // A brew from any surface shows, and the wait starts again once it ends.
-    $("saver").hidden = true;
+    hideSaver();
     state.lastPress = Date.now();
     return;
   }
@@ -615,13 +621,19 @@ function checkSaver() {
   if (Date.now() - state.lastPress < SAVER_MS) return;
   if (state.view !== "who") backToPeople();
   state.woken = false;
-  renderSaver();
   $("saver").hidden = false;
+  renderSaver();
+  if (wantsStill()) return;
+  // At its half speed the loop is calmer, and less work for the Pi. When it can't play,
+  // its picture and the clock stay.
+  $("saver-film").playbackRate = 0.5;
+  $("saver-film").play?.().catch(() => {});
 }
 
 function wake() {
   if ($("saver").hidden) return;
-  $("saver").hidden = true;
+  hideSaver();
+  splash.play(state.lang, FIRST_ROAST);
   state.lastPress = Date.now();
   state.woken = true;
   askLink("connect");
