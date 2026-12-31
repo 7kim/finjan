@@ -54,6 +54,7 @@ from finjan.core.backup import (
     scan,
 )
 from finjan.core.backup.git import LocalCopy
+from finjan.core.brewing.history import add_brew
 from finjan.core.phones import make_sign_in_code
 from finjan.core.profiles import HAKIM
 from finjan.core.secrets import BackupKeys, Secret, Secrets, XBloomLogin, load_secrets
@@ -212,6 +213,21 @@ def test_an_open_sign_in_code_stays_out_of_the_backup(
     # The live code still works: only the copy was changed.
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT COUNT(*) FROM phone_sign_in_codes")) == 1
+
+
+def test_a_brews_readings_stay_on_the_pi(
+    make_runner: Callable[..., BackupRunner], remote: Path, engine: Engine
+) -> None:
+    brew = add_brew(engine, HAKIM, "r-1", datetime.now(UTC))
+    with engine.begin() as connection:
+        connection.execute(
+            text("INSERT INTO brew_traces VALUES (:brew, '[[0.0, 1.5]]', '[]')"), {"brew": brew.id}
+        )
+    run = make_runner().run_once(BackupTrigger.DAILY)
+    assert run.ok, run.error
+    assert json.loads(files_at(remote)[MANIFEST_FILE])["tables"]["brew_traces"] == 0
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT COUNT(*) FROM brew_traces")) == 1
 
 
 def test_each_run_is_recorded(

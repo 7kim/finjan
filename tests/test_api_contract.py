@@ -31,6 +31,7 @@ import zxingcpp
 from jsonschema import Draft202012Validator
 from pydantic import TypeAdapter
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, PHONE_COOKIE, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
@@ -41,7 +42,7 @@ from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
 from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
 from finjan.core.recipes import Recipe
 from finjan.core.secrets.setup import secrets_text, write_new_secrets_file
-from finjan.core.storage import create_db_engine
+from finjan.core.storage import BrewTraceRow, create_db_engine
 from finjan.core.sync.local import recipe_to_json
 from finjan.driver.interface import DriverError, RecipeData
 from tests.fake_hub import (
@@ -564,7 +565,29 @@ TASTE = f"{API_PREFIX}/brews/{{brew_id}}/taste"
 PHONE_TASTE = f"{API_PREFIX}/phone/brews/{{brew_id}}/taste"
 CUPS = f"{API_PREFIX}/profiles/{{profile_id}}/cups"
 PHONE_CUPS = f"{API_PREFIX}/phone/cups"
+GRAPH = f"{CUPS}/{{brew_id}}/graph"
+PHONE_GRAPH = f"{PHONE_CUPS}/{{brew_id}}/graph"
 SWEET = {"sweetness": 4, "acidity": None, "bitterness": None, "body": 2}
+
+
+def _a_graph(profile: str) -> Callable[[RunningHub], dict[str, str]]:
+    """A finished brew for ``profile`` with its readings (#172)."""
+
+    def before(running: RunningHub) -> dict[str, str]:
+        made = _a_brew(profile)(running)
+        with Session(running.seeded.hub._engine) as session, session.begin():
+            row = BrewTraceRow(
+                brew_id=int(made["brew_id"]), weights=[(3.0, 0.0), (5.0, 9.5)], pours=[3.0]
+            )
+            session.add(row)
+        return made
+
+    return before
+
+
+def _has_graph(body: dict[str, Any]) -> None:
+    assert body["weights"] == [{"seconds": 0.0, "grams": 0.0}, {"seconds": 2.0, "grams": 9.5}]
+    assert (body["pours"], body["status"], body["planned"]) == ([0.0], "finished", [])
 
 
 def _tasted(body: dict[str, Any]) -> None:
@@ -2229,6 +2252,103 @@ CASES = [
         PHONE_CUPS,
         422,
         headers={**OVER_TAILNET, "Cookie": "finjan_phone=" + "x" * 5000},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "a cup's graph on the Pi",
+        "get",
+        GRAPH,
+        200,
+        HAKIM,
+        before=_a_graph("hakim"),
+        check=_has_graph,
+    ),
+    Case(
+        "a cup's graph over the tailnet",
+        "get",
+        GRAPH,
+        403,
+        HAKIM,
+        before=_a_graph("hakim"),
+        headers=OVER_TAILNET,
+        check=_error("pi_only"),
+    ),
+    Case(
+        "the graph of a cup with no readings",
+        "get",
+        GRAPH,
+        404,
+        HAKIM,
+        before=_a_brew("hakim"),
+        check=_error("brew_not_found"),
+    ),
+    Case(
+        "a cup's graph for the guest",
+        "get",
+        GRAPH,
+        409,
+        GUEST,
+        before=_a_graph("hakim"),
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "the graph of a brew id below 1",
+        "get",
+        GRAPH,
+        422,
+        {**HAKIM, "brew_id": "0"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "this phone's cup's graph",
+        "get",
+        PHONE_GRAPH,
+        200,
+        before=_a_graph("hakim"),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_has_graph,
+    ),
+    Case(
+        "another person's graph from this phone",
+        "get",
+        PHONE_GRAPH,
+        404,
+        before=_a_graph("brother"),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        check=_error("brew_not_found"),
+    ),
+    Case(
+        "a graph on a phone with no sign-in",
+        "get",
+        PHONE_GRAPH,
+        401,
+        before=_a_graph("hakim"),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "a phone's graph on the home network",
+        "get",
+        PHONE_GRAPH,
+        403,
+        before=_a_graph("hakim"),
+        headers=HOME_NETWORK,
+        check=_error("not_over_tailscale"),
+    ),
+    Case(
+        "a phone's graph of a brew id below 1",
+        "get",
+        PHONE_GRAPH,
+        422,
+        {"brew_id": "0"},
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
         check=_error("invalid_request"),
     ),
     Case("list the phones on the Pi", "get", PHONES, 200, before=_fresh, check=_hakims_two_phones),

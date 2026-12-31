@@ -37,6 +37,8 @@ from finjan.core.blind_test import BlindTest as CoreBlindTest
 from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
 from finjan.core.brewing.live import LivePhase, LiveStatus
 from finjan.core.brewing.queue import RequestStatus
+from finjan.core.brewing.trace import BrewGraph as CoreBrewGraph
+from finjan.core.brewing.trace import GraphPoint as CoreGraphPoint
 from finjan.core.care import CareState, CareStatus, CareTask, CountUnit, IntervalUnit
 from finjan.core.decaf import DAY_STARTS
 from finjan.core.decaf import DecafAdvice as CoreDecafAdvice
@@ -739,6 +741,7 @@ class Cup(ApiModel):
     brewed_at: datetime = Field(description="When the machine started it (UTC).")
     score: int | None = Field(description="The one-tap rating, 1 to 5; `null` when not rated.")
     taste: CupTaste
+    has_graph: bool = Field(description="True when its `/graph` can be read (#172).")
 
 
 class Cups(ApiModel):
@@ -755,9 +758,55 @@ class Cups(ApiModel):
                     brewed_at=cup.brewed_at,
                     score=cup.score,
                     taste=CupTaste.from_core(cup.taste),
+                    has_graph=cup.has_graph,
                 )
                 for cup in cups
             ]
+        )
+
+
+class GraphPoint(ApiModel):
+    seconds: float = Field(description="Since the first pour started.")
+    grams: float | None = Field(description="`null` where the machine went silent: a gap.")
+
+
+class BrewGraph(ApiModel):
+    """What the machine reported during one brew, beside what its recipe asked for (#172)."""
+
+    brew_id: int
+    status: BrewStatus = Field(
+        description="`finished`, or how it ended early: then the readings are only a part."
+    )
+    dose_g: float | None = Field(description="The recipe's, as it was brewed, like the next two.")
+    ratio: float | None
+    grind: int | None = Field(description="0 when nothing was ground.")
+    score: int | None = Field(description="The one-tap rating, 1 to 5; `null` when not rated.")
+    weights: list[GraphPoint] = Field(
+        description="Measured: the weight on the machine's scale, about once a second."
+    )
+    pours: list[float] = Field(description="When the machine said each pour started, in seconds.")
+    planned: list[GraphPoint] = Field(
+        description="Not measured: the water the recipe's pours ask for over time, 1 ml as 1 g, "
+        "without a bypass."
+    )
+
+    @classmethod
+    def from_core(cls, graph: CoreBrewGraph) -> Self:
+        recipe = graph.recipe
+
+        def points(given: tuple[CoreGraphPoint, ...]) -> list[GraphPoint]:
+            return [GraphPoint(seconds=one.seconds, grams=one.grams) for one in given]
+
+        return cls(
+            brew_id=graph.brew_id,
+            status=graph.status,
+            dose_g=None if recipe is None else recipe.dose_g,
+            ratio=None if recipe is None else recipe.ratio,
+            grind=None if recipe is None else recipe.grind,
+            score=graph.score,
+            weights=points(graph.weights),
+            pours=list(graph.pours),
+            planned=points(graph.planned),
         )
 
 
