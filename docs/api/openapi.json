@@ -6180,6 +6180,105 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/cups/{brew_id}/graph": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "What the machine reported during one cup",
+        "description": "Only from the Pi itself. The weight on the scale and the start of each pour, as the machine reported them, and the recipe's own pours to compare with. Kept for 90 days. `brew_not_found` for another person's cup, one with no readings, and a blind test's until both cups are rated.",
+        "operationId": "getProfileCupGraph",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "brew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The brew's id in history.",
+              "title": "Brew Id"
+            },
+            "description": "The brew's id in history."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewGraph"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `pi_only`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_not_found`, `profile_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phones/sign-in-codes": {
       "post": {
         "tags": [
@@ -11007,6 +11106,111 @@
         }
       }
     },
+    "/api/v1/phone/cups/{brew_id}/graph": {
+      "get": {
+        "tags": [
+          "phones"
+        ],
+        "summary": "What the machine reported during one of this person's cups",
+        "description": "Over the tailnet only. The weight on the scale and the start of each pour, as the machine reported them, and the recipe's own pours to compare with. Kept for 90 days. `brew_not_found` for another person's cup, one with no readings, and a blind test's until both cups are rated.",
+        "operationId": "getThisPhonesCupGraph",
+        "parameters": [
+          {
+            "name": "brew_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The brew's id in history.",
+              "title": "Brew Id"
+            },
+            "description": "The brew's id in history."
+          },
+          {
+            "name": "finjan_phone",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This phone's own secret, set when it signed in. Sent by the browser.",
+              "title": "Finjan Phone"
+            },
+            "description": "This phone's own secret, set when it signed in. Sent by the browser."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrewGraph"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Codes: `phone_not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Codes: `not_over_tailscale`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `brew_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/rinse": {
       "post": {
         "tags": [
@@ -13232,6 +13436,104 @@
         "title": "BrewFailure",
         "description": "Why a brew failed. The person always sees a plain message with it."
       },
+      "BrewGraph": {
+        "properties": {
+          "brew_id": {
+            "type": "integer",
+            "title": "Brew Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BrewStatus",
+            "description": "`finished`, or how it ended early: then the readings are only a part."
+          },
+          "dose_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dose G",
+            "description": "The recipe's, as it was brewed, like the next two."
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "grind": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grind",
+            "description": "0 when nothing was ground."
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score",
+            "description": "The one-tap rating, 1 to 5; `null` when not rated."
+          },
+          "weights": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPoint"
+            },
+            "type": "array",
+            "title": "Weights",
+            "description": "Measured: the weight on the machine's scale, about once a second."
+          },
+          "pours": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Pours",
+            "description": "When the machine said each pour started, in seconds."
+          },
+          "planned": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPoint"
+            },
+            "type": "array",
+            "title": "Planned",
+            "description": "Not measured: the water the recipe's pours ask for over time, 1 ml as 1 g, without a bypass."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "brew_id",
+          "status",
+          "dose_g",
+          "ratio",
+          "grind",
+          "score",
+          "weights",
+          "pours",
+          "planned"
+        ],
+        "title": "BrewGraph",
+        "description": "What the machine reported during one brew, beside what its recipe asked for (#172)."
+      },
       "BrewHistory": {
         "properties": {
           "brews": {
@@ -14243,6 +14545,11 @@
           },
           "taste": {
             "$ref": "#/components/schemas/CupTaste"
+          },
+          "has_graph": {
+            "type": "boolean",
+            "title": "Has Graph",
+            "description": "True when its `/graph` can be read (#172)."
           }
         },
         "additionalProperties": false,
@@ -14253,7 +14560,8 @@
           "bean",
           "brewed_at",
           "score",
-          "taste"
+          "taste",
+          "has_graph"
         ],
         "title": "Cup",
         "description": "One of a person's last cups, with their own scores (#178)."
@@ -14928,6 +15236,34 @@
         ],
         "title": "FirstRecipe",
         "description": "A recipe to start a bag of beans with, and why (#94). Nothing is saved yet."
+      },
+      "GraphPoint": {
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "title": "Seconds",
+            "description": "Since the first pour started."
+          },
+          "grams": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams",
+            "description": "`null` where the machine went silent: a gap."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seconds",
+          "grams"
+        ],
+        "title": "GraphPoint"
       },
       "GuestMenu": {
         "properties": {

@@ -663,3 +663,63 @@ h3 {
 .cup > span {
   justify-self: start;
 }
+
+/* A brew's graph (#172), under its cup. */
+.graph {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.graph svg {
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.graph .legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.graph .legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.graph .legend svg {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 12px;
+}
+
+.graph p {
+  margin: 0;
+}
+
+.graph table {
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.graph th,
+.graph td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+
+.graph .others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.graph .others [aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-text);
+}

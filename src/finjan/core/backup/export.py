@@ -56,6 +56,8 @@ def export_database(engine: Engine, *, at: datetime) -> Export:
             source.backup(snapshot)
             # A 6-digit code can be worked out from its hash, and is no use in a restore (#142).
             snapshot.execute("DELETE FROM phone_sign_in_codes")
+            # A brew's readings stay on the Pi (#172).
+            snapshot.execute("DELETE FROM brew_traces")
             sql = "\n".join(snapshot.iterdump()) + "\n"
             tables = row_counts(snapshot)
         finally:
