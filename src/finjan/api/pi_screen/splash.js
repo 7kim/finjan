@@ -1,5 +1,6 @@
 // The startup animation (#225, decision 0071): one of Omar's two clips with an example
-// coffee under the name, once each time the Pi's browser starts.
+// coffee under the name, once each time the Pi's browser starts. First Roast also plays
+// when a touch ends the screensaver (decision 0072).
 //
 // It only covers the screen, which loads and works underneath, and it always goes: when
 // its five seconds are over, on a tap, when a brew runs, or when anything here fails.
@@ -10,6 +11,7 @@ import { t } from "../i18n/strings.js";
 export const SPLASH_MS = 5000; // from the page's own start, not from the first frame
 
 const CLIPS = ["celestial-orbit", "first-roast"];
+export const FIRST_ROAST = 1;
 
 // Examples from the kit, not what is in the machine: the coffee, then its process.
 export const COFFEES = [
@@ -39,40 +41,55 @@ export function nextSplash(last, random = Math.random) {
   return { clip, coffee: (last.coffee + step) % COFFEES.length };
 }
 
-function pick() {
+/** Whether the browser just started: true once, until it closes. */
+function firstTime() {
+  try {
+    if (globalThis.sessionStorage.getItem(SHOWN_KEY)) return false;
+    globalThis.sessionStorage.setItem(SHOWN_KEY, "1");
+  } catch {
+    // A browser that keeps nothing still gets its animation.
+  }
+  return true;
+}
+
+/** The clip and coffee to show. A `clip` asked for doesn't change whose turn it is. */
+function pick(clip) {
   let last = null;
   try {
-    if (globalThis.sessionStorage.getItem(SHOWN_KEY)) return null;
-    globalThis.sessionStorage.setItem(SHOWN_KEY, "1");
     last = JSON.parse(globalThis.localStorage.getItem(LAST_KEY));
   } catch {
-    // A browser that keeps nothing still gets an animation, picked at random.
+    // Picked at random then.
   }
   const next = nextSplash(last);
   try {
-    globalThis.localStorage.setItem(LAST_KEY, JSON.stringify(next));
+    const kept = clip === undefined ? next : { ...next, clip: last?.clip };
+    globalThis.localStorage.setItem(LAST_KEY, JSON.stringify(kept));
   } catch {
     // The same coffee may come twice in a row then.
   }
-  return next;
+  return { ...next, clip: clip ?? next.clip };
 }
 
 /** Make a line fit its width in the artwork: closer letters first, then smaller ones. */
-function fit(line, { max, size, tracking }, lang) {
+export function fit(line, { max, size, tracking = 0, least = 19 }, lang) {
   let px = size;
   let gap = lang === "ar" ? 0 : tracking; // Arabic letters join, so they are never spaced
   const wide = () => {
     line.style.fontSize = `${px}px`;
     line.style.letterSpacing = `${gap}px`;
-    return line.getComputedTextLength() > max;
+    return line.getComputedTextLength?.() > max;
   };
   while (wide() && gap > 0.5) gap -= 0.25;
-  while (wide() && px > 19) px -= 0.5;
+  while (wide() && px > least) px -= 0.5;
 }
 
+/** Whether this screen asks for no movement. */
+export const wantsStill = () =>
+  Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
 /**
- * Start the animation, or take its cover away at once. `end` takes it away early, and
- * `write` puts its words in another language.
+ * Start the animation, or take its cover away at once. `end` takes it away early,
+ * `write` puts its words in another language, and `play` shows a clip again.
  */
 export function startSplash({ $, lang, elapsed = () => performance.now() }) {
   const box = $("splash");
@@ -106,23 +123,28 @@ export function startSplash({ $, lang, elapsed = () => performance.now() }) {
   box.addEventListener("pointerup", () => setTimeout(end, 400));
   film.addEventListener("error", end);
 
-  try {
-    const left = SPLASH_MS - elapsed();
-    const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const next = left > 0 && !still ? pick() : null;
-    if (!next) {
+  film.addEventListener("playing", () => box.classList.add("is-playing"));
+
+  const play = (language, clip, ms = SPLASH_MS) => {
+    try {
+      if (wantsStill()) return end();
+      const next = pick(clip);
+      clearTimeout(timer);
+      timer = setTimeout(end, ms);
+      coffee = COFFEES[next.coffee];
+      box.classList.toggle("is-playing", false);
+      CLIPS.forEach((name, index) => box.classList.toggle(name, index === next.clip));
+      box.hidden = false;
+      film.src = `splash/${CLIPS[next.clip]}.mp4`;
+      write(language);
+      film.play().catch(end);
+    } catch {
       end();
-      return { end, write };
     }
-    timer = setTimeout(end, left);
-    coffee = COFFEES[next.coffee];
-    box.classList.add(CLIPS[next.clip]);
-    film.addEventListener("playing", () => box.classList.add("is-playing"));
-    film.src = `splash/${CLIPS[next.clip]}.mp4`;
-    write(lang);
-    film.play().catch(end);
-  } catch {
-    end();
-  }
-  return { end, write };
+  };
+
+  const left = SPLASH_MS - elapsed();
+  if (left > 0 && firstTime()) play(lang, undefined, left);
+  else end();
+  return { end, write, play };
 }

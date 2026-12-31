@@ -1,6 +1,6 @@
 # 0063: A touch wakes the Pi and opens the Bluetooth link, which goes after 15 quiet minutes
 
-- Status: Accepted; not tried on the real xBloom Studio yet
+- Status: Accepted; not tried on the real xBloom Studio yet. The look of the screensaver is changed by decision 0072
 - Date: 31 Dec 2026
 - Ticket: #217. Changes decisions 0008 (the link was let go at once) and 0037 (no screen saver).
 
