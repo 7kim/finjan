@@ -34,10 +34,10 @@ function element(tag, props = {}) {
  * is the app's call to the hub, ``$`` finds an element by id, ``profileId`` is
  * this phone's person (for the log), ``lang`` gives the app's language now,
  * ``show`` shows one of the app's views and ``home`` goes back to the home
- * screen. The answer's ``redraw`` shows the panel, or the form, again in a new
+ * screen. ``onFirstRecipe`` opens a bag's starting recipe (#94). The answer's ``redraw`` shows the panel, or the form, again in a new
  * language.
  */
-export function showBeans({ call, $, profileId, lang, show, home }) {
+export function showBeans({ call, $, profileId, lang, show, home, onFirstRecipe }) {
   let stock = null; // the hub's last answer
   let unread = false;
   let lowNote = null; // a function of the language, for the line under the level
@@ -85,7 +85,13 @@ export function showBeans({ call, $, profileId, lang, show, home }) {
         textContent: t(lang(), bag.decaf ? "decaf.unmark" : "decaf.mark"),
       });
       decaf.addEventListener("click", () => markDecaf(bag));
-      item.append(name, detail, status, rest, decaf);
+      const first = element("button", {
+        type: "button",
+        className: "button secondary",
+        textContent: t(lang(), "first.open"),
+      });
+      first.addEventListener("click", () => onFirstRecipe(bag));
+      item.append(name, detail, status, first, rest, decaf);
       if (bag.in_use) {
         item.append(element("span", { className: "badge", textContent: t(lang(), "beans.in_use_badge") }));
       } else {

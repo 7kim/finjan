@@ -55,6 +55,7 @@ def bag(number: int, grams: float = 200, *, in_use: bool = False, decaf: bool = 
         rest_from_days=None,
         rest_to_days=None,
         decaf=decaf,
+        roast=None,
         today=date(2026, 12, 30),
     )
 

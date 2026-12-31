@@ -22,6 +22,7 @@ from finjan.core.beans.model import (
     BeanBag,
     BeanBagNotFoundError,
     BeanStock,
+    Roast,
     check_draft,
     check_low_level,
     check_rest,
@@ -72,6 +73,7 @@ def _bag(row: BeanBagRow, stock: BeanStockRow, brews: int, today: date) -> BeanB
         rest_from_days=row.rest_from_days,
         rest_to_days=row.rest_to_days,
         decaf=row.decaf,
+        roast=None if row.roast is None else Roast(row.roast),
         today=today,
     )
 
@@ -148,6 +150,21 @@ def set_decaf(
     require_profile(engine, profile_id)
     with Session(engine) as session, session.begin():
         _own_bag(session, bag_id).decaf = decaf
+    return get_bag(engine, bag_id, clock=clock)
+
+
+def set_roast(
+    engine: Engine,
+    bag_id: int,
+    roast: Roast | None,
+    profile_id: str,
+    *,
+    clock: Callable[[], datetime] = _now,
+) -> BeanBag:
+    """Say how dark a bag was roasted, or None to clear it (#94)."""
+    require_profile(engine, profile_id)
+    with Session(engine) as session, session.begin():
+        _own_bag(session, bag_id).roast = roast
     return get_bag(engine, bag_id, clock=clock)
 
 

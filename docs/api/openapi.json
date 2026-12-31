@@ -3548,6 +3548,199 @@
         }
       }
     },
+    "/api/v1/beans/bags/{bag_id}/roast": {
+      "put": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "Say how dark a bag was roasted",
+        "description": "It decides the grind and the heat of the bag's starting recipe (#94).",
+        "operationId": "setBeanBagRoast",
+        "parameters": [
+          {
+            "name": "bag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The bag's id in Finjan.",
+              "title": "Bag Id"
+            },
+            "description": "The bag's id in Finjan."
+          },
+          {
+            "name": "Finjan-Surface",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Surface",
+              "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+            },
+            "description": "Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses."
+          },
+          {
+            "name": "Finjan-AI",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`.",
+              "title": "Finjan-Ai"
+            },
+            "description": "The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeanBagRoast"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeanBag"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `bean_bag_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/first-recipe/{bag_id}": {
+      "get": {
+        "tags": [
+          "beans"
+        ],
+        "summary": "A starting recipe for a bag of beans",
+        "description": "From this profile's best rated cup of the same beans, or else of the same country or roast, or else Finjan's own starting point for them. It is always inside the machine's limits, needs no AI and saves nothing (#94).",
+        "operationId": "getFirstRecipe",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The profile's id, such as `hakim`.",
+              "title": "Profile Id"
+            },
+            "description": "The profile's id, such as `hakim`."
+          },
+          {
+            "name": "bag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The bag's id in Finjan.",
+              "title": "Bag Id"
+            },
+            "description": "The bag's id in Finjan."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstRecipe"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Codes: `profile_not_found`, `bean_bag_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Codes: `profile_keeps_nothing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Codes: `internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/beans/in-use": {
       "put": {
         "tags": [
@@ -10477,6 +10670,7 @@
           "bean_bag_chosen",
           "bean_bag_resting_set",
           "bean_bag_decaf_set",
+          "bean_bag_roast_set",
           "low_beans_level_set",
           "water_added",
           "water_renamed",
@@ -11006,6 +11200,17 @@
             "type": "boolean",
             "title": "Decaf",
             "description": "True once a person marked it as decaf (#78)."
+          },
+          "roast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Roast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`light`, `medium` or `dark`; `null` until a person says (#94)."
           }
         },
         "additionalProperties": false,
@@ -11028,7 +11233,8 @@
           "status",
           "ready_from",
           "ready_until",
-          "decaf"
+          "decaf",
+          "roast"
         ],
         "title": "BeanBag",
         "description": "One bag of beans in the shared stock. Every profile sees the same bags."
@@ -11237,6 +11443,41 @@
         ],
         "title": "BeanBagResting",
         "description": "A bag's resting range, in days after roast. Both `null` clears it."
+      },
+      "BeanBagRoast": {
+        "properties": {
+          "roast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Roast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`light`, `medium` or `dark`, or `null` to clear it."
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "The profile doing it, for the activity log, such as `hakim` (the default). Beans are shared, so the bag is everyone's whoever adds it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "roast"
+        ],
+        "title": "BeanBagRoast",
+        "description": "How dark a bag was roasted."
       },
       "BeanStockState": {
         "properties": {
@@ -13197,6 +13438,67 @@
         "title": "ErrorResponse",
         "description": "Every error response from API v1."
       },
+      "FirstRecipe": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The beans' name."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecipeSettings"
+          },
+          "water_ml": {
+            "type": "number",
+            "title": "Water Ml"
+          },
+          "roast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Roast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bag's roast. `null` counts as medium."
+          },
+          "for_origin": {
+            "type": "boolean",
+            "title": "For Origin",
+            "description": "True when the water was chosen for where the beans are from."
+          },
+          "from_cup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LikedCup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cup it starts from; `null` when it is Finjan's own starting point."
+          },
+          "changed_for_roast": {
+            "type": "boolean",
+            "title": "Changed For Roast",
+            "description": "True when that cup's grind and heat were moved, for beans of another roast."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "settings",
+          "water_ml",
+          "roast",
+          "for_origin",
+          "from_cup",
+          "changed_for_roast"
+        ],
+        "title": "FirstRecipe",
+        "description": "A recipe to start a bag of beans with, and why (#94). Nothing is saved yet."
+      },
       "GuestMenu": {
         "properties": {
           "recipes": {
@@ -13347,6 +13649,27 @@
         ],
         "title": "LanguageChoice",
         "description": "The language for a profile's screens and messages."
+      },
+      "LikedCup": {
+        "properties": {
+          "bean": {
+            "type": "string",
+            "title": "Bean"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "description": "Their rating of it, 4 or 5."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bean",
+          "score"
+        ],
+        "title": "LikedCup",
+        "description": "The person's own cup a starting recipe comes from."
       },
       "LinkState": {
         "type": "string",
@@ -15563,6 +15886,16 @@
         ],
         "title": "RestoreTrigger",
         "description": "Why a restore test ran."
+      },
+      "Roast": {
+        "type": "string",
+        "enum": [
+          "light",
+          "medium",
+          "dark"
+        ],
+        "title": "Roast",
+        "description": "How dark the beans were roasted (#94)."
       },
       "SaidBy": {
         "type": "string",

@@ -592,6 +592,17 @@ def _no_decaf_advice(body: dict[str, Any]) -> None:
     assert body == {"suggest": False, "cut_off_hour": None, "bag_id": None, "bag_name": None}
 
 
+def _is_dark(body: dict[str, Any]) -> None:
+    assert body["roast"] == "dark"
+
+
+def _a_first_recipe(body: dict[str, Any]) -> None:
+    assert body["name"] == "Ethiopia Guji"
+    assert body["for_origin"] is True
+    assert body["from_cup"] is None
+    assert body["water_ml"] == 255
+
+
 def _is_decaf(body: dict[str, Any]) -> None:
     assert body["decaf"] is True
 
@@ -2892,6 +2903,8 @@ BAGS = f"{API_PREFIX}/beans/bags"
 A_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}"
 IN_USE = f"{API_PREFIX}/beans/in-use"
 DECAF_BAG = f"{API_PREFIX}/beans/bags/{{bag_id}}/decaf"
+ROAST = f"{API_PREFIX}/beans/bags/{{bag_id}}/roast"
+FIRST_RECIPE = f"{API_PREFIX}/profiles/{{profile_id}}/first-recipe/{{bag_id}}"
 CUT_OFF = f"{API_PREFIX}/profiles/{{profile_id}}/caffeine-cut-off"
 DECAF = f"{API_PREFIX}/profiles/{{profile_id}}/decaf"
 RESTING = f"{API_PREFIX}/beans/bags/{{bag_id}}/resting"
@@ -3134,6 +3147,68 @@ BEAN_CASES = [
         422,
         {"bag_id": "1"},
         json={},
+        check=_error("invalid_request"),
+    ),
+    # A starting recipe for a bag (#94).
+    Case(
+        "say a bag's roast",
+        "put",
+        ROAST,
+        200,
+        before=_the_bag,
+        json={"roast": "dark"},
+        source=FROM_IPHONE,
+        check=_is_dark,
+    ),
+    Case(
+        "say bag 999's roast",
+        "put",
+        ROAST,
+        404,
+        {"bag_id": "999"},
+        json={"roast": "dark"},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case(
+        "say a roast there isn't",
+        "put",
+        ROAST,
+        422,
+        {"bag_id": "1"},
+        json={"roast": "burnt"},
+        check=_error("invalid_request"),
+    ),
+    Case(
+        "a starting recipe for a bag",
+        "get",
+        FIRST_RECIPE,
+        200,
+        {"profile_id": "hakim"},
+        before=_the_bag,
+        check=_a_first_recipe,
+    ),
+    Case(
+        "a starting recipe for bag 999",
+        "get",
+        FIRST_RECIPE,
+        404,
+        {"profile_id": "hakim", "bag_id": "999"},
+        check=_error("bean_bag_not_found"),
+    ),
+    Case(
+        "a starting recipe for the guest",
+        "get",
+        FIRST_RECIPE,
+        409,
+        {"profile_id": "guest", "bag_id": "1"},
+        check=_error("profile_keeps_nothing"),
+    ),
+    Case(
+        "a starting recipe for no bag",
+        "get",
+        FIRST_RECIPE,
+        422,
+        {"profile_id": "hakim", "bag_id": "0"},
         check=_error("invalid_request"),
     ),
     Case("choose the bag in use", "put", IN_USE, 200, body=_choose_the_bag, check=_stock_with_bag),

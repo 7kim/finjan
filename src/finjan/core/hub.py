@@ -98,6 +98,7 @@ from finjan.core.beans import (
     BeanBag,
     BeanStock,
     BeanStockSource,
+    Roast,
     add_bag,
     bean_stock,
     choose_bag,
@@ -105,6 +106,7 @@ from finjan.core.beans import (
     set_decaf,
     set_low_level,
     set_rest,
+    set_roast,
     undo_new_bag,
 )
 from finjan.core.brewing import (
@@ -162,6 +164,7 @@ from finjan.core.errors import (
     SyncFailedError,
     UndoTooLateError,
 )
+from finjan.core.first_recipe import FirstRecipe, first_recipe, liked_cups
 from finjan.core.guest import (
     add_to_guest_menu,
     brewing_profile_for,
@@ -1391,6 +1394,30 @@ class Hub:
             _Logged(detail=f"#{bag_id} {'decaf' if decaf else 'not decaf'}"),
         ):
             return set_decaf(self._engine, bag_id, profile, decaf=decaf, clock=self._clock)
+
+    def set_bag_roast(
+        self,
+        bag_id: int,
+        roast: Roast | None,
+        profile_id: str | None = None,
+        *,
+        source: ActivitySource,
+    ) -> BeanBag:
+        """Say how dark a bag was roasted, or None to clear it (#94)."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.BEAN_BAG_ROAST_SET,
+            source,
+            profile,
+            _Logged(detail=f"#{bag_id} {roast or 'no roast'}"),
+        ):
+            return set_roast(self._engine, bag_id, roast, profile, clock=self._clock)
+
+    def first_recipe(self, profile_id: str, bag_id: int) -> tuple[BeanBag, FirstRecipe]:
+        """A recipe to start a bag with, for this person (#94). Nothing is saved."""
+        require_profile_with_data(self._engine, profile_id)
+        bag = self.bean_bag(bag_id)
+        return bag, first_recipe(bag, liked_cups(self._engine, profile_id))
 
     def set_low_beans_level(
         self, grams: float, profile_id: str | None = None, *, source: ActivitySource
