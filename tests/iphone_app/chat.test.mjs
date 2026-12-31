@@ -374,3 +374,36 @@ test("save it and brew it: when the sync fails nothing brews, and the card says 
   await ask("What happened?");
   assert.match(sent.at(-1).body.messages[1].text, /saved, but not in xBloom, so not brewed/);
 });
+
+test("the hub's own answers are worded in the person's language, and kept in the chat", async () => {
+  const own = (did, queue = null) => ({ ok: true, status: 200, data: { text: "", card: null, did, queue } });
+  const queue = { running: { who: { name: "Hakim", guest: false } }, waiting: [] };
+  const { sent, ask, said, speak } = page([
+    own("next", queue),
+    own("next", { running: null, waiting: [] }),
+    own("stopped"),
+    own("nothing_to_stop"),
+  ]);
+  await ask("What's next?");
+  assert.equal(said().at(-1)[1], "The machine is brewing for Hakim.");
+  await ask("What's next?");
+  assert.equal(said().at(-1)[1], "Finjan has no brew running or waiting.");
+  assert.equal(sent[1].body.messages[1].text, "The machine is brewing for Hakim.");
+  await ask("Stop");
+  assert.equal(said().at(-1)[1], "Stopping your brew.");
+  speak("ar");
+  await ask("أوقف");
+  assert.equal(said().at(-1)[1], t("ar", "chat.nothing_to_stop"));
+});
+
+test("with no AI, Gahwaji says it is offline and which commands work", async () => {
+  const { $, ask, speak } = page([bad(502, "ai_unavailable"), bad(409, "ai_not_connected"), bad(409, "no_usual")]);
+  await ask("Hi");
+  assert.match($("chat-message").textContent, /didn't answer.*offline.*brew my usual.*stop.*what's next/);
+  speak("ar");
+  await ask("مرحبا");
+  assert.match($("chat-message").textContent, /غير متصل.*المعتادة.*أوقف.*ما التالي/);
+  speak("en");
+  await ask("Brew my usual");
+  assert.doesNotMatch($("chat-message").textContent, /offline/);
+});

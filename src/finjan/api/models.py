@@ -2320,10 +2320,20 @@ class SentRecipeBrew(ApiModel):
 class ChatAnswer(ApiModel):
     text: str = Field(description="Gahwaji's answer, as plain text. Can be empty with a card.")
     card: Card | None = Field(description="What it would do, for the person to confirm.")
+    did: Literal["stopped", "nothing_to_stop", "next"] | None = Field(
+        description="What the hub answered by itself, with no AI (#90): it stopped this person's "
+        "running brew, they had none, or `queue` says what is next. `text` is empty then."
+    )
+    queue: BrewQueueState | None = Field(description="With `next`: the brew queue now.")
 
     @classmethod
     def from_core(cls, reply: ChatReply) -> Self:
-        return cls(text=reply.text, card=None if reply.card is None else Card.from_core(reply.card))
+        return cls(
+            text=reply.text,
+            card=None if reply.card is None else Card.from_core(reply.card),
+            did=reply.did,
+            queue=None if reply.queue is None else BrewQueueState.from_core(reply.queue),
+        )
 
 
 class CardConfirm(ApiModel):
