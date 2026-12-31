@@ -173,6 +173,30 @@ def test_an_unanswered_frame_is_never_resent() -> None:
     assert hexes(fake.written) == [EXECUTE]
 
 
+def test_an_unanswered_frame_logs_what_the_machine_said(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr("finjan.driver.link.LATE_REPLY_S", 0.05)
+    link, _ = link_with(FakeBleakClient(lambda _code: None))
+
+    async def scene() -> None:
+        link._client.note_reply(machine_frame(40521))  # the status reply, with the serial number
+        link._client.note_reply(machine_frame(8023))
+        with pytest.raises(LinkNoReplyError):
+            await link.send_start(timeout_s=0.02)
+        link._client.note_reply(machine_frame(8002))  # late
+        await asyncio.sleep(0.1)
+
+    asyncio.run(scene())
+    [line] = [r.getMessage() for r in caplog.records if "No answer to" in r.getMessage()]
+    assert "'execute'" in line
+    before, late = line.split("send: ")[1].split(", ")
+    assert before == f"-0.0 8023 {machine_frame(8023).hex()}"
+    assert late.startswith("+")
+    assert late.endswith(f" 8002 {machine_frame(8002).hex()}")
+    assert "40521" not in line
+
+
 def test_an_unanswered_recipe_frame_stops_the_load() -> None:
     fake = FakeBleakClient(lambda code: None if code == 8001 else accepted(code))
     link, _ = link_with(fake)

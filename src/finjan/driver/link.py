@@ -7,12 +7,14 @@ so nothing in the test suite needs a real machine or a Bluetooth adapter.
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Protocol
 
 from xbloom.ble import (
     CMD_BREW_STOP,
     CMD_EXECUTE,
+    NOTIFY_MACHINE_INFO,
     SETTLE_AFTER_ECHO_S,
     CommandRefused,
     NotTheMachine,
@@ -108,6 +110,9 @@ COMMAND_ERROR = 52000
 """Some machines refuse a command with this notification, and no reason, instead of the
 command's own code (xbloom-py 0.9.0's changelog). The pinned 0.8.0 hears it as no answer."""
 
+LATE_REPLY_S = 5.0
+"""How long after an unanswered command the hub logs what it heard, to catch a late reply."""
+
 LOAD_STEPS = ("bypass+dose", "set_cup", "recipe")
 """The frames that load a recipe, in order. The handshake went out on connect."""
 START_STEP = "execute"
@@ -147,12 +152,17 @@ class _ReplyKeepingClient(XBloomBleClient):
     ) -> None:
         super().__init__(device_or_name, timeout=timeout, on_event=on_event)
         self.replies: dict[int, bytes] = {}
+        self.heard: dict[int, tuple[float, bytes]] = {}
+        """The last frame of each kind and when it came, to log when a command goes
+        unanswered. Never the status reply: it holds the machine's serial number."""
 
     def note_reply(self, frame: bytes) -> None:
         code = frame_command_code(frame)
         if code is not None:
             # Kept before the waiter is told, so the raw frame is there when it wakes.
             self.replies[code] = bytes(frame)
+            if code != NOTIFY_MACHINE_INFO:
+                self.heard[code] = (time.monotonic(), bytes(frame))
         super().note_reply(frame)
 
 
@@ -204,6 +214,7 @@ class XBloomLink:
         if code is not None:
             self._client.replies.pop(code, None)
         self._client.replies.pop(COMMAND_ERROR, None)
+        sent_at = time.monotonic()
         try:
             accepted = await self._client.send_command(
                 step,
@@ -219,6 +230,8 @@ class XBloomLink:
             # The Bluetooth stack's own error, as when the link drops mid-command:
             # the frame may or may not have arrived (#117).
             raise LinkNoReplyError(step) from err
+        if not accepted:
+            asyncio.get_running_loop().call_later(LATE_REPLY_S, self._log_heard, step, sent_at)
         if not accepted and COMMAND_ERROR in self._client.replies:
             log.warning("The xBloom Studio answered %r with error %d", step, COMMAND_ERROR)
             raise LinkRefusedError(step, 0, unexplained=True)
@@ -226,6 +239,16 @@ class XBloomLink:
             # No answer, or no way to read answers on this link: either way the
             # machine's side is unknown.
             raise LinkNoReplyError(step)
+
+    def _log_heard(self, step: str, sent_at: float) -> None:
+        heard = sorted(self._client.heard.items(), key=lambda kept: kept[1][0])
+        log.warning(
+            "No answer to %r. The last of each message from the xBloom Studio, in seconds "
+            "from the send: %s",
+            step,
+            ", ".join(f"{at - sent_at:+.1f} {kind} {raw.hex()}" for kind, (at, raw) in heard)
+            or "none",
+        )
 
 
 def xbloom_link_factory(device_or_name: object, *, timeout_s: float = 15.0) -> LinkFactory:
