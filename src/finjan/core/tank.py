@@ -15,6 +15,7 @@ from datetime import datetime
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from finjan.core import blind_test
 from finjan.core.profiles import require_profile
 from finjan.core.storage import BrewRow, TankRow
 from finjan.core.sync.local import recipe_from_json
@@ -49,10 +50,22 @@ def _tank(session: Session) -> Tank:
     if row is None:
         return Tank()
     brews = session.execute(
-        select(BrewRow.recipe, BrewRow.status).where(BrewRow.started_at > row.at)
+        select(BrewRow.recipe, BrewRow.status, BrewRow.account_recipe_id).where(
+            BrewRow.started_at > row.at
+        )
     ).all()
-    used = sum(recipe_from_json(recipe).water_ml for recipe, _ in brews if recipe is not None)
-    return Tank(max(0.0, row.ml - used), any(status not in _SURE for _, status in brews))
+    used = sum(
+        recipe_from_json(recipe).water_ml
+        if recipe is not None
+        # A blind test's cup counts as the larger one until its reveal (#102).
+        else (
+            blind_test.most_water(session, recipe_id).water_ml
+            if blind_test.is_blind(recipe_id)
+            else 0
+        )
+        for recipe, _, recipe_id in brews
+    )
+    return Tank(max(0.0, row.ml - used), any(status not in _SURE for _, status, _ in brews))
 
 
 def _save(session: Session, ml: float, at: datetime) -> None:

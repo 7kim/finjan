@@ -46,6 +46,8 @@ from finjan.api.models import (
     BeanBagResting,
     BeanBagRoast,
     BeanStockState,
+    BlindTestStart,
+    BlindTestState,
     Brew,
     BrewHistory,
     BrewQueueState,
@@ -2238,11 +2240,11 @@ def save_dial_in(
     return MadeRecipe.from_core(made)
 
 
-def _dial_in_brew_responses() -> dict[int | str, dict[str, Any]]:
+def _test_cup_responses(not_now: ErrorCode) -> dict[int | str, dict[str, Any]]:
     codes = {
         ErrorCode.NOT_OVER_TAILSCALE,
         ErrorCode.PHONE_NOT_SIGNED_IN,
-        ErrorCode.DIAL_IN_NOT_NOW,
+        not_now,
         *_START_ERRORS,
     } - {ErrorCode.RECIPE_NOT_FOUND}  # Its recipe always has a local copy: copies are kept.
     responses = documented(*sorted(codes))
@@ -2258,7 +2260,7 @@ def _dial_in_brew_responses() -> dict[int | str, dict[str, Any]]:
     description="Over the tailnet only. As `POST /phone/usual/brews`, with the same ready "
     "check and `Idempotency-Key`. The hub picks the recipe and the grind.",
     status_code=202,
-    responses=_dial_in_brew_responses(),
+    responses=_test_cup_responses(ErrorCode.DIAL_IN_NOT_NOW),
     dependencies=OVER_TAILNET,
 )
 async def brew_dial_in_cup(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
@@ -2281,6 +2283,105 @@ async def brew_dial_in_cup(  # noqa: PLR0913, PLR0917 - each is a separate input
 ) -> BrewRequest:
     ready = None if body.ready is None else body.ready.to_core()
     started = await hub.brew_dial_in_cup(
+        hub.this_phone(secret)[1].id, idempotency_key, source=source, ready=ready
+    )
+    if started.replayed:
+        response.headers[REPLAYED] = "true"
+    return BrewRequest.from_core(started.view)
+
+
+def _blind_state(hub: Hub, profile: str) -> BlindTestState:
+    return BlindTestState.from_core(hub.blind_test(profile), hub.blind_test_choices(profile))
+
+
+@router.get(
+    "/phone/blind-test",
+    operation_id="getBlindTest",
+    tags=["phones", "brews"],
+    summary="Where this person's blind taste test stands",
+    description="Over the tailnet only. The open test, which never says which cup is which, "
+    "the recipes a new one can compare, and past results (#102).",
+    responses=documented(*_PHONE_READ_ERRORS),
+    dependencies=OVER_TAILNET,
+)
+def get_blind_test(hub: HubDep, secret: PhoneSecret = None) -> BlindTestState:
+    return _blind_state(hub, hub.this_phone(secret)[1].id)
+
+
+@router.post(
+    "/phone/blind-test",
+    operation_id="startBlindTest",
+    tags=["phones", "brews"],
+    summary="Start a blind taste test of two recipes",
+    description="Over the tailnet only. The hub picks the order and tells nobody. Both need "
+    "the same dripper and dose. Nothing is brewed.",
+    responses=documented(
+        *_PHONE_READ_ERRORS,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_NOT_BREWABLE,
+        ErrorCode.BLIND_TEST_NOT_NOW,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def start_blind_test(
+    hub: HubDep, source: SourceDep, body: BlindTestStart, secret: PhoneSecret = None
+) -> BlindTestState:
+    profile = hub.this_phone(secret)[1].id
+    hub.start_blind_test(profile, body.recipe_ids, source=source)
+    return _blind_state(hub, profile)
+
+
+@router.delete(
+    "/phone/blind-test",
+    operation_id="stopBlindTest",
+    tags=["phones", "brews"],
+    summary="Stop the blind taste test with no result",
+    description="Over the tailnet only. The cups already brewed get their real names in "
+    "history. The other cup isn't brewed. It doesn't stop a brew.",
+    responses=documented(
+        *_PHONE_READ_ERRORS, ErrorCode.INVALID_ACTIVITY_SOURCE, ErrorCode.BLIND_TEST_NOT_NOW
+    ),
+    dependencies=OVER_TAILNET,
+)
+def stop_blind_test(hub: HubDep, source: SourceDep, secret: PhoneSecret = None) -> BlindTestState:
+    profile = hub.this_phone(secret)[1].id
+    hub.stop_blind_test(profile, source=source)
+    return _blind_state(hub, profile)
+
+
+@router.post(
+    "/phone/blind-test/brews",
+    operation_id="brewBlindCup",
+    tags=["phones", "brews"],
+    summary="Brew the blind taste test's next cup",
+    description="Over the tailnet only. As `POST /phone/usual/brews`, with the same ready "
+    'check and `Idempotency-Key`. Its brew is "Cup A" or "Cup B", with no settings, until '
+    "both cups are rated.",
+    status_code=202,
+    responses=_test_cup_responses(ErrorCode.BLIND_TEST_NOT_NOW),
+    dependencies=OVER_TAILNET,
+)
+async def brew_blind_cup(  # noqa: PLR0913, PLR0917 - each is a separate input FastAPI reads
+    hub: HubDep,
+    source: SourceDep,
+    body: UsualBrewStart,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias=IDEMPOTENCY_KEY,
+            min_length=1,
+            max_length=128,
+            pattern=r"^[!-~]+$",
+            description="A key the app makes up for this brew. Send the same key when "
+            "retrying the same request.",
+        ),
+    ],
+    secret: PhoneSecret = None,
+) -> BrewRequest:
+    ready = None if body.ready is None else body.ready.to_core()
+    started = await hub.brew_blind_cup(
         hub.this_phone(secret)[1].id, idempotency_key, source=source, ready=ready
     )
     if started.replayed:

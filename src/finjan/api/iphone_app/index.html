@@ -105,6 +105,7 @@
           <p class="note" data-i18n="cup_taste.about">Your last cups, and how they tasted.</p>
           <p id="cups-message" class="note" role="status" aria-live="polite" hidden></p>
           <ul id="cups-list" class="recipes" data-i18n-label="cup_taste.title" aria-label="My cups"></ul>
+          <button id="open-blind-test" class="button secondary" type="button" data-i18n="blind.title">Blind taste test</button>
         </div>
 
         <div id="made-panel" class="panel">
@@ -258,6 +259,14 @@
           <button id="first-change" class="button secondary" type="button" data-i18n="shared.change_first">Change it first</button>
         </div>
         <button id="first-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
+      </section>
+
+      <section id="blind-test" class="view" hidden>
+        <h2 data-i18n="blind.title">Blind taste test</h2>
+        <p class="note" data-i18n="blind.about">Two recipes, brewed in a hidden order. Rate both cups, and then you see which was which.</p>
+        <p id="blind-test-message" class="message" role="alert" hidden></p>
+        <div id="blind-test-body" class="stack" aria-live="polite"></div>
+        <button id="blind-test-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
       </section>
 
       <section id="dial-in" class="view" hidden>

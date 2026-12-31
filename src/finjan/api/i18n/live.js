@@ -79,6 +79,11 @@ export function liveView(status, lang = "en", { viewer = null, lost = false, any
     view.staleMessage = t(lang, lost ? "live.lost_message" : "live.stale_message");
     return view;
   }
+  if (status.recipe_id?.startsWith("blind-")) {
+    // A blind taste test (#102): the hub sends no numbers, as they would tell the cups apart.
+    view.pour = t(lang, "live.blind");
+    return view;
+  }
   view.pour = pourText(status, lang);
   view.rows = [
     {

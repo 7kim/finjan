@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from finjan.core.blind_test import is_blind
 from finjan.core.estimates import caffeine_mg, cost
 from finjan.core.storage import BrewRow, BrewWaterRow
 
@@ -136,6 +137,8 @@ def _utc_or_none(moment: datetime | None) -> datetime | None:
 
 def _record(row: BrewRow) -> BrewRecord:
     draw = row.draw
+    # How much and how long would tell a blind test's two cups apart.
+    blind = is_blind(row.account_recipe_id)
     return BrewRecord(
         id=row.id,
         profile=row.profile,
@@ -145,10 +148,10 @@ def _record(row: BrewRow) -> BrewRecord:
         failure=None if row.failure is None else BrewFailure(row.failure),
         message=row.message,
         machine_reasons=tuple(row.machine_reasons or ()),
-        water_needed_ml=row.water_needed_ml,
+        water_needed_ml=None if blind else row.water_needed_ml,
         stop_reason=None if row.stop_reason is None else StopReason(row.stop_reason),
-        grams=row.grams,
-        seconds=row.seconds,
+        grams=None if blind else row.grams,
+        seconds=None if blind else row.seconds,
         firmware_version=row.firmware_version,
         requested_at=utc(row.requested_at),
         started_at=_utc_or_none(row.started_at),

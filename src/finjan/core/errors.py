@@ -144,6 +144,7 @@ class ErrorCode(StrEnum):
     """That card can't be confirmed or undone any more (#71)."""
     UNDO_TOO_LATE = "undo_too_late"
     DIAL_IN_NOT_NOW = "dial_in_not_now"
+    BLIND_TEST_NOT_NOW = "blind_test_not_now"
     RECIPE_CHANGED = "recipe_changed"
     SENT_RECIPE_GONE = "sent_recipe_gone"
     """What a card saved was used, changed or written to xBloom since (#71)."""
@@ -642,6 +643,12 @@ class DialInNotNowError(CoreError):
     """A step of a dial-in whose turn it isn't, or that this bag or recipe can't take (#93)."""
 
     code = ErrorCode.DIAL_IN_NOT_NOW
+
+
+class BlindTestNotNowError(CoreError):
+    """A step of a blind taste test whose turn it isn't, or two recipes it can't compare (#102)."""
+
+    code = ErrorCode.BLIND_TEST_NOT_NOW
 
 
 class RecipeChangedError(CoreError):

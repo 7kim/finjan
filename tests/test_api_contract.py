@@ -34,7 +34,7 @@ from sqlalchemy import Engine
 
 from finjan.api.app import API_PREFIX, OPENAPI_PATH, PHONE_COOKIE, create_app, openapi_document
 from finjan.api.openapi import DOCUMENT_PATH, render
-from finjan.core import dial_in
+from finjan.core import blind_test, dial_in
 from finjan.core.activity import ActivitySource, Surface
 from finjan.core.beans import BagDraft, take_dose
 from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
@@ -4507,6 +4507,131 @@ def _beans_name(body: dict[str, Any]) -> None:
 
 
 CASES += _dial_in_cases()
+
+
+BLIND_TEST = f"{API_PREFIX}/phone/blind-test"
+
+
+def _blind_test(
+    *steps: Callable[[RunningHub], None], brewed: int = 0
+) -> Callable[[RunningHub], None]:
+    """Hakim's open test of two recipes, with ``brewed`` cups done. Then ``steps`` run."""
+
+    def before(running: RunningHub) -> None:
+        _then()(running)
+        engine = running.seeded.hub._engine
+        blind_test.stop(engine, "hakim")
+        recipe = running.seeded.hub.recipe("r-1").recipe
+        pairs = [("r-1", recipe), ("r-9", replace(recipe, name="Another"))]
+        now = datetime.now(UTC)
+        blind_test.start(engine, "hakim", pairs, now)
+        found = blind_test.current(engine, "hakim")
+        assert found is not None
+        for cup in found.cups[:brewed]:
+            brew = add_brew(engine, "hakim", cup.stand_in, now)
+            update_brew(engine, brew.id, status=BrewStatus.FINISHED, started_at=now, ended_at=now)
+        for step in steps:
+            step(running)
+
+    return before
+
+
+def _no_blind_test(running: RunningHub) -> None:
+    blind_test.stop(running.seeded.hub._engine, "hakim")
+
+
+def _two_alike(running: RunningHub) -> None:
+    _no_blind_test(running)
+    for recipe_id in ("b-1", "b-2"):
+        keep_copy(running.engine, "hakim", recipe_id)
+
+
+def _first_cup(body: dict[str, Any]) -> None:
+    assert body["test"]["next"] == 0
+    assert body["test"]["cups"] == [{"brew_id": None, "score": None}] * 2
+
+
+def _no_blind_test_open(body: dict[str, Any]) -> None:
+    assert body["test"] is None
+
+
+def _second_cup_next(body: dict[str, Any]) -> None:
+    test = body["test"]
+    assert (test["recipes"], test["next"]) == (["Another", "House omni"], 1)
+    assert test["recipe_id"].startswith("blind-")
+
+
+def _a_hidden_cup(body: dict[str, Any]) -> None:
+    assert body["recipe_id"].startswith("blind-")
+    assert (body["brew"]["recipe_name"], body["brew"]["settings"]) == ("Cup A", None)
+
+
+def _blind_test_cases() -> list[Case]:
+    """Two recipes in a hidden order (#102)."""
+
+    def case(name: str, method: str, path: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {"phone_cookie": True, "source": FROM_IPHONE, **other}
+        if method == "post" and path == BLIND_TEST:
+            given.setdefault("json", {"recipe_ids": ["r-1", "r-1"]})
+        if path.endswith("/brews"):
+            key = _key(f"blind-{name}".replace(" ", "-"))
+            given["headers"] = {**key, **other.get("headers", {})}
+            given["json"] = {"ready": READY_BODY}
+        return Case(f"blind test: {name}", method, path, status, **given)
+
+    def error(code: str) -> dict[str, Any]:
+        return {"check": _error(code)}
+
+    def studio(step: Callable[[Any], None]) -> dict[str, Any]:
+        return {"before": _blind_test(lambda running: step(running.seeded.studio))}
+
+    def silent(studio: Any) -> None:  # noqa: ANN401
+        studio.stay_silent_next("load_recipe")
+
+    def start(*recipe_ids: str) -> dict[str, Any]:
+        return {"before": _no_blind_test, "json": {"recipe_ids": recipe_ids}}
+
+    brews = f"{BLIND_TEST}/brews"
+    long_cookie = {"Cookie": f"{PHONE_COOKIE}=" + "x" * 129}
+    signed_out: dict[str, Any] = {"phone_cookie": False, **error("phone_not_signed_in")}
+    home: dict[str, Any] = {"headers": HOME_NETWORK, **error("not_over_tailscale")}
+    none_open = {"before": _no_blind_test, **error("blind_test_not_now")}
+    pair = {"recipe_ids": ["b-1", "b-2"]}
+    broken = _blind_test(_break_the_driver_once)
+    return [
+        case("none open", "get", BLIND_TEST, 200, before=_no_blind_test, check=_no_blind_test_open),
+        case(
+            "one open", "get", BLIND_TEST, 200, before=_blind_test(brewed=1), check=_second_cup_next
+        ),
+        case("start", "post", BLIND_TEST, 200, before=_two_alike, json=pair, check=_first_cup),
+        case("start twice the same", "post", BLIND_TEST, 409, **none_open),
+        case("start with no such recipe", "post", BLIND_TEST, 404, **start("r-1", "nope")),
+        case("start with one that can't brew", "post", BLIND_TEST, 409, **start("r-1", "r-2")),
+        case("start with one recipe", "post", BLIND_TEST, 422, **start("r-1")),
+        case("brew a cup", "post", brews, 202, before=_blind_test(), check=_a_hidden_cup),
+        case("brew with none open", "post", brews, 409, **none_open),
+        case("brew with no key", "post", brews, 422, headers={"Idempotency-Key": ""}),
+        case("brew, switched off", "post", brews, 503, **studio(lambda s: s.switch_off())),
+        case("brew, no reply", "post", brews, 504, **studio(silent)),
+        case("brew, broken driver", "post", brews, 502, before=broken),
+        case("stop", "delete", BLIND_TEST, 200, before=_blind_test(), check=_no_blind_test_open),
+        case("stop with none open", "delete", BLIND_TEST, 409, **none_open),
+        case("stop with no surface", "delete", BLIND_TEST, 422, source={}),
+        case("bad cookie", "get", BLIND_TEST, 422, phone_cookie=False, headers=long_cookie),
+        *(
+            case(f"{method} {path.rsplit('/', 1)[1]} {why}", method, path, status, **given)
+            for method, path in (
+                ("get", BLIND_TEST),
+                ("post", BLIND_TEST),
+                ("delete", BLIND_TEST),
+                ("post", brews),
+            )
+            for why, status, given in (("signed out", 401, signed_out), ("at home", 403, home))
+        ),
+    ]
+
+
+CASES += _blind_test_cases()
 
 
 PHONE_SENT = f"{API_PREFIX}/phone/sent-recipe"
