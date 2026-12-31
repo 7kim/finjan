@@ -79,3 +79,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0073](0073-starting-recipe.md) | A new bag's starting recipe comes from a liked cup of similar beans, or from a small table | Accepted |
 | [0074](0074-blind-taste-test.md) | A blind test's cups are saved under stand-ins until both are rated | Accepted |
 | [0075](0075-weekly-report.md) | The weekly report is the last full week, counted when it is opened | Accepted |
+| [0076](0076-supplies.md) | Supplies are counted by people, and only shown | Accepted |
