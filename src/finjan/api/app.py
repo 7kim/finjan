@@ -44,6 +44,7 @@ from finjan.api.models import (
     BeanBagDecaf,
     BeanBagDraft,
     BeanBagResting,
+    BeanBagRoast,
     BeanStockState,
     Brew,
     BrewHistory,
@@ -66,6 +67,7 @@ from finjan.api.models import (
     DecafAdvice,
     DialInStart,
     DialInState,
+    FirstRecipe,
     GuestMenu,
     Health,
     IdleScreenState,
@@ -991,6 +993,34 @@ def set_bean_bag_decaf(
     return BeanBag.from_core(
         hub.set_bag_decaf(bag_id, body.profile_id, decaf=body.decaf, source=source)
     )
+
+
+@router.put(
+    "/beans/bags/{bag_id}/roast",
+    operation_id="setBeanBagRoast",
+    tags=["beans"],
+    summary="Say how dark a bag was roasted",
+    description="It decides the grind and the heat of the bag's starting recipe (#94).",
+    responses=documented(*_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_NOT_FOUND),
+)
+def set_bean_bag_roast(
+    hub: HubDep, source: SourceDep, bag_id: BeanBagId, body: BeanBagRoast
+) -> BeanBag:
+    return BeanBag.from_core(hub.set_bag_roast(bag_id, body.roast, body.profile_id, source=source))
+
+
+@router.get(
+    "/profiles/{profile_id}/first-recipe/{bag_id}",
+    operation_id="getFirstRecipe",
+    tags=["beans"],
+    summary="A starting recipe for a bag of beans",
+    description="From this profile's best rated cup of the same beans, or else of the same "
+    "country or roast, or else Finjan's own starting point for them. It is always inside the "
+    "machine's limits, needs no AI and saves nothing (#94).",
+    responses=documented(*_PROFILE_READ_ERRORS, ErrorCode.BEAN_BAG_NOT_FOUND),
+)
+def get_first_recipe(hub: HubDep, profile_id: ProfileId, bag_id: BeanBagId) -> FirstRecipe:
+    return FirstRecipe.from_core(hub.first_recipe(profile_id, bag_id))
 
 
 @router.put(

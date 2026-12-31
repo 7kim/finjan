@@ -245,6 +245,21 @@
         <button id="picks-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
       </section>
 
+      <section id="first-recipe" class="view" hidden>
+        <h2 id="first-title" dir="auto"></h2>
+        <p id="first-roast-label" class="label" data-i18n="first.roast">How dark is the roast?</p>
+        <div id="first-roasts" class="sorts" role="group" aria-labelledby="first-roast-label"></div>
+        <p id="first-message" class="message" role="alert" hidden></p>
+        <div id="first-recipe-card" class="panel" aria-live="polite" hidden>
+          <p id="first-why" class="note" dir="auto"></p>
+          <ul id="first-lines" class="lines"></ul>
+          <p class="note" data-i18n="first.next">It's a first guess. After you save it, Dial in a bean finds the best grind.</p>
+          <button id="first-save" class="button primary" type="button" data-i18n="shared.save">Add to my recipes</button>
+          <button id="first-change" class="button secondary" type="button" data-i18n="shared.change_first">Change it first</button>
+        </div>
+        <button id="first-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
+      </section>
+
       <section id="dial-in" class="view" hidden>
         <h2 data-i18n="skill.dial_in">Dial in a bean</h2>
         <p class="note" data-i18n="dial_in.about">Three test cups of the bag in use. Only the grind changes. Rate each one, and the best becomes the bean's recipe.</p>

@@ -29,7 +29,7 @@ from finjan.core.backup import (
     RestoreTrigger,
     TableCount,
 )
-from finjan.core.beans import BagDraft, RestStatus
+from finjan.core.beans import BagDraft, RestStatus, Roast
 from finjan.core.beans import BeanBag as CoreBeanBag
 from finjan.core.beans import BeanStock as CoreBeanStock
 from finjan.core.brewing import LOW_WATER_LEFT_ML, BrewFailure, BrewRecord, BrewStatus, StopReason
@@ -41,6 +41,7 @@ from finjan.core.decaf import DecafAdvice as CoreDecafAdvice
 from finjan.core.dial_in import CUPS
 from finjan.core.dial_in import DialIn as CoreDialIn
 from finjan.core.errors import ErrorCode
+from finjan.core.first_recipe import FirstRecipe as CoreFirstRecipe
 from finjan.core.hub import BrewRequestView, QueueView
 from finjan.core.hub import OneTimeRecipe as CoreOneTimeRecipe
 from finjan.core.hub import QueuePerson as CoreQueuePerson
@@ -1113,6 +1114,9 @@ class BeanBag(ApiModel):
     ready_from: date | None = Field(description="The first day in its range; `null` if unknown.")
     ready_until: date | None = Field(description="The last day in its range; `null` if unknown.")
     decaf: bool = Field(description="True once a person marked it as decaf (#78).")
+    roast: Roast | None = Field(
+        description="`light`, `medium` or `dark`; `null` until a person says (#94)."
+    )
 
     @classmethod
     def from_core(cls, bag: CoreBeanBag) -> Self:
@@ -1135,6 +1139,7 @@ class BeanBag(ApiModel):
             ready_from=bag.ready_from,
             ready_until=bag.ready_until,
             decaf=bag.decaf,
+            roast=bag.roast,
         )
 
 
@@ -1245,6 +1250,52 @@ class BeanBagDecaf(ApiModel):
 
     decaf: bool
     profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class BeanBagRoast(ApiModel):
+    """How dark a bag was roasted."""
+
+    roast: Roast | None = Field(description="`light`, `medium` or `dark`, or `null` to clear it.")
+    profile_id: str | None = Field(default=None, max_length=32, description=_WHO)
+
+
+class LikedCup(ApiModel):
+    """The person's own cup a starting recipe comes from."""
+
+    bean: str
+    score: int = Field(description="Their rating of it, 4 or 5.")
+
+
+class FirstRecipe(ApiModel):
+    """A recipe to start a bag of beans with, and why (#94). Nothing is saved yet."""
+
+    name: str = Field(description="The beans' name.")
+    settings: RecipeSettings
+    water_ml: float
+    roast: Roast | None = Field(description="The bag's roast. `null` counts as medium.")
+    for_origin: bool = Field(
+        description="True when the water was chosen for where the beans are from."
+    )
+    from_cup: LikedCup | None = Field(
+        description="The cup it starts from; `null` when it is Finjan's own starting point."
+    )
+    changed_for_roast: bool = Field(
+        description="True when that cup's grind and heat were moved, for beans of another roast."
+    )
+
+    @classmethod
+    def from_core(cls, found: tuple[CoreBeanBag, CoreFirstRecipe]) -> Self:
+        bag, first = found
+        cup = first.cup
+        return cls(
+            name=first.recipe.name,
+            settings=RecipeSettings.from_core(first.recipe),
+            water_ml=first.recipe.water_ml,
+            roast=bag.roast,
+            for_origin=first.for_origin,
+            from_cup=None if cup is None else LikedCup(bean=cup.bean, score=cup.score),
+            changed_for_roast=first.changed_for_roast,
+        )
 
 
 class CaffeineCutOff(ApiModel):

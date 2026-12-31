@@ -21,6 +21,7 @@ from finjan.core.beans.model import (
     BeanBagNotFoundError,
     BeanStock,
     RestStatus,
+    Roast,
     check_draft,
     check_low_level,
     check_rest,
@@ -34,6 +35,7 @@ from finjan.core.beans.store import (
     set_decaf,
     set_low_level,
     set_rest,
+    set_roast,
     take_dose,
     undo_new_bag,
 )
@@ -50,6 +52,7 @@ __all__ = [
     "BeanStock",
     "BeanStockSource",
     "RestStatus",
+    "Roast",
     "add_bag",
     "bean_stock",
     "check_draft",
@@ -60,6 +63,7 @@ __all__ = [
     "set_decaf",
     "set_low_level",
     "set_rest",
+    "set_roast",
     "take_dose",
     "undo_new_bag",
 ]
