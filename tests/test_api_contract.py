@@ -4716,6 +4716,84 @@ def _blind_test_cases() -> list[Case]:
 CASES += _blind_test_cases()
 
 
+PHONE_RINSE = f"{API_PREFIX}/phone/rinse"
+FILTER_RINSE = f"{API_PREFIX}/profiles/{{profile_id}}/filter-rinse"
+PI_RINSE = f"{API_PREFIX}/profiles/{{profile_id}}/rinse"
+
+
+def _rinse_ml(ml: int | None) -> Callable[[RunningHub], None]:
+    return _then(
+        lambda running: running.seeded.hub.set_rinse("hakim", ml, source=IPHONE_SOURCE)  # type: ignore[arg-type]
+    )
+
+
+def _rinses(body: dict[str, Any]) -> None:
+    assert body["recipe_id"] == "rinse-60-omni"
+    assert body["brew"]["settings"]["grind"] == 0
+
+
+def _rinse_is_60(body: dict[str, Any]) -> None:
+    assert body["rinse_ml"] == 60
+
+
+def _rinse_cases() -> list[Case]:
+    """The filter rinse before a brew (#160)."""
+
+    def error(code: str) -> dict[str, Any]:
+        return {"check": _error(code)}
+
+    def case(path: str, name: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {"before": _rinse_ml(60), "json": {"filter_empty": True}}
+        if path == PI_RINSE:
+            given["params"] = HAKIM
+        else:
+            given |= {"phone_cookie": True, "source": FROM_IPHONE}
+        key = _key(f"rinse-{path[-12:]}-{name}".replace(" ", "-").replace("/", "-"))
+        given |= {**other, "headers": {**key, **other.get("headers", {})}}
+        return Case(f"rinse: {path} {name}", "post", path, status, **given)
+
+    def setting(name: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {"params": HAKIM, "json": {"ml": 60}, "source": FROM_IPHONE}
+        return Case(f"rinse: set {name}", "put", FILTER_RINSE, status, **{**given, **other})
+
+    def machine(step: Callable[[Any], None]) -> dict[str, Any]:
+        return {"before": _then(_rinse_ml(60), lambda running: step(running.seeded.studio))}
+
+    def silent(studio: Any) -> None:  # noqa: ANN401
+        studio.stay_silent_next("load_recipe")
+
+    broken = _then(_rinse_ml(60), _break_the_driver_once)
+    home: dict[str, Any] = {"headers": HOME_NETWORK, **error("not_over_tailscale")}
+    long_cookie = {"Cookie": f"{PHONE_COOKIE}=" + "x" * 129}
+    guest, cousin = {"profile_id": "guest"}, {"profile_id": "cousin"}
+    return [
+        setting("60 ml", 200, check=_rinse_is_60),
+        setting("another amount", 422, json={"ml": 50}),
+        setting("the guest's", 409, params=guest, **error("profile_keeps_nothing")),
+        setting("a stranger's", 404, params=cousin, **error("profile_not_found")),
+        *(
+            one
+            for path in (PHONE_RINSE, PI_RINSE)
+            for one in (
+                case(path, "rinse", 202, check=_rinses),
+                case(path, "off", 409, before=_rinse_ml(None), **error("rinse_not_now")),
+                case(path, "not said empty", 422, json={"filter_empty": False}),
+                case(path, "switched off", 503, **machine(lambda studio: studio.switch_off())),
+                case(path, "no reply", 504, **machine(silent)),
+                case(path, "broken driver", 502, before=broken),
+            )
+        ),
+        case(PHONE_RINSE, "signed out", 401, phone_cookie=False, **error("phone_not_signed_in")),
+        case(PHONE_RINSE, "at home", 403, **home),
+        case(PHONE_RINSE, "bad cookie", 422, phone_cookie=False, headers=long_cookie),
+        case(PI_RINSE, "a stranger's", 404, params=cousin, **error("profile_not_found")),
+        case(PI_RINSE, "from a phone", 403, headers=OVER_TAILNET, **error("pi_only")),
+    ]
+
+
+CASES += _rinse_cases()
+
+
 PHONE_SENT = f"{API_PREFIX}/phone/sent-recipe"
 PI_SENT = f"{API_PREFIX}/profiles/{{profile_id}}/sent-recipe"
 

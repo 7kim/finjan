@@ -62,11 +62,14 @@ class ReadyAnswer:
 
     It only lets the brew past the warning: the ready check itself still has
     to pass. Like the rest of the answer, it has to be a person's word."""
+    rinse: bool = False
+    """The person said the filter is empty, for a filter rinse (#160), which needs no beans."""
 
     @property
     def missing(self) -> tuple[ReadyItem, ...]:
         """What the person didn't say is in place, in the order the check asks."""
-        return tuple(item for item in ReadyItem if item not in self.in_place)
+        needed = (one for one in ReadyItem if not (self.rinse and one is ReadyItem.BEANS))
+        return tuple(item for item in needed if item not in self.in_place)
 
     @property
     def passed(self) -> bool:
@@ -78,6 +81,8 @@ class ReadyAnswer:
         """The answer in a few words, for the activity log."""
         if self.override:
             said = "override for this brew, said by a person"
+        elif self.rinse and not self.missing:
+            said = "empty filter, water and cup in place, said by a person"
         elif not self.missing:
             said = "beans, filter, water and cup in place, said by a person"
         else:

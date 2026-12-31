@@ -50,6 +50,7 @@ def _profile(session: Session, row: ProfileRow) -> Profile:
         owner_named=row.owner_named,
         xbloom_sync_after_id=row.xbloom_sync_after_id,
         caffeine_cut_off_hour=row.caffeine_cut_off_hour,
+        rinse_ml=row.rinse_ml,
     )
 
 
@@ -193,6 +194,15 @@ def set_caffeine_cut_off(engine: Engine, profile_id: str, hour: int | None) -> P
     with Session(engine) as session:
         row = _row_that_keeps_data(session, profile_id)
         row.caffeine_cut_off_hour = hour
+        session.commit()
+        return _profile(session, row)
+
+
+def set_rinse(engine: Engine, profile_id: str, ml: int | None) -> Profile:
+    """Offer a filter rinse with this much water before each brew (#160), or None for no rinse."""
+    with Session(engine) as session:
+        row = _row_that_keeps_data(session, profile_id)
+        row.rinse_ml = ml
         session.commit()
         return _profile(session, row)
 

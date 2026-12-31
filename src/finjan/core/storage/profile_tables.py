@@ -52,6 +52,8 @@ class ProfileRow(Base):
     """Ignore earlier attempts when reporting sync for a replacement account."""
     caffeine_cut_off_hour: Mapped[int | None] = mapped_column(Integer)
     """The hour at home after which Finjan suggests decaf (#78). None for no suggestion."""
+    rinse_ml: Mapped[int | None] = mapped_column(Integer)
+    """The water of the filter rinse offered before each brew (#160). None for no rinse."""
 
 
 class ProfileFavouriteRow(Base):
