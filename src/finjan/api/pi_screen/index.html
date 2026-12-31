@@ -20,7 +20,6 @@
       <p id="link-text" role="status" aria-live="polite"></p>
       <button id="link-button" class="button secondary" type="button"></button>
     </div>
-    <p id="firmware" class="warning" role="alert" hidden></p>
     <p id="language-note" class="warning" role="status" aria-live="polite" hidden></p>
 
     <!-- The screensaver: Celestial Orbit, going round, with the clock. The first touch only
@@ -49,7 +48,16 @@
       <section id="live" class="live" role="region" data-i18n-label="live.label" aria-label="Brewing now" hidden>
         <h2 class="label" data-i18n="live.title">Brewing now</h2>
         <p id="live-recipe" class="recipe-name"></p>
-        <p id="live-pour" class="live-pour" aria-live="polite"></p>
+        <div id="live-ring" class="ring" hidden>
+          <div id="live-arcs" class="arcs"></div>
+          <p class="ring-words">
+            <span class="ring-label" data-i18n="live.water">Water poured</span>
+            <strong id="live-water"></strong>
+            <span id="live-total"></span>
+          </p>
+        </div>
+        <p id="live-state" class="live-state" role="status" aria-live="polite"></p>
+        <p id="live-pour" class="live-pour"></p>
         <dl id="live-readings" class="readings"></dl>
         <p id="live-stale" class="warning" role="status" aria-live="polite" hidden></p>
         <p id="live-hint" class="note" hidden></p>

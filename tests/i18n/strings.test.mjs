@@ -261,7 +261,6 @@ test("every request, error and status line on the Pi reads in Arabic", () => {
   noEnglish(pi.busyView({ busy: false }, { busy: false, waiting: [] }, "ar").text, "free");
   noEnglish(pi.busyView({ busy: true }, { busy: true, waiting: [] }, "ar").text, "busy");
   noEnglish(pi.busyView({ busy: true }, { busy: true, waiting: [1, 2] }, "ar").text, "waiting");
-  noEnglish(pi.firmwareWarning({ firmware: "V11.0", firmware_warning: "English." }, null, "ar"), "firmware");
   for (const dripper of ["omni", "other", "xpod", "tea", "new"]) noEnglish(pi.dripperLabel(dripper, "ar"), dripper);
   // The idle screen (#37): its day, the next brew and the beans left.
   const now = new Date(2026, 11, 27, 21, 30);

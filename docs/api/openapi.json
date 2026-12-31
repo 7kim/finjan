@@ -16032,6 +16032,33 @@
             "title": "Pours",
             "description": "How many pours the recipe has."
           },
+          "pours_ml": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pours Ml",
+            "description": "The water of each of the recipe's pours in ml, as sent."
+          },
+          "grinding": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grinding",
+            "description": "True until the grinder has run or the first water pours."
+          },
           "target_temperature": {
             "anyOf": [
               {
@@ -16146,6 +16173,8 @@
           "recipe_name",
           "pour",
           "pours",
+          "pours_ml",
+          "grinding",
           "target_temperature",
           "grams",
           "water_ml",

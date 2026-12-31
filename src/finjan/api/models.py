@@ -1020,6 +1020,12 @@ class LiveBrewStatus(ApiModel):
     recipe_name: str | None = Field(description="The recipe's name.")
     pour: int | None = Field(description="The current pour, from 1. `null` before the first.")
     pours: int | None = Field(description="How many pours the recipe has.")
+    pours_ml: list[float] | None = Field(
+        description="The water of each of the recipe's pours in ml, as sent."
+    )
+    grinding: bool | None = Field(
+        description="True until the grinder has run or the first water pours."
+    )
     target_temperature: float | str | None = Field(
         description="The recipe's **target** for the current pour, in degrees Celsius or "
         '`"room temperature"` or `"boiling point"`. The machine never reports a measured '
@@ -1060,6 +1066,8 @@ class LiveBrewStatus(ApiModel):
             recipe_name=status.recipe_name,
             pour=status.pour,
             pours=status.pours,
+            pours_ml=None if status.pours_ml is None else list(status.pours_ml),
+            grinding=status.grinding,
             target_temperature=None
             if status.target_temperature is None
             else _live_temperature(status.target_temperature),

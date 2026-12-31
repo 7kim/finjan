@@ -118,6 +118,10 @@ class LiveStatus:
     """The current pour, counted from 1. ``None`` before the first pour."""
     pours: int | None
     """How many pours the recipe has."""
+    pours_ml: tuple[float, ...] | None
+    """The water of each of the recipe's pours, as sent. ``None`` when it isn't known."""
+    grinding: bool | None
+    """True until the grinder has run or water pours. ``None`` when the recipe isn't known."""
     target_temperature: Temperature | None
     """The recipe's target for the current pour: never a measurement."""
     grams: float | None
@@ -151,6 +155,8 @@ IDLE = LiveStatus(
     recipe_name=None,
     pour=None,
     pours=None,
+    pours_ml=None,
+    grinding=None,
     target_temperature=None,
     grams=None,
     water_ml=None,
@@ -165,6 +171,14 @@ IDLE = LiveStatus(
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _plan(brew: BrewRecord) -> tuple[tuple[float, ...] | None, bool | None]:
+    """Each pour's water and whether the recipe grinds, as sent for this brew."""
+    if brew.recipe is None:
+        return None, None
+    pours = tuple(float(pour["water_ml"]) for pour in brew.recipe["pours"])
+    return pours, brew.recipe["grind"] > 0
 
 
 class LiveBrew:
@@ -211,6 +225,8 @@ class LiveBrew:
                 status,
                 pour=None,
                 pours=None,
+                pours_ml=None,
+                grinding=None,
                 target_temperature=None,
                 grams=None,
                 water_ml=None,
@@ -278,6 +294,7 @@ class LiveBrew:
         current = self._status
         self._targets = tuple(_temperature(target) for target in targets)
         pours = len(self._targets) or None
+        pours_ml, grinds = _plan(brew)
         if current.brew_id is None and current.phase is not LivePhase.IDLE:
             # The machine reported before the hub heard of the start: those
             # readings are this brew's.
@@ -287,6 +304,8 @@ class LiveBrew:
                 recipe_id=brew.account_recipe_id,
                 recipe_name=brew.recipe_name,
                 pours=current.pours or pours,
+                pours_ml=pours_ml,
+                grinding=grinds if current.grinding is None else current.grinding,
                 target_temperature=current.target_temperature or self._target(current.pour),
             )
             return
@@ -298,6 +317,8 @@ class LiveBrew:
             recipe_name=brew.recipe_name,
             pour=None,
             pours=pours,
+            pours_ml=pours_ml,
+            grinding=grinds,
             target_temperature=None,
             grams=None,
             water_ml=None,
@@ -376,6 +397,8 @@ class LiveBrew:
             recipe_name=None,
             pour=None,
             pours=None,
+            pours_ml=None,
+            grinding=None,
             target_temperature=None,
             grams=None,
             water_ml=None,
@@ -390,6 +413,8 @@ class LiveBrew:
     # One return for each kind.
     def _reading(self, event: MachineEvent) -> dict[str, object]:  # noqa: PLR0911
         detail = event.detail
+        if event.kind is EventKind.GRINDER_RAN:
+            return {"grinding": False}
         if event.kind is EventKind.POUR:
             pour = _whole(detail.get("pour"))
             if pour is None:
@@ -399,6 +424,7 @@ class LiveBrew:
             return {
                 "pour": pour,
                 "pours": pours,
+                "grinding": False,
                 "target_temperature": target if target is not None else self._target(pour),
             }
         if event.kind is EventKind.WEIGHT:
