@@ -99,6 +99,7 @@
               <ul id="insights-beans" class="recipes" data-i18n-label="insights.by_bean" aria-label="By bean"></ul>
             </div>
           </div>
+          <button id="open-report" class="button secondary" type="button" data-i18n="skill.report">My report</button>
         </div>
         <div id="cups-panel" class="panel">
           <h3 data-i18n="cup_taste.title">My cups</h3>
@@ -244,6 +245,14 @@
         <p id="picks-none" role="status" hidden></p>
         <ul id="picks-list" class="recipes" data-i18n-label="picks.title" aria-label="What should I brew?"></ul>
         <button id="picks-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
+      </section>
+
+      <section id="report" class="view" hidden>
+        <h2 data-i18n="skill.report">My report</h2>
+        <p id="report-days" class="note" role="status" aria-live="polite"></p>
+        <p id="report-message" class="message" role="alert" hidden></p>
+        <ul id="report-lines" class="lines" data-i18n-label="skill.report" aria-label="My report"></ul>
+        <button id="report-back" class="button secondary" type="button" data-i18n="chat.back">Back</button>
       </section>
 
       <section id="first-recipe" class="view" hidden>

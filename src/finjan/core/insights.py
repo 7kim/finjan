@@ -1,10 +1,11 @@
-"""One profile's own coffee over a week, a month or 3 months (#56, FR-28).
+"""One profile's own coffee over a week, a month or 3 months (#56, FR-28), and its weekly
+report (#96, FR-32).
 
 Counts the brews themselves, by the rule the recipe sort uses (decision 0031):
 a cup counts once the machine started it, however it ended. "Type" is the
 recipe, and the bean by its name, so two bags of one coffee count together.
 
-See ``docs/decisions/0048-insights.md``.
+See ``docs/decisions/0048-insights.md`` and ``docs/decisions/0075-weekly-report.md``.
 """
 
 from collections import defaultdict
@@ -28,11 +29,13 @@ from finjan.core.storage import (
 
 
 class InsightPeriod(StrEnum):
-    """How far back to look. Each ends today and counts whole days at home."""
+    """How far back to look, in whole days at home. Each ends today, but for the last week."""
 
     WEEK = "week"
     MONTH = "month"
     THREE_MONTHS = "three_months"
+    LAST_WEEK = "last_week"
+    """The weekly report's: the last full week, Monday to Sunday."""
 
 
 DAYS = {InsightPeriod.WEEK: 7, InsightPeriod.MONTH: 30, InsightPeriod.THREE_MONTHS: 90}
@@ -67,6 +70,9 @@ class Insights:
     first_day: date
     last_day: date
     cups: int
+    rating: float | None
+    """The mean score of its rated cups, to one decimal."""
+    rated_cups: int
     by_recipe: tuple[CupGroup, ...]
     """Most cups first, then by name."""
     by_bean: tuple[CupGroup, ...]
@@ -91,6 +97,25 @@ def _total(estimates: Iterable[float | None]) -> EstimateTotal:
     return EstimateTotal(sum(known) if known else None, len(known))
 
 
+def _mean(scores: Iterable[int | None]) -> tuple[float | None, int]:
+    """The mean of the scores there are, to one decimal, and how many there are."""
+    rated = [score for score in scores if score is not None]
+    return (round(sum(rated) / len(rated), 1) if rated else None), len(rated)
+
+
+def _days(period: InsightPeriod, today: date) -> tuple[date, date]:
+    """The period's first and last day."""
+    if period is InsightPeriod.LAST_WEEK:
+        monday = today - timedelta(days=today.weekday())
+        return monday - timedelta(days=7), monday - timedelta(days=1)
+    return today - timedelta(days=DAYS[period] - 1), today
+
+
+def _midnight(day: date) -> datetime:
+    """When the day starts at home, in UTC as the database keeps it."""
+    return datetime.combine(day, time.min).astimezone().astimezone(UTC)
+
+
 def _groups(cups: Iterable[tuple[Hashable, str | None, int | None]]) -> tuple[CupGroup, ...]:
     """Cups by key, each group named as its newest cup is. ``cups`` come oldest first."""
     names: dict[Hashable, str | None] = {}
@@ -98,22 +123,15 @@ def _groups(cups: Iterable[tuple[Hashable, str | None, int | None]]) -> tuple[Cu
     for key, name, score in cups:
         names[key] = name
         scores[key].append(score)
-    groups = []
-    for key, found in scores.items():
-        rated = [score for score in found if score is not None]
-        mean = round(sum(rated) / len(rated), 1) if rated else None
-        groups.append(CupGroup(names[key], len(found), mean))
+    groups = [CupGroup(names[key], len(found), _mean(found)[0]) for key, found in scores.items()]
     return tuple(sorted(groups, key=lambda g: (-g.cups, g.name is None, (g.name or "").casefold())))
 
 
 def insights(
     engine: Engine, profile: str, period: InsightPeriod, now: datetime, water_id: int | None = None
 ) -> Insights:
-    """The profile's cups from the first day of the period to now, with any water or one."""
-    today = now.astimezone().date()
-    first_day = today - timedelta(days=DAYS[period] - 1)
-    # Midnight at home that day; the database keeps UTC.
-    start = datetime.combine(first_day, time.min).astimezone().astimezone(UTC)
+    """The profile's cups in the period up to now, with any water or one."""
+    first_day, last_day = _days(period, now.astimezone().date())
     own = (BrewRow.profile == profile, BrewRow.started_at.is_not(None))
     query = (
         select(
@@ -130,7 +148,12 @@ def insights(
         .outerjoin(BeanDrawRow, BeanDrawRow.brew_id == BrewRow.id)
         .outerjoin(BeanBagRow, BeanBagRow.id == BeanDrawRow.bag_id)
         .outerjoin(CupRatingRow, CupRatingRow.brew_id == BrewRow.id)
-        .where(*own, BrewRow.started_at >= start, BrewRow.started_at <= now.astimezone(UTC))
+        .where(
+            *own,
+            BrewRow.started_at >= _midnight(first_day),
+            BrewRow.started_at < _midnight(last_day + timedelta(days=1)),
+            BrewRow.started_at <= now.astimezone(UTC),
+        )
         .order_by(BrewRow.id)
     )
     if water_id is not None:
@@ -158,11 +181,14 @@ def insights(
             for row in session.execute(query)
         ]
         waters = tuple((found, name) for found, name in session.execute(used))
+    rating, rated_cups = _mean(cup.score for cup in cups)
     return Insights(
         period=period,
         first_day=first_day,
-        last_day=today,
+        last_day=last_day,
         cups=len(cups),
+        rating=rating,
+        rated_cups=rated_cups,
         by_recipe=_groups((cup.recipe_id, cup.recipe, cup.score) for cup in cups),
         by_bean=_groups((cup.bean and cup.bean.casefold(), cup.bean, cup.score) for cup in cups),
         waters=waters,

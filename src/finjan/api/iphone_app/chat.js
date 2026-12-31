@@ -43,7 +43,7 @@ export const SKILLS = [
   { id: "dial_in", opens: true }, // its own screen (#93), so it needs no AI
   { id: "beans", blanks: ["weight", "name", "roasted"] },
   { id: "schedule" }, // #65
-  { id: "report" }, // #96
+  { id: "report", opens: true }, // its own screen (#96), so it needs no AI
   { id: "care", blanks: ["task"] },
   { id: "problem", blanks: ["what"] },
 ];

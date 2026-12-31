@@ -284,7 +284,7 @@ test("the 10 skills show first, and those that wait for a later ticket say so", 
   assert.equal(skills.length, 10);
   assert.deepEqual(
     skills.filter(({ disabled }) => disabled).map(({ textContent }) => textContent),
-    ["Schedule (coming)", "My report (coming)"],
+    ["Schedule (coming)"],
   );
 });
 
