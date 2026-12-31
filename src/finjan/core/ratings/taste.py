@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from finjan.core.blind_test import is_blind
 from finjan.core.profiles import require_profile_with_data
 from finjan.core.ratings.store import check_score, rateable_brew
 from finjan.core.storage import (
@@ -19,6 +20,7 @@ from finjan.core.storage import (
     BeanBagRow,
     BeanDrawRow,
     BrewRow,
+    BrewTraceRow,
     CupRatingRow,
     CupTasteRow,
 )
@@ -53,6 +55,8 @@ class Cup:
     score: int | None
     """The one-tap rating (#55)."""
     taste: CupTaste
+    has_graph: bool = False
+    """True when the machine's readings during it are kept (#172)."""
 
 
 def save_cup_taste(
@@ -100,7 +104,8 @@ def recent_cups(engine: Engine, profile: str) -> list[Cup]:
     """The person's own last cups that can be scored, newest first. The guest has none."""
     require_profile_with_data(engine, profile)
     query = (
-        select(BrewRow, BeanBagRow.name, CupRatingRow.score, CupTasteRow)
+        select(BrewRow, BeanBagRow.name, CupRatingRow.score, CupTasteRow, BrewTraceRow.brew_id)
+        .outerjoin(BrewTraceRow, BrewTraceRow.brew_id == BrewRow.id)
         .outerjoin(BeanDrawRow, BeanDrawRow.brew_id == BrewRow.id)
         .outerjoin(BeanBagRow, BeanBagRow.id == BeanDrawRow.bag_id)
         .outerjoin(CupRatingRow, CupRatingRow.brew_id == BrewRow.id)
@@ -124,6 +129,7 @@ def recent_cups(engine: Engine, profile: str) -> list[Cup]:
                 brewed_at=(brew.started_at or brew.requested_at).replace(tzinfo=UTC),
                 score=score,
                 taste=_taste(row) if row else CupTaste(),
+                has_graph=traced is not None and not is_blind(brew.account_recipe_id),
             )
-            for brew, bean, score, row in session.execute(query)
+            for brew, bean, score, row, traced in session.execute(query)
         ]

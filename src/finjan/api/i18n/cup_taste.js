@@ -4,6 +4,7 @@
 // sent: a taste nobody scored stays null, never a number. Nothing waits on it. The
 // same rows show under a finished cup and in the person's last cups, to change later.
 
+import { showGraph } from "./brew_graph.js";
 import { formatDay, t } from "./strings.js";
 
 export const TASTES = ["sweetness", "acidity", "bitterness", "body"];
@@ -106,6 +107,7 @@ export function cupsList({ call, $, lang, cupsPath, tastePath }) {
   let cups = null; // the hub's last answer
   let unread = false;
   let open = null; // the brew id whose rows show
+  let graphed = null; // the brew id whose graph shows (#172)
   let asked = 0; // only the newest person's answer counts
   let drawn = null; // the language on screen
 
@@ -154,7 +156,27 @@ export function cupsList({ call, $, lang, cupsPath, tastePath }) {
         },
       });
     }
+    if (cup.has_graph) card.append(...graphOf(cup));
     return card;
+  }
+
+  function graphOf(cup) {
+    const shown = graphed === cup.brew_id;
+    const toggle = make("button", {
+      type: "button",
+      className: "button secondary",
+      textContent: t(lang(), shown ? "graph.close" : "graph.open"),
+    });
+    toggle.setAttribute("aria-expanded", String(shown));
+    toggle.addEventListener("click", () => {
+      graphed = shown ? null : cup.brew_id;
+      redraw();
+    });
+    if (!shown) return [toggle];
+    const box = make("div", { className: "graph" });
+    const others = cups.filter((one) => one.has_graph && one !== cup);
+    showGraph({ box, call, lang: lang(), path: (id) => `${cupsPath()}/${id}/graph`, cup, others });
+    return [toggle, box];
   }
 
   function redraw() {
@@ -174,6 +196,7 @@ export function cupsList({ call, $, lang, cupsPath, tastePath }) {
     cups = null;
     unread = false;
     open = null;
+    graphed = null;
     redraw();
     let answer = null;
     try {

@@ -81,3 +81,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0075](0075-weekly-report.md) | The weekly report is the last full week, counted when it is opened | Accepted |
 | [0076](0076-supplies.md) | Supplies are counted by people, and only shown | Accepted |
 | [0077](0077-filter-rinse.md) | A filter rinse is its own short brew, and the coffee is another | Accepted |
+| [0078](0078-brew-graphs.md) | A brew's graph keeps only what the machine reported, on the Pi, for 90 days | Accepted |
