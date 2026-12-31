@@ -10,7 +10,7 @@ See ``docs/decisions/0050-care-reminders.md``.
 
 import calendar
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 from finjan.core.beans import TAKES_BEANS
 from finjan.core.errors import CoreError, ErrorCode, FieldProblem
 from finjan.core.profiles import require_profile
-from finjan.core.storage import BrewRow, CareTaskRow
+from finjan.core.storage import BrewRow, CareTaskRow, SupplyRow
+from finjan.core.supplies import Supply, take_one
 
 
 class CareTask(StrEnum):
@@ -83,6 +84,9 @@ RULES = {
 }
 """The defaults from the ticket. A person can change each number."""
 
+USES = {CareTask.CLEANING_TABLETS: Supply.GRINDER_TABLETS, CareTask.DESCALE: Supply.DESCALER}
+"""The supply each task can take one of (#169)."""
+
 OVERDUE_AFTER_DAYS = 7
 MAX_COUNT = 100_000
 MAX_INTERVAL = {IntervalUnit.DAYS: 365, IntervalUnit.MONTHS: 24}
@@ -119,6 +123,8 @@ class CareStatus:
     """Brews or grams since it was last done, or since Finjan's first brew when that is
     unknown. None for a task with no count."""
     snoozed_until: date | None
+    uses: Supply | None = None
+    """The supply it can take one of, while there is one left (#169)."""
 
     @property
     def reminds(self) -> bool:
@@ -240,7 +246,14 @@ def care_tasks(engine: Engine, *, clock: Callable[[], datetime] = _now) -> list[
     with Session(engine) as session:
         rows = {row.task: row for row in session.scalars(select(CareTaskRow))}
         uses = _uses(session)
-        return [_status(task, rows.get(task), uses, _day(clock())) for task in CareTask]
+        left = set(session.scalars(select(SupplyRow.item).where(SupplyRow.count > 0)))
+        return [
+            replace(
+                _status(task, rows.get(task), uses, _day(clock())),
+                uses=USES[task] if USES.get(task) in left else None,
+            )
+            for task in CareTask
+        ]
 
 
 def _own_row(session: Session, task: CareTask) -> CareTaskRow:
@@ -251,18 +264,21 @@ def _own_row(session: Session, task: CareTask) -> CareTaskRow:
     return row
 
 
-def mark_done(
+def mark_done(  # noqa: PLR0913 - which task and when, its supply, then who
     engine: Engine,
     task: CareTask,
     done_on: date | None,
     profile_id: str,
     *,
+    use_supply: bool = False,
     clock: Callable[[], datetime] = _now,
-) -> tuple[date, date | None]:
+) -> tuple[date, date | None, Supply | None]:
     """Save when a task was last done: now with None, or a date a person typed.
 
     The counts start again: from now for today, and from the end of that day for a day
-    in the past. Ends a snooze. Gives the date saved and the one it replaced.
+    in the past. Ends a snooze. ``use_supply`` also takes one of the task's supply, unless the
+    task was already done that day, so sending it twice takes one. Gives the date saved, the
+    one it replaced and the supply taken.
     """
     require_profile(engine, profile_id)
     now = clock()
@@ -277,7 +293,9 @@ def mark_done(
         row = _own_row(session, task)
         before = row.done_on
         row.done_on, row.counted_from, row.snoozed_until = day, min(now.astimezone(UTC), end), None
-    return day, before
+        supply = USES.get(task) if use_supply and before != day else None
+        took = supply if supply is not None and take_one(session, supply) else None
+    return day, before, took
 
 
 def snooze(

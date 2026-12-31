@@ -96,9 +96,17 @@ export function tankLeft(tank, lang = "en") {
 
 /** The care tasks due now, by name, or null to leave the line out (#58). */
 export function careDueLine(idle, lang = "en") {
-  const due = idle?.care ?? [];
-  if (due.length === 0) return null;
-  return due.map((task) => t(lang, `care.${task}`)).join(pickLanguage(lang) === "ar" ? "، " : ", ");
+  return names(idle?.care, "care", lang);
+}
+
+/** The supplies running low, by name, or null to leave the line out (#169). */
+export function suppliesLowLine(idle, lang = "en") {
+  return names(idle?.supplies_low, "supplies", lang);
+}
+
+function names(found, group, lang) {
+  if (!found?.length) return null;
+  return found.map((one) => t(lang, `${group}.${one}`)).join(pickLanguage(lang) === "ar" ? "، " : ", ");
 }
 
 /** Whether a brew of this recipe takes beans from the bag in use: an xPod or tea doesn't (#51). */

@@ -46,6 +46,7 @@ screen:
 	node --check src/finjan/api/iphone_app/ai.js
 	node --check src/finjan/api/iphone_app/chat.js
 	node --check src/finjan/api/iphone_app/care.js
+	node --check src/finjan/api/iphone_app/supplies.js
 	node --check src/finjan/api/iphone_app/tank.js
 	node --check src/finjan/api/iphone_app/made.js
 	node --check src/finjan/api/iphone_app/editor_logic.js

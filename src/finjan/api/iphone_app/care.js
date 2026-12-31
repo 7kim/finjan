@@ -7,11 +7,11 @@ import { parseNumber } from "./editor_logic.js";
 const FIELDS = ["done_on", "count", "interval"];
 
 /** Show the panel and run its form. The arguments are as in beans.js. */
-export function showCare({ call, $, profileId, lang, show, home }) {
+export function showCare({ call, $, profileId, lang, show, home, onSaved }) {
   let editing = null; // the task whose form is open
   let bad = null; // the field with a problem
   let failed = false;
-  const list = careList({ call, $, lang, profileId: () => profileId, onEdit: edit });
+  const list = careList({ call, $, lang, profileId: () => profileId, onEdit: edit, onSaved });
 
   function renderForm() {
     $("care-title").textContent = t(lang(), `care.${editing.task}`);
@@ -85,5 +85,5 @@ export function showCare({ call, $, profileId, lang, show, home }) {
     if (editing) renderForm();
   }
 
-  return { loaded: list.load(), redraw };
+  return { loaded: list.load(), load: list.load, redraw };
 }
