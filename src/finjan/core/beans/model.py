@@ -16,7 +16,7 @@ one of 25000 doesn't."""
 MAX_PRICE = 100000.0
 """The most a bag may cost, so a slip of the finger is caught."""
 MAX_TEXT = 200
-"""The longest a bag's name or origin may be."""
+"""The longest a bag's name, origin, variety or process may be."""
 ROAST_DAYS_AHEAD = 1
 """How many days after the hub's own (UTC) date a roast date may be. The hub keeps
 UTC and the household is ahead of it, so today's date there can be tomorrow's here."""
@@ -87,6 +87,10 @@ class BagDraft:
     """Days after roast when the beans are ready, or None with no resting range (#52)."""
     rest_to_days: int | None = None
     """Days after roast when their range ends. Both ends are given, or neither."""
+    variety: str | None = None
+    """The kind of coffee plant, such as Geisha."""
+    process: str | None = None
+    """How the beans were dried, such as Washed."""
 
 
 @dataclass(frozen=True)
@@ -119,6 +123,8 @@ class BeanBag:
     """How dark it was roasted, or None until a person says (#94)."""
     today: date
     """The household's day the status is for: the Pi's own local date."""
+    variety: str | None = None
+    process: str | None = None
 
     @property
     def ready_from(self) -> date | None:
@@ -215,6 +221,26 @@ def check_rest(from_days: int | None, to_days: int | None) -> None:
         raise BeanBagInvalidError(tuple(problems))
 
 
+def _optional_text(field: str, value: str | None, problems: list[FieldProblem]) -> str | None:
+    """The text trimmed, or None when it is empty. Adds a problem when it is too long."""
+    text = None if value is None else value.strip() or None
+    if text is not None and len(text) > MAX_TEXT:
+        problems.append(FieldProblem(field, f"must be {MAX_TEXT} characters or fewer"))
+    return text
+
+
+def check_coffee(variety: str | None, process: str | None) -> tuple[str | None, str | None]:
+    """A bag's variety and process, trimmed. Raises :class:`BeanBagInvalidError`."""
+    problems: list[FieldProblem] = []
+    checked = (
+        _optional_text("variety", variety, problems),
+        _optional_text("process", process, problems),
+    )
+    if problems:
+        raise BeanBagInvalidError(tuple(problems))
+    return checked
+
+
 def check_draft(draft: BagDraft, today: date) -> BagDraft:
     """The draft with its text trimmed, once every field passes.
 
@@ -226,9 +252,9 @@ def check_draft(draft: BagDraft, today: date) -> BagDraft:
         problems.append(FieldProblem("name", "type the beans' name"))
     elif len(name) > MAX_TEXT:
         problems.append(FieldProblem("name", f"must be {MAX_TEXT} characters or fewer"))
-    origin = None if draft.origin is None else draft.origin.strip() or None
-    if origin is not None and len(origin) > MAX_TEXT:
-        problems.append(FieldProblem("origin", f"must be {MAX_TEXT} characters or fewer"))
+    origin = _optional_text("origin", draft.origin, problems)
+    variety = _optional_text("variety", draft.variety, problems)
+    process = _optional_text("process", draft.process, problems)
     if not _finite(draft.weight_g) or draft.weight_g <= 0 or draft.weight_g > MAX_BAG_G:
         problems.append(
             FieldProblem("weight_g", f"must be more than 0 g and at most {MAX_BAG_G:g} g")
@@ -250,4 +276,6 @@ def check_draft(draft: BagDraft, today: date) -> BagDraft:
         price=None if draft.price is None else float(draft.price),
         rest_from_days=draft.rest_from_days,
         rest_to_days=draft.rest_to_days,
+        variety=variety,
+        process=process,
     )

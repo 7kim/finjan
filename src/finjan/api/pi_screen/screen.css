@@ -674,10 +674,27 @@ main {
   fill: #ebd2b1;
 }
 
-#saver-clock {
-  font-size: 66px;
-  letter-spacing: 2px;
-  fill: #f0c997;
+/* Each dot is a line of no length with round ends. */
+.lights {
+  fill: none;
+  stroke: #ffd9a0;
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+
+.lights.unlit {
+  opacity: 0.09;
+}
+
+/* The coffee's lines, on the screensaver and the animation. The colour is the coffee's own. */
+.coffee,
+.process {
+  text-transform: uppercase;
+}
+
+.saver .coffee,
+.splash .coffee {
+  fill: currentColor;
 }
 
 /* How a cup tasted (#178): each taste with five scores and Skip. */
@@ -776,24 +793,22 @@ main {
 .splash text {
   font-family: "Jost", "Noto Naskh Arabic", "DejaVu Sans", sans-serif;
   text-anchor: middle;
-  text-transform: uppercase;
-  opacity: 0;
-}
-
-#splash-coffee {
-  fill: #f0c997;
-}
-
-#splash-process {
   fill: #ebd2b1;
 }
 
+.splash text,
+#splash-glow {
+  opacity: 0;
+}
+
 /* The words come in where each clip leaves room for them. */
-.splash.is-playing text {
+.splash.is-playing text,
+.splash.is-playing #splash-glow {
   animation: splash-words 1s 1.05s ease-in-out forwards;
 }
 
-.splash.is-playing.first-roast text {
+.splash.is-playing.first-roast text,
+.splash.is-playing.first-roast #splash-glow {
   animation-delay: 1.48s;
 }
 

@@ -11,6 +11,7 @@
 
 import {
   BAG_FIELDS,
+  COFFEE_FIELDS,
   REST_FIELDS,
   bagDraftFromForm,
   bagSaveProblem,
@@ -44,6 +45,7 @@ export function showBeans({ call, $, profileId, lang, show, home, onFirstRecipe 
   let lowProblem = null; // the same, for the level's field
   let adding = null; // the form's values while it is open
   let resting = null; // the bag whose resting days are open, with what was typed
+  let naming = null; // the bag whose variety and process are open, with what was typed
   let problemsFor = () => new Map();
   let message = null;
   let saving = false;
@@ -79,6 +81,12 @@ export function showBeans({ call, $, profileId, lang, show, home, onFirstRecipe 
         textContent: t(lang(), "beans.rest_edit"),
       });
       rest.addEventListener("click", () => openRest(bag));
+      const coffee = element("button", {
+        type: "button",
+        className: "button secondary",
+        textContent: t(lang(), "beans.coffee_edit"),
+      });
+      coffee.addEventListener("click", () => openCoffee(bag));
       const decaf = element("button", {
         type: "button",
         className: "button secondary",
@@ -91,7 +99,7 @@ export function showBeans({ call, $, profileId, lang, show, home, onFirstRecipe 
         textContent: t(lang(), "first.open"),
       });
       first.addEventListener("click", () => onFirstRecipe(bag));
-      item.append(name, detail, status, first, rest, decaf);
+      item.append(name, detail, status, first, coffee, rest, decaf);
       if (bag.in_use) {
         item.append(element("span", { className: "badge", textContent: t(lang(), "beans.in_use_badge") }));
       } else {
@@ -283,6 +291,62 @@ export function showBeans({ call, $, profileId, lang, show, home, onFirstRecipe 
     renderRest();
   }
 
+  // --- A bag's variety and process ------------------------------------------------
+
+  function readCoffee() {
+    for (const field of COFFEE_FIELDS) naming.form[field] = $(`coffee-field-${field}`).value;
+  }
+
+  function renderCoffee() {
+    $("coffee-title").textContent = t(lang(), "beans.coffee_title", { name: naming.bag.name });
+    const problems = problemsFor(lang());
+    for (const field of COFFEE_FIELDS) {
+      const words = problems.get(field) ?? "";
+      $(`coffee-field-${field}`).value = naming.form[field];
+      $(`coffee-error-${field}`).textContent = words;
+      $(`coffee-error-${field}`).hidden = !words;
+    }
+    $("coffee-message").textContent = message ? message(lang()) : "";
+    $("coffee-message").hidden = message === null;
+    $("coffee-save").disabled = saving;
+  }
+
+  function openCoffee(bag) {
+    naming = { bag, form: Object.fromEntries(COFFEE_FIELDS.map((field) => [field, bag[field] ?? ""])) };
+    problemsFor = () => new Map();
+    message = null;
+    renderCoffee();
+    show("bag-coffee");
+  }
+
+  async function saveCoffee() {
+    if (saving) return;
+    readCoffee();
+    saving = true;
+    message = null;
+    problemsFor = () => new Map();
+    renderCoffee();
+    const typed = COFFEE_FIELDS.map((field) => [field, naming.form[field].trim() || null]);
+    const answer = await ask(`/beans/bags/${naming.bag.id}/coffee`, {
+      method: "PUT",
+      body: { ...Object.fromEntries(typed), profile_id: profileId },
+    });
+    saving = false;
+    if (answer?.ok) {
+      $("coffee-save").disabled = false;
+      naming = null;
+      return home();
+    }
+    problemsFor = (now) => bagSaveProblem(answer, now).fields;
+    message = (now) => bagSaveProblem(answer, now).message;
+    renderCoffee();
+  }
+
+  $("coffee-save").onclick = saveCoffee;
+  $("coffee-cancel").onclick = () => {
+    naming = null;
+    home();
+  };
   $("bags-sort").onchange = renderPanel;
   $("bags-filter").onchange = renderPanel;
   $("beans-offer-use").onclick = () => useBag(stock.offered_bag_id);
@@ -306,6 +370,9 @@ export function showBeans({ call, $, profileId, lang, show, home, onFirstRecipe 
     } else if (resting) {
       readRest();
       renderRest();
+    } else if (naming) {
+      readCoffee();
+      renderCoffee();
     } else renderPanel();
   }
 

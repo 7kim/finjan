@@ -23,6 +23,7 @@ from finjan.core.beans.model import (
     BeanBagNotFoundError,
     BeanStock,
     Roast,
+    check_coffee,
     check_draft,
     check_low_level,
     check_rest,
@@ -75,6 +76,8 @@ def _bag(row: BeanBagRow, stock: BeanStockRow, brews: int, today: date) -> BeanB
         decaf=row.decaf,
         roast=None if row.roast is None else Roast(row.roast),
         today=today,
+        variety=row.variety,
+        process=row.process,
     )
 
 
@@ -168,6 +171,23 @@ def set_roast(
     return get_bag(engine, bag_id, clock=clock)
 
 
+def set_coffee(  # noqa: PLR0913 - the bag, its two texts and who set them
+    engine: Engine,
+    bag_id: int,
+    variety: str | None,
+    process: str | None,
+    profile_id: str,
+    *,
+    clock: Callable[[], datetime] = _now,
+) -> BeanBag:
+    """Say a bag's variety and process, each optional. Nothing else about it changes."""
+    require_profile(engine, profile_id)
+    with Session(engine) as session, session.begin():
+        row = _own_bag(session, bag_id)
+        row.variety, row.process = check_coffee(variety, process)
+    return get_bag(engine, bag_id, clock=clock)
+
+
 def add_bag(
     engine: Engine, draft: BagDraft, profile_id: str, *, clock: Callable[[], datetime]
 ) -> BeanBag:
@@ -189,6 +209,8 @@ def add_bag(
             price=checked.price,
             rest_from_days=checked.rest_from_days,
             rest_to_days=checked.rest_to_days,
+            variety=checked.variety,
+            process=checked.process,
             added_by=profile_id,
             added_at=now,
         )

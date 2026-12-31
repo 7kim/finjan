@@ -105,6 +105,7 @@ from finjan.core.beans import (
     bean_stock,
     choose_bag,
     get_bag,
+    set_coffee,
     set_decaf,
     set_low_level,
     set_rest,
@@ -277,6 +278,7 @@ from finjan.core.rinse import (
     is_rinse,
     rinse_id,
 )
+from finjan.core.screensaver import ScreensaverMode, screensaver_mode, set_screensaver_mode
 from finjan.core.secrets import redact
 from finjan.core.sent_recipe import WAITS_FOR, SentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview, read_qr_code, read_shared_recipe
@@ -1429,13 +1431,30 @@ class Hub:
                     recipe_name=scheduled.recipe_name,
                 )
         care = tuple(status.task for status in self.care() if status.reminds)
+        bag = self.bean_stock().in_use
         return IdleScreen(
             next_brew=next_brew,
             beans=self._beans.beans_left(),
             care=care,
             supplies_low=tuple(one.item for one in self.supplies() if one.low),
             tank=self.tank(),
+            screensaver=screensaver_mode(self._engine),
+            bag=bag if bag is not None and bag.grams_left > 0 else None,
         )
+
+    def set_screensaver(
+        self,
+        mode: ScreensaverMode,
+        profile_id: str | None = None,
+        *,
+        source: ActivitySource,
+    ) -> ScreensaverMode:
+        """Choose what the Pi's screensaver shows, for everyone."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.SCREENSAVER_SET, source, profile, _Logged(detail=str(mode))
+        ):
+            return set_screensaver_mode(self._engine, mode, profile)
 
     # --- The water in the tank (#166) ---------------------------------------
 
@@ -1642,6 +1661,22 @@ class Hub:
             _Logged(detail=f"#{bag_id} {roast or 'no roast'}"),
         ):
             return set_roast(self._engine, bag_id, roast, profile, clock=self._clock)
+
+    def set_bag_coffee(
+        self,
+        bag_id: int,
+        variety: str | None,
+        process: str | None,
+        profile_id: str | None = None,
+        *,
+        source: ActivitySource,
+    ) -> BeanBag:
+        """Say a bag's variety and process, or None to clear each."""
+        profile = self._profile if profile_id is None else profile_id
+        with self._logged(
+            ActivityAction.BEAN_BAG_COFFEE_SET, source, profile, _Logged(detail=f"#{bag_id}")
+        ):
+            return set_coffee(self._engine, bag_id, variety, process, profile, clock=self._clock)
 
     def first_recipe(self, profile_id: str, bag_id: int) -> tuple[BeanBag, FirstRecipe]:
         """A recipe to start a bag with, for this person (#94). Nothing is saved."""

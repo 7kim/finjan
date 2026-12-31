@@ -39,6 +39,9 @@ class BeanBagRow(Base):
     """True once a person marked it as decaf (#78)."""
     roast: Mapped[str | None] = mapped_column(String(16))
     """``light``, ``medium`` or ``dark`` once a person said so (#94)."""
+    variety: Mapped[str | None] = mapped_column(String(200))
+    process: Mapped[str | None] = mapped_column(String(200))
+    """Both as typed, for the Pi's screensaver."""
 
 
 class BeanDrawRow(Base):

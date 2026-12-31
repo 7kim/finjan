@@ -10,14 +10,17 @@ import { formatGrams, t } from "../i18n/strings.js";
 import { parseNumber } from "./editor_logic.js";
 
 /** The fields of the add-a-bag form, in the order they show. */
-export const BAG_FIELDS = ["name", "origin", "roast_date", "weight_g", "price", "rest_from_days", "rest_to_days"];
+export const BAG_FIELDS = ["name", "origin", "variety", "process", "roast_date", "weight_g", "price", "rest_from_days", "rest_to_days"];
 
 /** The fields of a bag's resting range, in days after roast (#52). */
 export const REST_FIELDS = ["rest_from_days", "rest_to_days"];
 
+/** What a person says about a bag's coffee, for the Pi's screensaver. */
+export const COFFEE_FIELDS = ["variety", "process"];
+
 /** A new bag's form: empty, with a 250 g bag, the usual size. */
 export function newBagForm() {
-  return { name: "", origin: "", roast_date: "", weight_g: "250", price: "", rest_from_days: "", rest_to_days: "" };
+  return { name: "", origin: "", variety: "", process: "", roast_date: "", weight_g: "250", price: "", rest_from_days: "", rest_to_days: "" };
 }
 
 const text = (value) => (value === null || value === undefined ? "" : String(value));
@@ -62,6 +65,8 @@ export function bagDraftFromForm(form, profileId) {
     name,
     weight_g: weight,
     origin: text(form.origin).trim() || null,
+    variety: text(form.variety).trim() || null,
+    process: text(form.process).trim() || null,
     roast_date: roast || null,
     price,
     ...rest.range,

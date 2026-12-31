@@ -43,6 +43,7 @@ from finjan.api.models import (
     BackupState,
     BeanBag,
     BeanBagChoice,
+    BeanBagCoffee,
     BeanBagDecaf,
     BeanBagDraft,
     BeanBagResting,
@@ -104,6 +105,7 @@ from finjan.api.models import (
     RecipeSummary,
     RestoreTestState,
     RinseStart,
+    ScreensaverChoice,
     SentRecipeBrew,
     SentRecipeState,
     SetupAccount,
@@ -1042,6 +1044,24 @@ def set_bean_bag_roast(
     return BeanBag.from_core(hub.set_bag_roast(bag_id, body.roast, body.profile_id, source=source))
 
 
+@router.put(
+    "/beans/bags/{bag_id}/coffee",
+    operation_id="setBeanBagCoffee",
+    tags=["beans"],
+    summary="Say a bag's variety and process",
+    description="The Pi's screensaver shows them with the bag's name.",
+    responses=documented(
+        *_BEAN_WRITE_ERRORS, ErrorCode.BEAN_BAG_NOT_FOUND, ErrorCode.BEAN_BAG_INVALID
+    ),
+)
+def set_bean_bag_coffee(
+    hub: HubDep, source: SourceDep, bag_id: BeanBagId, body: BeanBagCoffee
+) -> BeanBag:
+    return BeanBag.from_core(
+        hub.set_bag_coffee(bag_id, body.variety, body.process, body.profile_id, source=source)
+    )
+
+
 @router.get(
     "/profiles/{profile_id}/first-recipe/{bag_id}",
     operation_id="getFirstRecipe",
@@ -1110,6 +1130,19 @@ def set_tank(hub: HubDep, source: SourceDep, body: TankChange) -> TankWater:
     return TankWater.from_core(
         hub.set_tank(body.ml, body.profile_id, added=body.added, source=source)
     )
+
+
+@router.put(
+    "/screensaver",
+    operation_id="setScreensaver",
+    tags=["machine"],
+    summary="Choose what the Pi's screensaver shows",
+    description="One choice for everyone. `GET /idle` has it, and the Pi follows within a minute.",
+    responses=documented(*_BEAN_WRITE_ERRORS),
+)
+def set_screensaver(hub: HubDep, source: SourceDep, body: ScreensaverChoice) -> ScreensaverChoice:
+    mode = hub.set_screensaver(body.mode, body.profile_id, source=source)
+    return ScreensaverChoice(mode=mode, profile_id=body.profile_id)
 
 
 # --- Machine care (#58) -------------------------------------------------------

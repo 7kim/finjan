@@ -76,6 +76,8 @@ test("the form sends what was typed, and only name and weight are needed", () =>
     name: "Ethiopia Guji",
     weight_g: 250,
     origin: null,
+    variety: null,
+    process: null,
     roast_date: "2026-12-20",
     price: null,
     rest_from_days: null,
@@ -243,6 +245,7 @@ test("adding a bag sends the typed fields and goes back home", async () => {
   assert.deepEqual(views, ["bag"]);
   $("bag-field-name").value = "Ethiopia Guji";
   $("bag-field-origin").value = "Guji";
+  $("bag-field-variety").value = " Geisha ";
   $("bag-field-roast_date").value = "2026-12-20";
   $("bag-field-weight_g").value = "250";
   $("bag-field-price").value = "65.5";
@@ -253,6 +256,8 @@ test("adding a bag sends the typed fields and goes back home", async () => {
     name: "Ethiopia Guji",
     weight_g: 250,
     origin: "Guji",
+    variety: "Geisha",
+    process: null,
     roast_date: "2026-12-20",
     price: 65.5,
     rest_from_days: 7,
@@ -366,5 +371,21 @@ test("a bag's resting days can be changed later, and cleared", async () => {
   $("rest-field-rest_to_days").value = "";
   await $("rest-save").click();
   assert.deepEqual(hub.calls.at(-1).body, { rest_from_days: null, rest_to_days: null, profile_id: "hakim" });
+  assert.equal(homes(), 1);
+});
+
+test("a bag's variety and process are saved on their own", async () => {
+  const { $, hub, beans, views, homes } = panel({
+    "GET /beans": () => ({ ok: true, data: STOCK }),
+    "PUT /beans/bags/1/coffee": () => ({ ok: true, data: BAG }),
+  });
+  await beans.loaded;
+  const button = $("bags").children[0].children.find((child) => child.textContent === "Variety and process");
+  await button.click();
+  assert.deepEqual(views, ["bag-coffee"]);
+  $("coffee-field-variety").value = "Geisha";
+  $("coffee-field-process").value = " ";
+  await $("coffee-save").click();
+  assert.deepEqual(hub.calls.at(-1).body, { variety: "Geisha", process: null, profile_id: "hakim" });
   assert.equal(homes(), 1);
 });

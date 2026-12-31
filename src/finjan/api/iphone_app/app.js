@@ -80,6 +80,7 @@ import { showCutOff } from "./cut_off.js";
 import { showRinseSetting } from "./rinse_setting.js";
 import { showCare } from "./care.js";
 import { showInsights } from "./insights.js";
+import { showScreensaver } from "./screensaver.js";
 import { showSupplies } from "./supplies.js";
 import { showTank } from "./tank.js";
 import { showWaters } from "./waters.js";
@@ -113,6 +114,7 @@ const VIEWS = [
   "shared",
   "bag",
   "bag-rest",
+  "bag-coffee",
   "care-edit",
   "supply-edit",
   "problem",
@@ -296,6 +298,8 @@ async function showHome(thisPhone) {
     usual: () => thisPhone.usual,
     lang: () => state.lang,
   });
+  // What the Pi's screensaver shows, for everyone (decision 0084).
+  const saver = showScreensaver({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
   // The hour after which Finjan suggests decaf to this person (#78).
   const rinseSetting = showRinseSetting({ call, $, profile: thisPhone.profile, lang: () => state.lang });
   const cutOff = showCutOff({ call, $, profile: thisPhone.profile, lang: () => state.lang });
@@ -366,6 +370,7 @@ async function showHome(thisPhone) {
     cutOff.redraw();
     rinseSetting.redraw();
     tank.redraw();
+    saver.redraw();
     shared.redraw();
   };
   $("who").textContent = thisPhone.profile.name;
