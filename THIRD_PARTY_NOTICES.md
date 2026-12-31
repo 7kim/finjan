@@ -2,6 +2,10 @@
 
 Finjan contains code copied from these projects. Each copied block has a one-line note above it saying where it came from ([decision 0005](docs/decisions/0005-reused-code-notes.md)).
 
+## Fonts
+
+Jost and Noto Naskh Arabic, in `src/finjan/api/pi_screen/splash/`, are under the SIL Open Font License 1.1. Its text is beside them in `OFL.txt`.
+
 ## xbloom-py
 
 <https://github.com/Alshekhi/xbloom-py>, release 0.8.0. Parts of it, changed, are in `src/finjan/driver/brew_events.py`, `src/finjan/driver/recipe.py` and `src/finjan/driver/refusals.py`.

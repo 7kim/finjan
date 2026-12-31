@@ -32,6 +32,15 @@
       </div>
     </div>
 
+    <!-- The startup animation (#225): shown until splash.js or screen.css takes it away. -->
+    <div id="splash" class="splash" role="button" data-i18n-label="splash.skip" aria-label="Skip the animation">
+      <video id="splash-film" muted playsinline></video>
+      <svg viewBox="0 0 720 1280" aria-hidden="true">
+        <text id="splash-coffee" x="360" y="1075"></text>
+        <text id="splash-process" x="360" y="1116"></text>
+      </svg>
+    </div>
+
     <main>
       <section id="live" class="live" role="region" data-i18n-label="live.label" aria-label="Brewing now" hidden>
         <h2 class="label" data-i18n="live.title">Brewing now</h2>
