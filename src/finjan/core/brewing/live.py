@@ -33,6 +33,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from finjan.core.blind_test import is_blind
 from finjan.core.brewing.history import BrewRecord, BrewStatus
 from finjan.driver.interface import EventKind, MachineDriver, MachineEvent
 
@@ -179,6 +180,9 @@ class LiveBrew:
         self._stale_after_s = stale_after_s
         self._clock = clock
         self._status = IDLE
+        self.blind_turn: Callable[[], bool] = lambda: False
+        """Whether the brew whose turn it is belongs to a blind taste test (#102). The hub
+        sets it: the machine can report before the hub names the brew."""
         self._targets: tuple[Temperature | None, ...] = ()
         self._changed = asyncio.Event()
         self._stale_timer: asyncio.TimerHandle | None = None
@@ -192,6 +196,16 @@ class LiveBrew:
     def status(self) -> LiveStatus:
         """The status now, with stale numbers left out."""
         status = self._status
+        if is_blind(status.recipe_id) or (status.brew_id is None and self.blind_turn()):
+            return replace(
+                status,
+                pour=None,
+                pours=None,
+                target_temperature=None,
+                grams=None,
+                seconds_left=None,
+                seconds_left_estimated=False,
+            )
         if status.stale:
             return replace(
                 status, pour=None, target_temperature=None, grams=None, seconds_left=None

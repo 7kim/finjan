@@ -68,6 +68,7 @@ import { showBeans } from "./beans.js";
 import { showAi } from "./ai.js";
 import { showChat } from "./chat.js";
 import { showTaste } from "./taste.js";
+import { showBlindTest } from "./blind_test.js";
 import { showDialIn } from "./dial_in.js";
 import { showFirstRecipe } from "./first_recipe.js";
 import { showPicks } from "./picks.js";
@@ -109,6 +110,7 @@ const VIEWS = [
   "setup",
   "chat",
   "dial-in",
+  "blind-test",
   "first-recipe",
   "picks",
 ];
@@ -616,10 +618,10 @@ async function sendBrew() {
       chat.confirmed(once.card);
       return followRequest(answer.data.brew);
     }
-    const path = once?.dialIn ? "/phone/dial-in/brews" : once ? "/phone/brews" : "/phone/usual/brews";
+    const path = once?.testCup?.path ?? (once ? "/phone/brews" : "/phone/usual/brews");
     const answer = await call(path, {
       method: "POST",
-      body: once && !once.dialIn ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },
+      body: once && !once.testCup ? { recipe_id: once.recipe.id, one_time: once.change, ready } : { ready },
       headers: { "Idempotency-Key": state.brew.key },
       timeoutMs: START_TIMEOUT_MS,
     });
@@ -747,7 +749,7 @@ const dialIn = showDialIn({
   lang: () => state.lang,
   problem,
   onBrew(next) {
-    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml }, dialIn: true };
+    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml }, testCup: { path: "/phone/dial-in/brews", back: openDialIn } };
     openCheck({ turn: false });
   },
 });
@@ -763,6 +765,31 @@ function openDialIn() {
   state.redraw = dialIn.redraw;
   show("dial-in");
   return dialIn.open(state.phone.profile.id);
+}
+
+// The blind taste test (#102). Each cup goes through the usual ready check and leads back here.
+const blindTest = showBlindTest({
+  call,
+  $,
+  lang: () => state.lang,
+  problem,
+  onBrew(next) {
+    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml }, testCup: { path: "/phone/blind-test/brews", back: openBlindTest } };
+    openCheck({ turn: false });
+  },
+});
+
+function openBlindTest() {
+  if (!state.phone) return undefined;
+  stopStatus();
+  stopPolling();
+  dropRating();
+  state.brew = null;
+  state.once = null;
+  state.turn = false;
+  state.redraw = blindTest.redraw;
+  show("blind-test");
+  return blindTest.open(state.phone.profile.id);
 }
 
 // What should I brew? (#95). A pick brews as saved, through the usual ready check.
@@ -914,7 +941,7 @@ for (const item of READY_ITEMS) {
 $("check-brew").addEventListener("click", () => tapCheck(false));
 $("check-skip").addEventListener("click", () => tapCheck(true));
 $("check-back").addEventListener("click", () => {
-  if (state.once?.dialIn) return openDialIn();
+  if (state.once?.testCup) return state.once.testCup.back();
   if (state.once?.pick) return openPicks();
   if (!state.once?.card) return start();
   state.once = null;
@@ -924,7 +951,7 @@ $("adjust-back").addEventListener("click", start);
 // The same key again: the hub gives back the first request, never a second brew.
 $("brew-retry").addEventListener("click", sendBrew);
 $("brew-anyway").addEventListener("click", brewAnyway);
-$("done").addEventListener("click", () => (state.once?.dialIn ? openDialIn() : start()));
+$("done").addEventListener("click", () => (state.once?.testCup ? state.once.testCup.back() : start()));
 $("signin-form").addEventListener("submit", signIn);
 $("signout").addEventListener("click", () => {
   $("signout").hidden = true;
@@ -940,6 +967,11 @@ $("open-chat").addEventListener("click", openChat);
 $("chat-back").addEventListener("click", start);
 $("open-dial-in").addEventListener("click", openDialIn);
 $("dial-in-back").addEventListener("click", start);
+$("open-blind-test").addEventListener("click", openBlindTest);
+$("blind-test-back").addEventListener("click", () => {
+  blindTest.leave();
+  start();
+});
 $("open-picks").addEventListener("click", openPicks);
 $("picks-back").addEventListener("click", start);
 $("setup-profile").addEventListener("change", setupFields);

@@ -60,6 +60,8 @@ import asyncio
 import contextlib
 import itertools
 import logging
+import random
+from collections import Counter
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
@@ -68,7 +70,7 @@ from typing import Any, NoReturn, Protocol
 from sqlalchemy import Engine
 from sqlalchemy.exc import NoResultFound
 
-from finjan.core import dial_in
+from finjan.core import blind_test, dial_in
 from finjan.core.about import HubInfo, hub_info
 from finjan.core.activity import (
     DONE,
@@ -109,6 +111,7 @@ from finjan.core.beans import (
     set_roast,
     undo_new_bag,
 )
+from finjan.core.blind_test import BlindResult, BlindTest
 from finjan.core.brewing import (
     Brewer,
     BrewFailure,
@@ -141,6 +144,7 @@ from finjan.core.decaf import DecafAdvice, decaf_advice, is_late
 from finjan.core.dial_in import DialIn
 from finjan.core.errors import (
     AiNotConnectedError,
+    BlindTestNotNowError,
     BrewNotFoundError,
     BrewNotStartedError,
     ConfirmNeededError,
@@ -515,6 +519,7 @@ class Hub:
         """None when the hub has no machine to brew on: brewing says so."""
         self._clock = clock
         self._live = live or LiveBrew(None)
+        self._live.blind_turn = self._blind_turn
         """The running brew's live status (#35). Idle for good with no machine."""
         self._backup = backup
         """The daily backup (#48). None in tests and on a hub that doesn't back up."""
@@ -962,7 +967,11 @@ class Hub:
         brew = self.brew(brew_id)
         noted = _Logged(recipe_id=brew.account_recipe_id, brew_id=brew_id, detail=f"score {score}")
         with self._logged(ActivityAction.CUP_RATED, source, brew.profile, noted):
-            return rate_brew(self._engine, brew_id, score, clock=self._clock)
+            rating = rate_brew(self._engine, brew_id, score, clock=self._clock)
+        if blind_test.is_blind(brew.account_recipe_id):
+            # After the log entry, so the reveal names the recipe there too (#102).
+            blind_test.reveal_when_rated(self._engine, brew.profile)
+        return rating
 
     def rate_brew_from_phone(
         self, secret: str | None, brew_id: int, score: int, *, source: ActivitySource
@@ -1069,9 +1078,7 @@ class Hub:
             bag = self.bean_stock().in_use
             if bag is None or bag.id != found.bag_id:
                 raise DialInNotNowError(f"Another bag is in use. Choose {found.bean} first.")
-            queue = self.brew_queue()
-            asked = [*queue.waiting, *([] if queue.running is None else [queue.running])]
-            if any(view.request.profile == profile_id for view in asked):
+            if self._own_requests(profile_id):
                 raise DialInNotNowError("Your last brew isn't over yet.")
             dial_in.keep_plan(self._engine, found)
         change = OneTimeChange(found.dose_g, found.ratio, cup.grind)
@@ -1101,6 +1108,96 @@ class Hub:
         with self._logged(ActivityAction.DIAL_IN_STOPPED, source, profile_id):
             self._open_dial_in(profile_id)
             dial_in.close(self._engine, profile_id)
+
+    def _own_requests(self, profile_id: str) -> list[QueuedBrew]:
+        """The person's requests that aren't over: the running one and those waiting."""
+        queue = self.brew_queue()
+        asked = [*([] if queue.running is None else [queue.running]), *queue.waiting]
+        return [view.request for view in asked if view.request.profile == profile_id]
+
+    # --- The blind taste test (#102) ------------------------------------------
+
+    def _blind_turn(self) -> bool:
+        running = None if self._queue is None else self._queue.state().running
+        return running is not None and blind_test.is_blind(running.account_recipe_id)
+
+    def blind_test(self, profile_id: str) -> tuple[BlindTest | None, list[BlindResult]]:
+        """The person's open test, which never says which cup is which, and past results."""
+        require_profile_with_data(self._engine, profile_id)
+        return blind_test.current(self._engine, profile_id), blind_test.results(
+            self._engine, profile_id
+        )
+
+    def blind_test_choices(self, profile_id: str) -> list[LocalRecipe]:
+        """The person's recipes that at least one other can be compared with."""
+        found = [local for local in self.profile_recipes(profile_id).recipes if local.brewable]
+        alike = Counter((local.recipe.dripper, local.recipe.dose_g) for local in found)
+        return [one for one in found if alike[one.recipe.dripper, one.recipe.dose_g] > 1]
+
+    def start_blind_test(
+        self, profile_id: str, recipe_ids: tuple[str, str], *, source: ActivitySource
+    ) -> None:
+        """Start a test of two of the person's own recipes, in an order nobody is told.
+
+        Raises the recipes' errors (not found, not brewable), or ``BlindTestNotNowError``
+        while a test is open, or for two recipes that would give themselves away: the
+        dripper to put in, and the beans taken from the bag, show on their own.
+        """
+        with self._logged(ActivityAction.BLIND_TEST_STARTED, source, profile_id) as logged:
+            require_profile_with_data(self._engine, profile_id)
+            if blind_test.current(self._engine, profile_id) is not None:
+                raise BlindTestNotNowError("A blind taste test is already open.")
+            found = [get_local_recipe(self._engine, one, profile_id) for one in recipe_ids]
+            for local in found:
+                if not local.brewable:
+                    raise RecipeNotBrewableError(local.name, local.not_brewable_reason or "unknown")
+            first, second = (local.recipe for local in found)
+            if recipe_ids[0] == recipe_ids[1]:
+                raise BlindTestNotNowError("Choose two different recipes.")
+            if (first.dripper, first.dose_g) != (second.dripper, second.dose_g):
+                raise BlindTestNotNowError(
+                    "Choose two recipes with the same dripper and the same grams of coffee."
+                )
+            logged.detail = " / ".join(sorted(local.name for local in found))[:200]
+            pairs = [(local.account_recipe_id, local.recipe) for local in found]
+            random.SystemRandom().shuffle(pairs)
+            blind_test.start(self._engine, profile_id, pairs, self._clock())
+
+    async def brew_blind_cup(
+        self,
+        profile_id: str,
+        key: str,
+        *,
+        source: ActivitySource,
+        ready: ReadyAnswer | None = None,
+    ) -> StartedBrewRequest:
+        """Brew the test's next cup: an ordinary brew, with its own ready check.
+
+        Raises as :meth:`start_brew`, and ``BlindTestNotNowError`` with no cup to brew.
+        """
+        kept = find_key(self._engine, profile_id, key, self._clock())
+        if kept is not None and blind_test.is_blind(kept.account_recipe_id):
+            stand_in = kept.account_recipe_id
+        else:
+            found = blind_test.current(self._engine, profile_id)
+            if found is None or found.to_brew is None:
+                raise BlindTestNotNowError("There is no cup to brew now.")
+            if self._own_requests(profile_id):
+                raise BlindTestNotNowError("Your last brew isn't over yet.")
+            stand_in = found.to_brew.stand_in
+        return await self.start_brew(stand_in, key, profile_id, source=source, ready=ready)
+
+    def stop_blind_test(self, profile_id: str, *, source: ActivitySource) -> None:
+        """End the test with no result. A cup still waiting in the queue is taken out, and
+        one that is brewing goes on, as Stop is its own button."""
+        with self._logged(ActivityAction.BLIND_TEST_STOPPED, source, profile_id):
+            if blind_test.current(self._engine, profile_id) is None:
+                raise BlindTestNotNowError("There is no blind taste test open.")
+            for request in self._own_requests(profile_id):
+                waiting = request.status is RequestStatus.WAITING
+                if waiting and blind_test.is_blind(request.account_recipe_id):
+                    self._brewing().cancel(request.request_id, profile_id)
+            blind_test.stop(self._engine, profile_id)
 
     # --- A recipe sent from the iPhone to the Pi (#179) -----------------------
 
