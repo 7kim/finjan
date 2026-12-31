@@ -196,6 +196,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Fixed
 
+- The daily backup (#48) on a Pi where root made the hub's `~/.local` folder: the installer gives that folder back to the hub, so the backup can write there. Before, every run failed with `PermissionError`.
 - The phone's own Back button (or swipe) goes to the previous screen of the phone app, instead of leaving it. On the home screen it still leaves.
 - A brew the machine refuses or ignores while it reports a low tank now says the tank needs water, not that the machine didn't answer (#224). A refusal that comes without a reason is named and logged as one. Decision 0069.
 - A recipe set in Fahrenheit can brew: its temperatures are rounded to whole °C when it is synced or shared, so 198 °F is 92 °C.

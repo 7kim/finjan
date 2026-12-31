@@ -253,6 +253,11 @@ make_user() {
 }
 
 make_user "$HUB_USER" "$HUB_HOME"
+# If root ever made ~/.local (a database copied in by hand), the hub can't add its
+# backup's folder there. -h: never follow a link the hub's user could have put there.
+if [ -e "$HUB_HOME/.local" ]; then
+    chown -h "$HUB_USER:$HUB_USER" "$HUB_HOME/.local"
+fi
 # bluetooth: reach the xBloom Studio through BlueZ.
 add_groups "$HUB_USER" bluetooth
 if [ "$with_screen" -eq 1 ]; then
