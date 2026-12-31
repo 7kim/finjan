@@ -301,6 +301,32 @@ def _live(**kwargs: object) -> LiveBrew:
     return LiveBrew(None, clock=lambda: NOW, **kwargs)  # type: ignore[arg-type]
 
 
+def test_the_status_knows_the_recipes_pours_and_when_the_grinder_is_done() -> None:
+    recipe = {"grind": 50, "pours": [{"water_ml": 30.0}, {"water_ml": 60}]}
+
+    async def run() -> None:
+        live = _live()
+        live.begin(_record(recipe=recipe))
+        assert (live.status().pours_ml, live.status().grinding) == ((30.0, 60.0), True)
+        live.hear(_event(EventKind.GRINDER_RAN, seconds=9))
+        assert live.status().grinding is False
+        # The machine can report before the hub hears of the start.
+        early = _live()
+        early.hear(_event(EventKind.POUR, pour=1, pours=2))
+        assert early.status().grinding is False
+        early.begin(_record(recipe=recipe))
+        assert (early.status().pours_ml, early.status().grinding) == ((30.0, 60.0), False)
+        unknown = _live()
+        unknown.hear(_event(EventKind.WEIGHT, grams=1))
+        assert unknown.status().grinding is None
+        unknown.begin(_record(recipe={**recipe, "grind": 0}))
+        assert unknown.status().grinding is False
+        for one in (live, early, unknown):
+            await one.close()
+
+    asyncio.run(run())
+
+
 def test_readings_fill_in_the_status_as_the_machine_reports_them() -> None:
     async def run() -> None:
         live = _live()

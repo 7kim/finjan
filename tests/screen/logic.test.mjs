@@ -16,7 +16,6 @@ import {
   busyView,
   dripperLabel,
   errorView,
-  firmwareWarning,
   formatClock,
   formatGrams,
   formatToday,
@@ -211,12 +210,6 @@ test("the busy line follows the machine and the queue", () => {
     "The machine is busy. 1 more brew is waiting.");
   assert.equal(busyView(null, { busy: true, waiting: [{}, {}] }).text,
     "The machine is busy. 2 more brews are waiting.");
-});
-
-test("the firmware warning comes from the machine, or else the newest brew", () => {
-  assert.equal(firmwareWarning({ firmware_warning: "machine" }, { firmware_warning: "brew" }), "machine");
-  assert.equal(firmwareWarning({ firmware_warning: null }, { firmware_warning: "brew" }), "brew");
-  assert.equal(firmwareWarning({ firmware_warning: null }, undefined), null);
 });
 
 test("each tap of Brew gets a new key", () => {

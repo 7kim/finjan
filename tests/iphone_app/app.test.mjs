@@ -677,6 +677,8 @@ const LIVE = {
   grams: 80,
   water_ml: 96,
   water_of_ml: 150,
+  pours_ml: [90, 60],
+  grinding: false,
   seconds_left: 125,
   seconds_left_estimated: false,
   stale: false,
@@ -708,7 +710,7 @@ test("a running brew shows live, and Stop stops it for this phone's own person",
     FakeEventSource.last.send(LIVE);
     assert.equal(els.get("live").hidden, false);
     assert.equal(els.get("live-pour").textContent, "Pour 1 of 2");
-    assert.deepEqual(values(els), ["Water poured", "96 of 150 ml", "Time left", "2:05", "Target temperature", "93 °C"]);
+    assert.deepEqual(values(els), ["Time left", "2:05", "Target temperature", "93 °C"]);
     assert.equal(els.get("stop").hidden, false);
     els.get("stop").fire("click");
     await settle();
