@@ -76,3 +76,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0070](0070-offline-commands.md) | The Pi answers a few fixed chat commands itself, always, so they work with no AI | Accepted |
 | [0071](0071-startup-animation.md) | A five-second animation covers the Pi's screen once each time it starts | Accepted |
 | [0072](0072-orbit-screensaver.md) | Celestial Orbit is the screensaver, and the first touch plays First Roast | Accepted |
+| [0073](0073-starting-recipe.md) | A new bag's starting recipe comes from a liked cup of similar beans, or from a small table | Accepted |

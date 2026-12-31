@@ -69,6 +69,7 @@ import { showAi } from "./ai.js";
 import { showChat } from "./chat.js";
 import { showTaste } from "./taste.js";
 import { showDialIn } from "./dial_in.js";
+import { showFirstRecipe } from "./first_recipe.js";
 import { showPicks } from "./picks.js";
 import { showCutOff } from "./cut_off.js";
 import { showCare } from "./care.js";
@@ -108,6 +109,7 @@ const VIEWS = [
   "setup",
   "chat",
   "dial-in",
+  "first-recipe",
   "picks",
 ];
 
@@ -259,6 +261,11 @@ async function showHome(thisPhone) {
     lang: () => state.lang,
     show,
     home: start,
+    onFirstRecipe(bag) {
+      stopStatus();
+      state.redraw = first.redraw;
+      first.open(bag);
+    },
   });
   // The shared waters, and the one each brew is noted with (#54).
   const waters = showWaters({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
@@ -295,6 +302,16 @@ async function showHome(thisPhone) {
     state.redraw = made.redraw;
     made.openEditor(recipe);
   };
+  // A starting recipe for a bag of beans, from its origin, roast and past ratings (#94).
+  const first = showFirstRecipe({
+    call,
+    $,
+    profileId: thisPhone.profile.id,
+    lang: () => state.lang,
+    show,
+    home: start,
+    openEditor,
+  });
   state.redraw = () => {
     $("hello").textContent = hello(thisPhone, state.lang);
     const usual = usualView(thisPhone, state.lang);

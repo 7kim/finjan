@@ -64,6 +64,14 @@ class RestStatus(StrEnum):
     """No roast date, or no resting range."""
 
 
+class Roast(StrEnum):
+    """How dark the beans were roasted (#94)."""
+
+    LIGHT = "light"
+    MEDIUM = "medium"
+    DARK = "dark"
+
+
 @dataclass(frozen=True)
 class BagDraft:
     """A bag of beans as a person typed it in, before Finjan checks it."""
@@ -107,6 +115,8 @@ class BeanBag:
     rest_to_days: int | None
     decaf: bool
     """True once a person marked it as decaf (#78)."""
+    roast: Roast | None
+    """How dark it was roasted, or None until a person says (#94)."""
     today: date
     """The household's day the status is for: the Pi's own local date."""
 
