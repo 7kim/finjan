@@ -35,7 +35,7 @@ test("the animation is over five seconds after the page started, however late it
   const element = () => ({
     hidden: false,
     style: {},
-    classList: { add() {} },
+    classList: { add() {}, toggle() {} },
     addEventListener() {},
     getComputedTextLength: () => 0,
     play: async () => {},

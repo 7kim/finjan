@@ -1758,7 +1758,10 @@ const store = (kept = {}) => ({
 });
 
 /** Start the screen in a browser that can play, with what it kept from before. */
-async function withSplash({ session = store(), local = store(), play = async () => {}, still = false, ...options } = {}) {
+async function withSplash(
+  { session = store(), local = store(), play = async () => {}, still = false, intervals = [], ...options } = {},
+  then = () => {},
+) {
   const before = ["sessionStorage", "localStorage", "matchMedia", "performance"].map((name) => [
     name,
     Object.getOwnPropertyDescriptor(globalThis, name),
@@ -1778,8 +1781,10 @@ async function withSplash({ session = store(), local = store(), play = async () 
     ...options,
   });
   try {
-    const page = await loadScreen(options.fetch ?? fake.fetch);
-    return { fake, page, session, local, $: (id) => page.elements.get(id) };
+    const page = await loadScreen(options.fetch ?? fake.fetch, { intervals });
+    const shown = { fake, page, session, local, $: (id) => page.elements.get(id) };
+    await then(shown);
+    return shown;
   } finally {
     delete FakeElement.prototype.play;
     delete FakeElement.prototype.getComputedTextLength;
@@ -1803,6 +1808,31 @@ test("the animation covers a working screen, and a tap only takes it away", asyn
   await settle();
   assert.deepEqual(linkCalls(fake), ["connect"], "the first touch still connects (#217)");
   assert.deepEqual(posts(fake), []);
+});
+
+test("Celestial Orbit is the screensaver, and the touch that ends it plays First Roast", async () => {
+  const intervals = [];
+  const { fake, page, $, local } = await withSplash({ intervals }, async ({ $, local }) => {
+    $("splash").tap();
+    await settle();
+    const turn = JSON.parse(local.kept["finjan.splashLast"]).clip;
+    await after(121000, intervals.find((interval) => interval.ms === 2000).fn);
+    assert.equal($("saver").hidden, false);
+    assert.equal($("saver-film").playbackRate, 0.5);
+    assert.equal($("splash").hidden, true);
+    $("saver").tap();
+    assert.equal($("saver").hidden, true);
+    assert.equal($("splash").hidden, false);
+    assert.equal($("splash-film").src, "splash/first-roast.mp4");
+    assert.equal(JSON.parse(local.kept["finjan.splashLast"]).clip, turn, "the next start keeps its turn");
+    $("splash").tap();
+    assert.equal($("splash").hidden, true, "a second tap skips it");
+    await settle();
+  });
+  assert.equal($("who").hidden, false);
+  assert.deepEqual(linkCalls(fake), ["connect", "connect"], "each wake connects");
+  assert.deepEqual(posts(fake), []);
+  assert.ok(personButton(page, "Hakim") && local);
 });
 
 test("the animation shows the owner's language", async () => {
