@@ -738,7 +738,8 @@ def list_profile_brews(
     tags=["profiles"],
     summary="One profile's coffee by recipe and by bean",
     description="The cups this profile brewed in the last 7 days, 30 days or 90 days, today "
-    "included. A cup counts once the machine started it. `water_id` keeps only the cups noted "
+    "included, or in the last full week, Monday to Sunday (`last_week`, the weekly report). A cup "
+    "counts once the machine started it. `water_id` keeps only the cups noted "
     "with one water. The guest keeps none.",
     responses=documented(*_PROFILE_READ_ERRORS),
 )
