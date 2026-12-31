@@ -37,6 +37,7 @@ from finjan.core.storage.restore_tables import RestoreRunRow
 from finjan.core.storage.supply_tables import SupplyRow
 from finjan.core.storage.tank_tables import TankRow
 from finjan.core.storage.taste_tables import TasteNoteRow
+from finjan.core.storage.trace_tables import BrewTraceRow
 from finjan.core.storage.water_tables import BrewWaterRow, WaterRow
 
 __all__ = [
@@ -51,6 +52,7 @@ __all__ = [
     "BlindTestRow",
     "BrewRequestKeyRow",
     "BrewRow",
+    "BrewTraceRow",
     "BrewWaterRow",
     "CareTaskRow",
     "CupRatingRow",

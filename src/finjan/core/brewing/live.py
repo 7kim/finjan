@@ -35,6 +35,7 @@ from enum import StrEnum
 
 from finjan.core.blind_test import is_blind
 from finjan.core.brewing.history import BrewRecord, BrewStatus
+from finjan.core.brewing.trace import TraceRecorder
 from finjan.driver.interface import EventKind, MachineDriver, MachineEvent
 
 log = logging.getLogger(__name__)
@@ -190,6 +191,8 @@ class LiveBrew:
         self._stream: AsyncIterator[MachineEvent] | None = None
         self._last_report: datetime | None = None
         """When the machine last sent anything during the brew, published or not."""
+        self._trace = TraceRecorder(clock())
+        """The brew's readings, for its graph (#172)."""
 
     # --- Reading ------------------------------------------------------------
 
@@ -291,7 +294,12 @@ class LiveBrew:
             message=None,
         )
         self._last_report = self._status.last_report_at
+        self._trace = TraceRecorder(self._clock())
         self._arm_stale_timer()
+
+    def trace(self) -> TraceRecorder:
+        """What the machine reported during the newest brew."""
+        return self._trace
 
     def end(self, brew: BrewRecord) -> None:
         """``brew`` ended, as saved in history."""
@@ -328,6 +336,11 @@ class LiveBrew:
         now = self._clock()
         self._last_report = now
         updates = self._reading(event)
+        grams = updates.get("grams")
+        if isinstance(grams, float):
+            self._trace.weight(now, grams)
+        elif "pour" in updates:
+            self._trace.pour(now)
         if updates or self._status.stale:
             self._change(stale=False, last_report_at=now, **updates)
         # A report that changes nothing on screen, such as the real driver's
@@ -338,6 +351,7 @@ class LiveBrew:
 
     def _start_unknown(self) -> None:
         self._targets = ()
+        self._trace = TraceRecorder(self._clock())
         self._change(
             phase=LivePhase.BREWING,
             brew_id=None,
@@ -429,6 +443,7 @@ class LiveBrew:
                 self._stale_after_s,
                 self._status.brew_id,
             )
+            self._trace.gap(self._last_report or self._clock())
             self._change(
                 stale=True, last_report_at=self._last_report or self._status.last_report_at
             )

@@ -49,6 +49,7 @@ from finjan.api.models import (
     BlindTestStart,
     BlindTestState,
     Brew,
+    BrewGraph,
     BrewHistory,
     BrewQueueState,
     BrewRequest,
@@ -1607,6 +1608,26 @@ def list_profile_cups(hub: HubDep, profile_id: ProfileId) -> Cups:
     return Cups.from_core(hub.recent_cups(profile_id))
 
 
+_GRAPH_DESCRIPTION = (
+    "The weight on the scale and the start of each pour, as the machine reported them, and the "
+    "recipe's own pours to compare with. Kept for 90 days. `brew_not_found` for another person's "
+    "cup, one with no readings, and a blind test's until both cups are rated."
+)
+
+
+@router.get(
+    "/profiles/{profile_id}/cups/{brew_id}/graph",
+    operation_id="getProfileCupGraph",
+    tags=["profiles"],
+    summary="What the machine reported during one cup",
+    description=f"Only from the Pi itself. {_GRAPH_DESCRIPTION}",
+    responses=documented(ErrorCode.PI_ONLY, ErrorCode.BREW_NOT_FOUND, *_PROFILE_READ_ERRORS),
+    dependencies=PI_ONLY,
+)
+def get_profile_cup_graph(hub: HubDep, profile_id: ProfileId, brew_id: BrewId) -> BrewGraph:
+    return BrewGraph.from_core(hub.brew_graph(profile_id, brew_id))
+
+
 OVER_TAILNET = [Depends(_from_a_phone)]
 """Routes a phone calls: only over the tailnet (NFR-08), or from the Pi itself."""
 
@@ -2644,6 +2665,21 @@ def save_cup_taste_from_this_phone(
 )
 def list_this_phones_cups(hub: HubDep, secret: PhoneSecret = None) -> Cups:
     return Cups.from_core(hub.recent_cups(hub.this_phone(secret)[1].id))
+
+
+@router.get(
+    "/phone/cups/{brew_id}/graph",
+    operation_id="getThisPhonesCupGraph",
+    tags=["phones"],
+    summary="What the machine reported during one of this person's cups",
+    description=f"Over the tailnet only. {_GRAPH_DESCRIPTION}",
+    responses=documented(*_TASTE_ERRORS, ErrorCode.BREW_NOT_FOUND, ErrorCode.INVALID_REQUEST),
+    dependencies=OVER_TAILNET,
+)
+def get_this_phones_cup_graph(
+    hub: HubDep, brew_id: BrewId, secret: PhoneSecret = None
+) -> BrewGraph:
+    return BrewGraph.from_core(hub.brew_graph(hub.this_phone(secret)[1].id, brew_id))
 
 
 @router.delete(

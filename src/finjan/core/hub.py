@@ -132,6 +132,7 @@ from finjan.core.brewing.queue import (
     RequestNotFoundError,
     RequestStatus,
 )
+from finjan.core.brewing.trace import BrewGraph, brew_graph, save_trace
 from finjan.core.care import (
     CareStatus,
     CareTask,
@@ -1012,6 +1013,11 @@ class Hub:
     def recent_cups(self, profile_id: str) -> list[Cup]:
         """The person's own last cups with their scores, newest first (#178)."""
         return recent_cups(self._engine, profile_id)
+
+    def brew_graph(self, profile_id: str, brew_id: int) -> BrewGraph:
+        """What the machine reported during one of the person's own cups (#172)."""
+        require_profile_with_data(self._engine, profile_id)
+        return brew_graph(self._engine, profile_id, brew_id)
 
     def save_cup_taste(self, brew_id: int, taste: CupTaste, *, source: ActivitySource) -> CupTaste:
         """Keep how the cup tasted, for the brew's own profile (#178).
@@ -2449,6 +2455,8 @@ class Hub:
             except Exception:  # the brew action logged it; the status goes stale
                 return
             self._live.end(ended)
+            if not is_rinse(ended.account_recipe_id):
+                save_trace(self._engine, ended, self._live.trace(), self._clock())
 
         task = asyncio.get_running_loop().create_task(note())
         self._noting.add(task)
