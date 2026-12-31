@@ -37,6 +37,7 @@ test("a new recipe starts inside every limit, ready to save once it has a name",
     dripper: "omni",
     dose_g: 15,
     ratio: 16,
+    ice_g: 0,
     grind: 60,
     grinder_speed_rpm: 100,
     pours: [
@@ -105,6 +106,7 @@ const MADE = {
     dripper: "omni",
     dose_g: 15,
     ratio: 16,
+    ice_g: 0,
     grind: 60,
     grinder_speed_rpm: 100,
     pours: [

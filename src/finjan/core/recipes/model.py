@@ -80,6 +80,9 @@ class Recipe:
     grinder_speed_rpm: int
     pours: tuple[Pour, ...]
     bypass: Bypass | None = None
+    ice_g: float = 0.0
+    """Grams of ice a person puts in the cup before the brew (#174). The machine never
+    handles it, and it isn't in the ratio, the pours or the tank's water."""
 
     @property
     def water_ml(self) -> float:

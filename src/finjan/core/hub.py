@@ -650,8 +650,9 @@ class Hub:
         recipe_id: str,
         dose_g: float | None = None,
         ratio: float | None = None,
+        ice_percent: int = 0,
     ) -> OneTimeRecipe:
-        """One of the profile's recipes with another dose or ratio, to look at before brewing.
+        """One of the profile's recipes with another dose, ratio or some ice, to look at first.
 
         Changes nothing and logs nothing. A number left out is the recipe's own.
         """
@@ -661,7 +662,9 @@ class Hub:
             raise RecipeNotBrewableError(local.name, local.not_brewable_reason or "unknown")
         saved = local.recipe
         change = OneTimeChange(
-            saved.dose_g if dose_g is None else dose_g, saved.ratio if ratio is None else ratio
+            saved.dose_g if dose_g is None else dose_g,
+            saved.ratio if ratio is None else ratio,
+            ice_percent=ice_percent,
         )
         scaled = scale_recipe(saved, change)
         left = self.bean_stock().grams_left if saved.dripper in TAKES_BEANS else None
@@ -1188,7 +1191,11 @@ class Hub:
 
     def blind_test_choices(self, profile_id: str) -> list[LocalRecipe]:
         """The person's recipes that at least one other can be compared with."""
-        found = [local for local in self.profile_recipes(profile_id).recipes if local.brewable]
+        found = [
+            local
+            for local in self.profile_recipes(profile_id).recipes
+            if local.brewable and not local.recipe.ice_g
+        ]
         alike = Counter((local.recipe.dripper, local.recipe.dose_g) for local in found)
         return [one for one in found if alike[one.recipe.dripper, one.recipe.dose_g] > 1]
 
@@ -1216,6 +1223,8 @@ class Hub:
                 raise BlindTestNotNowError(
                     "Choose two recipes with the same dripper and the same grams of coffee."
                 )
+            if first.ice_g or second.ice_g:
+                raise BlindTestNotNowError("Choose two recipes without ice.")
             logged.detail = " / ".join(sorted(local.name for local in found))[:200]
             pairs = [(local.account_recipe_id, local.recipe) for local in found]
             random.SystemRandom().shuffle(pairs)

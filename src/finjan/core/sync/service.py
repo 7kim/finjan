@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from finjan.core.recipes import RecipeRefusedError, check_on_sync_import
 from finjan.core.secrets import Secrets, redact
-from finjan.core.storage import RecipeSyncRunRow, SyncedRecipeRow
+from finjan.core.storage import MadeRecipeRow, RecipeSyncRunRow, SyncedRecipeRow
 from finjan.core.sync.convert import recipe_from_account
 from finjan.core.sync.local import DEFAULT_PROFILE, recipe_to_json
 from finjan.core.sync.write import WriteRun, write_waiting_recipes
@@ -133,7 +133,16 @@ def _apply(  # noqa: PLR0913 - the run's parts, and what its writes did
                 select(SyncedRecipeRow).where(SyncedRecipeRow.profile == profile)
             )
         }
+        ice = {
+            made.xbloom_recipe_id: made.recipe["ice_g"]
+            for made in session.scalars(
+                select(MadeRecipeRow).where(MadeRecipeRow.profile == profile)
+            )
+            if made.xbloom_recipe_id and made.recipe.get("ice_g")
+        }
         for item in checked:
+            if item.account_id in ice:  # xBloom has no place for it (#174)
+                item.recipe["ice_g"] = ice[item.account_id]
             row = rows.pop(item.account_id, None)
             if row is None:
                 session.add(

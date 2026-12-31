@@ -91,6 +91,7 @@ import { showSharedRecipes } from "./shared.js";
 import {
   applyLanguage,
   changeLine,
+  cupTick,
   formatGrams,
   otherLanguage,
   t,
@@ -541,12 +542,13 @@ function openCheck({ turn }) {
   state.redraw = () => {
     $("check-title").textContent = t(state.lang, turn ? "pi.turn_title" : "ready.legend");
     if (!$("check-note").hidden) $("check-note").textContent = t(state.lang, "pi.sending");
+    $("ready-cup-text").textContent = cupTick(brewing()?.ice_g, state.lang);
     decaf.redraw();
     rinse.redraw();
   };
   state.redraw();
   $("check-recipe").textContent = brewingName();
-  $("check-change").textContent = state.once?.change ? changeLine(state.once.change, state.lang) : "";
+  $("check-change").textContent = state.once?.change ? changeLine(state.once.recipe.changed ?? state.once.change, state.lang) : "";
   $("check-change").hidden = !state.once?.change;
   $("check-brew").disabled = true;
   $("check-skip").disabled = false;
@@ -766,7 +768,7 @@ const chat = showChat({
   // Confirm on a brew's card goes through the same ready check as every brew (#71).
   onBrew(card) {
     state.once = {
-      recipe: { id: card.recipe_id, name: card.name, water_ml: card.water_ml },
+      recipe: { id: card.recipe_id, name: card.name, water_ml: card.water_ml, ice_g: card.recipe?.ice_g },
       change: card.one_time,
       card: card.id,
     };
@@ -797,7 +799,7 @@ const dialIn = showDialIn({
   lang: () => state.lang,
   problem,
   onBrew(next) {
-    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml }, testCup: { path: "/phone/dial-in/brews", back: openDialIn } };
+    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml, ice_g: next.recipe.ice_g }, testCup: { path: "/phone/dial-in/brews", back: openDialIn } };
     openCheck({ turn: false });
   },
 });
@@ -846,7 +848,7 @@ const picks = showPicks({
   $,
   lang: () => state.lang,
   onBrew(pick) {
-    state.once = { recipe: { id: pick.recipe_id, name: pick.name, water_ml: pick.water_ml }, change: null, pick: true };
+    state.once = { recipe: { id: pick.recipe_id, name: pick.name, water_ml: pick.water_ml, ice_g: pick.ice_g }, change: null, pick: true };
     openCheck({ turn: false });
   },
 });

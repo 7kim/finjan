@@ -82,3 +82,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0076](0076-supplies.md) | Supplies are counted by people, and only shown | Accepted |
 | [0077](0077-filter-rinse.md) | A filter rinse is its own short brew, and the coffee is another | Accepted |
 | [0078](0078-brew-graphs.md) | A brew's graph keeps only what the machine reported, on the Pi, for 90 days | Accepted |
+| [0079](0079-iced-recipes.md) | An iced cup is the same recipe with ice in place of some of the water | Accepted |

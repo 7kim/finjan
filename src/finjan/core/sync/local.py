@@ -134,6 +134,8 @@ def recipe_to_json(recipe: Recipe) -> dict[str, Any]:
             "water_ml": recipe.bypass.water_ml,
             "temperature": _temperature_to_json(recipe.bypass.temperature),
         },
+        # Left out when there is none, so the copies from before #174 stay the same.
+        **({"ice_g": recipe.ice_g} if recipe.ice_g else {}),
     }
 
 
@@ -165,6 +167,7 @@ def recipe_from_json(data: Mapping[str, Any]) -> Recipe:
             water_ml=bypass["water_ml"],
             temperature=_temperature_from_json(bypass["temperature"]),
         ),
+        ice_g=data.get("ice_g", 0.0),
     )
 
 

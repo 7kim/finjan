@@ -242,6 +242,20 @@ def test_a_new_recipe_is_written_to_the_makers_account_and_comes_back_brewable(
     assert run.ok
 
 
+def test_the_ice_xbloom_has_no_place_for_comes_back_with_the_recipe(
+    db: Engine, accounts: FakeAccounts, clock: Clock
+) -> None:
+    iced = replace(RECIPE, ice_g=96.0)
+    recipe_id = make_recipe(db, HAKIM, saved(iced), source=IPHONE, clock=clock).id
+    sync(db, accounts, clock)
+    (local,) = list_local_recipes(db, HAKIM)
+    assert local.recipe == iced
+    assert sync(db, accounts, clock).unchanged == 1
+    change_recipe(db, HAKIM, recipe_id, saved(RECIPE), source=IPHONE, clock=clock)
+    sync(db, accounts, clock)
+    assert list_local_recipes(db, HAKIM)[0].recipe == RECIPE
+
+
 def test_a_change_is_written_over_the_same_recipe_in_the_account(
     db: Engine, accounts: FakeAccounts, clock: Clock
 ) -> None:
