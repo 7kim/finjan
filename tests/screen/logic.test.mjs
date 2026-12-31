@@ -58,7 +58,7 @@ test("a finished brew says so with its weight and time", () => {
   const shown = brewView(brew({ grams: 241.46, seconds: 185 }));
   assert.equal(shown.kind, "finished");
   assert.equal(shown.title, "Finished");
-  assert.deepEqual(shown.lines, ["Weight: 241.5 g", "Time: 3:05"]);
+  assert.deepEqual(shown.lines, ["In the cup: 241 ml", "Time: 3:05"]);
   assert.equal(shown.over, true);
 });
 
@@ -102,11 +102,6 @@ test("a stopped brew shows its message", () => {
   const shown = brewView(brew({ status: "stopped", message: "Stopped at the first pour." }));
   assert.equal(shown.kind, "stopped");
   assert.equal(shown.message, "Stopped at the first pour.");
-});
-
-test("the firmware warning travels with the result", () => {
-  const shown = brewView(brew({ firmware_warning: "Tested on V12.0D.500." }));
-  assert.equal(shown.warning, "Tested on V12.0D.500.");
 });
 
 for (const [code, title] of [

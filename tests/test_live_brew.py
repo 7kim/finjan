@@ -86,6 +86,9 @@ def test_a_whole_brew_streams_its_pours_weight_and_time_left(engine: Engine) -> 
     grams = [status.grams for status in brewing if status.grams is not None]
     assert grams == sorted(grams)
     assert grams[-1] > grams[0]
+    water = [status.water_ml for status in brewing if status.water_ml is not None]
+    assert water == sorted(water)
+    assert {status.water_of_ml for status in brewing if status.water_ml is not None} == {300.0}
     left = [status.seconds_left for status in brewing if status.seconds_left is not None]
     assert left == sorted(left, reverse=True)
     assert all(status.pours == 2 for status in brewing if status.brew_id is not None)
@@ -251,7 +254,7 @@ def test_the_stream_says_when_the_machine_stops_reporting(
     stale = [event for event in seen if event["stale"]]
     assert stale, "the stream never said the machine stopped reporting"
     assert all(
-        (event["pour"], event["grams"], event["seconds_left"]) == (None, None, None)
+        (event["pour"], event["water_ml"], event["seconds_left"]) == (None, None, None)
         for event in stale
     )
     after = seen[seen.index(stale[-1]) + 1 :]

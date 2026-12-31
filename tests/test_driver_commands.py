@@ -402,10 +402,12 @@ def test_a_brew_streams_events_and_lets_the_link_go_when_it_ends() -> None:
         assert kinds == [
             EventKind.CONNECTED,
             EventKind.FIRMWARE,
+            EventKind.WATER,
             EventKind.TIME_LEFT,
             EventKind.GRINDER_RAN,
             EventKind.WATERING_STARTED,
             EventKind.POUR,
+            EventKind.WATER,
             EventKind.TIME_LEFT,
             EventKind.WEIGHT,
             EventKind.BREW_FINISHED,

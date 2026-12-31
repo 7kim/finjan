@@ -317,7 +317,7 @@ const STOPPED_KEYS = {
 };
 
 function view(kind, title, message, extra = {}) {
-  return { kind, title, message, lines: [], warning: null, over: true, ...extra };
+  return { kind, title, message, lines: [], over: true, ...extra };
 }
 
 /**
@@ -368,22 +368,19 @@ export function warningText(warning, firmware, lang = "en") {
 
 /** What to show for one brew from history. */
 export function brewView(brew, lang = "en") {
-  const warning = warningText(brew.firmware_warning ?? null, brew.firmware, lang);
   switch (brew.status) {
     case "requested":
       return view("starting", t(lang, "view.starting"), t(lang, "pi.sending"), {
         over: false,
-        warning,
       });
     case "started":
       return view("brewing", t(lang, "view.brewing"), t(lang, "view.brewing_message"), {
         over: false,
-        warning,
       });
     case "finished": {
       const lines = [];
       if (typeof brew.grams === "number") {
-        lines.push(t(lang, "view.weight", { value: formatGrams(brew.grams, lang) }));
+        lines.push(t(lang, "view.weight", { value: formatMl(Math.round(brew.grams), lang) }));
       }
       if (typeof brew.seconds === "number") {
         lines.push(t(lang, "view.time", { value: formatSeconds(brew.seconds) }));
@@ -394,13 +391,11 @@ export function brewView(brew, lang = "en") {
       lines.push(...estimateLines(guest ? { ...brew, estimated_cost: null } : brew, lang));
       return view("finished", t(lang, "view.finished"), t(lang, "view.finished_message"), {
         lines,
-        warning,
       });
     }
     case "stopped": {
       const key = STOPPED_KEYS[brew.stop_reason] ?? "view.stopped_message";
       return view("stopped", t(lang, "view.stopped"), hubText(lang, key, brew.message), {
-        warning,
       });
     }
     case "interrupted":
@@ -408,7 +403,6 @@ export function brewView(brew, lang = "en") {
         "failed",
         t(lang, "view.interrupted"),
         hubText(lang, "view.interrupted_message", brew.message),
-        { warning },
       );
     default: {
       const title = t(lang, FAILURE_TITLES[brew.failure] ?? "view.failed");
@@ -417,11 +411,10 @@ export function brewView(brew, lang = "en") {
       if (brew.failure === "low_water_warning") {
         return view("warning", title, failureMessage(brew, lang), {
           lines,
-          warning,
           brewAnyway: true,
         });
       }
-      return view("failed", title, failureMessage(brew, lang), { lines, warning });
+      return view("failed", title, failureMessage(brew, lang), { lines });
     }
   }
 }

@@ -1094,7 +1094,7 @@ test("a result on screen shows again in the new language", async () => {
   assert.equal($("result-title").textContent, "انتهى");
   assert.equal($("done").textContent, "تم");
   const lines = $("result-lines").children.map((item) => item.textContent);
-  assert.deepEqual(lines, ["الوزن: 240 غ", "الوقت: 3:20"]);
+  assert.deepEqual(lines, ["في الكوب: 240 مل", "الوقت: 3:20"]);
 });
 
 test("a language the hub couldn't save says so, and the screen keeps it", async () => {
@@ -1245,6 +1245,8 @@ const LIVE = {
   pours: 2,
   target_temperature: "boiling point",
   grams: 241.5,
+  water_ml: 250,
+  water_of_ml: 300,
   seconds_left: 65,
   seconds_left_estimated: true,
   stale: false,
@@ -1284,8 +1286,8 @@ test("a running brew shows live on every view, and anyone at the Pi can stop it"
     assert.equal($("live-recipe").textContent, "House omni");
     assert.equal($("live-pour").textContent, "Pour 2 of 2");
     assert.deepEqual(liveValues(page), [
-      "Weight",
-      "241.5 g",
+      "Water poured",
+      "250 of 300 ml",
       "Time left",
       "About 1:05",
       "Target temperature",
@@ -1416,8 +1418,8 @@ test("in Arabic the live panel reads in Arabic, right to left", async () => {
     assert.equal(page.documentElement.dir, "rtl");
     assert.equal(page.elements.get("live-pour").textContent, "الصبّة 2 من 2");
     assert.deepEqual(liveValues(page), [
-      "الوزن",
-      "241.5 غ",
+      "الماء المصبوب",
+      "250 من 300 مل",
       "الوقت المتبقي",
       "حوالي 1:05",
       "درجة الحرارة المستهدفة",

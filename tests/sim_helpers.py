@@ -45,7 +45,6 @@ def kinds(events: list[MachineEvent]) -> list[EventKind]:
 
 
 def brew_kinds(events: list[MachineEvent]) -> list[EventKind]:
-    """The kinds in ``events`` without the repeated weight and time-left readings."""
-    return [
-        event.kind for event in events if event.kind not in (EventKind.WEIGHT, EventKind.TIME_LEFT)
-    ]
+    """The kinds in ``events`` without the repeated weight, water and time-left readings."""
+    readings = (EventKind.WEIGHT, EventKind.WATER, EventKind.TIME_LEFT)
+    return [event.kind for event in events if event.kind not in readings]

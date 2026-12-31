@@ -32,7 +32,13 @@ from tests.sim_helpers import RECIPE, collect_until
 
 # What a brew shows, without the repeated readings and the passed-on notices.
 _QUIET = frozenset(
-    {EventKind.WEIGHT, EventKind.TIME_LEFT, EventKind.MACHINE_NOTICE, EventKind.WATER_LEVEL}
+    {
+        EventKind.WEIGHT,
+        EventKind.WATER,
+        EventKind.TIME_LEFT,
+        EventKind.MACHINE_NOTICE,
+        EventKind.WATER_LEVEL,
+    }
 )
 
 
@@ -80,6 +86,8 @@ def test_a_full_brew_through_the_real_driver() -> None:
     assert details(events, EventKind.BREW_FINISHED)[0]["grams"] == 225.0  # type: ignore[index]
     weights = [float(str(e.detail["grams"])) for e in events if e.kind is EventKind.WEIGHT]
     assert weights == sorted(weights)
+    water = details(events, EventKind.WATER)
+    assert (water[0], water[-1]) == ({"ml": 0, "of_ml": 225.0}, {"ml": 225, "of_ml": 225.0})
     left = [event.detail for event in events if event.kind is EventKind.TIME_LEFT]
     assert left[0] == {"seconds": 115, "estimated": True}
     assert left[-1]["seconds"] == 0

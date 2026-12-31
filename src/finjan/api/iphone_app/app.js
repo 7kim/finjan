@@ -65,6 +65,7 @@ import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
 import { rinsePanel } from "../i18n/rinse.js";
+import { waterTest } from "../i18n/water_test.js";
 import { showBeans } from "./beans.js";
 import { showAi } from "./ai.js";
 import { showChat } from "./chat.js";
@@ -121,6 +122,7 @@ const VIEWS = [
   "first-recipe",
   "picks",
   "report",
+  "water-test",
 ];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
@@ -182,7 +184,8 @@ const live = livePanel({
   viewer: () => state.phone?.profile?.id ?? null,
   stopPath: (brewId) => `/phone/brews/${encodeURIComponent(brewId)}/stop`,
   // A phone that isn't signed in sees no one's brew.
-  shown: () => state.phone !== null,
+  // The water test's own view has the one button it needs.
+  shown: () => state.phone !== null && !water.testing(),
 });
 
 // This person's last cups, to say how one tasted or change it (#178). The hub knows
@@ -503,6 +506,27 @@ const rinse = rinsePanel({
     $("check-skip").disabled = busy;
   },
 });
+
+// The water test (decision 0081).
+const water = waterTest({
+  call,
+  $,
+  lang: () => state.lang,
+  path: "/phone/water-test",
+  newKey: newIdempotencyKey,
+  requestView,
+  errorView: brewErrorView,
+  stop: live.tapStop,
+  onClose: () => start(),
+});
+
+function openWaterTest() {
+  stopStatus();
+  state.redraw = water.redraw;
+  show("water-test");
+  water.open();
+  live.redraw();
+}
 
 /** On the usual's ready check: offer what is left when the bag in use is short for it. */
 async function offerBag() {
@@ -1036,6 +1060,7 @@ $("open-picks").addEventListener("click", openPicks);
 $("picks-back").addEventListener("click", start);
 $("open-report").addEventListener("click", openReport);
 $("report-back").addEventListener("click", start);
+$("open-water-test").addEventListener("click", openWaterTest);
 $("setup-profile").addEventListener("change", setupFields);
 $("setup-name-form").addEventListener("submit", (event) => saveSetup(event, "name"));
 $("setup-account-form").addEventListener("submit", (event) => saveSetup(event, "xbloom"));

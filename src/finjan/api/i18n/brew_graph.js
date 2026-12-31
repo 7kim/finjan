@@ -1,10 +1,10 @@
-// A brew's weight over time, beside its recipe and another cup (#172, decision 0078), the
-// same on the Pi and the iPhone.
+// The coffee in the cup over time, beside its recipe and another cup (#172, decision 0078),
+// the same on the Pi and the iPhone. In ml, with 1 g on the scale as 1 ml (decision 0081).
 //
 // Only what the machine reported is drawn as measured. The recipe's water is a dashed line
 // and says it is no measurement, and where the machine went silent the line has a gap.
 
-import { formatClock, formatDay, formatGrams, formatNumber, formatSeconds, t } from "./strings.js";
+import { formatClock, formatDay, formatGrams, formatMl, formatNumber, formatSeconds, t } from "./strings.js";
 
 const WIDTH = 360;
 const HEIGHT = 220;
@@ -80,7 +80,7 @@ function plot(graph, other, lang, read) {
   const edge = { stroke: "#5a4a3f", "stroke-width": 1 };
   for (const grams of weights) {
     svg.append(draw("line", { x1: AT.left, x2: AT.right, y1: y(grams), y2: y(grams), ...edge }));
-    const label = grams === weights.at(-1) ? formatGrams(grams, lang) : String(grams);
+    const label = grams === weights.at(-1) ? formatMl(Math.round(grams), lang) : String(grams);
     svg.append(words({ x: AT.left - 4, y: y(grams) + 4 }, label, { "text-anchor": "end" }));
   }
   times.forEach((seconds, at) => {
@@ -127,7 +127,7 @@ function legend(entries) {
 
 /** Each pour's start and the weight then, and the end: the same facts without the picture. */
 export function pourRows(graph, lang = "en") {
-  const said = (grams) => (grams === null ? t(lang, "graph.missing") : formatGrams(grams, lang));
+  const said = (grams) => (grams === null ? t(lang, "graph.missing") : formatMl(Math.round(grams), lang));
   const rows = graph.pours.map((seconds, at) => [
     String(at + 1),
     formatSeconds(seconds),
@@ -198,7 +198,7 @@ export async function showGraph({ box, call, lang, path, cup, others }) {
         .filter(([, one]) => one !== null)
         .map(([name, one]) => {
           const grams = weightAt(one.weights, seconds);
-          return `${t(lang, `graph.${name}`)} ${grams === null ? "–" : formatGrams(grams, lang)}`;
+          return `${t(lang, `graph.${name}`)} ${grams === null ? "–" : formatMl(Math.round(grams), lang)}`;
         });
       reading.textContent = t(lang, "graph.at", { time: formatSeconds(seconds), cups: said.join(" · ") });
     });
