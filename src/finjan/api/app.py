@@ -1806,11 +1806,16 @@ def remove_ai_key(
     "person's own recipes, brews and ratings and the shared beans, waters and tank. When "
     "Gahwaji would brew or save something, `card` says exactly what, and nothing happens "
     "until the person confirms it. The hub keeps and logs none of the conversation, so the "
-    "app sends all of it each time.",
+    "app sends all of it each time. A few fixed commands in English and Arabic need no AI and "
+    "work offline: brew my usual, brew and a recipe's name, stop, and what's next. A brew still "
+    "gives a card; stop stops this person's running brew at once.",
     dependencies=OVER_TAILNET,
     responses=documented(
         ErrorCode.NOT_OVER_TAILSCALE,
         ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.NO_USUAL,
+        ErrorCode.RECIPE_NOT_BREWABLE,
+        ErrorCode.BREW_NOT_STOPPED,
         ErrorCode.AI_NOT_CONNECTED,
         ErrorCode.AI_KEY_REFUSED,
         ErrorCode.AI_LIMIT_REACHED,
@@ -1887,9 +1892,9 @@ def _confirm_responses() -> dict[int | str, dict[str, Any]]:
     description="Over the tailnet only, for the card's own person. Does exactly what the card "
     "says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. "
     "A `then_brew` card saves and syncs, then answers with the brew's card in `next`. "
-    "It is logged as Gahwaji's, with its AI. A retry with the same `Idempotency-Key` does "
-    "nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after "
-    "it was shown.",
+    "It is logged as Gahwaji's, with its AI, or as the iPhone's when no AI took part. A retry "
+    "with the same `Idempotency-Key` does nothing new. A refused Confirm leaves the card open "
+    "until it expires, 15 minutes after it was shown.",
     dependencies=OVER_TAILNET,
     responses=_confirm_responses(),
 )

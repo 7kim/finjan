@@ -5,7 +5,7 @@
 // what its own copy of the card says.
 
 import { recipeLines } from "../i18n/recipe_lines.js";
-import { formatGrams, formatNumber, plainDay, t } from "../i18n/strings.js";
+import { formatGrams, formatNumber, plainDay, queueLine, t } from "../i18n/strings.js";
 import { newIdempotencyKey } from "./logic.js";
 
 const ANSWER_MS = 70000; // the hub gives up on a slow AI before this
@@ -16,9 +16,23 @@ const PROBLEMS = {
   ai_key_refused: "chat.key_refused",
   ai_limit_reached: "chat.limit_reached",
   ai_unavailable: "hub.ai_unavailable",
+  no_usual: "hub.no_usual",
+  recipe_not_brewable: "hub.recipe_not_brewable",
+  brew_not_stopped: "hub.brew_not_stopped",
   card_closed: "hub.card_closed",
   undo_too_late: "hub.undo_too_late",
 };
+
+/** No AI answered: the Pi's own commands still work, and Gahwaji says which (#90). */
+const OFFLINE = ["ai_not_connected", "ai_key_refused", "ai_limit_reached", "ai_unavailable"].map(
+  (code) => PROBLEMS[code],
+);
+
+/** What the hub answered by itself, with no AI (#90). */
+function commandText({ did, queue }, lang) {
+  if (did !== "next") return t(lang, `chat.${did}`);
+  return queueLine(queue, lang) ?? t(lang, "chat.next_none");
+}
 
 /** Gahwaji's skills (#72). One with no blanks opens its own screen, or waits for its ticket. */
 export const SKILLS = [
@@ -269,7 +283,8 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     $("chat-empty").hidden = turns.length > 0;
     $("chat-new").hidden = turns.length === 0;
     $("chat-wait").textContent = waiting ? t(lang(), waiting) : "";
-    $("chat-message").textContent = note ? t(lang(), note) : "";
+    const lines = [note, OFFLINE.includes(note) && "chat.offline"].filter(Boolean);
+    $("chat-message").textContent = lines.map((key) => t(lang(), key)).join(" ");
     $("chat-message").hidden = note === null;
     for (const id of ["chat-text", "chat-send"]) $(id).disabled = Boolean(waiting);
     return shown.at(-1);
@@ -325,7 +340,8 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     if (turns !== asked) return;
     waiting = false;
     if (answer?.ok) {
-      const { text: said, card } = answer.data;
+      const { card, did } = answer.data;
+      const said = did ? commandText(answer.data, lang()) : answer.data.text;
       turns = [...asked, { role: "assistant", text: said, card, fate: card ? "waiting" : null }];
       redraw()?.scrollIntoView?.({ block: "start" });
       return;

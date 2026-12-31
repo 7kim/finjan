@@ -15,7 +15,7 @@ from typing import Annotated, Any, ClassVar
 
 from pydantic import ConfigDict, Field, TypeAdapter, ValidationError
 
-from finjan.core.activity import ActivitySource
+from finjan.core.activity import ActivitySource, Surface
 from finjan.core.ai.chat import told
 from finjan.core.beans import BagDraft
 from finjan.core.errors import (
@@ -52,7 +52,9 @@ class ToolCaller:
     """The person confirmed exactly this action (#71). Without it, nothing changes."""
 
     def __post_init__(self) -> None:
-        if self.source.ai is None:
+        # A command the Pi answers itself has no AI (#90), and only its person's Confirm runs it.
+        own = self.confirmed and self.source.surface is Surface.IPHONE
+        if self.source.ai is None and not own:
             raise InvalidActivitySourceError("Say which AI is using the tool.")
         if self.profile == GUEST:
             raise ProfileKeepsNothingError("Guest")

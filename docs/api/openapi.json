@@ -7026,7 +7026,7 @@
           "phones"
         ],
         "summary": "Ask Gahwaji, as this phone's person",
-        "description": "Over the tailnet only. Sends the conversation to the AI in use, with this person's own recipes, brews and ratings and the shared beans, waters and tank. When Gahwaji would brew or save something, `card` says exactly what, and nothing happens until the person confirms it. The hub keeps and logs none of the conversation, so the app sends all of it each time.",
+        "description": "Over the tailnet only. Sends the conversation to the AI in use, with this person's own recipes, brews and ratings and the shared beans, waters and tank. When Gahwaji would brew or save something, `card` says exactly what, and nothing happens until the person confirms it. The hub keeps and logs none of the conversation, so the app sends all of it each time. A few fixed commands in English and Arabic need no AI and work offline: brew my usual, brew and a recipe's name, stop, and what's next. A brew still gives a card; stop stops this person's running brew at once.",
         "operationId": "chatWithGahwaji",
         "parameters": [
           {
@@ -7091,7 +7091,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Codes: `ai_not_connected`",
+            "description": "Conflict. Codes: `no_usual`, `recipe_not_brewable`, `ai_not_connected`",
             "content": {
               "application/json": {
                 "schema": {
@@ -7121,7 +7121,7 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Codes: `ai_limit_reached`, `ai_unavailable`",
+            "description": "Bad Gateway. Codes: `brew_not_stopped`, `ai_limit_reached`, `ai_unavailable`",
             "content": {
               "application/json": {
                 "schema": {
@@ -7355,7 +7355,7 @@
           "phones"
         ],
         "summary": "Confirm what Gahwaji offered on a card",
-        "description": "Over the tailnet only, for the card's own person. Does exactly what the card says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. A `then_brew` card saves and syncs, then answers with the brew's card in `next`. It is logged as Gahwaji's, with its AI. A retry with the same `Idempotency-Key` does nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after it was shown.",
+        "description": "Over the tailnet only, for the card's own person. Does exactly what the card says, once. A brew also needs the person's `ready` answer, and can't skip the ready check. A `then_brew` card saves and syncs, then answers with the brew's card in `next`. It is logged as Gahwaji's, with its AI, or as the iPhone's when no AI took part. A retry with the same `Idempotency-Key` does nothing new. A refused Confirm leaves the card open until it expires, 15 minutes after it was shown.",
         "operationId": "confirmCard",
         "parameters": [
           {
@@ -12484,13 +12484,43 @@
               }
             ],
             "description": "What it would do, for the person to confirm."
+          },
+          "did": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "stopped",
+                  "nothing_to_stop",
+                  "next"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Did",
+            "description": "What the hub answered by itself, with no AI (#90): it stopped this person's running brew, they had none, or `queue` says what is next. `text` is empty then."
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrewQueueState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `next`: the brew queue now."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "text",
-          "card"
+          "card",
+          "did",
+          "queue"
         ],
         "title": "ChatAnswer"
       },
