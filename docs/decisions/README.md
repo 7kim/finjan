@@ -74,3 +74,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0068](0068-what-should-i-brew.md) | "What should I brew?" is answered by the hub, from ratings, beans, the hour and the caffeine cut-off, with no AI | Accepted; the weights are to be tuned with real ratings |
 | [0069](0069-low-water-not-taken.md) | A recipe the machine doesn't take while its tank reads low is a water problem, not a missing answer | Accepted; to be confirmed on the real machine |
 | [0070](0070-offline-commands.md) | The Pi answers a few fixed chat commands itself, always, so they work with no AI | Accepted |
+| [0071](0071-startup-animation.md) | A five-second animation covers the Pi's screen once each time it starts | Accepted |

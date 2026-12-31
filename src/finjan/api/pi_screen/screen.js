@@ -29,6 +29,9 @@
 // With no touch for SAVER_MS a screensaver covers the screen (decision 0063). The
 // first touch only takes it away, and opens the machine's Bluetooth link so the
 // next brew starts sooner. It never starts a brew.
+//
+// Each time the browser starts, a five-second animation covers the screen once while it
+// loads (#225, splash.js). A tap, a running brew or a hub that can't be reached ends it.
 
 import {
   CLOCK_MS,
@@ -82,6 +85,7 @@ import { decafNote } from "../i18n/decaf.js";
 import { livePanel } from "../i18n/live.js";
 import { recipeLines } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
+import { startSplash } from "./splash.js";
 import {
   applyLanguage,
   bagLine,
@@ -159,6 +163,8 @@ const state = {
   linking: null, // "connect" or "disconnect" while the hub works on it
   linkAsked: 0, // when the hub was last asked to open or keep the link
 };
+
+let splash = null; // the startup animation, from start()
 
 class Unreachable extends Error {}
 
@@ -757,6 +763,7 @@ async function refreshStatus() {
     ]);
     const busy = busyView(machine.data, queue.data, state.lang);
     state.busy = busy.busy;
+    if (busy.busy) splash.end();
     state.link = machine.data?.link ?? null;
     renderLink();
     $("busy").textContent = busy.text;
@@ -767,6 +774,7 @@ async function refreshStatus() {
     $("firmware").textContent = warning ?? "";
     $("firmware").hidden = warning === null;
   } catch {
+    splash.end();
     $("busy").textContent = t(state.lang, "pi.hub_unreachable_line");
     $("busy").classList.add("is-busy");
   }
@@ -1316,6 +1324,7 @@ function showLanguage(lang) {
   state.lang = applyLanguage(document, lang);
   // The switch names the other language, in that language.
   $("language").lang = otherLanguage(state.lang);
+  splash.write(state.lang);
   $("busy").textContent = t(state.lang, "machine.checking");
   greet();
   renderIdle();
@@ -1378,6 +1387,7 @@ async function switchLanguage() {
 }
 
 function start() {
+  splash = startSplash({ $, lang: state.lang });
   $("language").addEventListener("click", switchLanguage);
   $("sync").addEventListener("click", syncNow);
   $("back").addEventListener("click", backHome);

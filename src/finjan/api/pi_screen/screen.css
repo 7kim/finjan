@@ -611,3 +611,69 @@ main {
   padding: 12px 0;
   background: var(--bg);
 }
+
+/* The startup animation (#225). It covers everything, so a tap on it presses nothing
+ * under it, and it goes by itself after five seconds even if no script runs. */
+@font-face {
+  font-family: "Jost";
+  src: url("splash/jost.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Noto Naskh Arabic";
+  src: url("splash/naskh.woff2") format("woff2");
+  unicode-range: U+0600-06FF;
+}
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #0b0705;
+  touch-action: none;
+  animation: splash-over 0s 5s forwards;
+}
+
+.splash > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.splash text {
+  font-family: "Jost", "Noto Naskh Arabic", "DejaVu Sans", sans-serif;
+  text-anchor: middle;
+  text-transform: uppercase;
+  opacity: 0;
+}
+
+#splash-coffee {
+  fill: #f0c997;
+}
+
+#splash-process {
+  fill: #ebd2b1;
+}
+
+/* The words come in where each clip leaves room for them. */
+.splash.is-playing text {
+  animation: splash-words 1s 1.05s ease-in-out forwards;
+}
+
+.splash.is-playing.first-roast text {
+  animation-delay: 1.48s;
+}
+
+@keyframes splash-words {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes splash-over {
+  to {
+    visibility: hidden;
+  }
+}
