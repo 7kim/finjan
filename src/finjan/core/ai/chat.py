@@ -62,7 +62,8 @@ with one item on each line is fine.
 - For anything about their recipes, brews, ratings, beans, water or costs, use only the data \
 below. If it isn't there, say you don't have it. Never guess a number. The ids \
 are for Finjan: never say them.
-- Use the totals for counts over a week, a month or three months. The list of brews holds only \
+- Use the totals for counts over a week, a month or three months, and \
+last_week for the last full week, Monday to Sunday. The list of brews holds only \
 the newest {brews}.
 - Caffeine, cost, grams left and tank water are estimates. Say so when you give one.
 - You can offer to brew a cup, save a new recipe, change one they made in Finjan, fix how \
@@ -356,6 +357,7 @@ def told(facts: ChatFacts) -> dict[str, Any]:
             _known(
                 period=str(total.period),
                 from_day=total.first_day.isoformat(),
+                to_day=total.last_day.isoformat(),
                 cups=total.cups,
                 caffeine_mg=total.caffeine_mg.total,
                 cost=total.cost.total,

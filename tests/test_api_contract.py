@@ -20,7 +20,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -3278,6 +3278,11 @@ def _month(body: dict[str, Any]) -> None:
     assert body["cups"] == sum(group["cups"] for group in body["by_bean"])
 
 
+def _last_week(body: dict[str, Any]) -> None:
+    first, last = date.fromisoformat(body["first_day"]), date.fromisoformat(body["last_day"])
+    assert (first.weekday(), (last - first).days) == (0, 6)
+
+
 CASES += [
     Case(
         "Hakim's coffee over a month",
@@ -3287,6 +3292,15 @@ CASES += [
         {"profile_id": "hakim"},
         query={"period": "month"},
         check=_month,
+    ),
+    Case(
+        "Hakim's weekly report",
+        "get",
+        INSIGHTS,
+        200,
+        {"profile_id": "hakim"},
+        query={"period": "last_week"},
+        check=_last_week,
     ),
     Case(
         "the guest's coffee",

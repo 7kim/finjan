@@ -778,8 +778,14 @@ class ProfileInsights(ApiModel):
 
     period: InsightPeriod
     first_day: date = Field(description="The first day counted, in the Pi's time zone.")
-    last_day: date = Field(description="Today, in the Pi's time zone.")
+    last_day: date = Field(
+        description="Today, in the Pi's time zone; for `last_week`, the Sunday that ended it."
+    )
     cups: int = Field(ge=0, description="Brews the machine started, however they ended.")
+    rating: float | None = Field(
+        description="The mean of the cups' scores, 1 to 5; `null` when none was rated."
+    )
+    rated_cups: int = Field(ge=0, description="How many of the cups were rated.")
     by_recipe: list[CupGroup] = Field(description="Most cups first.")
     by_bean: list[CupGroup] = Field(
         description="By the bean's name, so two bags of one coffee count together."
@@ -805,6 +811,8 @@ class ProfileInsights(ApiModel):
             first_day=found.first_day,
             last_day=found.last_day,
             cups=found.cups,
+            rating=found.rating,
+            rated_cups=found.rated_cups,
             by_recipe=[CupGroup.from_core(group) for group in found.by_recipe],
             by_bean=[CupGroup.from_core(group) for group in found.by_bean],
             waters=[Water(id=water_id, name=name) for water_id, name in found.waters],

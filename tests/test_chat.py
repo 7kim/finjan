@@ -75,7 +75,12 @@ def test_the_ai_is_told_this_persons_data_and_the_shared_beans(seeded: SeededHub
     assert [recipe["name"] for recipe in data["recipes"]] == names
     assert any("cannot_brew_because" in recipe for recipe in data["recipes"])
     assert data["shared_bean_bags"][0]["name"] == "Ethiopia Guji"
-    assert [total["period"] for total in data["totals"]] == ["week", "month", "three_months"]
+    assert [total["period"] for total in data["totals"]] == [
+        "week",
+        "month",
+        "three_months",
+        "last_week",
+    ]
     assert "only their tap on Confirm does it" in rules
     assert "use English" in rules
 

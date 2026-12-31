@@ -80,6 +80,7 @@ import { showWaters } from "./waters.js";
 import { showMadeRecipes } from "./made.js";
 import { canRate, showRating } from "./rating.js";
 import { showRecipes } from "./recipes.js";
+import { showReport } from "./report.js";
 import { showSent } from "./sent.js";
 import { livePanel } from "../i18n/live.js";
 import { showSharedRecipes } from "./shared.js";
@@ -113,6 +114,7 @@ const VIEWS = [
   "blind-test",
   "first-recipe",
   "picks",
+  "report",
 ];
 
 // Every change says it comes from the iPhone, so the activity log never guesses (#27).
@@ -725,7 +727,7 @@ const chat = showChat({
     openCheck({ turn: false });
   },
   onSaved: () => taste.load(),
-  onOpen: (skill) => (skill === "picks" ? openPicks() : openDialIn()),
+  onOpen: (skill) => ({ picks: openPicks, report: openReport, dial_in: openDialIn })[skill](),
 });
 const taste = showTaste({ call, $, lang: () => state.lang, problem });
 
@@ -810,6 +812,16 @@ function openPicks() {
   state.redraw = picks.redraw;
   show("picks");
   return picks.open(state.phone.profile.id);
+}
+
+const report = showReport({ call, $, lang: () => state.lang });
+
+function openReport() {
+  if (!state.phone) return undefined;
+  stopStatus();
+  state.redraw = report.redraw;
+  show("report");
+  return report.open(state.phone.profile.id);
 }
 
 async function openSetup() {
@@ -974,6 +986,8 @@ $("blind-test-back").addEventListener("click", () => {
 });
 $("open-picks").addEventListener("click", openPicks);
 $("picks-back").addEventListener("click", start);
+$("open-report").addEventListener("click", openReport);
+$("report-back").addEventListener("click", start);
 $("setup-profile").addEventListener("change", setupFields);
 $("setup-name-form").addEventListener("submit", (event) => saveSetup(event, "name"));
 $("setup-account-form").addEventListener("submit", (event) => saveSetup(event, "xbloom"));
