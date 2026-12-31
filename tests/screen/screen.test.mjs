@@ -201,7 +201,6 @@ function hub(
       return jsonAnswer(200, machine);
     }
     if (url === "/api/v1/queue") return jsonAnswer(200, { busy: false, running: null, waiting: [] });
-    if (url === "/api/v1/brews?limit=1") return jsonAnswer(200, { brews: [] });
     if (url === "/api/v1/profiles") return jsonAnswer(200, { profiles: Object.values(profiles) });
     if (url === "/api/v1/idle") return jsonAnswer(200, typeof idle === "function" ? idle() : idle);
     if (url === "/api/v1/beans" && stock) return jsonAnswer(200, stock);
@@ -1247,6 +1246,8 @@ const LIVE = {
   grams: 241.5,
   water_ml: 250,
   water_of_ml: 300,
+  pours_ml: [40, 260],
+  grinding: false,
   seconds_left: 65,
   seconds_left_estimated: true,
   stale: false,
@@ -1286,8 +1287,6 @@ test("a running brew shows live on every view, and anyone at the Pi can stop it"
     assert.equal($("live-recipe").textContent, "House omni");
     assert.equal($("live-pour").textContent, "Pour 2 of 2");
     assert.deepEqual(liveValues(page), [
-      "Water poured",
-      "250 of 300 ml",
       "Time left",
       "About 1:05",
       "Target temperature",
@@ -1418,8 +1417,6 @@ test("in Arabic the live panel reads in Arabic, right to left", async () => {
     assert.equal(page.documentElement.dir, "rtl");
     assert.equal(page.elements.get("live-pour").textContent, "الصبّة 2 من 2");
     assert.deepEqual(liveValues(page), [
-      "الماء المصبوب",
-      "250 من 300 مل",
       "الوقت المتبقي",
       "حوالي 1:05",
       "درجة الحرارة المستهدفة",

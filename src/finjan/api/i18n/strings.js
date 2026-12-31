@@ -435,9 +435,13 @@ export const STRINGS = {
     "live.pour": "Pour {pour} of {pours}",
     "live.pour_only": "Pour {pour}",
     "live.blind": "Blind taste test: the details are hidden until both cups are rated.",
-    "live.before_pour": "Before the first pour",
+    "live.ready_soon": "Getting ready",
+    "live.grinding": "Grinding your beans",
+    "live.pouring": "Pouring",
+    "live.resting": "Letting the coffee rest",
+    "live.last_drops": "Almost ready",
     "live.water": "Water poured",
-    "live.water_of": "{poured} of {total}",
+    "live.of": "of {total}",
     "live.time_left": "Time left",
     "live.target": "Target temperature",
     "live.about": "About {value}",
@@ -962,8 +966,6 @@ export const STRINGS = {
     "hub.stopped_whole_beans":
       "Water started before the grinder had run, so it was pouring onto whole beans. Finjan stopped the brew.",
     "hub.stopped_by_person": "The brew was stopped from Finjan, as asked.",
-    "hub.firmware_warning":
-      "The machine runs firmware {firmware}. Finjan was tested on V12.0D.500, so a brew may be refused or behave differently. You don't need to change the firmware.",
   },
 
   ar: {
@@ -1384,9 +1386,13 @@ export const STRINGS = {
     "live.pour": "الصبّة {pour} من {pours}",
     "live.pour_only": "الصبّة {pour}",
     "live.blind": "اختبار تذوّق أعمى: التفاصيل مخفية حتى يُقيَّم الكوبان.",
-    "live.before_pour": "قبل الصبّة الأولى",
+    "live.ready_soon": "جارٍ التجهيز",
+    "live.grinding": "تُطحن حبوبك",
+    "live.pouring": "يُصبّ الماء",
+    "live.resting": "ترتاح القهوة قليلًا",
+    "live.last_drops": "أوشكت أن تجهز",
     "live.water": "الماء المصبوب",
-    "live.water_of": "{poured} من {total}",
+    "live.of": "من {total}",
     "live.time_left": "الوقت المتبقي",
     "live.target": "درجة الحرارة المستهدفة",
     "live.about": "حوالي {value}",
@@ -1905,8 +1911,6 @@ export const STRINGS = {
     "hub.failure.stop_failed": "بدأ الماء قبل أن تعمل المطحنة، ولم يتمكّن فنجان من إيقاف التحضير. أوقفه من الآلة الآن.",
     "hub.stopped_whole_beans": "بدأ الماء قبل أن تعمل المطحنة، فكان يُصبّ على حبوب كاملة. أوقف فنجان التحضير.",
     "hub.stopped_by_person": "أُوقف التحضير من فنجان، كما طُلب.",
-    "hub.firmware_warning":
-      "تعمل الآلة بالبرنامج الثابت {firmware}. اختُبر فنجان على V12.0D.500، لذلك قد يُرفض تحضير أو يعمل بشكل مختلف. لا حاجة إلى تغيير البرنامج الثابت.",
   },
 };
 

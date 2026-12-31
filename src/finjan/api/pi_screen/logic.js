@@ -360,12 +360,6 @@ function failureMessage(brew, lang) {
   return hubText(lang, key, null);
 }
 
-/** The firmware warning in the screen's language: the hub's own in English (NFR-07). */
-export function warningText(warning, firmware, lang = "en") {
-  if (!warning) return null;
-  return hubText(lang, "hub.firmware_warning", warning, { firmware: firmware ?? "" });
-}
-
 /** What to show for one brew from history. */
 export function brewView(brew, lang = "en") {
   switch (brew.status) {
@@ -483,20 +477,6 @@ export function busyView(machine, queue, lang = "en") {
   const waiting = queue && Array.isArray(queue.waiting) ? queue.waiting.length : 0;
   if (waiting === 0) return { busy: true, text: t(lang, "busy.brewing") };
   return { busy: true, text: t(lang, "busy.waiting", { count: waiting }) };
-}
-
-/**
- * The firmware warning to keep on the home screen: the machine's own once the
- * hub has connected to it, or else the one saved with the newest brew (NFR-07).
- */
-export function firmwareWarning(machine, newestBrew, lang = "en") {
-  if (machine && machine.firmware_warning) {
-    return warningText(machine.firmware_warning, machine.firmware, lang);
-  }
-  if (newestBrew && newestBrew.firmware_warning) {
-    return warningText(newestBrew.firmware_warning, newestBrew.firmware, lang);
-  }
-  return null;
 }
 
 /**
