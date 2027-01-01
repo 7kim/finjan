@@ -43,6 +43,8 @@ export function rinsePanel({ call, $, lang, path, newKey, requestView, errorView
     failed = words;
     redraw();
     onBusy(phase === "rinsing");
+    // Confirm is always in reach on a small phone, so "Empty the cup" must be in sight too.
+    if (phase === "done") $("rinse").scrollIntoView?.({ block: "center" });
   }
 
   /** The Confirm screen opened for this person and recipe. A running rinse stays on screen. */

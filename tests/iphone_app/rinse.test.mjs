@@ -51,6 +51,8 @@ test("it is offered only with the rinse on, for a paper filter", () => {
 
 test("one tap is one rinse, and Confirm waits until it ends", async () => {
   const { $, calls, busy, shown } = panel([request("brewing"), new Error("lost"), request("finished")]);
+  const moved = [];
+  $("rinse").scrollIntoView = (how) => moved.push([shown.running(), how.block]);
   await $("rinse-start").onclick();
   assert.match($("rinse-text").textContent, /^Rinsing the filter with 60 ml/);
   assert.equal($("rinse-start").hidden, true);
@@ -58,6 +60,7 @@ test("one tap is one rinse, and Confirm waits until it ends", async () => {
   assert.equal(shown.running(), true);
   await settled();
   assert.match($("rinse-text").textContent, /Empty the cup.*tap Confirm/);
+  assert.deepEqual(moved, [[false, "center"]], "on a small phone the words come into sight");
   assert.equal(shown.running(), false);
   assert.equal(busy.at(-1), false);
   const body = { filter_empty: true, dripper: "omni" };
