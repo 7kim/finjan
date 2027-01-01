@@ -1,0 +1,4 @@
+# Built from web/ by `make web`. On a merge conflict, build again instead of merging.
+src/finjan/api/phone_app/** linguist-generated -merge -diff
+web/src/api/schema.d.ts linguist-generated
+web/package-lock.json linguist-generated

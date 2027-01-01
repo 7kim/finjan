@@ -202,6 +202,16 @@ export const STRINGS = {
     "title.ready_check_not_asked": "Not asking any more",
     "title.sync_failed": "The sync didn't work",
 
+    // --- The new phone app (#255) -------------------------------------------
+    "tab.label": "Tabs",
+    "tab.brew": "Brew",
+    "tab.recipes": "Recipes",
+    "tab.gahwaji": "Gahwaji",
+    "tab.cups": "My cups",
+    "tab.machine": "Machine",
+    "settings.title": "Settings",
+    "settings.language": "Language",
+
     // --- iPhone web app ----------------------------------------------------
     "app.opening": "Opening Finjan…",
     "app.signin_title": "Sign in this phone",
@@ -1167,6 +1177,16 @@ export const STRINGS = {
     "title.not_ready": "غير جاهز للتحضير",
     "title.ready_check_not_asked": "لم يعد السؤال قائمًا",
     "title.sync_failed": "لم تنجح المزامنة",
+
+    // --- The new phone app (#255) -------------------------------------------
+    "tab.label": "التبويبات",
+    "tab.brew": "التحضير",
+    "tab.recipes": "الوصفات",
+    "tab.gahwaji": "قهوجي",
+    "tab.cups": "أكوابي",
+    "tab.machine": "الآلة",
+    "settings.title": "الإعدادات",
+    "settings.language": "اللغة",
 
     // --- iPhone web app ----------------------------------------------------
     "app.opening": "جارٍ فتح فنجان…",

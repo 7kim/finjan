@@ -85,6 +85,47 @@ jobs:
       - name: Tests
         run: node --test 'tests/screen/*.test.mjs' 'tests/iphone_app/*.test.mjs' 'tests/i18n/*.test.mjs'
 
+  web:
+    name: New phone app, types, lint, tests and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci --prefix web
+      # Fails when the API types are out of date, and when the committed build isn't the
+      # source's (#255). `make web` fixes both.
+      - name: Checks
+        run: make web-check
+
+  browser:
+    name: New phone app in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: |
+          python -m pip install "uv==0.11.32"
+          uv sync --locked
+          npm ci --prefix web
+      - name: Install the browsers
+        working-directory: web
+        run: npx playwright install --with-deps chromium webkit
+      - name: Browser test
+        run: npm run browser --prefix web
+
   installer:
     name: Pi installer dry run
     runs-on: ubuntu-latest

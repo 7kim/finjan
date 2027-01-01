@@ -78,6 +78,9 @@ check "screen user is in the video and input groups" \
     bash -c 'id -nG finjan-screen | grep -qw video && id -nG finjan-screen | grep -qw input'
 check "hub command installed" test -x /opt/finjan/venv/bin/finjan-hub
 check "hub imports" /opt/finjan/venv/bin/python -c 'import finjan.main'
+check "the new phone app's built files installed" \
+    bash -c 'test -s "$(/opt/finjan/venv/bin/python -c "from finjan.api.app import PHONE_APP_DIR as d; print(d)")/assets/app.js"'
+check "no Node on the Pi" bash -c '! command -v node && ! find /opt/finjan -name node_modules | grep -q .'
 check "dev tools left out" bash -c '! test -e /opt/finjan/venv/bin/pytest'
 check "code is owned by root" test "$(stat -c %U /opt/finjan/venv/bin/finjan-hub)" = root
 check "hub user can't change the code" bash -c '! runuser -u finjan -- test -w /opt/finjan/venv'

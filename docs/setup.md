@@ -8,7 +8,7 @@ How to get a working copy of the Finjan hub on a development machine (Fedora or 
 - `make`
 - Go, or nothing: pre-commit builds the gitleaks secret scan with Go and downloads Go itself if it isn't installed.
 - git
-- Node 22 or later, for the Pi touchscreen's script tests (`make screen`)
+- Node 22.12 or later, for the screens' tests and to build the new phone app. The Pi needs none.
 
 ## First time
 
@@ -18,7 +18,7 @@ cd finjan
 make install
 ```
 
-`make install` runs `uv sync --locked` (creates `.venv` from `uv.lock`) and `pre-commit install` (adds the secret scan to every commit).
+`make install` runs `uv sync --locked` (creates `.venv` from `uv.lock`), `pre-commit install` (adds the secret scan to every commit), and in `web/`, `npm ci` and the download of a test browser.
 
 ## Every change
 
@@ -36,6 +36,8 @@ This runs, in order:
 | Layers | `uv run lint-imports` | the four-layer rules (NFR-24) |
 | Tests | `uv run pytest` | the test suite, with core coverage at 80% or more (NFR-27) |
 | Screen | `make screen` | the Pi touchscreen's scripts, with Node 22 or later (#20) |
+| New phone app | `make web-check` | its API types, strict types, lint, component tests, and that its built files match the source (#255) |
+| Browser | `make browser` | signs in and opens every tab on a hub with a simulated machine, in Chromium. CI also runs it in WebKit, the iPhone's browser (#255) |
 
 CI runs the same steps on every push, on Python 3.12 and 3.13, plus a gitleaks scan of the whole history. A red run means don't merge. This is a convention, because the free plan has no branch protection.
 
@@ -258,6 +260,26 @@ Sign in from the app on the Home Screen, not from Safari: iOS keeps the Home Scr
 **Checking it** (the test in #30): on both iPhones, add to Home Screen, open, and see the right name. With Tailscale off, the app says to turn it on.
 
 On a computer, `uv run finjan-hub` with `FINJAN_MACHINE=simulator` serves the app at `http://127.0.0.1:8000/app/`; open the Phones page at `http://127.0.0.1:8000/phones` to make a code.
+
+### The new phone app, being built
+
+The app that will replace it is at `/next/` (#255, [decision 0086](decisions/0086-new-phone-app.md)). A phone signed in to one is signed in to both, in the same browser; an icon on the Home Screen has its own sign-in. Its tabs are empty until their tickets, so keep using `/app/`.
+
+Its source is in `web/`, in TypeScript and React. The built files in `src/finjan/api/phone_app/` are committed, because the Pi has no Node:
+
+```sh
+make web        # build it, after a change in web/ or to the API; commit the result
+make web-check  # types, lint, tests, and that the committed build is up to date
+```
+
+To work on it, start a hub with made-up data and then Vite, which shows each change as you save:
+
+```sh
+uv run python -m tests.phone_hub 8000
+npm run dev --prefix web    # in a second terminal; open http://localhost:5173/next/
+```
+
+The Phones page at `http://127.0.0.1:8000/phones` makes the sign-in code. To add a shadcn/ui part, run `npx shadcn@latest add <part>` in `web/`, then give it the sizes in `button.tsx` and remove what isn't used. If two branches both changed the built files, merge the source and run `make web`.
 
 ### Brewing your usual from the iPhone
 
