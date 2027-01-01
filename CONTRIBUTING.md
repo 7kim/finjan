@@ -17,7 +17,7 @@ These rules are for every contributor and every agent that files issues here.
 
 1. **Search first.** Search open and closed issues for the same idea. If one exists, comment on it instead of filing a repeat.
 2. **One feature per issue.** Split a request with several features into separate issues.
-3. **Labels when you file:** `needs-triage` only from the triage set, plus exactly one type label (`type: feature`, `type: decision` or `bug`) and at least one area label.
+3. **Labels when you file:** `needs-triage` only from the triage set, plus exactly one type label (`type: feature`, `type: decision` or `bug`) and at least one area label. For issues submitted through the Bug or finding form, triage applies the labels for the selected areas.
 4. **Labels you never add yourself:** every other label in the triage and people tables below. Triage and Hakim set these.
 5. **Milestone:** put the issue in a milestone only if you know its stage. Otherwise leave it empty.
 6. **Blockers:** an open issue this one can't be built without goes in as a GitHub "blocked by" link (under Relationships on the issue), not only as text in "Depends on". The link clears itself when the blocker closes, so the implementer can see what is free to start.
@@ -43,6 +43,8 @@ These rules are for every contributor and every agent that files issues here.
    - Anything the maintainer has to decide, or "none"
    ```
 
+8. **Bug or finding:** link to the exact commit where you observed the problem. Use the Bug or finding form on GitHub, or add an `Observed commit` section when filing through an agent or the CLI. Run `git rev-parse HEAD` in the tested checkout, or look up the deployed build's commit, and link to `https://github.com/7kim/finjan/commit/<full-sha>`. If you also know which commit introduced the problem, link it separately. Triage asks for the observed commit if the link is missing or cannot be verified.
+
 ## Issue flow
 
 Every open issue carries exactly one triage label (`needs-triage`, `needs-info`, `needs-feasibility`, `ready-for-agent` or `ready-for-human`), or a person label that Hakim added when only a person can answer it. A person label can also sit beside `needs-info` or `needs-feasibility`.
@@ -55,7 +57,7 @@ needs-triage -> needs-info (if facts are missing) -> needs-triage (after the res
 2. **needs-info:** facts are missing before the ticket can be specified. Someone researches it (see "Research" below), then it goes back to `needs-triage`.
 3. **needs-feasibility:** Hakim wants a person's view on whether the idea is worth building. That person's agent brainstorms it and gives a verdict (see "Feasibility" below), then it goes back to `needs-triage`.
 4. **ready-for-agent:** fully specified, and Hakim has approved it. It goes on the implementer's list in build order. Its blocker links show when it is free to start.
-5. **resolved:** built and merged. The issue is closed as completed.
+5. **resolved:** built and merged, or a developer test or other manual task with completion evidence. The issue is closed as completed.
 
 Two other kinds of ticket sit outside that line:
 
@@ -67,6 +69,8 @@ At any step a ticket can leave the flow instead:
 - **merged:** its ideas were folded into another issue. That issue's body says "Merged from #N", and this one gets a comment linking it and is closed as a duplicate.
 - **duplicate:** a true repeat of an issue that already exists. Closed as a duplicate.
 - **wontfix:** it won't be done. Closed as not planned; it can be reopened later.
+
+Closed issues carry one outcome label and no active triage or person labels. The person closing an issue verifies its labels after closing it. The Issue labels workflow also clears routing labels on closed issues and adds `resolved` when a merged pull request closed the issue. For other closures, triage confirms the outcome from the issue evidence. Check a reopened issue's routing and remove its old outcome label before returning it to the queue.
 
 ## Research
 
@@ -155,7 +159,7 @@ A developer test is a `ready-for-human` ticket for a person to check by hand. It
 | `needs-feasibility` | Hakim wants a person's verdict on whether to build it; always with a person label | Hakim only |
 | `ready-for-agent` | Fully specified and approved; an agent can build it | Triage, after Hakim approves |
 | `ready-for-human` | A developer test on the real devices | Triage |
-| `resolved` | Built and merged | Triage |
+| `resolved` | Built and merged, or manually completed with evidence | Triage or merge owner |
 | `merged` | Folded into another issue and closed as its duplicate | Triage |
 | `duplicate` | A true repeat of an existing issue | Triage |
 | `wontfix` | Won't be done | Triage, on Hakim's word |
@@ -188,15 +192,15 @@ Hakim runs four agents of his own:
 
 - **finjan-triage:** triages new and researched issues and sets the triage labels.
 - **finjan-researcher:** researches `needs-info` and `needs-feasibility` issues labelled `needs-Hakim`.
-- **finjan-implementer:** builds `ready-for-agent` tickets, one at a time.
-- **finjan-pr-reviewer:** reviews pull requests and merges them.
+- **finjan-implementer:** builds open `ready-for-agent` tickets, one at a time.
+- **finjan-pr-reviewer:** reviews and merges pull requests, then verifies the issue outcome and labels.
 
 Each one runs a read-only check at about 7 AM, Hakim's time, and shows Hakim buttons for what to do next. Nothing changes until he presses one. Omar's and Haddad's agents see the results only as labels and comments on GitHub. Hakim's agents don't change their work.
 
 ## Agent rules
 
 - Contributors' agents comment only. They never edit an issue's body and never close an issue. Triage, working for Hakim, edits bodies only to merge tickets or record agreed defaults.
-- Build only tickets labelled `ready-for-agent` that have no open blocker.
+- Build only open tickets labelled `ready-for-agent` that have no open blocker. Recheck the state, label and blockers before starting.
 - **This file:** Hakim's agents commit changes to CONTRIBUTING.md straight to `main`, with no pull request. Contributors' agents never edit it. To suggest a change, they file an issue for Hakim.
 - **Simulated xBloom only:** every agent builds and tests against the simulated xBloom Studio. No agent connects to the real xBloom Studio or the Pi, or signs in to anyone's xBloom account or to another person's GitHub account.
 
@@ -206,11 +210,11 @@ Each one runs a read-only check at about 7 AM, Hakim's time, and shows Hakim but
 - Every new word on a screen comes in Arabic and English (`src/finjan/api/i18n/strings.js`; the i18n tests fail when one is missing).
 - A new decision record takes the next free number in `docs/decisions/`.
 - A new migration takes the next free revision in `src/finjan/core/storage/migrations/versions/`, and Alembic keeps one head.
-- The pull request says `Closes #N`.
+- The pull request body says `Closes #N`. Before merging, verify GitHub links the intended issue for closure.
 - One agent, one branch, one pull request. Before you change a file, run `gh pr list` and check that no open pull request changes it. If one does, wait for it to merge or agree with its author who goes first.
 - **Branches:** a branch is deleted after its pull request merges, and only `main` stays. Never reuse a branch, and never push to one whose pull request is merged or closed: a late push brings the branch back with commits that no pull request carries. Before every push, check that the branch's pull request is still open. For new work, start a new branch from the latest `main`.
-- **Merging:** only finjan-pr-reviewer or Hakim merges a pull request, by squash, once CI is green. Contributors' agents open pull requests but never merge one, their own included.
+- **Merging:** only finjan-pr-reviewer or Hakim merges a pull request, by squash, once CI is green. After merging, the merge owner verifies that the issue is closed as completed with `resolved` and clears any remaining active triage or person labels. Contributors' agents open pull requests but never merge one, their own included.
 
 ## Build order
 
-Build stages live in the milestones (Stage 1 to Stage 6), not in labels. What to build next is what carries `ready-for-agent` and has no open blocker, earliest milestone first.
+Build stages live in the milestones (Stage 1 to Stage 6), not in labels. Start with `is:issue is:open label:ready-for-agent`, exclude issues with open blockers, and take the earliest milestone first.
