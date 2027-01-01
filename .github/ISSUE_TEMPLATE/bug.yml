@@ -1,0 +1,60 @@
+name: Bug or finding
+description: Report an observed problem in Finjan.
+labels: ["needs-triage", "bug"]
+body:
+  - type: input
+    id: commit
+    attributes:
+      label: Observed commit
+      description: Link to the exact Finjan commit you tested. In that checkout, run `git rev-parse HEAD`. For a deployed build, use the commit that was deployed.
+      placeholder: https://github.com/7kim/finjan/commit/<full-sha>
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      multiple: true
+      options:
+        - Hub
+        - iPhone
+        - Pi screen
+        - Gahwaji
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: Describe what happened, what you expected, and how to reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Who is affected and what does the problem prevent?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Write one checkable result per line.
+    validations:
+      required: true
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: Link any blocking issues or write none.
+  - type: input
+    id: hardware
+    attributes:
+      label: Needs real machine or Pi
+      description: Say yes or no and what needs to be checked there.
+  - type: input
+    id: questions
+    attributes:
+      label: Open questions
+      description: List decisions the maintainer needs to make or write none.
