@@ -19,7 +19,11 @@ const good = (text) => ({ ok: true, status: 200, data: { text } });
 const bad = (status, code) => ({ ok: false, status, data: { error: { code } } });
 const settle = () => new Promise((done) => setImmediate(done));
 
-function page(answers) {
+let clock = 0;
+performance.now = () => clock;
+
+/** ``decaf`` answers the caffeine cut-off's read; it never takes one of ``answers``. */
+function page(answers, decaf = async () => ({ ok: true, status: 200, data: { suggest: false } })) {
   const els = {};
   const $ = (id) =>
     (els[id] ??= {
@@ -35,7 +39,8 @@ function page(answers) {
   const brews = [];
   const kept = [];
   const opened = [];
-  const call = async (path, { method, body, headers }) => {
+  const call = async (path, { method, body, headers } = {}) => {
+    if (path.includes("/decaf?")) return decaf(path);
     sent.push(headers ? { path, method, body, headers } : { path, method, body });
     const answer = await answers.shift();
     if (answer instanceof Error) throw answer;
@@ -60,7 +65,10 @@ function page(answers) {
   // The newest card's parts, and a tap on one of its buttons.
   const box = () => $("chat-turns").children.at(-1).children.at(-1);
   const buttons = () => box().children.filter(({ onclick }) => onclick);
-  const tap = (name) => buttons().find(({ textContent }) => textContent === name).onclick();
+  const tap = (name, after = 1000) => {
+    clock += after;
+    return buttons().find(({ textContent }) => textContent === name).onclick();
+  };
   const names = () => buttons().map(({ textContent }) => textContent);
   return { $, chat, sent, lost, ask, said, box, tap, names, brews, kept, opened, speak: (to) => (lang = to) };
 }
@@ -263,9 +271,19 @@ test("a new question closes a card nobody confirmed", async () => {
   assert.equal(said().length, 4);
 });
 
-test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
-  const { chat, sent, ask, tap, names, brews } = page([offered(BREW)]);
+test("a brew's card says what must be in place, its Confirm starts it, and it has no Undo", async () => {
+  const { chat, sent, ask, tap, names, brews, box, speak } = page([offered(BREW)]);
   await ask("Brew it");
+  const inPlace = () => {
+    const at = box().children.findIndex(({ textContent }) => textContent === t("en", "ready.legend") || textContent === t("ar", "ready.legend"));
+    return box().children[at + 1].children.map(({ textContent }) => textContent);
+  };
+  assert.deepEqual(inPlace(), ["Beans in the grinder", "A filter in the dripper", "A cup under the dripper"]);
+  speak("ar");
+  chat.redraw();
+  assert.deepEqual(inPlace(), ["حبوب في المطحنة", "فلتر في المقطّر", "كوب تحت المقطّر"]);
+  speak("en");
+  chat.redraw();
   await tap("Confirm");
   assert.deepEqual(brews, [BREW]);
   assert.equal(sent.length, 1);
@@ -273,6 +291,49 @@ test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
   chat.confirmed("c-2");
   chat.redraw();
   assert.deepEqual(names(), []);
+});
+
+test("after the cut-off the brew card suggests decaf, and Confirm never waits for it (#78, #251)", async () => {
+  const line = (box) => box().children.find(({ className }) => className === "note")?.textContent;
+  let asked;
+  let late;
+  const { ask, tap, names, brews, box, chat, speak } = page([offered(BREW)], (path) => {
+    asked = path;
+    return new Promise((done) => (late = done));
+  });
+  await ask("Brew it");
+  assert.match(asked, new RegExp(`^/profiles/hakim/decaf\\?recipe_id=${BREW.recipe_id}$`));
+  assert.equal(line(box), undefined);
+  await tap("Confirm");
+  assert.equal(brews.length, 1, "the read hasn't answered yet");
+
+  late({ ok: true, status: 200, data: { suggest: true, cut_off_hour: 15, bag_id: 4, bag_name: "Swiss Water" } });
+  await settle();
+  assert.match(line(box), /past your 15:00 caffeine cut-off.*Swiss Water/);
+  assert.deepEqual(names(), ["Confirm", "Stop"], "a note, and no button for the bag");
+  // The line moved the buttons, so a tap already on its way to Stop is no yes.
+  await tap("Confirm", 300);
+  assert.equal(brews.length, 1);
+  await tap("Confirm");
+  assert.equal(brews.length, 2);
+  speak("ar");
+  chat.redraw();
+  assert.match(line(box), /الكافيين.*Swiss Water/);
+});
+
+test("a decaf read that fails leaves the card and its Confirm as they were (#251)", async () => {
+  const failures = [
+    async () => { throw new Error("lost"); },
+    async () => bad(500, "internal"),
+  ];
+  for (const decaf of failures) {
+    const { ask, tap, names, brews } = page([offered(BREW)], decaf);
+    await ask("Brew it");
+    await settle();
+    assert.deepEqual(names(), ["Confirm", "Stop"]);
+    await tap("Confirm");
+    assert.equal(brews.length, 1);
+  }
 });
 
 test("the 10 skills show first, and those that wait for a later ticket say so", () => {
@@ -344,15 +405,19 @@ test("save it and brew it: every step is on the card, and the brew's card comes 
   assert.deepEqual(cardLines(BOTH).slice(0, 4), [
     "1. Save the recipe",
     "2. Write it to your xBloom account",
-    "3. Ask the ready check",
+    "3. Ask you to confirm that all is in place",
     "4. Brew one cup",
   ]);
   await ask("Save it and brew it");
   assert.equal(brews.length, 0);
   await tap("Confirm");
-  assert.deepEqual(brews, [NEXT]);
-  // Coming back without brewing leaves the brew on its card.
+  // Saved, and the brew waits for its own Confirm.
+  assert.deepEqual(brews, []);
   assert.deepEqual(names(), ["Confirm", "Stop"]);
+  await tap("Confirm", 500); // the second tap of a double tap on the save
+  assert.deepEqual(brews, []);
+  await tap("Confirm");
+  assert.deepEqual(brews, [NEXT]);
   assert.match(said().at(-1).join(" "), /Saved, and in your xBloom account/);
   chat.confirmed("next");
   await ask("Thanks");

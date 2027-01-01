@@ -16,7 +16,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 
 - A five-second startup animation with a different example coffee each time ([0071](docs/decisions/0071-startup-animation.md)), and an animated screensaver with the clock ([0072](docs/decisions/0072-orbit-screensaver.md)).
 - An idle screen with a clock and the grams of beans left ([0037](docs/decisions/0037-pi-idle-screen.md)).
-- Tap your name, then your usual, then **It's ready**: three taps to a brew ([0032](docs/decisions/0032-pi-brew-flow.md)).
+- Tap your name, then a recipe, then **Confirm**, and it brews ([0085](docs/decisions/0085-one-confirm.md)).
 - Guest mode: a short menu Hakim picks, with no names, history or settings shown ([0038](docs/decisions/0038-pi-guest-mode.md)).
 
 **On the iPhone**
@@ -55,7 +55,7 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 **Safe brewing**
 
 - One brew at a time, from a first-come queue ([0014](docs/decisions/0014-one-brew-queue.md)).
-- A ready check before every brew: beans, filter, water and cup, or one tap to skip it ([0024](docs/decisions/0024-ready-check.md)).
+- One **Confirm** before every brew says that the beans, filter, water and cup are in place. Only a person can give it ([0024](docs/decisions/0024-ready-check.md), [0085](docs/decisions/0085-one-confirm.md)).
 - A warning when the tank is low and the recipe needs more ([0039](docs/decisions/0039-low-water-warning.md)).
 - A suggestion of decaf after each person's caffeine cut-off hour, which never stops a brew ([0053](docs/decisions/0053-decaf-after-the-cut-off.md)).
 - Claude and Codex on your computer: ask about your recipes, beans and brews, or brew after you confirm ([0080](docs/decisions/0080-mcp-server.md)).

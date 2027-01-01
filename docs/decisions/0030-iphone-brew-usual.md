@@ -1,6 +1,6 @@
 # 0030: The iPhone brews its profile's usual through one phone route that takes the profile from the phone's sign-in, after the ready check
 
-- Status: Accepted; picking the usual on the Pi, the screens, and staying on the app while a brew waits are working defaults for Hakim to confirm. To check on both real iPhones and the real machine.
+- Status: Accepted; picking the usual on the Pi, the screens, and staying on the app while a brew waits are working defaults for Hakim to confirm. To check on both real iPhones and the real machine. The ticks and the skip button are replaced by one Confirm in [0085](0085-one-confirm.md).
 - Date: 27 Dec 2026
 - Ticket: #34. Spec: FR-49, FR-03 (US-09, US-10, US-03)
 - Builds on: decision 0024 (the ready check), decision 0026 (the iPhone web app and its sign-in) and decision 0029 (Arabic and English)

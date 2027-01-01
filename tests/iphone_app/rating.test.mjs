@@ -15,6 +15,10 @@ import { canRate, ratingPath } from "../../src/finjan/api/iphone_app/rating.js";
 
 const APP = new URL("../../src/finjan/api/iphone_app/", import.meta.url);
 
+// The page's clock: each tap comes a second after the last, unless the test says how long.
+let clock = 0;
+performance.now = () => clock;
+
 class FakeElement {
   constructor(tag, id) {
     this.tagName = tag.toUpperCase();
@@ -44,7 +48,8 @@ class FakeElement {
   getAttribute(name) {
     return this.attributes[name] ?? null;
   }
-  fire(kind) {
+  fire(kind, after = 1000) {
+    clock += after;
     for (const listener of this.listeners[kind] ?? []) listener({ preventDefault() {} });
   }
 }
@@ -96,7 +101,6 @@ const FINISHED = {
   ready_check_answer_by: null,
   brew: CUP,
 };
-const ITEMS = ["beans", "filter", "water", "cup"];
 
 const answer = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -130,10 +134,6 @@ async function brewTheUsual(fake) {
   const els = page.elements;
   assert.equal(els.get("rating").hidden, true, "no rating before a brew");
   els.get("brew").fire("click");
-  for (const item of ITEMS) {
-    els.get(`ready-${item}`).checked = true;
-    els.get(`ready-${item}`).fire("change");
-  }
   els.get("check-brew").fire("click");
   await settle();
   await settle();
@@ -176,10 +176,6 @@ test("Skip sends nothing, and the next brew starts as before", async () => {
   await settle();
   await settle();
   els.get("brew").fire("click");
-  for (const item of ITEMS) {
-    els.get(`ready-${item}`).checked = true;
-    els.get(`ready-${item}`).fire("change");
-  }
   els.get("check-brew").fire("click");
   await settle();
   await settle();

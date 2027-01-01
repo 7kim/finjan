@@ -1,6 +1,6 @@
 # 0032: On the Pi, a person taps their name, and their usual brews in three taps
 
-- Status: Accepted; Hakim confirmed the screens' look in #24 on 29 Dec 2026. Who is on the names screen, when the Pi goes back to it, the "It's ready" label and picking the usual on the Pi are working defaults for Hakim to confirm. To check on the real Pi.
+- Status: Accepted; Hakim confirmed the screens' look in #24 on 29 Dec 2026. Who is on the names screen, when the Pi goes back to it, the "It's ready" label and picking the usual on the Pi are working defaults for Hakim to confirm. To check on the real Pi. The ticks and **It's ready** are replaced by one Confirm in [0085](0085-one-confirm.md).
 - Date: 27 Dec 2026
 - Ticket: #32. Spec: FR-49, FR-03, NFR-17 (the 3-tap rule, proposed), NFR-19, NFR-02
 - Source: the Finjan product spec (version 2, approved 27 Dec 2026), issues #32, #24, #28 and #31, and decision records 0017, 0018, 0020, 0024 and 0029.

@@ -26,6 +26,19 @@ function pourLine(pour, number, lang) {
     .join(" · ");
 }
 
+/** One cup on the Confirm screen: its coffee, water and target temperatures. ``settings`` is
+ * missing until the hub's answer is here, and for a blind test's cup, which says nothing. */
+export function cupLine({ settings, water_ml: water }, lang = "en") {
+  const dose = settings?.dose_g;
+  return [
+    dose && t(lang, settings.dripper === "tea" ? "ready.tea" : "ready.coffee", { grams: formatGrams(dose, lang) }),
+    water && t(lang, "ready.water", { ml: formatMl(water, lang) }),
+    ...new Set(settings?.pours.map((pour) => temperature(pour.temperature, lang))),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Everything that would be brewed or saved. ``change`` is another dose and ratio for one cup. */
 export function recipeLines(recipe, waterMl, lang = "en", change = null) {
   return [

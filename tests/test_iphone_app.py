@@ -295,7 +295,7 @@ def test_every_control_is_big_enough_to_tap() -> None:
     button = _rule(css, ".button")
     assert "min-height: var(--touch-target);" in button
     assert "min-height: 56px;" in _rule(css, ".code")
-    # The ready check's ticks (#34): the whole row is the target, not the small box.
+    # A tick in the recipe editor: the whole row is the target, not the small box.
     assert "min-height: var(--touch-target);" in _rule(css, ".tick")
     assert all(classes.startswith("button ") for classes in parsed().button_classes)
     assert ":hover" not in css
@@ -329,19 +329,32 @@ def test_the_home_shows_the_usual_with_a_brew_button() -> None:
     assert '<button id="brew" class="button primary"' in home
 
 
-def test_the_ready_check_asks_for_the_four_things_with_a_tick_each() -> None:
-    boxes = [
-        field
-        for field in parsed().fields
-        if field.get("type") == "checkbox" and field.get("name") == "ready"
-    ]
-    ids = [box["id"] for box in boxes]
-    assert ids == ["ready-beans", "ready-filter", "ready-water", "ready-cup"]
+def test_one_confirm_says_what_must_be_in_place_with_nothing_to_tick() -> None:
     page = app_file("index.html")
-    for box in boxes:
-        # Each tick sits in its own label, so a tap anywhere on the row ticks it.
-        assert f'<label class="tick" for="{box["id"]}">' in page
-    assert '<button id="check-skip" class="button secondary"' in page
+    check = page[page.index('<section id="check"') : page.index('<section id="water-test"')]
+    assert "<input" not in check
+    assert re.findall(r'<li[^>]* data-i18n="([^"]+)"', check) == [
+        "ready.beans",
+        "ready.filter",
+        "ready.cup",
+    ]
+    assert check.count('class="button primary"') == 1
+    assert '<button id="check-brew" class="button primary"' in check
+
+
+def test_nothing_that_loads_late_moves_confirm() -> None:
+    page = app_file("index.html")
+    check = page[page.index('<section id="check"') :]
+    check = check[: check.index("</section>")]
+    actions = check[check.index('<div class="check-actions">') :]
+    assert 'id="check-brew"' in actions
+    assert 'id="check-back"' in actions
+    rule = _rule(app_file("app.css"), ".check-actions")
+    assert "position: sticky;" in rule
+    assert "margin-top: auto;" in rule
+    # What must be in place is above what loads late, so it is seen first on a small phone.
+    for late in ("check-bag", "decaf-note", "decaf-use", "rinse"):
+        assert check.index('id="ready-cup-text"') < check.index(f'id="{late}"')
 
 
 def test_the_brew_names_no_profile() -> None:

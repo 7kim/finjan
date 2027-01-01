@@ -16,6 +16,10 @@ import { SCORES, canRate, ratingNote, ratingPath } from "../../src/finjan/api/pi
 
 const SCREEN = new URL("../../src/finjan/api/pi_screen/", import.meta.url);
 
+// The page's clock: each tap comes a second after the last, unless the test says how long.
+let clock = 0;
+performance.now = () => clock;
+
 class FakeElement {
   constructor(tag, id = null) {
     this.tagName = tag.toUpperCase();
@@ -44,12 +48,9 @@ class FakeElement {
   getAttribute(name) {
     return this.attributes[name] ?? null;
   }
-  tap() {
+  tap(after = 1000) {
+    clock += after;
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
-  }
-  tick() {
-    this.checked = true;
-    for (const listener of this.listeners.change ?? []) listener({});
   }
   find(predicate) {
     for (const child of this.children) {
@@ -95,7 +96,6 @@ const RECIPES = {
   recipes: [{ id: "r-1", name: "House omni", dripper: "omni", brewable: true, not_brewable_reason: null }],
   last_sync: null,
 };
-const READY_ITEMS = ["beans", "filter", "water", "cup"];
 
 function done(brew) {
   return { request_id: 4, status: "done", position: null, message: null, brew };
@@ -172,7 +172,6 @@ async function brewAgain(page, person = "Hakim") {
     await settle();
   }
   button(page, "recipes", "House omni").tap();
-  for (const item of READY_ITEMS) $(`confirm-ready-${item}`).tick();
   $("brew").tap();
   await settle();
   await settle();

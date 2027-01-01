@@ -1,8 +1,8 @@
-// The filter rinse on the ready check (#160), on both pages.
+// The filter rinse on the Confirm screen (#160), on both pages.
 //
 // The hub rinses (decision 0077). This offers it to a person who has it on, shows how it went,
-// and clears the ready check's ticks: the coffee brews only after a new tap, once the cup is
-// emptied and back. A tap is one request, never sent again by itself (NFR-04).
+// and holds Confirm back while the water runs: the coffee brews only after a new tap, once the
+// cup is emptied and back. A tap is one request, never sent again by itself (NFR-04).
 
 import { formatNumber, t } from "./strings.js";
 
@@ -16,8 +16,8 @@ export function offersRinse(profile, recipe) {
 
 /**
  * Run the panel on a page. ``path(profile)`` is the page's own rinse route; ``requestView`` and
- * ``errorView`` are the page's own words for a brew request; ``onBusy(busy)`` clears the ready
- * check's ticks, and locks it while the water runs.
+ * ``errorView`` are the page's own words for a brew request; ``onBusy(busy)`` locks
+ * Confirm while the water runs.
  */
 export function rinsePanel({ call, $, lang, path, newKey, requestView, errorView, onBusy, pollMs = POLL_MS }) {
   let profile = null;
@@ -26,13 +26,15 @@ export function rinsePanel({ call, $, lang, path, newKey, requestView, errorView
   let failed = null; // (lang) => the view of what went wrong
 
   function redraw() {
-    $("rinse").hidden = phase !== "rinsing" && !offersRinse(profile, recipe);
+    // What became of a rinse shows on any recipe's screen: the cup must still be emptied.
+    const offered = offersRinse(profile, recipe);
+    $("rinse").hidden = phase === "offer" && !offered;
     const wrong = phase === "failed" ? failed(lang()) : null;
     const amount = formatNumber(profile?.rinse_ml ?? 0);
     $("rinse-text").textContent = wrong
       ? `${wrong.title}. ${wrong.message}`
       : t(lang(), `rinse.${phase}`, { ml: amount });
-    $("rinse-start").hidden = phase === "rinsing" || phase === "done";
+    $("rinse-start").hidden = phase === "rinsing" || phase === "done" || !offered;
     $("rinse-start").textContent = t(lang(), "rinse.start");
   }
 
@@ -41,9 +43,11 @@ export function rinsePanel({ call, $, lang, path, newKey, requestView, errorView
     failed = words;
     redraw();
     onBusy(phase === "rinsing");
+    // Confirm is always in reach on a small phone, so "Empty the cup" must be in sight too.
+    if (phase === "done") $("rinse").scrollIntoView?.({ block: "center" });
   }
 
-  /** The ready check opened for this person and recipe. A running rinse stays on screen. */
+  /** The Confirm screen opened for this person and recipe. A running rinse stays on screen. */
   function open(who, what) {
     profile = who;
     recipe = what;
@@ -97,5 +101,5 @@ export function rinsePanel({ call, $, lang, path, newKey, requestView, errorView
   }
 
   $("rinse-start").onclick = start;
-  return { open, redraw, start };
+  return { open, redraw, start, running: () => phase === "rinsing" };
 }

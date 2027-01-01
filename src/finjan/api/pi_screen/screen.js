@@ -1,6 +1,7 @@
 // The Pi touchscreen (#20, #32): tap your name, pick your usual or another of your
-// recipes, pass the ready check, see the result. Brewing the usual takes three
-// taps from "Who's brewing?": the name, the usual and "It's ready" (NFR-17).
+// recipes, Confirm, see the result. Brewing the usual takes three taps from
+// "Who's brewing?": the name, the usual and Confirm (NFR-17). Confirm says that the
+// beans, filter, water and cup are in place (decision 0085).
 //
 // It talks only to the hub API under /api/v1 (NFR-25), like every surface.
 // Each tap changes the screen before any request goes out, so a tap is
@@ -23,7 +24,7 @@
 //
 // Guest mode (#38, decision 0038): a Guest button on "Who's brewing?" opens a
 // short menu Hakim picked, with no names, history or settings. A guest brew
-// passes the same ready check and goes to the activity log as the guest's.
+// takes the same Confirm and goes to the activity log as the guest's.
 // Hakim picks the menu from his own screen, under Guest menu.
 //
 // With no touch for SAVER_MS a screensaver covers the screen (decisions 0063, 0072):
@@ -45,12 +46,10 @@ import {
   IDLE_MS,
   IDLE_READ_MS,
   POLL_MS,
-  READY_ITEMS,
-  allInPlace,
+  ALL_IN_PLACE,
   bagChoices,
   beansLine,
   brewAnywayAnswer,
-  readyAnswer,
   START_TIMEOUT_MS,
   STATUS_MS,
   busyView,
@@ -79,6 +78,7 @@ import {
   unreachableView,
   tankLeft,
   usualRecipe,
+  tooSoon,
 } from "./logic.js";
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { careList } from "../i18n/care.js";
@@ -87,7 +87,7 @@ import { decafNote } from "../i18n/decaf.js";
 import { rinsePanel } from "../i18n/rinse.js";
 import { waterTest } from "../i18n/water_test.js";
 import { livePanel } from "../i18n/live.js";
-import { recipeLines } from "../i18n/recipe_lines.js";
+import { cupLine, recipeLines } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
 import { FIRST_ROAST, featured, fit, startSplash, wantsStill, writeCoffee } from "./splash.js";
 import {
@@ -95,7 +95,7 @@ import {
   bagLine,
   bagStatus,
   changeLine,
-  cupTick,
+  cupInPlace,
   formatDay,
   formatGrams,
   formatMl,
@@ -161,6 +161,7 @@ const state = {
   taste: null, // the offer to say how it tasted (#178)
   pollTimer: null,
   pollVersion: 0,
+  shownAt: 0, // when the view on screen came up, so a double tap never presses its Confirm
   idle: null, // the hub's last answer for the idle screen: next brew and beans left
   lastPress: Date.now(), // the last touch by a person, for the screensaver
   saverCoffee: null, // the coffee the screensaver shows, which First Roast shows next
@@ -290,6 +291,7 @@ function openCups() {
 }
 
 function show(id) {
+  if (state.view !== id) state.shownAt = performance.now();
   state.view = id;
   state.lastTouch = Date.now();
   for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "cups", "tank", "turn", "water-test", "progress"]) {
@@ -716,7 +718,7 @@ function renderRecipes() {
   const note = sortNote(state.list, state.lang);
   $("sort-note").textContent = note ?? "";
   $("sort-note").hidden = note === null;
-  // The usual on top, one tap from the ready check (NFR-17: 3 taps from idle).
+  // The usual on top, one tap from Confirm (NFR-17: 3 taps from idle).
   const usual = usualRecipe(state.person, state.recipes);
   const shown = usual === null ? [] : [recipeButton(usual)];
   for (const item of shown) item.children[0].classList.add("usual-recipe");
@@ -735,6 +737,7 @@ const sentAsRecipe = (sent) => ({
   brewable: true,
   water_ml: sent.water_ml,
   ice_g: sent.recipe.ice_g,
+  settings: sent.recipe,
 });
 
 function renderSent() {
@@ -851,30 +854,6 @@ async function syncNow() {
 
 // --- Confirm: one recipe and its Brew button -----------------------------
 
-// --- The ready check (FR-03, #28): beans, filter, water and cup ------------
-
-// Each tick has the id `${name}-${item}`, such as confirm-ready-cup.
-function boxes(name) {
-  return READY_ITEMS.map((item) => $(`${name}-${item}`));
-}
-
-function ticked(name) {
-  return READY_ITEMS.filter((item) => $(`${name}-${item}`).checked);
-}
-
-function resetChecklist(name, button) {
-  for (const box of boxes(name)) box.checked = false;
-  $(button).disabled = true;
-}
-
-function watchChecklist(name, button) {
-  for (const box of boxes(name)) {
-    box.addEventListener("change", () => {
-      $(button).disabled = !allInPlace(ticked(name));
-    });
-  }
-}
-
 // The hub's reason a recipe can't brew is in English; it follows the Arabic line.
 function describeRecipe(recipe) {
   $("confirm-detail").textContent = recipe.brewable
@@ -910,11 +889,9 @@ function openRecipe(recipe, change = null, sent = null) {
   state.sentOpen = sent;
   state.change = change;
   state.bagDose = null;
-  resetChecklist("confirm-ready", "brew");
   $("usual-note").hidden = true;
   showMakeUsual();
   $("confirm-check").hidden = !recipe.brewable;
-  $("skip-check").hidden = !recipe.brewable;
   $("confirm-name").textContent = recipe.name;
   $("confirm-name").dir = "auto";
   describeRecipe(recipe);
@@ -926,7 +903,7 @@ function openRecipe(recipe, change = null, sent = null) {
   loadBeans();
   loadTank();
   renderChange();
-  loadBagDose();
+  loadCup();
   loadDecaf();
   rinse.open(state.person, recipe.brewable ? recipe : null);
 }
@@ -940,10 +917,14 @@ const canAdjust = () => keepsCups() && state.sentOpen === null;
 function renderChange() {
   $("open-adjust").hidden = !canAdjust();
   $("confirm-change").textContent = state.change
-    ? changeLine(state.selected?.changed ?? state.change, state.lang)
+    ? changeLine(state.selected?.settings ?? state.change, state.lang)
     : "";
-  $("confirm-ready-cup-text").textContent = cupTick(state.selected?.ice_g, state.lang);
-  $("turn-ready-cup-text").textContent = cupTick(state.brew?.recipe.ice_g, state.lang);
+  $("confirm-ready-cup-text").textContent = cupInPlace(state.selected?.ice_g, state.lang);
+  // A sent recipe already shows all it would brew, line by line.
+  const cup = state.selected?.brewable && state.sentOpen === null ? cupLine(state.selected, state.lang) : "";
+  $("confirm-cup").textContent = cup;
+  $("confirm-cup").hidden = cup === "";
+  renderTurn();
   $("confirm-change").hidden = !state.change;
   const dose = state.change ? null : state.bagDose;
   $("confirm-bag").hidden = dose === null;
@@ -951,16 +932,22 @@ function renderChange() {
     dose === null ? "" : t(state.lang, "adjust.bag", { grams: formatGrams(dose, state.lang) });
 }
 
-/** Ask whether the bag in use is short for this recipe, and what dose would finish it. */
-async function loadBagDose() {
+/** Read what the recipe brews, to show it, and the dose that would finish a bag in use that is short. */
+async function loadCup() {
   const recipe = state.selected;
-  if (!canAdjust() || state.change) return;
+  // A change for this cup and a sent recipe come with their settings.
+  if (!recipe?.brewable || state.change || state.sentOpen !== null) return;
+  // A guest has no recipes: their menu is the owner's.
+  const path = keepsCups() ? adjustPath(state.person.id, recipe.id) : `/recipes/${encodeURIComponent(recipe.id)}`;
   let dose = null;
   try {
-    const answer = await call(adjustPath(state.person.id, recipe.id));
-    dose = answer.ok && answer.data ? (answer.data.bag_dose_g ?? null) : null;
+    const answer = await call(path);
+    if (answer.ok && answer.data) {
+      recipe.settings = answer.data.settings;
+      dose = answer.data.bag_dose_g ?? null;
+    }
   } catch {
-    // Only an offer: the recipe still brews as saved.
+    // Confirm never waits for this: the recipe still brews as saved.
   }
   if (state.selected !== recipe) return;
   state.bagDose = dose;
@@ -972,7 +959,7 @@ const adjust = adjustPanel({
   $,
   lang: () => state.lang,
   profileId: () => state.person?.id ?? "",
-  // Back to the ready check, which every brew passes, with the change noted there.
+  // Back to Confirm, which every brew asks for, with the change noted there.
   onBrew: (recipe, change) => openRecipe(recipe, change),
   onSave: saveAdjusted,
 });
@@ -985,11 +972,11 @@ const decaf = decafNote({
   onUsed: (stock) => {
     state.stock = stock;
     renderBeans();
-    loadBagDose();
+    loadCup();
   },
 });
 
-// The filter rinse (#160): its own tap, and then the check starts over.
+// The filter rinse (#160): its own tap, and Confirm waits until the water has stopped.
 const rinse = rinsePanel({
   call,
   $,
@@ -999,9 +986,7 @@ const rinse = rinsePanel({
   requestView,
   errorView,
   onBusy: (busy) => {
-    resetChecklist("confirm-ready", "brew");
-    for (const box of boxes("confirm-ready")) box.disabled = busy;
-    $("skip-check").disabled = busy;
+    $("brew").disabled = busy;
     refreshStatus();
   },
 });
@@ -1122,7 +1107,7 @@ async function chooseBag(bag) {
       renderBeans();
       // Someone may have gone back while the hub was answering.
       if (state.view === "beans" && state.person === person) show("confirm");
-      loadBagDose();
+      loadCup();
       loadDecaf();
       return;
     }
@@ -1186,16 +1171,20 @@ function stopPolling() {
   }
 }
 
+function renderTurn() {
+  const recipe = state.brew?.recipe;
+  $("turn-ready-cup-text").textContent = cupInPlace(recipe?.ice_g, state.lang);
+  $("turn-cup").textContent = recipe ? cupLine(recipe, state.lang) : "";
+  $("turn-cup").hidden = $("turn-cup").textContent === "";
+}
+
 function showTurn() {
   if ($("turn").hidden) {
-    resetChecklist("turn-ready", "turn-brew");
     $("turn-recipe").textContent = state.brew ? state.brew.recipe.name : "";
-    $("turn-ready-cup-text").textContent = cupTick(state.brew?.recipe.ice_g, state.lang);
+    renderTurn();
     show("turn");
   }
-  for (const box of boxes("turn-ready")) box.disabled = false;
-  $("turn-brew").disabled = !allInPlace(ticked("turn-ready"));
-  $("turn-skip").disabled = false;
+  $("turn-brew").disabled = false;
   $("turn-note").hidden = true;
 }
 
@@ -1272,18 +1261,17 @@ async function startBrew() {
   }
 }
 
-async function answerTurn(override) {
-  if (!state.brew || state.brew.requestId === undefined || $("turn-skip").disabled) return;
+async function answerTurn() {
+  if (!state.brew || state.brew.requestId === undefined || $("turn-brew").disabled) return;
+  if (tooSoon(state.shownAt)) return;
   stopPolling();
-  for (const box of boxes("turn-ready")) box.disabled = true;
   $("turn-brew").disabled = true;
-  $("turn-skip").disabled = true;
   $("turn-note").hidden = false;
   $("turn-note").textContent = t(state.lang, "pi.sending");
   try {
     const answer = await call(`/queue/${state.brew.requestId}/ready`, {
       method: "POST",
-      body: readyAnswer(ticked("turn-ready"), override),
+      body: ALL_IN_PLACE,
       timeoutMs: START_TIMEOUT_MS,
     });
     if (answer.ok && answer.data) {
@@ -1298,16 +1286,19 @@ async function answerTurn(override) {
   }
 }
 
-function tapBrew(override) {
+function tapConfirm() {
   if (!state.person || !state.selected || !state.selected.brewable) return;
-  // One key per tap of Brew: a second tap is a second brew.
+  // The first tap leaves this view, so the second one of a double tap does nothing.
+  if (state.view !== "confirm" || $("brew").disabled) return;
+  // Nor may a double tap on a recipe press the Confirm that opens under the finger.
+  if (tooSoon(state.shownAt)) return;
   state.brew = {
     profile: state.person.id,
     recipe: state.selected,
     sentId: state.sentOpen?.id ?? null,
     change: state.change,
     key: newIdempotencyKey(),
-    ready: readyAnswer(ticked("confirm-ready"), override),
+    ready: ALL_IN_PLACE,
   };
   startBrew();
 }
@@ -1493,12 +1484,8 @@ function start() {
   $("guest-settings-back").addEventListener("click", backHome);
   $("make-usual").addEventListener("click", makeUsual);
   $("done").addEventListener("click", tapDone);
-  $("brew").addEventListener("click", () => tapBrew(false));
-  $("skip-check").addEventListener("click", () => tapBrew(true));
-  $("turn-brew").addEventListener("click", () => answerTurn(false));
-  $("turn-skip").addEventListener("click", () => answerTurn(true));
-  watchChecklist("confirm-ready", "brew");
-  watchChecklist("turn-ready", "turn-brew");
+  $("brew").addEventListener("click", tapConfirm);
+  $("turn-brew").addEventListener("click", answerTurn);
   // The same key again: the hub gives back the first request, never a second brew.
   $("retry").addEventListener("click", startBrew);
   $("brew-anyway").addEventListener("click", brewAnyway);

@@ -2,8 +2,8 @@
 //
 // It loads app.js against the ids in index.html, with a fake fetch that answers
 // like the hub, and checks: each tap asks the hub, an answer outside the limits
-// turns Brew once and Save off with the reason shown, Brew once goes through the
-// ready check with the changed numbers, and Save as new opens the editor on them.
+// turns Brew once and Save off with the reason shown, Brew once goes to
+// Confirm with the changed numbers, and Save as new opens the editor on them.
 // Every value is fake.
 
 import assert from "node:assert/strict";
@@ -14,6 +14,10 @@ import { adjustLines, adjustPath } from "../../src/finjan/api/i18n/adjust.js";
 import { oneTimeLines } from "../../src/finjan/api/i18n/strings.js";
 
 const APP = new URL("../../src/finjan/api/iphone_app/", import.meta.url);
+
+// The page's clock: each tap comes a second after the last, unless the test says how long.
+let clock = 0;
+performance.now = () => clock;
 
 class FakeElement {
   constructor(tag, id) {
@@ -44,7 +48,8 @@ class FakeElement {
   getAttribute(name) {
     return this.attributes[name] ?? null;
   }
-  fire(kind) {
+  fire(kind, after = 1000) {
+    clock += after;
     for (const listener of this.listeners[kind] ?? []) listener({ preventDefault() {} });
   }
 }
@@ -169,7 +174,7 @@ test("the numbers go to the hub, and each pour says what rounding did", () => {
   assert.deepEqual(oneTimeLines({ one_time: false, settings: { dose_g: 12, ratio: 15 } }), []);
 });
 
-test("Brew once sends the changed numbers through the ready check", async () => {
+test("Brew once sends the changed numbers after Confirm", async () => {
   const app = await openApp();
   await openAdjust(app);
   await app.tap("adjust-less-dose");
@@ -180,14 +185,33 @@ test("Brew once sends the changed numbers through the ready check", async () => 
   assert.equal(app.els.get("check").hidden, false);
   assert.equal(app.els.get("check-change").textContent, "For this cup only: 14 g at 1:15.5");
   assert.equal(app.calls.filter((call) => call.method === "POST").length, 0, "nothing brews yet");
-  await app.tap("check-skip");
+  await app.tap("check-brew");
   const [post] = app.calls.filter((call) => call.method === "POST");
   assert.equal(post.url, "/api/v1/phone/brews");
   assert.equal(post.body.recipe_id, "r-1");
   assert.deepEqual(post.body.one_time, { dose_g: 14, ratio: 15.5, ice_percent: 0 });
 });
 
-test("Make it iced swaps water for ice, and the ready check names the ice", async () => {
+test("a recipe in the list brews as saved in two taps: Brew, then Confirm (#251)", async () => {
+  const app = await openApp({ bag: 11 });
+  const [item] = app.els.get("recipes").children;
+  item.children.find((child) => child.textContent === "Brew").fire("click");
+  await settle();
+  assert.equal(app.els.get("check-recipe").textContent, "House omni");
+  assert.match(app.els.get("check-cup").textContent, /^15 g of coffee.*93 °C$/);
+  assert.equal(app.els.get("check-change").hidden, true);
+  await app.tap("check-brew");
+  const [post, ...more] = app.calls.filter((call) => call.method === "POST");
+  assert.equal(more.length, 0);
+  assert.equal(post.url, "/api/v1/phone/brews");
+  assert.deepEqual(post.body, {
+    recipe_id: "r-1",
+    one_time: null,
+    ready: { said_by: "person", in_place: ["beans", "filter", "water", "cup"] },
+  });
+});
+
+test("Make it iced swaps water for ice, and the Confirm screen names the ice", async () => {
   const app = await openApp();
   await openAdjust(app);
   assert.equal(app.els.get("adjust-ice-row").hidden, true);
@@ -200,7 +224,7 @@ test("Make it iced swaps water for ice, and the ready check names the ice", asyn
   await app.tap("adjust-brew");
   assert.equal(app.els.get("ready-cup-text").textContent, "A cup with 83 g of ice under the dripper");
   assert.equal(app.els.get("check-change").textContent, "For this cup only: 15 g at 1:10.5 · 83 g of ice");
-  await app.tap("check-skip");
+  await app.tap("check-brew");
   const [post] = app.calls.filter((call) => call.method === "POST");
   assert.deepEqual(post.body.one_time, { dose_g: 15, ratio: 16, ice_percent: 35 });
 });
@@ -238,7 +262,7 @@ test("Save as new opens the editor on the changed settings", async () => {
   assert.equal(String(app.els.get("field-dose_g").value), "14");
 });
 
-test("a bag too low for the usual is offered on its ready check", async () => {
+test("a bag too low for the usual is offered on its Confirm screen", async () => {
   const app = await openApp({ bag: 11 });
   await app.tap("brew");
   assert.equal(app.els.get("check-bag").textContent, "Use the 11 g left in the bag");
@@ -247,12 +271,12 @@ test("a bag too low for the usual is offered on its ready check", async () => {
   assert.equal(app.els.get("adjust-bag").hidden, true, "already used");
 });
 
-test("after the cut-off the ready check suggests decaf, and Brew is never held back (#78)", async () => {
+test("after the cut-off the Confirm screen suggests decaf, and Confirm is never held back (#78)", async () => {
   const decaf = { suggest: true, cut_off_hour: 15, bag_id: 4, bag_name: "Swiss Water" };
   const app = await openApp({ decaf });
   await app.tap("brew");
   assert.match(app.els.get("decaf-note").textContent, /past your 15:00 caffeine cut-off.*Swiss Water/);
-  assert.equal(app.els.get("check-skip").disabled, false);
+  assert.equal(app.els.get("check-brew").disabled, false);
   await app.tap("decaf-use");
   const [put] = app.calls.filter((call) => call.method === "PUT");
   assert.deepEqual([put.url, put.body.bag_id], ["/api/v1/beans/in-use", 4]);

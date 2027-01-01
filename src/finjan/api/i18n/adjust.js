@@ -134,7 +134,7 @@ export function adjustPanel({ call, $, lang, profileId, onBrew, onSave }) {
   $("adjust-more-ice").onclick = step("ice_percent", 1);
   $("adjust-ice-toggle").onclick = () => ask({ ice_percent: change.ice_percent > 0 ? 0 : USUAL_ICE });
   $("adjust-bag").onclick = () => ask({ dose_g: found.bag_dose_g });
-  $("adjust-brew").onclick = () => onBrew({ ...recipe, water_ml: found.water_ml, ice_g: found.settings.ice_g, changed: found.settings }, change);
+  $("adjust-brew").onclick = () => onBrew({ ...recipe, water_ml: found.water_ml, ice_g: found.settings.ice_g, settings: found.settings }, change);
   $("adjust-save").onclick = save;
 
   return { open, redraw };

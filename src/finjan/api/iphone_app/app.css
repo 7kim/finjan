@@ -181,20 +181,42 @@ h3 {
   opacity: 0.6;
 }
 
-/* Brew my usual (#34): the usual's name, the ready check's four ticks. */
+/* Brew my usual (#34): the usual's name, and the cup to take out at a queued brew's turn. */
 
 .usual-name {
   font-size: 22px;
   font-weight: 600;
 }
 
-.ticks {
+/* Confirm and Back stay at the bottom of the screen, so a line that loads late never moves
+ * Confirm under a finger on its way to Back (decision 0085). */
+main:has(> #check:not([hidden])) {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+}
+
+#check {
+  flex: 1;
+}
+
+.check-actions {
+  --under: calc(var(--gap) + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  position: sticky;
+  bottom: var(--under);
+  margin-top: auto;
+  padding-top: 12px;
+  background: var(--bg);
+  box-shadow: 0 var(--under) 0 var(--bg);
+}
+
+.take-out {
+  padding: 12px var(--gap);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius);
+  font-weight: 600;
 }
 
 .tick {

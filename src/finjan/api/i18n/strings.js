@@ -92,11 +92,9 @@ export const STRINGS = {
     "pi.confirm_busy":
       "The machine is busy. Your brew will wait its turn, and ask this again then.",
     "pi.back": "Back",
-    "pi.skip": "It's ready",
     "pi.brew": "Brew",
-    "pi.turn_title": "Your turn: ready check",
-    "pi.turn_note":
-      "The brew before yours has finished. Put in fresh beans, a filter, water and a cup.",
+    "pi.turn_title": "Your turn",
+    "pi.turn_note": "The cup before yours is done. Take it out first.",
     "pi.cancel": "Cancel this brew",
     "pi.done": "Done",
     "pi.back_to_recipes": "Back to recipes",
@@ -127,10 +125,12 @@ export const STRINGS = {
     "pi.on_guest_menu": "On the guest menu",
     "pi.off_guest_menu": "Not on the guest menu",
     "pi.guest_no_recipes": "No brewable recipes yet. Sync your recipes first.",
-    "ready.legend": "Ready to brew?",
+    "ready.legend": "Confirm that these are in place",
     "ready.beans": "Beans in the grinder",
     "ready.filter": "A filter in the dripper",
-    "ready.water": "Water in the tank",
+    "ready.coffee": "{grams} of coffee",
+    "ready.tea": "{grams} of tea",
+    "ready.water": "{ml} of water",
     "ready.cup": "A cup under the dripper",
     "dripper.omni": "Omni dripper",
     "dripper.other": "Other dripper",
@@ -172,7 +172,6 @@ export const STRINGS = {
     "view.waiting": "Waiting its turn",
     "view.waiting_next": "The machine is busy. It's next, after the brew that is running now.",
     "view.waiting_place": "The machine is busy. It's number {position} in the queue.",
-    "view.asking_message": "Put in fresh beans, a filter, water and a cup, then tick each one.",
     "view.cancelled": "Cancelled",
     "view.cancelled_message": "This brew was cancelled.",
     "view.not_started": "Didn't start",
@@ -251,7 +250,7 @@ export const STRINGS = {
     "card.save_and_brew": "Save it and brew it",
     "card.step_save": "1. Save the recipe",
     "card.step_sync": "2. Write it to your xBloom account",
-    "card.step_ready": "3. Ask the ready check",
+    "card.step_ready": "3. Ask you to confirm that all is in place",
     "card.step_brew": "4. Brew one cup",
     "card.saved_synced": "Saved, and in your xBloom account.",
     "card.unsynced": "Saved in Finjan, but it didn't reach your xBloom account, so nothing was brewed. Finjan tries again at the next sync.",
@@ -411,7 +410,7 @@ export const STRINGS = {
     "app.machine_ready": "The machine is ready.",
     // Brew my usual (#34).
     "app.usual": "Your usual",
-    "app.usual_note": "Tap Brew, then tick the ready check.",
+    "app.usual_note": "Tap Brew, then Confirm.",
     "app.no_usual": "No usual yet",
     "app.no_usual_note": "Pick one of your recipes as your usual on the Pi, then brew it from here.",
     "app.asking_usual": "Asking Finjan for your usual.",
@@ -585,7 +584,7 @@ export const STRINGS = {
     "rinse.offer": "Put in an empty filter, with no coffee, and a cup under it. Then rinse it with {ml} ml of hot water.",
     "rinse.start": "The filter is empty, rinse it",
     "rinse.rinsing": "Rinsing the filter with {ml} ml. No coffee brews yet.",
-    "rinse.done": "The filter is rinsed. Empty the cup and put it back, make sure your beans are in, then tick each one.",
+    "rinse.done": "The filter is rinsed. Empty the cup and put it back, make sure your beans are in, then tap Confirm.",
     "rinse.unreachable": "The hub didn't answer. Look at the machine: it may be rinsing. No coffee brews by itself.",
     "decaf.title": "Caffeine cut-off",
     "decaf.note": "After this hour, Finjan suggests decaf before you brew. It never stops a brew.",
@@ -1075,10 +1074,9 @@ export const STRINGS = {
     "pi.cant_brew": "لا يمكن تحضير هذه الوصفة.",
     "pi.confirm_busy": "الآلة مشغولة. سينتظر تحضيرك دوره، وسيُطرح هذا السؤال مرة أخرى حينها.",
     "pi.back": "رجوع",
-    "pi.skip": "الآلة جاهزة",
     "pi.brew": "حضّر",
-    "pi.turn_title": "حان دورك: فحص الجاهزية",
-    "pi.turn_note": "انتهى التحضير الذي قبلك. ضع حبوبًا جديدة وفلترًا وماءً وكوبًا.",
+    "pi.turn_title": "حان دورك",
+    "pi.turn_note": "انتهى الكوب الذي قبلك. أخرجه أولًا.",
     "pi.cancel": "ألغِ هذا التحضير",
     "pi.done": "تم",
     "pi.back_to_recipes": "العودة إلى الوصفات",
@@ -1108,10 +1106,12 @@ export const STRINGS = {
     "pi.on_guest_menu": "في قائمة الضيوف",
     "pi.off_guest_menu": "ليست في قائمة الضيوف",
     "pi.guest_no_recipes": "لا توجد وصفات قابلة للتحضير بعد. زامن وصفاتك أولًا.",
-    "ready.legend": "جاهز للتحضير؟",
+    "ready.legend": "أكّد أن هذه في مكانها",
     "ready.beans": "حبوب في المطحنة",
     "ready.filter": "فلتر في المقطّر",
-    "ready.water": "ماء في الخزان",
+    "ready.coffee": "{grams} من القهوة",
+    "ready.tea": "{grams} من الشاي",
+    "ready.water": "{ml} من الماء",
     "ready.cup": "كوب تحت المقطّر",
     "dripper.omni": "مقطّر Omni",
     "dripper.other": "مقطّر آخر",
@@ -1149,7 +1149,6 @@ export const STRINGS = {
     "view.waiting": "ينتظر دوره",
     "view.waiting_next": "الآلة مشغولة. تحضيرك التالي، بعد التحضير الجاري الآن.",
     "view.waiting_place": "الآلة مشغولة. ترتيب تحضيرك {position} في قائمة الانتظار.",
-    "view.asking_message": "ضع حبوبًا جديدة وفلترًا وماءً وكوبًا، ثم أشّر على كل واحد.",
     "view.cancelled": "أُلغي",
     "view.cancelled_message": "أُلغي هذا التحضير.",
     "view.not_started": "لم يبدأ",
@@ -1227,7 +1226,7 @@ export const STRINGS = {
     "card.save_and_brew": "حفظها وتحضيرها",
     "card.step_save": "1. حفظ الوصفة",
     "card.step_sync": "2. كتابتها في حسابك في xBloom",
-    "card.step_ready": "3. سؤال فحص الجاهزية",
+    "card.step_ready": "3. طلب تأكيدك أن كل شيء في مكانه",
     "card.step_brew": "4. تحضير كوب واحد",
     "card.saved_synced": "حُفظت، وهي الآن في حسابك في xBloom.",
     "card.unsynced": "حُفظت في Finjan، لكنها لم تصل إلى حسابك في xBloom، فلم يُحضَّر شيء. سيحاول Finjan مجددًا في المزامنة التالية.",
@@ -1386,7 +1385,7 @@ export const STRINGS = {
     "app.machine_ready": "الآلة جاهزة.",
     // Brew my usual (#34).
     "app.usual": "قهوتك المعتادة",
-    "app.usual_note": "اضغط «حضّر»، ثم علّم على فحص الجاهزية.",
+    "app.usual_note": "اضغط «حضّر»، ثم «تأكيد».",
     "app.no_usual": "لا توجد قهوة معتادة بعد",
     "app.no_usual_note": "اختر إحدى وصفاتك لتكون قهوتك المعتادة على الـPi، ثم حضّرها من هنا.",
     "app.asking_usual": "جارٍ طلب قهوتك المعتادة من فنجان.",
@@ -1571,7 +1570,7 @@ export const STRINGS = {
     "rinse.offer": "ضع فلترًا فارغًا بلا قهوة وكوبًا تحته، ثم اشطفه بـ {ml} مل من الماء الساخن.",
     "rinse.start": "الفلتر فارغ، اشطفه",
     "rinse.rinsing": "يُشطف الفلتر بـ {ml} مل. لا تُحضَّر أي قهوة بعد.",
-    "rinse.done": "شُطف الفلتر. أفرغ الكوب وأعده، وتأكد من وجود الحبوب، ثم علّم على كل بند.",
+    "rinse.done": "شُطف الفلتر. أفرغ الكوب وأعده، وتأكد من وجود الحبوب، ثم اضغط «تأكيد».",
     "rinse.unreachable": "لم يردّ الموزّع. انظر إلى الآلة، فقد تكون تشطف الآن. لن تُحضَّر أي قهوة تلقائيًا.",
     "decaf.title": "حد الكافيين",
     "decaf.note": "بعد هذه الساعة، يقترح فنجان بنًا منزوع الكافيين قبل التحضير. ولا يمنع أي تحضير.",
@@ -2146,8 +2145,8 @@ export function changeLine({ dose_g: dose, ratio, ice_g: ice }, language = DEFAU
 /** A recipe's ice in words (#174), such as 96 g of ice. */
 export const iceLine = (ice, language) => t(language, "recipe.ice", { grams: formatGrams(ice, language) });
 
-/** The ready check's words for the cup, which name the ice to put in it first. */
-export function cupTick(ice, language) {
+/** The Confirm screen's words for the cup, which name the ice to put in it first. */
+export function cupInPlace(ice, language) {
   return ice > 0 ? t(language, "ready.cup_ice", { grams: formatGrams(ice, language) }) : t(language, "ready.cup");
 }
 

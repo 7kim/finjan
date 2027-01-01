@@ -5,8 +5,7 @@ import { test } from "node:test";
 
 import {
   CODE_DIGITS,
-  READY_ITEMS,
-  allInPlace,
+  ALL_IN_PLACE,
   brewAnywayAnswer,
   brewErrorView,
   brewUnreachableView,
@@ -18,7 +17,6 @@ import {
   newIdempotencyKey,
   phoneNote,
   problemView,
-  readyAnswer,
   requestView,
   unreachableView,
   usualView,
@@ -69,15 +67,8 @@ test("the phone note names whose phone it is", () => {
 
 // --- Brew my usual (#34) ------------------------------------------------------
 
-test("the ready check asks for the same four things as the hub", () => {
-  assert.deepEqual(READY_ITEMS, ["beans", "filter", "water", "cup"]);
-  assert.ok(allInPlace(["cup", "water", "filter", "beans"]));
-  assert.ok(!allInPlace(["beans", "filter", "water"]));
-});
-
-test("every answer is a person's, and an override is for this one brew", () => {
-  assert.deepEqual(readyAnswer(["cup", "beans"]), { said_by: "person", in_place: ["beans", "cup"] });
-  assert.deepEqual(readyAnswer([], true), { said_by: "person", in_place: [], override: true });
+test("Confirm says the hub's four things are in place, as a person", () => {
+  assert.deepEqual(ALL_IN_PLACE, { said_by: "person", in_place: ["beans", "filter", "water", "cup"] });
 });
 
 test("a key is made without randomUUID, which Safari keeps from plain HTTP", () => {
@@ -93,7 +84,7 @@ test("the usual shows its name, or what is missing", () => {
   const usual = { id: "r-1", name: "House omni", brewable: true, not_brewable_reason: null };
   assert.deepEqual(usualView({ usual }), {
     name: "House omni",
-    note: "Tap Brew, then tick the ready check.",
+    note: "Tap Brew, then Confirm.",
     canBrew: true,
   });
   assert.deepEqual(usualView({ usual: null }), {
@@ -137,7 +128,7 @@ test("the low-water warning offers Brew anyway, with the usual's water (#39)", (
   assert.ok(brewErrorView(409, body, "ar").message.length > 0);
   const warned = brewView({ status: "failed", failure: "low_water_warning", message: "Tank low." });
   assert.deepEqual([warned.kind, warned.brewAnyway], ["warning", true]);
-  const ready = readyAnswer(READY_ITEMS, true);
+  const ready = ALL_IN_PLACE;
   assert.deepEqual(brewAnywayAnswer(ready), { ...ready, brew_on_low_water: true });
 });
 

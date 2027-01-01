@@ -1,6 +1,6 @@
 // The blind taste test (#102): two of the person's recipes in a hidden order, a rating for
 // each, then which was which. The hub picks the order and never sends it here, so this screen
-// can't give it away. Each cup's Confirm opens the usual ready check.
+// can't give it away. Each cup's button opens the usual Confirm screen.
 
 import { t } from "../i18n/strings.js";
 import { SCORES, ratingPath } from "./rating.js";
@@ -35,7 +35,7 @@ export function partners(choices, id) {
   );
 }
 
-/** The screen. ``onBrew({ name, recipe_id, water_ml })`` opens the check; the rest is as in
+/** The screen. ``onBrew({ name, recipe_id, water_ml })`` opens the Confirm screen; the rest is as in
  * dial_in.js. */
 export function showBlindTest({ call, $, lang, problem, onBrew }) {
   let owner = null;

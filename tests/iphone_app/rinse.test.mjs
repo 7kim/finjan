@@ -1,4 +1,4 @@
-// Tests for the filter rinse on the ready check and its setting (#160), on a fake page and hub.
+// Tests for the filter rinse on the Confirm screen and its setting (#160), on a fake page and hub.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -49,14 +49,19 @@ test("it is offered only with the rinse on, for a paper filter", () => {
   assert.equal(offersRinse(HAKIM, null), false);
 });
 
-test("one tap is one rinse, and the check starts over when it ends", async () => {
-  const { $, calls, busy } = panel([request("brewing"), new Error("lost"), request("finished")]);
+test("one tap is one rinse, and Confirm waits until it ends", async () => {
+  const { $, calls, busy, shown } = panel([request("brewing"), new Error("lost"), request("finished")]);
+  const moved = [];
+  $("rinse").scrollIntoView = (how) => moved.push([shown.running(), how.block]);
   await $("rinse-start").onclick();
   assert.match($("rinse-text").textContent, /^Rinsing the filter with 60 ml/);
   assert.equal($("rinse-start").hidden, true);
   assert.equal(busy.at(-1), true);
+  assert.equal(shown.running(), true);
   await settled();
-  assert.match($("rinse-text").textContent, /Empty the cup/);
+  assert.match($("rinse-text").textContent, /Empty the cup.*tap Confirm/);
+  assert.deepEqual(moved, [[false, "center"]], "on a small phone the words come into sight");
+  assert.equal(shown.running(), false);
   assert.equal(busy.at(-1), false);
   const body = { filter_empty: true, dripper: "omni" };
   assert.deepEqual(calls[0], ["/phone/rinse", body, "key-0"]);
@@ -71,6 +76,24 @@ test("a rinse that failed says so and can be tapped again", async () => {
     assert.equal($("rinse-start").hidden, false);
     assert.match($("rinse-text").textContent, words);
     assert.equal(busy.at(-1), false);
+  }
+});
+
+test("what became of a rinse shows on any recipe's screen, until the screen opens again (#251)", async () => {
+  const cardsRecipe = { id: "r-1" }; // a card's recipe names no dripper
+  const guest = { id: "guest", rinse_ml: null };
+  for (const [end, who, what] of [["finished", HAKIM, cardsRecipe], ["finished", guest, RECIPE], ["failed", guest, RECIPE]]) {
+    const { $, busy, shown } = panel([request("brewing"), request(end)]);
+    await $("rinse-start").onclick();
+    shown.open(who, what);
+    assert.equal($("rinse").hidden, false);
+    await settled();
+    assert.equal(busy.at(-1), false);
+    assert.equal($("rinse").hidden, false);
+    if (end === "finished") assert.match($("rinse-text").textContent, /Empty the cup/);
+    assert.equal($("rinse-start").hidden, true, "no new rinse for a recipe that offers none");
+    shown.open(who, what);
+    assert.equal($("rinse").hidden, true);
   }
 });
 
