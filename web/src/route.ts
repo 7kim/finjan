@@ -7,6 +7,9 @@ import { useSyncExternalStore } from "react";
 export const TABS = ["brew", "recipes", "gahwaji", "cups", "machine"] as const;
 export type Tab = (typeof TABS)[number];
 
+// Mark the place in the history where the app opened: what is before it isn't the app's.
+globalThis.history.replaceState({ opened: true }, "");
+
 function subscribe(changed: () => void) {
   globalThis.addEventListener("hashchange", changed);
   return () => globalThis.removeEventListener("hashchange", changed);
@@ -20,8 +23,9 @@ export function useRoute(): { tab: Tab; page: string } {
   return tab ? { tab, page: rest.join("/") } : { tab: "brew", page: "" };
 }
 
-/** What a page's Back button does: the same as the back gesture. */
+/** What a page's Back button does: the same as the back gesture, but it never leaves the app. */
 export function goBack(tab: Tab) {
-  if (globalThis.history.length > 1) globalThis.history.back();
-  else globalThis.location.replace(`#${tab}`);
+  const { state } = globalThis.history as { state: { opened?: boolean } | null };
+  if (state?.opened) globalThis.location.replace(`#${tab}`);
+  else globalThis.history.back();
 }

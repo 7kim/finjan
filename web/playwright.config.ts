@@ -1,6 +1,20 @@
+import { once } from "node:events";
+import { type AddressInfo, createServer } from "node:net";
+
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 8255;
+/** A port nothing uses, so runs in two worktrees at once don't share a hub. */
+async function freePort(): Promise<string> {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return String(port);
+}
+
+// Each worker reads this file again, and gets the run's port from the environment.
+const PORT = (process.env["PHONE_HUB_PORT"] ??= await freePort());
 
 export default defineConfig({
   testDir: "tests/browser",
@@ -19,6 +33,6 @@ export default defineConfig({
     command: `uv run python -m tests.phone_hub ${PORT}`,
     cwd: "..",
     url: `http://127.0.0.1:${PORT}/api/v1/health`,
-    reuseExistingServer: !process.env["CI"],
+    reuseExistingServer: false,
   },
 });

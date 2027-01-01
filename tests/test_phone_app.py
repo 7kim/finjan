@@ -8,6 +8,7 @@ comes from the internet. Every value is fake.
 import json
 import re
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -74,6 +75,13 @@ def test_it_opens_full_screen_clear_of_the_notch_and_the_home_indicator() -> Non
 
 def test_the_app_stays_out_of_the_api_document() -> None:
     assert not any(path.startswith(PHONE_APP_PATH) for path in openapi_document()["paths"])
+
+
+def test_the_secret_scan_reads_the_built_files() -> None:
+    # With -diff (or binary, which includes it) git hides them from gitleaks.
+    attributes = (Path(__file__).parents[1] / ".gitattributes").read_text(encoding="utf-8")
+    rules = [line for line in attributes.splitlines() if not line.startswith("#")]
+    assert not {"-diff", "binary"} & set(" ".join(rules).split())
 
 
 def test_the_licenses_of_what_is_built_in_are_beside_it() -> None:

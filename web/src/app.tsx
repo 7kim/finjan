@@ -41,6 +41,25 @@ export function App() {
   }, []);
   useEffect(() => void readSession().then(enter), [enter]);
 
+  // Back on the screen: the Pi may have signed this phone out, or today's app someone else in.
+  // Any other answer, or none, changes nothing.
+  useEffect(() => {
+    if (session.at !== "signed-in") return;
+    let closed = false;
+    const shown = async () => {
+      if (document.visibilityState !== "visible") return;
+      const next = await readSession();
+      if (closed) return;
+      const other = next.at === "signed-in" && next.phone.phone.id !== session.phone.phone.id;
+      if (next.at === "signed-out" || other) enter(next);
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      closed = true;
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [session, enter]);
+
   async function retry() {
     setSession({ at: "opening" });
     enter(await readSession());

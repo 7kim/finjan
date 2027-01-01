@@ -174,6 +174,49 @@ test("signing out takes two taps", async () => {
   expect(sent).toEqual([{ call: "DELETE /phone", surface: "iphone", body: null }]);
 });
 
+const comeBack = () => fireEvent(document, new Event("visibilitychange"));
+
+test("a phone signed out on the Pi shows sign-in when the app is back on the screen", async () => {
+  render(<App />);
+  await title("Hello, Hakim");
+  answers["GET /phone"] = [401, refused("phone_not_signed_in")];
+  comeBack();
+  await title("Sign in this phone");
+});
+
+test("someone else signed in with today's app is greeted when this one is back", async () => {
+  render(<App />);
+  await title("Hello, Hakim");
+  const other = phone();
+  answers["GET /phone"] = [
+    200,
+    { ...other, phone: { ...other.phone, id: 4 }, profile: { ...other.profile, name: "Brother" } },
+  ];
+  comeBack();
+  await title("Hello, Brother");
+});
+
+test("a read that fails when the app is back signs nobody out", async () => {
+  render(<App />);
+  await title("Hello, Hakim");
+  await screen.findByText("The machine is free.");
+  for (const fail of [
+    () => (offline = true),
+    () => {
+      offline = false;
+      answers["GET /phone"] = [500, refused("internal_error")];
+      answers["GET /machine"] = [500, refused("internal_error")];
+    },
+  ]) {
+    fail();
+    comeBack();
+    // The machine's line is read at the same moment, so the phone's answer is in too.
+    await screen.findByText("Finjan couldn't read the machine just now.");
+    await new Promise((done) => setTimeout(done, 20));
+    await title("Hello, Hakim");
+  }
+});
+
 test("an address the app doesn't know opens the Brew tab", async () => {
   globalThis.location.hash = "#nowhere";
   render(<App />);
