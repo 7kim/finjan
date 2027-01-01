@@ -889,7 +889,7 @@ main {
   text-align: center;
 }
 
-.waiting {
+.water-test .waiting {
   align-self: center;
   width: 96px;
   height: 96px;
@@ -906,7 +906,7 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .waiting,
+  .water-test .waiting,
   .arcs .sweep {
     animation: none;
   }
