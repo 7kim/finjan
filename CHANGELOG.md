@@ -209,6 +209,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Fixed
 
+- A brew waiting in the queue can be read again on the Pi and the iPhone. The water test's spinner (#243) had squeezed its text into a small turning ring.
 - The first tap on the Pi's screen could miss its button, because the page moved up while the connection row changed (#243).
 - The daily backup (#48) on a Pi where root made the hub's `~/.local` folder: the installer gives that folder back to the hub, so the backup can write there. Before, every run failed with `PermissionError`.
 - The phone's own Back button (or swipe) goes to the previous screen of the phone app, instead of leaving it. On the home screen it still leaves.

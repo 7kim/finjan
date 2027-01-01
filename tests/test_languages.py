@@ -216,3 +216,9 @@ def test_the_hub_serves_the_live_brew_panel(client: TestClient) -> None:
     for name in ("pi_screen/screen.js", "iphone_app/app.js"):
         script = (STRINGS_DIR.parent / name).read_text(encoding="utf-8")
         assert 'from "../i18n/live.js"' in script
+
+
+@pytest.mark.parametrize("css", [SCREEN_DIR / "screen.css", IPHONE_APP_DIR / "app.css"])
+def test_the_spinner_never_styles_a_waiting_brew(css: Path) -> None:
+    """A queued brew is shown as ``result waiting``; the water test's spinner isn't for it."""
+    assert not re.search(r"^\s*\.waiting\b", css.read_text(encoding="utf-8"), re.MULTILINE)
