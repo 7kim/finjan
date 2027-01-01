@@ -1,6 +1,6 @@
 // Dial in a bean (#93): three test cups that differ only in grind, a rating after each, and
 // the best saved as the bean's own recipe. The hub plans the cups and keeps where it stands,
-// so this only shows its answer. Each cup is a card, and Confirm opens the usual ready check.
+// so this only shows its answer. Each cup is a card, and Confirm opens the usual Confirm screen.
 
 import { formatGrams, formatNumber, t } from "../i18n/strings.js";
 import { cardLines } from "./chat.js";

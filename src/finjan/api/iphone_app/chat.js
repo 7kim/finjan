@@ -5,7 +5,7 @@
 // what its own copy of the card says.
 
 import { recipeLines } from "../i18n/recipe_lines.js";
-import { formatGrams, formatNumber, plainDay, queueLine, t } from "../i18n/strings.js";
+import { cupInPlace, formatGrams, formatNumber, plainDay, queueLine, t } from "../i18n/strings.js";
 import { newIdempotencyKey } from "./logic.js";
 
 const ANSWER_MS = 70000; // the hub gives up on a slow AI before this
@@ -112,6 +112,21 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     return made;
   }
 
+  /** What the person says is in place with this card's Confirm (decision 0085). */
+  function inPlace(card) {
+    const title = document.createElement("strong");
+    title.textContent = t(lang(), "ready.legend");
+    const list = document.createElement("ul");
+    list.className = "lines";
+    const ice = card.recipe?.ice_g;
+    for (const words of [t(lang(), "ready.beans"), t(lang(), "ready.filter"), cupInPlace(ice, lang())]) {
+      const line = document.createElement("li");
+      line.textContent = words;
+      list.append(line);
+    }
+    return [title, list];
+  }
+
   // ``fate``: waiting, confirmed, unsynced, stopped or undone. Only the person's taps change it.
   function cardBox(turn) {
     const { card, fate } = turn;
@@ -138,6 +153,7 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     );
     box.append(what, name, lines);
     if (fate === "waiting") {
+      if (card.action === "brew") box.append(...inPlace(card));
       box.append(
         button("card.confirm", "primary", () => confirm(turn)),
         button("card.stop", "secondary", () => settle(turn, "stopped")),
@@ -200,9 +216,7 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     if (!next) return settle(turn, "unsynced", canUndo);
     turn.text = [turn.text, t(lang(), "card.saved_synced")].filter(Boolean).join("\n");
     turn.card = next;
-    settle(turn, "waiting");
-    // Gone to another screen meanwhile: the brew waits on its card.
-    return $("chat").hidden ? undefined : onBrew(next);
+    return settle(turn, "waiting"); // the brew waits for its own Confirm
   }
 
   async function undo(turn) {

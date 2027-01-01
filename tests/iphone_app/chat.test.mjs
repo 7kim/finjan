@@ -263,9 +263,19 @@ test("a new question closes a card nobody confirmed", async () => {
   assert.equal(said().length, 4);
 });
 
-test("a brew's Confirm goes to the ready check, and has no Undo", async () => {
-  const { chat, sent, ask, tap, names, brews } = page([offered(BREW)]);
+test("a brew's card says what must be in place, its Confirm starts it, and it has no Undo", async () => {
+  const { chat, sent, ask, tap, names, brews, box, speak } = page([offered(BREW)]);
   await ask("Brew it");
+  const inPlace = () => {
+    const at = box().children.findIndex(({ textContent }) => textContent === t("en", "ready.legend") || textContent === t("ar", "ready.legend"));
+    return box().children[at + 1].children.map(({ textContent }) => textContent);
+  };
+  assert.deepEqual(inPlace(), ["Beans in the grinder", "A filter in the dripper", "A cup under the dripper"]);
+  speak("ar");
+  chat.redraw();
+  assert.deepEqual(inPlace(), ["حبوب في المطحنة", "فلتر في المقطّر", "كوب تحت المقطّر"]);
+  speak("en");
+  chat.redraw();
   await tap("Confirm");
   assert.deepEqual(brews, [BREW]);
   assert.equal(sent.length, 1);
@@ -344,15 +354,17 @@ test("save it and brew it: every step is on the card, and the brew's card comes 
   assert.deepEqual(cardLines(BOTH).slice(0, 4), [
     "1. Save the recipe",
     "2. Write it to your xBloom account",
-    "3. Ask the ready check",
+    "3. Ask you to confirm that all is in place",
     "4. Brew one cup",
   ]);
   await ask("Save it and brew it");
   assert.equal(brews.length, 0);
   await tap("Confirm");
-  assert.deepEqual(brews, [NEXT]);
-  // Coming back without brewing leaves the brew on its card.
+  // Saved, and the brew waits for its own Confirm.
+  assert.deepEqual(brews, []);
   assert.deepEqual(names(), ["Confirm", "Stop"]);
+  await tap("Confirm");
+  assert.deepEqual(brews, [NEXT]);
   assert.match(said().at(-1).join(" "), /Saved, and in your xBloom account/);
   chat.confirmed("next");
   await ask("Thanks");

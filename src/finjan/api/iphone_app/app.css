@@ -181,20 +181,18 @@ h3 {
   opacity: 0.6;
 }
 
-/* Brew my usual (#34): the usual's name, the ready check's four ticks. */
+/* Brew my usual (#34): the usual's name, and the cup to take out at a queued brew's turn. */
 
 .usual-name {
   font-size: 22px;
   font-weight: 600;
 }
 
-.ticks {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+.take-out {
+  padding: 12px var(--gap);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius);
+  font-weight: 600;
 }
 
 .tick {

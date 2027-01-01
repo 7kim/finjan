@@ -5,9 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  READY_ITEMS,
   RECIPE_SORTS,
-  allInPlace,
+  ALL_IN_PLACE,
   beansLine,
   brewAnywayAnswer,
   brewCount,
@@ -25,7 +24,6 @@ import {
   knownSort,
   newIdempotencyKey,
   nextBrewLine,
-  readyAnswer,
   recipeDetail,
   sortLabel,
   sortNote,
@@ -151,7 +149,7 @@ test("a brew the warning held back reads as a warning from history too (#39)", (
 });
 
 test("Brew anyway keeps the ready check answer and adds the go-ahead (#39)", () => {
-  const ready = readyAnswer(READY_ITEMS);
+  const ready = ALL_IN_PLACE;
   assert.deepEqual(brewAnywayAnswer(ready), { ...ready, brew_on_low_water: true });
   assert.equal(ready.brew_on_low_water, undefined, "the first answer is left as it was");
 });
@@ -272,15 +270,8 @@ test("small formatting helpers", () => {
   assert.equal(dripperLabel("cup type 9"), "Unknown cup type");
 });
 
-test("the ready check asks about beans, filter, water and cup, in that order", () => {
-  assert.deepEqual(READY_ITEMS, ["beans", "filter", "water", "cup"]);
-  assert.equal(allInPlace(["cup", "water", "filter", "beans"]), true);
-  assert.equal(allInPlace(["beans", "filter", "water"]), false);
-});
-
-test("the ready answer is always said by a person, and an override is for one brew", () => {
-  assert.deepEqual(readyAnswer(["cup", "beans"]), { said_by: "person", in_place: ["beans", "cup"] });
-  assert.deepEqual(readyAnswer([], true), { said_by: "person", in_place: [], override: true });
+test("Confirm says all four are in place, as a person", () => {
+  assert.deepEqual(ALL_IN_PLACE, { said_by: "person", in_place: ["beans", "filter", "water", "cup"] });
 });
 
 test("a running request that asks its ready check shows the check, not Starting", () => {
@@ -293,7 +284,7 @@ test("a running request that asks its ready check shows the check, not Starting"
   });
   assert.equal(shown.asking, true);
   assert.equal(shown.over, false);
-  assert.equal(shown.title, "Your turn: ready check");
+  assert.equal(shown.title, "Your turn");
   assert.equal(requestView({ status: "running", position: 0, brew: null }).asking, undefined);
 });
 

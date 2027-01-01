@@ -2,7 +2,7 @@
 //
 // It loads screen.js against the ids in index.html, with a fake fetch that
 // answers like the hub API, and taps through: tap your name, pick a recipe or
-// your usual, pass the ready check, see the result. It checks each tap changes
+// your usual, Confirm, see the result. It checks each tap changes
 // the screen before the hub answers (NFR-19), that the usual brews in three
 // taps from "Who's brewing?" for the person who tapped (NFR-17, FR-49), that
 // Brew sends one idempotency key, and that "Try again" sends the same key
@@ -51,10 +51,6 @@ class FakeElement {
   tap() {
     globalThis.document.press?.(this);
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
-  }
-  tick() {
-    this.checked = true;
-    for (const listener of this.listeners.change ?? []) listener({});
   }
   find(predicate) {
     for (const child of this.children) {
@@ -267,10 +263,6 @@ async function loadScreen(fetch, { intervals = [] } = {}) {
 const READY_ITEMS = ["beans", "filter", "water", "cup"];
 const ALL_IN_PLACE = { said_by: "person", in_place: READY_ITEMS };
 
-/** Tick the ready check's four boxes, as a person does before Brew (#28). */
-function tickAll(page, name = "confirm-ready") {
-  for (const item of READY_ITEMS) page.elements.get(`${name}-${item}`).tick();
-}
 
 const hasText = (node, text) =>
   node.textContent === text || node.children.some((child) => hasText(child, text));
@@ -328,11 +320,10 @@ test("the usual brews in three taps from Who's brewing?, and counts for whoever 
   tap(recipeButton(page, "Brother's V60", "usual"));
   assert.equal($("confirm").hidden, false);
   assert.equal($("confirm-name").textContent, "Brother's V60");
-  // The ready check shows the four, with the "It's ready" override (FR-03).
-  for (const item of READY_ITEMS) assert.equal($(`confirm-ready-${item}`).checked, false);
-  assert.equal($("skip-check").textContent, "It's ready");
-  assert.equal($("skip-check").hidden, false);
-  tap($("skip-check"));
+  assert.equal($("brew").textContent, "Confirm");
+  assert.equal($("brew").disabled, false);
+  assert.equal(posts(fake).length, 0, "nothing brews before Confirm");
+  tap($("brew"));
   await settle();
   await settle();
 
@@ -342,7 +333,7 @@ test("the usual brews in three taps from Who's brewing?, and counts for whoever 
   assert.equal(sent[0].url, "/api/v1/profiles/brother/brews");
   assert.deepEqual(JSON.parse(sent[0].body), {
     recipe_id: "b-1",
-    ready: { said_by: "person", in_place: [], override: true },
+    ready: ALL_IN_PLACE,
   });
   assert.equal(sent[0].headers["Finjan-Surface"], "pi");
   assert.equal(sent[0].headers["Finjan-AI"], undefined);
@@ -399,7 +390,7 @@ test("Done after a finished brew goes back to Who's brewing?", async () => {
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
-  $("skip-check").tap();
+  $("brew").tap();
   await settle();
   await settle();
   assert.equal($("done").textContent, "Done");
@@ -657,7 +648,7 @@ test("the screensaver waits for a failure that can be tried again", async () => 
   });
   await tapName(page);
   recipeButton(page, "House omni").tap();
-  $("skip-check").tap();
+  $("brew").tap();
   await settle();
   assert.equal($("retry").hidden, false);
   await after(121000, check);
@@ -733,11 +724,9 @@ test("pick a recipe, tap Brew, see it finish", async () => {
   assert.equal($("confirm").hidden, false);
   assert.equal($("confirm-name").textContent, "House omni");
   assert.equal($("brew").hidden, false);
-  // Brew waits for the ready check: all four ticked (#28).
-  assert.equal($("brew").disabled, true);
-  tickAll(page);
-  assert.equal($("brew").disabled, false);
 
+  // A double tap of Confirm is one brew (#251).
+  $("brew").tap();
   $("brew").tap();
   // The screen answers the tap before the hub does (NFR-19).
   assert.equal($("progress").hidden, false);
@@ -769,7 +758,6 @@ test("a refusal shows the hub's plain message, is not retried, and goes back to 
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Brother");
   recipeButton(page, "Brother's V60").tap();
-  tickAll(page);
   $("brew").tap();
   await settle();
   await settle();
@@ -794,7 +782,6 @@ test("when the hub can't be reached, Try again sends the same key", async () => 
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
-  tickAll(page);
   $("brew").tap();
   await settle();
   assert.equal($("result-title").textContent, "Can't reach Finjan");
@@ -817,26 +804,71 @@ test("a recipe that can't brew shows why and has no Brew button", async () => {
   await tapName(page, "Hakim");
   recipeButton(page, "Odd one").tap();
   assert.equal($("brew").hidden, true);
-  assert.equal($("skip-check").hidden, true);
   assert.match($("confirm-detail").textContent, /Bad grind\./);
 });
 
-test("It's ready sends an override for this one brew, said by a person", async () => {
+test("Confirm shows the coffee, water and temperatures, and what must be in place (#251)", async () => {
+  const settings = { dripper: "omni", dose_g: 15, pours: [{ temperature: 93 }, { temperature: 93 }, { temperature: 90 }] };
+  const { fetch } = hub(() => assert.fail("must not brew"));
+  const page = await loadScreen((url, options) =>
+    url.endsWith("/recipes/r-1/one-time")
+      ? jsonAnswer(200, { settings, water_ml: 240, bag_dose_g: null })
+      : fetch(url, options),
+  );
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  recipeButton(page, "House omni").tap();
+  assert.equal(markedText(page, "ready.legend"), "Confirm that these are in place");
+  assert.equal(markedText(page, "ready.beans"), "Beans in the grinder");
+  assert.equal(markedText(page, "ready.filter"), "A filter in the dripper");
+  assert.equal($("confirm-ready-cup-text").textContent, "A cup under the dripper");
+  await settle();
+  assert.match($("confirm-cup").textContent, /^15 g of coffee · .*93 °C · 90 °C$/);
+});
+
+test("the second tap of a double tap on a recipe never presses Confirm (#251)", async () => {
   const fake = hub(async () => jsonAnswer(202, FINISHED));
   const page = await loadScreen(fake.fetch);
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
-  $("confirm-ready-cup").tick();
-  $("skip-check").tap();
+  // Chromium counts the taps of a double tap in `detail`, also on another button.
+  for (const listener of $("brew").listeners.click) listener({ detail: 2 });
+  assert.equal(posts(fake).length, 0);
+  assert.equal($("confirm").hidden, false);
+  for (const listener of $("brew").listeners.click) listener({ detail: 1 });
+  assert.equal(posts(fake).length, 1);
+});
+
+test("Confirm waits while a filter rinse runs, and works again after it (#160, #251)", async () => {
+  const fake = hub(async () => jsonAnswer(202, FINISHED));
+  fake.profiles.hakim.rinse_ml = 60;
+  let rinsed;
+  const page = await loadScreen((url, options) =>
+    url.endsWith("/rinse") ? new Promise((resolve) => (rinsed = resolve)) : fake.fetch(url, options),
+  );
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  recipeButton(page, "House omni").tap();
+  assert.equal($("rinse").hidden, false);
+  $("rinse-start").onclick();
+  assert.equal($("brew").disabled, true);
+  $("brew").tap();
+  // Leaving and coming back doesn't unlock it.
+  $("back").tap();
+  recipeButton(page, "House omni").tap();
+  assert.equal($("brew").disabled, true);
+  $("brew").tap();
   await settle();
-  const sent = posts(fake);
-  assert.deepEqual(JSON.parse(sent[0].body), {
-    recipe_id: "r-1",
-    ready: { said_by: "person", in_place: ["cup"], override: true },
-  });
-  assert.equal(sent[0].headers["Finjan-Surface"], "pi");
-  assert.equal(sent[0].headers["Finjan-AI"], undefined);
+  assert.equal(posts(fake).length, 0);
+
+  rinsed(jsonAnswer(202, FINISHED));
+  await settle();
+  await settle();
+  assert.equal($("brew").disabled, false);
+  assert.equal(posts(fake).length, 0, "the coffee never follows by itself");
+  $("brew").tap();
+  assert.equal(posts(fake).length, 1);
 });
 
 const WAITING = { request_id: 7, status: "waiting", position: 1, message: null, brew: null };
@@ -854,7 +886,7 @@ function holdTimers() {
   return { timers, restore };
 }
 
-test("a queued brew asks the ready check again when its turn comes", async () => {
+test("a queued brew asks for one Confirm when its turn comes", async () => {
   const asking = { ...WAITING, status: "running", position: 0, ready_check_answer_by: "2026-12-27T08:05:00Z" };
   const readyCalls = [];
   const fake = hub(
@@ -871,7 +903,6 @@ test("a queued brew asks the ready check again when its turn comes", async () =>
   const { timers, restore } = holdTimers();
   try {
     recipeButton(page, "Brother's V60").tap();
-    tickAll(page);
     $("brew").tap();
     await settle();
     await settle();
@@ -881,9 +912,10 @@ test("a queued brew asks the ready check again when its turn comes", async () =>
     await timers.at(-1)();
     await settle();
     assert.equal($("turn").hidden, false);
-    assert.equal($("turn-brew").disabled, true);
-    assert.equal($("turn-skip").textContent, "It's ready");
-    tickAll(page, "turn-ready");
+    assert.equal(posts(fake).length, 1, "nothing goes on without a new Confirm");
+    assert.equal(markedText(page, "pi.turn_note"), "The cup before yours is done. Take it out first.");
+    assert.equal($("turn-brew").textContent, "Confirm");
+    $("turn-brew").tap();
     $("turn-brew").tap();
     await settle();
     await settle();
@@ -896,7 +928,7 @@ test("a queued brew asks the ready check again when its turn comes", async () =>
   }
 });
 
-test("after a lost ready answer, Brew retries only once a poll confirms the same turn", async () => {
+test("after a lost answer, Confirm retries only once a poll confirms the same turn", async () => {
   const asking = { ...WAITING, status: "running", position: 0, ready_check_answer_by: "2026-12-27T08:05:00Z" };
   let answerAttempts = 0;
   let reads = 0;
@@ -920,11 +952,9 @@ test("after a lost ready answer, Brew retries only once a poll confirms the same
   const { timers, restore } = holdTimers();
   try {
     recipeButton(page, "Brother's V60").tap();
-    tickAll(page);
     $("brew").tap();
     await settle();
     await timers.at(-1)();
-    tickAll(page, "turn-ready");
 
     // A read issued before the submission cannot tell us whether the hub accepted it.
     const oldRead = timers.at(-1)();
@@ -934,15 +964,11 @@ test("after a lost ready answer, Brew retries only once a poll confirms the same
     resolveOldRead(jsonAnswer(200, asking));
     await oldRead;
     assert.equal($("turn-brew").disabled, true);
-    assert.equal($("turn-skip").disabled, true);
-    assert.equal($("turn-ready-cup").disabled, true);
-    $("turn-skip").tap();
+    $("turn-brew").tap();
     assert.equal(answerAttempts, 1);
 
     await recheck();
     assert.equal($("turn-brew").disabled, false);
-    assert.equal($("turn-skip").disabled, false);
-    assert.equal($("turn-ready-cup").disabled, false);
     assert.equal($("turn-note").hidden, true);
     assert.equal(answerAttempts, 1);
 
@@ -979,7 +1005,6 @@ test("cancelling a waiting brew cancels it for the person who tapped", async () 
   const { restore } = holdTimers();
   try {
     recipeButton(page, "Brother's V60").tap();
-    tickAll(page);
     $("brew").tap();
     await settle();
     await settle();
@@ -1010,8 +1035,9 @@ test("the Pi opens in the owner's language, and Arabic runs right to left", asyn
   assert.equal(markedText(page, "pi.who"), "من سيحضّر؟");
   assert.equal(markedText(page, "pi.pick"), "اختر وصفة");
   assert.equal(markedText(page, "ready.cup"), "كوب تحت المقطّر");
-  assert.equal($("brew").textContent, "حضّر");
-  assert.equal($("skip-check").textContent, "الآلة جاهزة");
+  assert.equal($("brew").textContent, "تأكيد");
+  assert.equal(markedText(page, "ready.legend"), "أكّد أن هذه في مكانها");
+  assert.equal(markedText(page, "pi.turn_note"), "انتهى الكوب الذي قبلك. أخرجه أولًا.");
   assert.equal($("busy").textContent, "الآلة متاحة.");
   // The switch names English, in English.
   assert.equal($("language").textContent, "English");
@@ -1051,12 +1077,12 @@ test("one tap switches the language and saves it to the person who tapped", asyn
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Brother");
   assert.equal($("language").textContent, "العربية");
-  assert.equal($("brew").textContent, "Brew");
+  assert.equal($("brew").textContent, "Confirm");
 
   $("language").tap();
   // The screen changes before the hub answers (NFR-19).
   assert.deepEqual(page.documentElement, { lang: "ar", dir: "rtl" });
-  assert.equal($("brew").textContent, "حضّر");
+  assert.equal($("brew").textContent, "تأكيد");
   await settle();
   const put = fake.calls.find((call) => call.method === "PUT");
   assert.equal(put.url, "/api/v1/profiles/brother/language");
@@ -1086,7 +1112,6 @@ test("a result on screen shows again in the new language", async () => {
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
-  tickAll(page);
   $("brew").tap();
   await settle();
   await settle();
@@ -1390,7 +1415,7 @@ test("a brew the Pi started shows live, stops, and ends as stopped by you", asyn
     const $ = (id) => page.elements.get(id);
     await tapName(page, "Hakim");
     recipeButton(page, "House omni").tap();
-    $("skip-check").tap();
+    $("brew").tap();
     await settle();
     await settle();
     assert.equal($("result-title").textContent, "Brewing");
@@ -1464,10 +1489,10 @@ test("a guest picks from the short menu Hakim chose, with nothing personal shown
   recipeButton(page, "House omni", "guest-menu").tap();
   assert.equal($("confirm").hidden, false);
   assert.equal($("make-usual").hidden, true, "the guest keeps no usual");
-  assert.equal($("skip-check").hidden, false, "the ready check still shows");
+  assert.equal($("brew").hidden, false);
 });
 
-test("a guest brew passes the ready check, counts as the guest's and ends on the names", async () => {
+test("a guest brew takes one Confirm, counts as the guest's and ends on the names", async () => {
   let taps = 0;
   const fake = hub(async () => jsonAnswer(202, FINISHED), undefined, undefined, {
     guestMenu: ["r-1"],
@@ -1481,7 +1506,6 @@ test("a guest brew passes the ready check, counts as the guest's and ends on the
   tap($("guest"));
   await settle();
   tap(recipeButton(page, "House omni", "guest-menu"));
-  tickAll(page);
   tap($("brew"));
   await settle();
   await settle();
@@ -1510,7 +1534,7 @@ test("a refused guest brew goes back to the guest menu, not anyone's recipes", a
   $("guest").tap();
   await settle();
   recipeButton(page, "House omni", "guest-menu").tap();
-  $("skip-check").tap();
+  $("brew").tap();
   await settle();
   await settle();
   assert.equal($("result-title").textContent, "Not on the guest menu");
@@ -1715,8 +1739,6 @@ test("a sent recipe shows only to its person, with what it would brew, and brews
   assert.ok(lines.some((line) => line.includes("240 ml of water")));
   assert.equal($("open-adjust").hidden, true); // it brews exactly as it was sent
   assert.equal($("make-usual").hidden, true);
-  assert.equal($("brew").disabled, true);
-  tickAll(page);
   $("brew").tap();
   await settle();
   const [brewed] = posts(fake);

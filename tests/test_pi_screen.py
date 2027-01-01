@@ -49,7 +49,7 @@ class _Assets(HTMLParser):
         if tag == "link" and values.get("rel") == "stylesheet":
             self.assets.append(values["href"])
         if tag == "input" and values.get("type") == "checkbox":
-            self.ticks += 1  # a tick is a tap, with no keyboard (the ready check, #28)
+            self.ticks += 1
         elif tag in ("input", "textarea", "select"):
             self.fields.append(tag)
         if tag == "button":
@@ -171,7 +171,7 @@ def test_the_page_scales_to_the_display() -> None:
 def test_nothing_needs_a_keyboard() -> None:
     page = parsed_index()
     assert page.fields == []
-    assert page.ticks == 8  # the ready check's four, before Brew and at a queued brew's turn
+    assert page.ticks == 0  # Confirm says it all in one tap (#251)
     assert page.buttons >= 6
     script = screen_file("screen.js")
     for event in ("keydown", "keyup", "keypress"):

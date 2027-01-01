@@ -1,4 +1,4 @@
-// Tests for the filter rinse on the ready check and its setting (#160), on a fake page and hub.
+// Tests for the filter rinse on the Confirm screen and its setting (#160), on a fake page and hub.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -49,14 +49,16 @@ test("it is offered only with the rinse on, for a paper filter", () => {
   assert.equal(offersRinse(HAKIM, null), false);
 });
 
-test("one tap is one rinse, and the check starts over when it ends", async () => {
-  const { $, calls, busy } = panel([request("brewing"), new Error("lost"), request("finished")]);
+test("one tap is one rinse, and Confirm waits until it ends", async () => {
+  const { $, calls, busy, shown } = panel([request("brewing"), new Error("lost"), request("finished")]);
   await $("rinse-start").onclick();
   assert.match($("rinse-text").textContent, /^Rinsing the filter with 60 ml/);
   assert.equal($("rinse-start").hidden, true);
   assert.equal(busy.at(-1), true);
+  assert.equal(shown.running(), true);
   await settled();
-  assert.match($("rinse-text").textContent, /Empty the cup/);
+  assert.match($("rinse-text").textContent, /Empty the cup.*tap Confirm/);
+  assert.equal(shown.running(), false);
   assert.equal(busy.at(-1), false);
   const body = { filter_empty: true, dripper: "omni" };
   assert.deepEqual(calls[0], ["/phone/rinse", body, "key-0"]);

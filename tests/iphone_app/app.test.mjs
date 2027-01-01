@@ -5,9 +5,8 @@
 // picker; a new phone is asked for the code and signs in with it; a wrong code
 // is shown; signing out takes two taps; a phone without Tailscale is told so;
 // and an unreachable hub offers "Try again". Brew my usual (#34): the home shows
-// the usual with a Brew button; the ready check comes first; the brew names no
-// profile or recipe; an override is a person's; a queued brew asks again at its
-// turn; and a retry after the hub couldn't be reached sends the same key. Every
+// the usual with a Brew button; Confirm comes first; the brew names no profile or
+// recipe; a double tap is one brew; a queued brew asks for a new Confirm at its turn; and a retry after the hub couldn't be reached sends the same key. Every
 // value is fake.
 
 import assert from "node:assert/strict";
@@ -322,12 +321,6 @@ const FINISHED = {
 };
 const ITEMS = ["beans", "filter", "water", "cup"];
 
-function tick(els, ...items) {
-  for (const item of items) {
-    els.get(`ready-${item}`).checked = true;
-    els.get(`ready-${item}`).fire("change");
-  }
-}
 
 test("the home shows the profile's usual with a Brew button", async () => {
   const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, WITH_USUAL), ...MACHINE });
@@ -345,7 +338,7 @@ test("with no usual yet there is no Brew button", async () => {
   assert.equal(els.get("brew").hidden, true);
 });
 
-test("the ready check comes first, and Brew works once all four are ticked", async () => {
+test("two taps brew the usual: Brew, then Confirm", async () => {
   const { calls, fetch } = hub({
     "GET /api/v1/phone": () => answer(200, WITH_USUAL),
     "POST /api/v1/phone/usual/brews": () => answer(202, FINISHED),
@@ -355,16 +348,16 @@ test("the ready check comes first, and Brew works once all four are ticked", asy
   els.get("brew").fire("click");
   assert.deepEqual(shown(els), ["check"]);
   assert.equal(els.get("check-recipe").textContent, "House omni");
-  assert.equal(els.get("check-brew").disabled, true);
-  tick(els, "beans", "filter", "water");
-  assert.equal(els.get("check-brew").disabled, true);
+  assert.equal(els.get("check-title").hidden, true);
+  assert.equal(els.get("check-brew").textContent, "Confirm");
   assert.equal(calls.filter((call) => call.method === "POST").length, 0);
-  tick(els, "cup");
-  assert.equal(els.get("check-brew").disabled, false);
 
+  // A double tap of Confirm is one brew (#251).
+  els.get("check-brew").fire("click");
   els.get("check-brew").fire("click");
   await settle();
   await settle();
+  assert.equal(calls.filter((call) => call.method === "POST").length, 1);
   assert.deepEqual(shown(els), ["progress"]);
   assert.equal(els.get("result-title").textContent, "Finished");
   assert.equal(els.get("result-detail").textContent, "In the cup: 242 ml · Time: 3:05");
@@ -385,21 +378,76 @@ test("the ready check comes first, and Brew works once all four are ticked", asy
   assert.deepEqual(shown(els), ["home"]);
 });
 
-test("skipping the check this once sends a person's override", async () => {
+/** The app with Gahwaji's card for an iced brew on the chat's screen. ``tap`` presses its button. */
+async function withBrewCard(routes = {}, phone = WITH_USUAL) {
+  const card = {
+    id: "c-2", action: "brew", name: "House omni", recipe_id: "r-1", water_ml: 150, one_time: null,
+    changes: null, adjusts: null, bag: null, then_brew: false,
+    recipe: { dripper: "omni", dose_g: 15, ratio: 10, grind: 50, grinder_speed_rpm: 90, pours: [], bypass: null, ice_g: 90 },
+  };
   const { calls, fetch } = hub({
-    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
-    "POST /api/v1/phone/usual/brews": () => answer(202, FINISHED),
+    "GET /api/v1/phone": () => answer(200, phone),
+    "POST /api/v1/phone/chat": () => answer(200, { text: "Here it is.", card, did: null, queue: null }),
+    "POST /api/v1/phone/cards/c-2/confirm": () => answer(200, { brew: FINISHED, can_undo: false, next: null }),
     ...MACHINE,
+    ...routes,
   });
   const els = await load(fetch);
+  els.get("open-chat").fire("click");
+  els.get("chat-text").value = "Brew it";
+  await els.get("chat-form").onsubmit({ preventDefault() {} });
+  const all = (node) => [node, ...node.children.flatMap(all)];
+  const box = all(els.get("chat-turns"));
+  const confirm = box.find((node) => node.textContent === "Confirm");
+  return { els, confirm, texts: box.map((node) => node.textContent), posts: (end) => calls.filter((call) => call.method === "POST" && call.url.endsWith(end)) };
+}
+
+test("Confirm on Gahwaji's brew card starts one brew, with no second check (#251)", async () => {
+  const { els, confirm, texts, posts } = await withBrewCard();
+  assert.ok(texts.includes("Confirm that these are in place"));
+  assert.ok(texts.includes("A cup with 90 g of ice under the dripper"));
+  confirm.onclick();
+  confirm.onclick();
+  await settle();
+  await settle();
+  const [post, ...more] = posts("/confirm");
+  assert.equal(more.length, 0);
+  assert.deepEqual(JSON.parse(post.body), { ready: { said_by: "person", in_place: ITEMS } });
+  assert.deepEqual(shown(els), ["progress"]);
+  assert.equal(els.get("result-title").textContent, "Finished");
+});
+
+test("while a filter rinse runs, neither the screen's Confirm nor the card's starts a brew", async () => {
+  const phone = { ...WITH_USUAL, profile: { ...WITH_USUAL.profile, rinse_ml: 60 } };
+  let rinsed;
+  const { els, confirm, posts } = await withBrewCard(
+    { "POST /api/v1/phone/rinse": () => new Promise((resolve) => (rinsed = resolve)) },
+    phone,
+  );
+  els.get("chat-back").fire("click");
+  await settle();
+  await settle();
   els.get("brew").fire("click");
-  els.get("check-skip").fire("click");
+  els.get("rinse-start").onclick();
+  els.get("check-brew").fire("click");
+  els.get("check-back").fire("click");
   await settle();
   await settle();
-  const post = calls.find((call) => call.method === "POST");
-  assert.deepEqual(JSON.parse(post.body), {
-    ready: { said_by: "person", in_place: [], override: true },
-  });
+  els.get("open-chat").fire("click");
+  confirm.onclick();
+  assert.deepEqual(shown(els), ["check"]);
+  assert.equal(els.get("check-brew").disabled, true);
+  els.get("check-brew").fire("click");
+  await settle();
+  assert.equal(posts("/brews").length + posts("/confirm").length, 0);
+
+  rinsed(answer(202, FINISHED));
+  await settle();
+  await settle();
+  assert.equal(els.get("check-brew").disabled, false);
+  els.get("check-brew").fire("click");
+  await settle();
+  assert.equal(posts("/confirm").length, 1);
 });
 
 test("the hub's not-ready answer is shown, with a way back", async () => {
@@ -411,7 +459,6 @@ test("the hub's not-ready answer is shown, with a way back", async () => {
   });
   const els = await load(fetch);
   els.get("brew").fire("click");
-  tick(els, ...ITEMS);
   els.get("check-brew").fire("click");
   await settle();
   await settle();
@@ -433,7 +480,6 @@ test("a retry after the hub couldn't be reached sends the same key", async () =>
   });
   const els = await load(fetch);
   els.get("brew").fire("click");
-  tick(els, ...ITEMS);
   els.get("check-brew").fire("click");
   await settle();
   await settle();
@@ -457,7 +503,7 @@ test("a second tap of Brew is a second brew, with a new key", async () => {
   const els = await load(fetch);
   for (let i = 0; i < 2; i += 1) {
     els.get("brew").fire("click");
-    els.get("check-skip").fire("click");
+    els.get("check-brew").fire("click");
     await settle();
     await settle();
     els.get("done").fire("click");
@@ -468,7 +514,7 @@ test("a second tap of Brew is a second brew, with a new key", async () => {
   assert.notEqual(first.headers["Idempotency-Key"], second.headers["Idempotency-Key"]);
 });
 
-test("a queued brew waits, then asks the ready check again at its turn", async (t) => {
+test("a queued brew waits, then asks for one Confirm at its turn", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const waiting = { ...FINISHED, status: "waiting", position: 1, brew: null };
   const asking = {
@@ -491,7 +537,6 @@ test("a queued brew waits, then asks the ready check again at its turn", async (
   });
   const els = await load(fetch);
   els.get("brew").fire("click");
-  tick(els, ...ITEMS);
   els.get("check-brew").fire("click");
   await settle();
   await settle();
@@ -504,26 +549,28 @@ test("a queued brew waits, then asks the ready check again at its turn", async (
   await settle();
   assert.equal(reads, 1);
   assert.deepEqual(shown(els), ["check"]);
-  assert.equal(els.get("check-title").textContent, "Your turn: ready check");
-  // The ticks from the first ask don't count: the cup and filter may have changed.
-  assert.ok(ITEMS.every((item) => !els.get(`ready-${item}`).checked));
-  assert.equal(els.get("check-brew").disabled, true);
+  assert.equal(els.get("check-title").hidden, false);
+  assert.equal(els.get("check-title").textContent, "Your turn");
+  assert.equal(els.get("check-first").hidden, false);
+  assert.equal(els.get("check-first").textContent, "The cup before yours is done. Take it out first.");
+  assert.ok(!calls.some((call) => call.url.endsWith("/ready")), "the first Confirm doesn't count");
   assert.equal(els.get("check-back").hidden, true);
 
-  tick(els, ...ITEMS);
+  els.get("check-brew").fire("click");
   els.get("check-brew").fire("click");
   await settle();
   await settle();
   assert.deepEqual(shown(els), ["progress"]);
   assert.equal(els.get("result-title").textContent, "Finished");
-  const answered = calls.find((call) => call.url === "/api/v1/queue/4/ready");
+  const [answered, ...more] = calls.filter((call) => call.url === "/api/v1/queue/4/ready");
+  assert.equal(more.length, 0);
   assert.deepEqual(JSON.parse(answered.body), { said_by: "person", in_place: ITEMS });
   assert.equal(answered.headers["Finjan-Surface"], "iphone");
   // Only one brew was asked for: the turn's answer goes to the same request.
   assert.equal(calls.filter((call) => call.url === "/api/v1/phone/usual/brews").length, 1);
 });
 
-test("the usual and its ready check read in Arabic on an Arabic profile", async () => {
+test("the usual and its Confirm screen read in Arabic on an Arabic profile", async () => {
   const arabic = { ...WITH_USUAL, profile: { ...WITH_USUAL.profile, language: "ar" } };
   const { fetch } = hub({ "GET /api/v1/phone": () => answer(200, arabic), ...MACHINE });
   const els = await load(fetch);
@@ -531,7 +578,11 @@ test("the usual and its ready check read in Arabic on an Arabic profile", async 
   assert.equal(els.get("usual-name").textContent, "House omni");
   assert.match(els.get("usual-note").textContent, /[\u0600-\u06ff]/);
   els.get("brew").fire("click");
-  assert.equal(els.get("check-title").textContent, "جاهز للتحضير؟");
+  const words = (key) => lastPage.marked.find((el) => el.dataset.i18n === key).textContent;
+  assert.equal(words("ready.legend"), "أكّد أن هذه في مكانها");
+  assert.equal(els.get("check-brew").textContent, "تأكيد");
+  assert.equal(els.get("check-first").textContent, "انتهى الكوب الذي قبلك. أخرجه أولًا.");
+  assert.equal(lastPage.documentElement.dir, "rtl");
 });
 
 // --- The phone's own recipe list, sorted (#46) --------------------------------

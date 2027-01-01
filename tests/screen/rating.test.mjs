@@ -47,10 +47,6 @@ class FakeElement {
   tap() {
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
   }
-  tick() {
-    this.checked = true;
-    for (const listener of this.listeners.change ?? []) listener({});
-  }
   find(predicate) {
     for (const child of this.children) {
       if (predicate(child)) return child;
@@ -95,7 +91,6 @@ const RECIPES = {
   recipes: [{ id: "r-1", name: "House omni", dripper: "omni", brewable: true, not_brewable_reason: null }],
   last_sync: null,
 };
-const READY_ITEMS = ["beans", "filter", "water", "cup"];
 
 function done(brew) {
   return { request_id: 4, status: "done", position: null, message: null, brew };
@@ -172,7 +167,6 @@ async function brewAgain(page, person = "Hakim") {
     await settle();
   }
   button(page, "recipes", "House omni").tap();
-  for (const item of READY_ITEMS) $(`confirm-ready-${item}`).tick();
   $("brew").tap();
   await settle();
   await settle();

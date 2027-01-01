@@ -1,6 +1,6 @@
 # 0057: What Gahwaji would do is a card, and only a person's Confirm does it
 
-- Status: Accepted; not tried with a real AI yet.
+- Status: Accepted; not tried with a real AI yet. A brew card's Confirm now starts the brew: [0085](0085-one-confirm.md).
 - Date: 30 Dec 2026
 - Ticket: #71. Spec: FR-40, NFR-02, NFR-03
 - Source: issue #71, decision records 0024 (the ready check), 0055 (the chat) and 0056 (the AI tools); Google's `generateContent` reference and Anthropic's tool use docs, read on 30 Dec 2026.

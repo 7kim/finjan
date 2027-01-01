@@ -184,6 +184,7 @@
       <section id="confirm" class="view" hidden>
         <h2 id="confirm-name"></h2>
         <p id="confirm-detail" class="note"></p>
+        <p id="confirm-cup" dir="auto" hidden></p>
         <p id="confirm-newer" class="warning" role="status" data-i18n="sent.newer" hidden>You sent this version. The saved recipe has changed since, so send it again to brew the newer one.</p>
         <ul id="confirm-lines" class="lines" hidden></ul>
         <p id="confirm-busy" class="note" data-i18n="pi.confirm_busy" hidden>The machine is busy. Your brew will wait its turn, and ask this again then.</p>
@@ -204,20 +205,20 @@
           <p id="rinse-text" role="status" aria-live="polite"></p>
           <button id="rinse-start" class="button secondary" type="button"></button>
         </div>
-        <fieldset id="confirm-check" class="ready-check">
-          <legend data-i18n="ready.legend">Ready to brew?</legend>
-          <label class="check"><input id="confirm-ready-beans" type="checkbox" name="confirm-ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
-          <label class="check"><input id="confirm-ready-filter" type="checkbox" name="confirm-ready" value="filter"> <span data-i18n="ready.filter">A filter in the dripper</span></label>
-          <label class="check"><input id="confirm-ready-water" type="checkbox" name="confirm-ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
-          <label class="check"><input id="confirm-ready-cup" type="checkbox" name="confirm-ready" value="cup"> <span id="confirm-ready-cup-text" data-i18n="ready.cup">A cup under the dripper</span></label>
-        </fieldset>
+        <div id="confirm-check" class="ready-check">
+          <h3 data-i18n="ready.legend">Confirm that these are in place</h3>
+          <ul>
+            <li data-i18n="ready.beans">Beans in the grinder</li>
+            <li data-i18n="ready.filter">A filter in the dripper</li>
+            <li id="confirm-ready-cup-text" data-i18n="ready.cup">A cup under the dripper</li>
+          </ul>
+        </div>
         <p id="usual-note" class="note" role="status" aria-live="polite" hidden></p>
         <div class="actions">
           <button id="back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
           <button id="open-adjust" class="button secondary" type="button" data-i18n="adjust.open" hidden>Change or make iced</button>
           <button id="make-usual" class="button secondary" type="button" data-i18n="pi.make_usual" hidden>Make this my usual</button>
-          <button id="skip-check" class="button secondary" type="button" data-i18n="pi.skip">It's ready</button>
-          <button id="brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
+          <button id="brew" class="button primary" type="button" data-i18n="card.confirm">Confirm</button>
         </div>
       </section>
 
@@ -296,20 +297,21 @@
       </section>
 
       <section id="turn" class="view" hidden>
-        <h2 data-i18n="pi.turn_title">Your turn: ready check</h2>
+        <h2 data-i18n="pi.turn_title">Your turn</h2>
         <p id="turn-recipe" class="recipe-name"></p>
-        <p class="note" data-i18n="pi.turn_note">The brew before yours has finished. Put in fresh beans, a filter, water and a cup.</p>
-        <fieldset class="ready-check">
-          <legend data-i18n="ready.legend">Ready to brew?</legend>
-          <label class="check"><input id="turn-ready-beans" type="checkbox" name="turn-ready" value="beans"> <span data-i18n="ready.beans">Beans in the grinder</span></label>
-          <label class="check"><input id="turn-ready-filter" type="checkbox" name="turn-ready" value="filter"> <span data-i18n="ready.filter">A filter in the dripper</span></label>
-          <label class="check"><input id="turn-ready-water" type="checkbox" name="turn-ready" value="water"> <span data-i18n="ready.water">Water in the tank</span></label>
-          <label class="check"><input id="turn-ready-cup" type="checkbox" name="turn-ready" value="cup"> <span id="turn-ready-cup-text" data-i18n="ready.cup">A cup under the dripper</span></label>
-        </fieldset>
+        <p id="turn-cup" dir="auto" hidden></p>
+        <p class="warning turn-first" data-i18n="pi.turn_note">The cup before yours is done. Take it out first.</p>
+        <div class="ready-check">
+          <h3 data-i18n="ready.legend">Confirm that these are in place</h3>
+          <ul>
+            <li data-i18n="ready.beans">Beans in the grinder</li>
+            <li data-i18n="ready.filter">A filter in the dripper</li>
+            <li id="turn-ready-cup-text" data-i18n="ready.cup">A cup under the dripper</li>
+          </ul>
+        </div>
         <p id="turn-note" class="note" role="status" aria-live="polite" hidden></p>
         <div class="actions">
-          <button id="turn-skip" class="button secondary" type="button" data-i18n="pi.skip">It's ready</button>
-          <button id="turn-brew" class="button primary" type="button" data-i18n="pi.brew" disabled>Brew</button>
+          <button id="turn-brew" class="button primary" type="button" data-i18n="card.confirm">Confirm</button>
         </div>
       </section>
 

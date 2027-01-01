@@ -33,7 +33,7 @@ export function showRinseSetting({ call, $, profile, lang }) {
     } catch {
       answer = null;
     }
-    if (answer?.ok) profile.rinse_ml = ml; // the ready check offers it from now on
+    if (answer?.ok) profile.rinse_ml = ml; // the Confirm screen offers it from now on
     note = answer?.ok ? "decaf.saved" : "beans.not_saved";
     redraw(); // after a failure this goes back to what the hub has
   }

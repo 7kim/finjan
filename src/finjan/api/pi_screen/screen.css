@@ -298,7 +298,7 @@ main {
   color: var(--muted);
 }
 
-/* The filter rinse (#160), above the ready check. */
+/* The filter rinse (#160), above what must be in place. */
 .rinse {
   display: flex;
   flex-wrap: wrap;
@@ -322,36 +322,26 @@ main {
   flex: 1 1 320px;
 }
 
-/* The ready check (#28): four large ticks, each a 48 px target or more. */
+/* What must be in place before Confirm (#251): a plain list, with nothing to tick. */
 .ready-check {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--gap);
   margin: 0 0 8px;
   padding: 12px 16px;
   border: 2px solid var(--line);
   border-radius: var(--radius);
 }
 
-.ready-check legend {
-  padding: 0 8px;
-  font-weight: 600;
-}
-
-.check {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: var(--touch-target);
-  font-size: 22px;
-  touch-action: manipulation;
-}
-
-.check input {
-  flex: none;
-  width: 40px;
-  height: 40px;
+.ready-check h3,
+.ready-check ul {
   margin: 0;
+}
+
+.ready-check ul {
+  padding-inline-start: 28px;
+}
+
+.ready-check li {
+  margin-block-start: 8px;
+  font-size: 22px;
 }
 
 .warning {
@@ -363,6 +353,7 @@ main {
   background: var(--panel);
 }
 
+.turn-first,
 .result .warning {
   margin: 0;
 }

@@ -135,7 +135,7 @@ Then open `http://127.0.0.1:8000/` in a browser. On the Pi, a browser in kiosk m
 
 **The screensaver (#217).** After 2 minutes with no touch the Pi shows Celestial Orbit with the clock. The first touch only wakes the screen, with First Roast, and connects to the machine; a second tap skips the animation. See decisions [0063](decisions/0063-screensaver-and-kept-link.md) and [0072](decisions/0072-orbit-screensaver.md).
 
-**Brewing from the Pi (#32).** The screen opens on **Who's brewing?**. Tap your name, so the brew counts for you, then your usual on top of your recipes, then **It's ready** (or tick beans, filter, water and cup and tap **Brew**). That's three taps for the usual. To pick your usual, tap one of your recipes and **Make this my usual**. After a finished brew, **Done** goes back to the names, and so does 90 seconds with no tap. See [decision 0032](decisions/0032-pi-brew-flow.md).
+**Brewing from the Pi (#32).** The screen opens on **Who's brewing?**. Tap your name, so the brew counts for you, then your usual on top of your recipes, then **Confirm**, once the beans, the filter and the cup are in place. That's three taps for the usual. To pick your usual, tap one of your recipes and **Make this my usual**. After a finished brew, **Done** goes back to the names, and so does 90 seconds with no tap. See decisions [0032](decisions/0032-pi-brew-flow.md) and [0085](decisions/0085-one-confirm.md).
 
 **Beans (#51).** On the iPhone, open **Beans** on the home screen and tap **Add a bag**: the name and weight are needed, and the origin, roast date and price if you have them. The first bag is the one each brew takes its dose from; tap **Use this bag** on another to switch. The Pi's idle screen shows the grams left in that bag, and says **running low** below the level you set on the iPhone (50 g to start). See [decision 0043](decisions/0043-bean-bags.md).
 
@@ -263,8 +263,8 @@ On a computer, `uv run finjan-hub` with `FINJAN_MACHINE=simulator` serves the ap
 
 The app's home shows your usual with a **Brew** button (#34, decision 0030). The brew counts for the phone's own profile: the hub takes it from the phone's sign-in, never from a picker.
 
-1. Tap **Brew**. The ready check comes first: tick **Beans**, **Filter**, **Water** and **Cup** once each is in place, then tap **Brew**. Or tap **Skip the check this once** when you know it is ready.
-2. If the machine is busy, the app says your brew's place in the queue. Keep the app open: when its turn comes, it asks the ready check again, since the cup and filter of the brew before it may still be in.
+1. Tap **Brew** on your usual, or on any recipe in your list. The app shows the cup and what must be in place. Tap **Confirm** once it is.
+2. If the machine is busy, the app says your brew's place in the queue. Keep the app open: when its turn comes, take out the cup before yours, put in fresh beans, a filter and your cup, and tap **Confirm** again.
 3. The app says when the machine has started, and when your coffee is ready.
 
 **When the tank reads low** (#39, decision 0039): a low tank has about 270 ml left. If your recipe needs more, the Pi and the app say **Not enough water?** with the water it needs, before anything reaches the machine. Fill the tank and brew again, or tap **Brew anyway**: the machine may run out part way and end the brew.
@@ -282,8 +282,8 @@ Use `brother` in place of `hakim` for the brother's usual. With no usual, the ap
 **Checking it** (the test in #34): on each iPhone, first against the simulator (`FINJAN_MACHINE=simulator` on a computer or the Pi), then the real machine:
 
 - The home shows your usual and **Brew**.
-- **Brew** stays off until all four are ticked, and **Skip the check this once** brews anyway.
-- With the machine busy (start a brew on the Pi first), the phone's brew waits, then asks the ready check again at its turn.
+- **Brew**, then **Confirm**, starts one brew.
+- With the machine busy (start a brew on the Pi first), the phone's brew waits, then asks for a new **Confirm** at its turn.
 - On the Pi, the activity log (`http://127.0.0.1:8000/log`) shows the brew under your own profile, from `iphone`, and the brother's phone shows his.
 
 **Checking it** (the test in #29): on mobile data, with Tailscale on, the address opens the web app; with Tailscale off, it doesn't. On the Pi:

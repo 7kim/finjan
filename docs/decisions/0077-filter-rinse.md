@@ -1,6 +1,6 @@
 # 0077: A filter rinse is its own short brew, and the coffee is another
 
-- Status: Accepted; the settings are the defaults proposed on #160, for Hakim to confirm. The whole sequence is not tried on the real machine yet.
+- Status: Accepted; the settings are the defaults proposed on #160, for Hakim to confirm. The whole sequence is not tried on the real machine yet. There are no ticks any more: Confirm waits until the rinse ends ([0085](0085-one-confirm.md)).
 - Date: 31 Dec 2026
 - Ticket: #160
 - Source: issue #160, the water-only test on the real machine (firmware V12.0D.530), and decision records 0022 (live brew), 0024 (ready check), 0039 (low-water warning) and 0074 (blind test).

@@ -9,9 +9,9 @@
 // profile's language, and the switch saves the new one to the profile. Before
 // it signs in, the app follows the phone's own language.
 //
-// Its home shows the profile's usual with a Brew button (#34). A tap opens the
-// ready check (decision 0024): Brew works once beans, filter, water and cup are
-// ticked, or "Skip the check this once" overrides it for this one brew. The hub
+// Its home shows the profile's usual and their recipes, each with a Brew button (#34). A
+// tap opens one Confirm screen (decision 0085): Confirm says that the beans, filter, water
+// and cup are in place, for the hub's ready check (decision 0024). The hub
 // takes the profile from the cookie, so the brew counts for this phone's
 // person. A queued brew asks again when its turn comes. A brew is never retried
 // by itself (NFR-04): "Try again" appears only after the hub couldn't be
@@ -38,10 +38,9 @@
 
 import {
   POLL_MS,
-  READY_ITEMS,
   START_TIMEOUT_MS,
   STATUS_MS,
-  allInPlace,
+  ALL_IN_PLACE,
   brewAnywayAnswer,
   brewErrorView,
   brewUnreachableView,
@@ -56,7 +55,6 @@ import {
   phoneNote,
   problemView,
   profileLanguage,
-  readyAnswer,
   requestView,
   unreachableView,
   usualView,
@@ -64,6 +62,7 @@ import {
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { cupsList, offerTaste } from "../i18n/cup_taste.js";
 import { decafNote } from "../i18n/decaf.js";
+import { cupLine } from "../i18n/recipe_lines.js";
 import { rinsePanel } from "../i18n/rinse.js";
 import { waterTest } from "../i18n/water_test.js";
 import { showBeans } from "./beans.js";
@@ -94,7 +93,7 @@ import { showSharedRecipes } from "./shared.js";
 import {
   applyLanguage,
   changeLine,
-  cupTick,
+  cupInPlace,
   formatGrams,
   otherLanguage,
   t,
@@ -255,6 +254,10 @@ async function showHome(thisPhone) {
     $,
     profileId: thisPhone.profile.id,
     lang: () => state.lang,
+    onBrew(recipe) {
+      state.once = { recipe, change: null };
+      openCheck({ turn: false });
+    },
     onAdjust: openAdjust,
     onSend: (recipe) => sent.send(recipe),
   });
@@ -461,7 +464,7 @@ async function switchLanguage() {
   }
 }
 
-// --- Brew my usual (#34), with the ready check (FR-03, #28) -----------------
+// --- Brew my usual (#34), with one Confirm (#251) ---------------------------
 
 /** The recipe being brewed: one changed for this cup, or the usual. */
 const brewing = () => state.once?.recipe ?? state.phone?.usual ?? null;
@@ -492,9 +495,9 @@ function openAdjust(recipe, dose = null) {
 }
 
 // A suggestion after this person's caffeine cut-off (#78).
-const decaf = decafNote({ call, $, lang: () => state.lang, onUsed: () => offerBag() });
+const decaf = decafNote({ call, $, lang: () => state.lang, onUsed: () => loadCup() });
 
-// The filter rinse (#160): its own tap, and then the check starts over.
+// The filter rinse (#160): its own tap, and Confirm waits until the water has stopped.
 const rinse = rinsePanel({
   call,
   $,
@@ -504,13 +507,7 @@ const rinse = rinsePanel({
   requestView,
   errorView: brewErrorView,
   onBusy: (busy) => {
-    if (state.turn) return; // a queued brew's own turn: not this check
-    for (const item of READY_ITEMS) {
-      readyBox(item).checked = false;
-      readyBox(item).disabled = busy;
-    }
-    $("check-brew").disabled = true;
-    $("check-skip").disabled = busy;
+    if (!state.turn) $("check-brew").disabled = busy; // a queued brew's own turn: no rinse runs
   },
 });
 
@@ -535,29 +532,27 @@ function openWaterTest() {
   live.redraw();
 }
 
-/** On the usual's ready check: offer what is left when the bag in use is short for it. */
-async function offerBag() {
+/** Read what a saved recipe brews, to show it, and offer what is left when the bag in use is short for the usual. */
+async function loadCup() {
   $("check-bag").hidden = true;
-  const usual = state.phone?.usual;
-  if (!usual || state.once || state.turn) return;
+  const { once } = state;
+  const recipe = brewing();
+  // A changed cup, a card and a test cup come with what they may show.
+  if (!recipe || !state.phone || state.turn || once?.change || once?.card || once?.testCup) return;
   try {
-    const answer = await call(adjustPath(state.phone.profile.id, usual.id));
-    const dose = answer.data?.bag_dose_g ?? null;
-    if (!answer.ok || dose === null || $("check").hidden || state.once || state.turn) return;
+    const answer = await call(adjustPath(state.phone.profile.id, recipe.id));
+    if (!answer.ok || !answer.data) return;
+    recipe.settings = answer.data.settings;
+    if ($("check").hidden || brewing() !== recipe) return;
+    state.redraw();
+    const dose = answer.data.bag_dose_g ?? null;
+    if (dose === null || once || state.turn) return;
     $("check-bag").textContent = t(state.lang, "adjust.bag", { grams: formatGrams(dose, state.lang) });
-    $("check-bag").onclick = () => openAdjust(usual, dose);
+    $("check-bag").onclick = () => openAdjust(recipe, dose);
     $("check-bag").hidden = false;
   } catch {
-    // Only an offer: the usual still brews as saved.
+    // Confirm never waits for this: the recipe still brews as saved.
   }
-}
-
-function readyBox(item) {
-  return $(`ready-${item}`);
-}
-
-function ticked() {
-  return READY_ITEMS.filter((item) => readyBox(item).checked);
 }
 
 function stopPolling() {
@@ -569,31 +564,29 @@ function stopPolling() {
 
 function openCheck({ turn }) {
   state.turn = turn;
-  for (const item of READY_ITEMS) readyBox(item).checked = false;
   state.redraw = () => {
-    $("check-title").textContent = t(state.lang, turn ? "pi.turn_title" : "ready.legend");
+    const cup = brewing() ? cupLine(brewing(), state.lang) : "";
+    $("check-cup").textContent = cup;
+    $("check-cup").hidden = cup === "";
     if (!$("check-note").hidden) $("check-note").textContent = t(state.lang, "pi.sending");
-    $("ready-cup-text").textContent = cupTick(brewing()?.ice_g, state.lang);
+    $("ready-cup-text").textContent = cupInPlace(brewing()?.ice_g, state.lang);
     decaf.redraw();
     rinse.redraw();
   };
   state.redraw();
+  for (const id of ["check-title", "check-first"]) $(id).hidden = !turn;
   $("check-recipe").textContent = brewingName();
-  $("check-change").textContent = state.once?.change ? changeLine(state.once.recipe.changed ?? state.once.change, state.lang) : "";
+  $("check-change").textContent = state.once?.change ? changeLine(state.once.recipe.settings ?? state.once.change, state.lang) : "";
   $("check-change").hidden = !state.once?.change;
-  $("check-brew").disabled = true;
-  $("check-skip").disabled = false;
+  $("check-brew").disabled = false;
   // A queued brew's turn has a time to answer by: leaving would let it run out.
   $("check-back").hidden = turn;
-  // A brew Gahwaji offered can't skip the check: the hub refuses it (#71).
-  $("check-skip").hidden = !turn && state.once?.card !== undefined;
   $("check-note").hidden = true;
   show("check");
-  offerBag();
+  loadCup();
   const recipe = brewing();
   if (recipe && state.phone) decaf.load(state.phone.profile.id, recipe.id);
   else decaf.hide();
-  for (const item of READY_ITEMS) readyBox(item).disabled = false;
   rinse.open(state.phone?.profile, turn ? null : recipe); // no rinse in the middle of a turn
 }
 
@@ -713,34 +706,42 @@ async function sendBrew() {
   }
 }
 
-async function answerTurn(override) {
+async function answerTurn() {
   if (!state.brew || state.brew.requestId === undefined) return undefined;
   stopPolling();
   $("check-brew").disabled = true;
-  $("check-skip").disabled = true;
   $("check-note").hidden = false;
   $("check-note").textContent = t(state.lang, "pi.sending");
   try {
     const answer = await call(`/queue/${state.brew.requestId}/ready`, {
       method: "POST",
-      body: readyAnswer(ticked(), override),
+      body: ALL_IN_PLACE,
       timeoutMs: START_TIMEOUT_MS,
     });
     if (answer.ok && answer.data) return followRequest(answer.data);
     return brewError(answer);
   } catch {
     // Reading is safe; the next read shows whether the answer got there.
-    $("check-skip").disabled = false;
+    $("check-brew").disabled = false;
+    $("check-note").hidden = true;
     state.pollTimer = setTimeout(pollRequest, POLL_MS);
     return undefined;
   }
 }
 
-function tapCheck(override) {
-  if (state.turn) return answerTurn(override);
-  // One key per tap: a second tap is a second brew, a retry is the same one.
-  state.brew = { key: newIdempotencyKey(), ready: readyAnswer(ticked(), override) };
+/** A new brew, with everything in place. Its key is its own: a retry sends the same one. */
+function brewConfirmed() {
+  state.turn = false;
+  state.brew = { key: newIdempotencyKey(), ready: ALL_IN_PLACE };
   return sendBrew();
+}
+
+function tapConfirm(event) {
+  // The first tap leaves this view or locks Confirm, so a double tap is one brew.
+  if ($("check").hidden || $("check-brew").disabled) return undefined;
+  // Nor may a double tap on a recipe press the Confirm that opens under the finger.
+  if (event?.detail > 1) return undefined;
+  return state.turn ? answerTurn() : brewConfirmed();
 }
 
 const setup = { profiles: [], busy: false, notice: null, error: null };
@@ -796,14 +797,16 @@ const chat = showChat({
   $,
   lang: () => state.lang,
   problem,
-  // Confirm on a brew's card goes through the same ready check as every brew (#71).
+  // The card shows what must be in place, so its Confirm starts the brew (decision 0085).
   onBrew(card) {
+    if ($("chat").hidden) return undefined; // the second tap of a double tap
     state.once = {
-      recipe: { id: card.recipe_id, name: card.name, water_ml: card.water_ml, ice_g: card.recipe?.ice_g },
+      recipe: { id: card.recipe_id, name: card.name, water_ml: card.water_ml, ice_g: card.recipe?.ice_g, settings: card.recipe },
       change: card.one_time,
       card: card.id,
     };
-    openCheck({ turn: false });
+    // While a filter rinse runs, the Confirm screen says so and waits for it.
+    return rinse.running() ? openCheck({ turn: false }) : brewConfirmed();
   },
   onSaved: () => taste.load(),
   onOpen: (skill) => ({ picks: openPicks, report: openReport, dial_in: openDialIn })[skill](),
@@ -822,7 +825,7 @@ function openChat() {
   show("chat");
 }
 
-// Three test cups of a bean (#93). Each one's Confirm goes through the usual ready check, and
+// Three test cups of a bean (#93). Each one goes through the usual Confirm screen, and
 // its result leads back here, to rate it and see the next.
 const dialIn = showDialIn({
   call,
@@ -830,7 +833,7 @@ const dialIn = showDialIn({
   lang: () => state.lang,
   problem,
   onBrew(next) {
-    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml, ice_g: next.recipe.ice_g }, testCup: { path: "/phone/dial-in/brews", back: openDialIn } };
+    state.once = { recipe: { id: next.recipe_id, name: next.name, water_ml: next.water_ml, ice_g: next.recipe.ice_g, settings: next.recipe }, testCup: { path: "/phone/dial-in/brews", back: openDialIn } };
     openCheck({ turn: false });
   },
 });
@@ -848,7 +851,7 @@ function openDialIn() {
   return dialIn.open(state.phone.profile.id);
 }
 
-// The blind taste test (#102). Each cup goes through the usual ready check and leads back here.
+// The blind taste test (#102). Each cup goes through the usual Confirm screen and leads back here.
 const blindTest = showBlindTest({
   call,
   $,
@@ -873,7 +876,7 @@ function openBlindTest() {
   return blindTest.open(state.phone.profile.id);
 }
 
-// What should I brew? (#95). A pick brews as saved, through the usual ready check.
+// What should I brew? (#95). A pick brews as saved, through the usual Confirm screen.
 const picks = showPicks({
   call,
   $,
@@ -1034,13 +1037,7 @@ if (typeof globalThis.document?.addEventListener === "function") {
 $("brew").addEventListener("click", () => {
   if (state.phone?.usual) openCheck({ turn: false });
 });
-for (const item of READY_ITEMS) {
-  readyBox(item).addEventListener("change", () => {
-    $("check-brew").disabled = !allInPlace(ticked());
-  });
-}
-$("check-brew").addEventListener("click", () => tapCheck(false));
-$("check-skip").addEventListener("click", () => tapCheck(true));
+$("check-brew").addEventListener("click", tapConfirm);
 $("check-back").addEventListener("click", () => {
   if (state.once?.testCup) return state.once.testCup.back();
   if (state.once?.pick) return openPicks();

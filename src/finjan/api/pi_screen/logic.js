@@ -288,24 +288,11 @@ const FAILURE_TITLES = {
   not_ready: "title.not_ready",
 };
 
-/** The ready check's four things, in the order the screen asks (FR-03, #28). */
-export const READY_ITEMS = ["beans", "filter", "water", "cup"];
-
-/** True once every one of the four is ticked. */
-export function allInPlace(ticked) {
-  return READY_ITEMS.every((item) => ticked.includes(item));
-}
-
 /**
- * The ready check answer the screen sends. A person tapped it on the Pi, so it
- * is always said by a person; ``override`` skips the check for this one brew.
+ * What Confirm answers the hub's ready check with: all four are in place (decision 0085). A
+ * person tapped it on the Pi, so it is always said by a person.
  */
-export function readyAnswer(ticked, override = false) {
-  const inPlace = READY_ITEMS.filter((item) => ticked.includes(item));
-  return override
-    ? { said_by: "person", in_place: inPlace, override: true }
-    : { said_by: "person", in_place: inPlace };
-}
+export const ALL_IN_PLACE = { said_by: "person", in_place: ["beans", "filter", "water", "cup"] };
 
 /**
  * The same answer after a tap of "Brew anyway" on the low-water warning (#39,
@@ -462,7 +449,7 @@ export function requestView(request, lang = "en") {
     case "running":
       if (request.ready_check_answer_by) {
         // A queued brew's turn came: it asks the ready check again (FR-02, #28).
-        return view("asking", t(lang, "pi.turn_title"), t(lang, "view.asking_message"), {
+        return view("asking", t(lang, "pi.turn_title"), t(lang, "pi.turn_note"), {
           over: false,
           asking: true,
         });

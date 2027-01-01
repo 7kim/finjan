@@ -1,7 +1,7 @@
 // "What should I brew?" (#95): one to three of this person's own recipes for now.
 //
-// The hub picks them with no AI (decision 0068). A pick's Brew goes through the usual ready
-// check. When it needs another bag, the button says so and puts that bag in use first.
+// The hub picks them with no AI (decision 0068). A pick's Brew opens the usual Confirm
+// screen. When it needs another bag, the button says so and puts that bag in use first.
 
 import { bagLine, formatNumber, t } from "../i18n/strings.js";
 
@@ -16,7 +16,7 @@ export function pickLine(pick, lang = "en") {
     .join(" · ");
 }
 
-/** ``call``, ``$`` and ``lang`` as in chat.js. ``onBrew(pick)`` opens the check. */
+/** ``call``, ``$`` and ``lang`` as in chat.js. ``onBrew(pick)`` opens the Confirm screen. */
 export function showPicks({ call, $, lang, onBrew }) {
   let profileId = null;
   let found = null; // the hub's last answer

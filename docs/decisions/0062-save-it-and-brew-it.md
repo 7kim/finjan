@@ -1,6 +1,6 @@
 # 0062: "Save it and brew it" is one card that stops at the first failure
 
-- Status: Accepted; not tried with a real AI, xBloom account or machine yet.
+- Status: Accepted; not tried with a real AI, xBloom account or machine yet. The brew's card now waits for its own Confirm, with no check after it: [0085](0085-one-confirm.md).
 - Date: 30 Dec 2026
 - Ticket: #76. Spec: FR-18
 - Source: issue #76, decision records 0057 (the cards) and 0060 (recipes from taste).

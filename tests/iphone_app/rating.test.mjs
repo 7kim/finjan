@@ -96,7 +96,6 @@ const FINISHED = {
   ready_check_answer_by: null,
   brew: CUP,
 };
-const ITEMS = ["beans", "filter", "water", "cup"];
 
 const answer = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -130,10 +129,6 @@ async function brewTheUsual(fake) {
   const els = page.elements;
   assert.equal(els.get("rating").hidden, true, "no rating before a brew");
   els.get("brew").fire("click");
-  for (const item of ITEMS) {
-    els.get(`ready-${item}`).checked = true;
-    els.get(`ready-${item}`).fire("change");
-  }
   els.get("check-brew").fire("click");
   await settle();
   await settle();
@@ -176,10 +171,6 @@ test("Skip sends nothing, and the next brew starts as before", async () => {
   await settle();
   await settle();
   els.get("brew").fire("click");
-  for (const item of ITEMS) {
-    els.get(`ready-${item}`).checked = true;
-    els.get(`ready-${item}`).fire("change");
-  }
   els.get("check-brew").fire("click");
   await settle();
   await settle();

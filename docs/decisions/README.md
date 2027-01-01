@@ -88,3 +88,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0082](0082-brewing-ring.md) | A brew shows as a ring that fills with water, and no firmware warning | Accepted |
 | [0083](0083-connect-claude.md) | Each person connects Claude on a computer from their own phone, with one line to type | Accepted |
 | [0084](0084-screensaver-modes.md) | The screensaver names a coffee, in one of three modes, with the clock on the machine | Accepted |
+| [0085](0085-one-confirm.md) | One Confirm before a brew says that everything is in place | Accepted |

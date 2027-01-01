@@ -1,6 +1,6 @@
 # 0024: The ready check runs in the hub at each brew's turn, and only a person on the Pi or their iPhone can skip it
 
-- Status: Accepted; the time to answer, the surfaces that may override and the Pi's check screens are working defaults for Hakim to confirm
+- Status: Accepted; the time to answer, the surfaces that may override and the Pi's check screens are working defaults for Hakim to confirm. The Pi's ticks and its skip button are replaced by one Confirm in [0085](0085-one-confirm.md); the hub's rule stays
 - Date: 27 Dec 2026
 - Ticket: #28. Spec: FR-03, FR-02 (proposed: a queued brew runs the ready check again), NFR-02
 - Source: the Finjan spec wasn't reachable from the session that built this, so it was built from issues #28, #5 and #1 and decision records 0012, 0014 and 0018. Anything below that the spec words differently should follow the spec.
