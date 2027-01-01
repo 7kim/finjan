@@ -1,11 +1,12 @@
 # One command runs every check that CI runs: `make check`.
-.PHONY: install check lint format-check types layers test screen installer format openapi
+.PHONY: install check lint format-check types layers test screen web web-check browser installer format openapi
 
 install:
 	uv sync --locked
 	uv run pre-commit install
+	cd web && npm ci && npx playwright install chromium
 
-check: lint format-check types layers test screen
+check: lint format-check types layers test screen web-check browser
 
 lint:
 	uv run ruff check .
@@ -68,6 +69,19 @@ screen:
 	node --check src/finjan/api/iphone_app/shared.js
 	node --check src/finjan/api/iphone_app/shared_logic.js
 	node --test 'tests/screen/*.test.mjs' 'tests/iphone_app/*.test.mjs' 'tests/i18n/*.test.mjs'
+
+# Build the new phone app (#255) from web/ into src/finjan/api/phone_app/, which is committed:
+# the Pi has no Node. Run it after a change in web/, and after `make openapi`.
+web:
+	cd web && npm run api && npm run build
+
+# The new phone app's types, lint and tests, and that its committed files match the source.
+web-check:
+	cd web && npm run check:api && npm run types && npm run lint && npm test && npm run check:build
+
+# The new phone app in a browser, on a hub with a simulated machine.
+browser:
+	cd web && npm run browser -- --project chromium
 
 # The Pi installer (#21, #29): shellcheck, then a dry run in a Debian container. Needs Docker.
 installer:

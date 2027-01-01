@@ -1,0 +1,49 @@
+{
+  "name": "finjan-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "codegen"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check:build": "vite build --outDir .check --emptyOutDir --logLevel warn && diff -r .check ../src/finjan/api/phone_app",
+    "api": "npm run api -w codegen",
+    "check:api": "npm run check -w codegen",
+    "types": "tsc",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run",
+    "browser": "playwright test"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "@fontsource-variable/cormorant-garamond": "6.0.3",
+    "@fontsource-variable/jost": "6.0.2",
+    "@fontsource-variable/noto-naskh-arabic": "6.0.1",
+    "@fontsource-variable/noto-sans-arabic": "6.0.1",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
+    "openapi-fetch": "0.17.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "jsdom": "31.3.0",
+    "oxlint": "1.100.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

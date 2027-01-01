@@ -89,3 +89,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0083](0083-connect-claude.md) | Each person connects Claude on a computer from their own phone, with one line to type | Accepted |
 | [0084](0084-screensaver-modes.md) | The screensaver names a coffee, in one of three modes, with the clock on the machine | Accepted |
 | [0085](0085-one-confirm.md) | One Confirm before a brew says that everything is in place | Accepted |
+| [0086](0086-new-phone-app.md) | The new screens are built with TypeScript, React, Tailwind and shadcn/ui, and the built files are committed | Accepted; to check on an iPhone |

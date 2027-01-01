@@ -29,6 +29,7 @@ from fastapi import (
 from fastapi.responses import RedirectResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 import finjan
 from finjan.api.connect import install_connect_script
@@ -182,6 +183,10 @@ IPHONE_APP_PATH = "/app"
 """Where the hub serves the iPhone web app (#30), to add to the Home Screen from Safari."""
 IPHONE_APP_DIR = FilePath(__file__).with_name("iphone_app")
 """The web app's files: one page, its style, its scripts, its manifest and icons."""
+PHONE_APP_PATH = "/next"
+"""Where the hub serves the new phone app (#255), until it replaces the one at ``/app``."""
+PHONE_APP_DIR = FilePath(__file__).with_name("phone_app")
+"""The new app's built files. Its source is in ``web/``; ``make web`` builds it."""
 STRINGS_PATH = "/i18n"
 """Where the hub serves the words of the touchscreen and the iPhone app (#31)."""
 STRINGS_DIR = FilePath(__file__).with_name("i18n")
@@ -3157,6 +3162,7 @@ def _build(*, run_background: bool) -> FastAPI:
     app.include_router(router)
     _serve_screen(app)
     _serve_iphone_app(app)
+    _serve_phone_app(app)
     _serve_strings(app)
     install_log_view(app)
     install_phone_view(app)
@@ -3191,13 +3197,32 @@ def _serve_iphone_app(app: FastAPI) -> None:
     )
 
 
+class _CheckedFiles(StaticFiles):
+    """Files the browser keeps, but asks about each time it opens the page.
+
+    The new app's page, script and words are separate files with names that never change.
+    Checking each one means a phone never runs half of an old version after an update.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+def _serve_phone_app(app: FastAPI) -> None:
+    """Serve the new phone app at :data:`PHONE_APP_PATH` (#255), outside the OpenAPI document."""
+    files = _CheckedFiles(directory=PHONE_APP_DIR, html=True)
+    app.mount(PHONE_APP_PATH, files, name="phone_app")
+
+
 def _serve_strings(app: FastAPI) -> None:
     """Serve the English and Arabic words at :data:`STRINGS_PATH` (#31).
 
     The touchscreen and the iPhone app both load ``strings.js`` from here, so
     each word is written once. It stays out of the OpenAPI document.
     """
-    app.mount(STRINGS_PATH, StaticFiles(directory=STRINGS_DIR), name="strings")
+    app.mount(STRINGS_PATH, _CheckedFiles(directory=STRINGS_DIR), name="strings")
 
 
 def create_app(hub: Hub, *, run_background: bool = True) -> FastAPI:

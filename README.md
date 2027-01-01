@@ -87,6 +87,8 @@ Finjan runs Hakim's xBloom Studio from a Raspberry Pi: a touchscreen, an iPhone 
 | `src/finjan/mcp` | MCP server (empty until stage 4) | `finjan.core` |
 | `tests` | Tests | anything |
 
+`web/` is the source of the new phone app (TypeScript and React), built into `src/finjan/api/phone_app` with `make web` ([0086](docs/decisions/0086-new-phone-app.md)). The approved design is in [docs/design/](docs/design/).
+
 `src/finjan/main.py` is the entry point (`finjan-hub`) above the four layers: it only puts them together. `make layers` (and CI) fails if any import breaks these rules (NFR-24).
 
 ## Getting started
@@ -95,7 +97,7 @@ See [docs/setup.md](docs/setup.md). In short:
 
 ```sh
 make install   # dependencies and the pre-commit secret scan
-make check     # lint, format check, type check, layer check and tests
+make check     # lint, format check, type check, layer check, tests and the phone app's checks
 ```
 
 To try it with no machine, set up the [secrets file](docs/setup.md#the-secrets-file), then run the hub on the simulator:
@@ -104,7 +106,7 @@ To try it with no machine, set up the [secrets file](docs/setup.md#the-secrets-f
 FINJAN_MACHINE=simulator uv run finjan-hub
 ```
 
-Then open `http://127.0.0.1:8000/` for the Pi screen or `http://127.0.0.1:8000/app/` for the iPhone app.
+Then open `http://127.0.0.1:8000/` for the Pi screen or `http://127.0.0.1:8000/app/` for the iPhone app. The app that will replace it is being built at `http://127.0.0.1:8000/next/`.
 
 To install it on the Pi, see [Installing on the Pi](docs/setup.md#installing-on-the-pi). For the phones, see [Tailscale](docs/setup.md#tailscale-the-tailnet-and-the-iphones) and [The iPhone web app](docs/setup.md#the-iphone-web-app).
 
