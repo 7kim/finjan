@@ -78,6 +78,7 @@ import {
   unreachableView,
   tankLeft,
   usualRecipe,
+  tooSoon,
 } from "./logic.js";
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { careList } from "../i18n/care.js";
@@ -160,6 +161,7 @@ const state = {
   taste: null, // the offer to say how it tasted (#178)
   pollTimer: null,
   pollVersion: 0,
+  shownAt: 0, // when the view on screen came up, so a double tap never presses its Confirm
   idle: null, // the hub's last answer for the idle screen: next brew and beans left
   lastPress: Date.now(), // the last touch by a person, for the screensaver
   saverCoffee: null, // the coffee the screensaver shows, which First Roast shows next
@@ -289,6 +291,7 @@ function openCups() {
 }
 
 function show(id) {
+  if (state.view !== id) state.shownAt = performance.now();
   state.view = id;
   state.lastTouch = Date.now();
   for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "cups", "tank", "turn", "water-test", "progress"]) {
@@ -1260,6 +1263,7 @@ async function startBrew() {
 
 async function answerTurn() {
   if (!state.brew || state.brew.requestId === undefined || $("turn-brew").disabled) return;
+  if (tooSoon(state.shownAt)) return;
   stopPolling();
   $("turn-brew").disabled = true;
   $("turn-note").hidden = false;
@@ -1282,12 +1286,12 @@ async function answerTurn() {
   }
 }
 
-function tapConfirm(event) {
+function tapConfirm() {
   if (!state.person || !state.selected || !state.selected.brewable) return;
   // The first tap leaves this view, so the second one of a double tap does nothing.
   if (state.view !== "confirm" || $("brew").disabled) return;
   // Nor may a double tap on a recipe press the Confirm that opens under the finger.
-  if (event?.detail > 1) return;
+  if (tooSoon(state.shownAt)) return;
   state.brew = {
     profile: state.person.id,
     recipe: state.selected,

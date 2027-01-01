@@ -14,6 +14,10 @@ import { test } from "node:test";
 
 const SCREEN = new URL("../../src/finjan/api/pi_screen/", import.meta.url);
 
+// The page's clock: each tap comes a second after the last, unless the test says how long.
+let clock = 0;
+performance.now = () => clock;
+
 class FakeElement {
   constructor(tag, id = null) {
     this.tagName = tag.toUpperCase();
@@ -48,7 +52,8 @@ class FakeElement {
   getAttribute(name) {
     return this.attributes?.[name] ?? null;
   }
-  tap() {
+  tap(after = 1000) {
+    clock += after;
     globalThis.document.press?.(this);
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
   }
@@ -832,11 +837,10 @@ test("the second tap of a double tap on a recipe never presses Confirm (#251)", 
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Hakim");
   recipeButton(page, "House omni").tap();
-  // Chromium counts the taps of a double tap in `detail`, also on another button.
-  for (const listener of $("brew").listeners.click) listener({ detail: 2 });
+  $("brew").tap(600);
   assert.equal(posts(fake).length, 0);
   assert.equal($("confirm").hidden, false);
-  for (const listener of $("brew").listeners.click) listener({ detail: 1 });
+  $("brew").tap(100);
   assert.equal(posts(fake).length, 1);
 });
 
@@ -915,7 +919,11 @@ test("a queued brew asks for one Confirm when its turn comes", async () => {
     assert.equal(posts(fake).length, 1, "nothing goes on without a new Confirm");
     assert.equal(markedText(page, "pi.turn_note"), "The cup before yours is done. Take it out first.");
     assert.equal($("turn-brew").textContent, "Confirm");
-    $("turn-brew").tap();
+    // A tap already on its way when the turn opens is no answer. A later poll changes nothing.
+    $("turn-brew").tap(600);
+    await timers.at(-1)();
+    assert.equal(readyCalls.length, 0);
+    $("turn-brew").tap(100);
     $("turn-brew").tap();
     await settle();
     await settle();

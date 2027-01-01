@@ -58,6 +58,7 @@ import {
   requestView,
   unreachableView,
   usualView,
+  tooSoon,
 } from "./logic.js";
 import { adjustPanel, adjustPath } from "../i18n/adjust.js";
 import { cupsList, offerTaste } from "../i18n/cup_taste.js";
@@ -142,7 +143,9 @@ const state = {
   turn: false, // true while the check screen answers a queued brew's turn
   rating: null, // the offer to rate the finished brew's cup (#55)
   taste: null, // the offer to say how it tasted (#178)
+  checkShownAt: 0, // when the check screen came up, so a double tap never presses its Confirm
   pollTimer: null,
+  pollVersion: 0, // a read from before the last stop is dropped
   statusTimer: null, // reads the machine and the queue again while home is up (#33)
   readStatus: null, // home's read of the machine and the queue, while home is up
 };
@@ -556,6 +559,7 @@ async function loadCup() {
 }
 
 function stopPolling() {
+  state.pollVersion += 1;
   if (state.pollTimer !== null) {
     clearTimeout(state.pollTimer);
     state.pollTimer = null;
@@ -564,6 +568,7 @@ function stopPolling() {
 
 function openCheck({ turn }) {
   state.turn = turn;
+  state.checkShownAt = performance.now();
   state.redraw = () => {
     const cup = brewing() ? cupLine(brewing(), state.lang) : "";
     $("check-cup").textContent = cup;
@@ -616,6 +621,9 @@ function followRequest(request) {
   stopPolling();
   if (shown.asking) {
     if ($("check").hidden || !state.turn) openCheck({ turn: true });
+    // The hub still waits for the answer, so Confirm may be tapped, or tapped again.
+    $("check-brew").disabled = false;
+    $("check-note").hidden = true;
     state.pollTimer = setTimeout(pollRequest, POLL_MS);
     return;
   }
@@ -657,13 +665,15 @@ function brewAnyway() {
 async function pollRequest() {
   state.pollTimer = null;
   if (!state.brew || state.brew.requestId === undefined) return undefined;
+  const version = state.pollVersion;
   try {
     const answer = await call(`/queue/${state.brew.requestId}`);
+    if (version !== state.pollVersion) return undefined;
     if (answer.ok && answer.data) return followRequest(answer.data);
     return brewError(answer);
   } catch {
     // Reading again is safe: it never starts a brew. Keep the last view.
-    state.pollTimer = setTimeout(pollRequest, POLL_MS);
+    if (version === state.pollVersion) state.pollTimer = setTimeout(pollRequest, POLL_MS);
     return undefined;
   }
 }
@@ -721,9 +731,7 @@ async function answerTurn() {
     if (answer.ok && answer.data) return followRequest(answer.data);
     return brewError(answer);
   } catch {
-    // Reading is safe; the next read shows whether the answer got there.
-    $("check-brew").disabled = false;
-    $("check-note").hidden = true;
+    // Confirm stays locked until a read shows that the hub still waits for the answer.
     state.pollTimer = setTimeout(pollRequest, POLL_MS);
     return undefined;
   }
@@ -736,11 +744,11 @@ function brewConfirmed() {
   return sendBrew();
 }
 
-function tapConfirm(event) {
+function tapConfirm() {
   // The first tap leaves this view or locks Confirm, so a double tap is one brew.
   if ($("check").hidden || $("check-brew").disabled) return undefined;
   // Nor may a double tap on a recipe press the Confirm that opens under the finger.
-  if (event?.detail > 1) return undefined;
+  if (tooSoon(state.checkShownAt)) return undefined;
   return state.turn ? answerTurn() : brewConfirmed();
 }
 

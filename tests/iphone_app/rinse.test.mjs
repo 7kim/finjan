@@ -76,6 +76,24 @@ test("a rinse that failed says so and can be tapped again", async () => {
   }
 });
 
+test("what became of a rinse shows on any recipe's screen, until the screen opens again (#251)", async () => {
+  const cardsRecipe = { id: "r-1" }; // a card's recipe names no dripper
+  const guest = { id: "guest", rinse_ml: null };
+  for (const [end, who, what] of [["finished", HAKIM, cardsRecipe], ["finished", guest, RECIPE], ["failed", guest, RECIPE]]) {
+    const { $, busy, shown } = panel([request("brewing"), request(end)]);
+    await $("rinse-start").onclick();
+    shown.open(who, what);
+    assert.equal($("rinse").hidden, false);
+    await settled();
+    assert.equal(busy.at(-1), false);
+    assert.equal($("rinse").hidden, false);
+    if (end === "finished") assert.match($("rinse-text").textContent, /Empty the cup/);
+    assert.equal($("rinse-start").hidden, true, "no new rinse for a recipe that offers none");
+    shown.open(who, what);
+    assert.equal($("rinse").hidden, true);
+  }
+});
+
 test("no answer is never tried again by itself", async () => {
   const { $, calls } = panel([new Error("lost")]);
   await $("rinse-start").onclick();

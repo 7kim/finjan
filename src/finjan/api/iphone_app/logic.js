@@ -112,6 +112,12 @@ export const START_TIMEOUT_MS = 20000;
 export const ALL_IN_PLACE = { said_by: "person", in_place: ["beans", "filter", "water", "cup"] };
 
 /**
+ * True just after Confirm came on screen (``performance.now()`` then): a tap this soon is the
+ * second one of a double tap on what was there before, so it is not a yes (decision 0085).
+ */
+export const tooSoon = (shownAt) => performance.now() - shownAt < 700;
+
+/**
  * The same answer after a tap of "Brew anyway" on the low-water warning (#39,
  * NFR-23): the person saw it and wants this one brew even if the tank runs out.
  */

@@ -342,6 +342,21 @@ def test_one_confirm_says_what_must_be_in_place_with_nothing_to_tick() -> None:
     assert '<button id="check-brew" class="button primary"' in check
 
 
+def test_nothing_that_loads_late_moves_confirm() -> None:
+    page = app_file("index.html")
+    check = page[page.index('<section id="check"') :]
+    check = check[: check.index("</section>")]
+    actions = check[check.index('<div class="check-actions">') :]
+    assert 'id="check-brew"' in actions
+    assert 'id="check-back"' in actions
+    rule = _rule(app_file("app.css"), ".check-actions")
+    assert "position: sticky;" in rule
+    assert "margin-top: auto;" in rule
+    # What must be in place is above what loads late, so it is seen first on a small phone.
+    for late in ("check-bag", "decaf-note", "decaf-use", "rinse"):
+        assert check.index('id="ready-cup-text"') < check.index(f'id="{late}"')
+
+
 def test_the_brew_names_no_profile() -> None:
     # The hub takes it from the phone's cookie, so a brew counts for this phone's person.
     # The usual names no recipe either; one changed for this cup does (#171).

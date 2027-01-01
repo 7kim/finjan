@@ -16,6 +16,10 @@ import { SCORES, canRate, ratingNote, ratingPath } from "../../src/finjan/api/pi
 
 const SCREEN = new URL("../../src/finjan/api/pi_screen/", import.meta.url);
 
+// The page's clock: each tap comes a second after the last, unless the test says how long.
+let clock = 0;
+performance.now = () => clock;
+
 class FakeElement {
   constructor(tag, id = null) {
     this.tagName = tag.toUpperCase();
@@ -44,7 +48,8 @@ class FakeElement {
   getAttribute(name) {
     return this.attributes[name] ?? null;
   }
-  tap() {
+  tap(after = 1000) {
+    clock += after;
     for (const listener of this.listeners.click ?? []) listener({ preventDefault() {} });
   }
   find(predicate) {

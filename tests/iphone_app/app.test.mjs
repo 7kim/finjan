@@ -15,6 +15,10 @@ import { test } from "node:test";
 
 const APP = new URL("../../src/finjan/api/iphone_app/", import.meta.url);
 
+// The page's clock: each tap comes a second after the last, unless the test says how long.
+let clock = 0;
+performance.now = () => clock;
+
 class FakeElement {
   constructor(tag, id) {
     this.tagName = tag.toUpperCase();
@@ -44,7 +48,8 @@ class FakeElement {
   getAttribute(name) {
     return this.attributes[name] ?? null;
   }
-  fire(kind) {
+  fire(kind, after = 1000) {
+    clock += after;
     for (const listener of this.listeners[kind] ?? []) listener({ preventDefault() {} });
   }
 }
@@ -396,6 +401,7 @@ async function withBrewCard(routes = {}, phone = WITH_USUAL) {
   els.get("open-chat").fire("click");
   els.get("chat-text").value = "Brew it";
   await els.get("chat-form").onsubmit({ preventDefault() {} });
+  clock += 1000; // the person reads the card
   const all = (node) => [node, ...node.children.flatMap(all)];
   const box = all(els.get("chat-turns"));
   const confirm = box.find((node) => node.textContent === "Confirm");
@@ -434,6 +440,7 @@ test("while a filter rinse runs, neither the screen's Confirm nor the card's sta
   await settle();
   await settle();
   els.get("open-chat").fire("click");
+  clock += 1000;
   confirm.onclick();
   assert.deepEqual(shown(els), ["check"]);
   assert.equal(els.get("check-brew").disabled, true);
@@ -448,6 +455,83 @@ test("while a filter rinse runs, neither the screen's Confirm nor the card's sta
   els.get("check-brew").fire("click");
   await settle();
   assert.equal(posts("/confirm").length, 1);
+});
+
+test("the second tap of a double tap on a recipe never presses Confirm (#251)", async () => {
+  const { calls, fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () => answer(202, FINISHED),
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  const posts = () => calls.filter((call) => call.method === "POST").length;
+  els.get("brew").fire("click");
+  els.get("check-brew").fire("click", 600);
+  assert.equal(posts(), 0);
+  assert.deepEqual(shown(els), ["check"]);
+  els.get("check-brew").fire("click", 100);
+  await settle();
+  assert.equal(posts(), 1);
+});
+
+test("after a lost answer, Confirm unlocks only once a read shows the same turn (#251)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const waiting = { ...FINISHED, status: "waiting", position: 1, brew: null };
+  const asking = { ...waiting, status: "running", position: 0, ready_check_answer_by: "2026-12-27T08:05:00Z" };
+  let reads = 0;
+  let oldRead;
+  let answers = 0;
+  const { fetch } = hub({
+    "GET /api/v1/phone": () => answer(200, WITH_USUAL),
+    "POST /api/v1/phone/usual/brews": () => answer(202, waiting),
+    "GET /api/v1/queue/4": () => {
+      reads += 1;
+      return reads === 2 ? new Promise((resolve) => (oldRead = resolve)) : answer(200, asking);
+    },
+    "POST /api/v1/queue/4/ready": () => {
+      answers += 1;
+      if (answers === 1) throw new TypeError("Load failed");
+      return answer(200, FINISHED);
+    },
+    ...MACHINE,
+  });
+  const els = await load(fetch);
+  const confirm = els.get("check-brew");
+  const poll = async () => {
+    t.mock.timers.tick(1000);
+    await settle();
+    await settle();
+  };
+  els.get("brew").fire("click");
+  confirm.fire("click");
+  await settle();
+  await settle();
+  await poll();
+  assert.deepEqual(shown(els), ["check"]);
+  // A double tap that reaches the turn's Confirm as it opens is no answer.
+  confirm.fire("click", 600);
+  assert.equal(answers, 0);
+
+  await poll(); // a read from before the answer, still on its way
+  confirm.fire("click", 100); // the polls haven't kept Confirm blocked
+  await settle();
+  await settle();
+  assert.equal(answers, 1);
+  oldRead(answer(200, asking));
+  await settle();
+  await settle();
+  assert.equal(confirm.disabled, true, "an old read says nothing about the answer");
+  confirm.fire("click");
+  assert.equal(answers, 1);
+
+  await poll();
+  assert.equal(confirm.disabled, false);
+  assert.equal(els.get("check-note").hidden, true);
+  confirm.fire("click");
+  await settle();
+  await settle();
+  assert.equal(answers, 2);
+  assert.equal(els.get("result-title").textContent, "Finished");
 });
 
 test("the hub's not-ready answer is shown, with a way back", async () => {

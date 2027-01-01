@@ -26,13 +26,15 @@ export function rinsePanel({ call, $, lang, path, newKey, requestView, errorView
   let failed = null; // (lang) => the view of what went wrong
 
   function redraw() {
-    $("rinse").hidden = phase !== "rinsing" && !offersRinse(profile, recipe);
+    // What became of a rinse shows on any recipe's screen: the cup must still be emptied.
+    const offered = offersRinse(profile, recipe);
+    $("rinse").hidden = phase === "offer" && !offered;
     const wrong = phase === "failed" ? failed(lang()) : null;
     const amount = formatNumber(profile?.rinse_ml ?? 0);
     $("rinse-text").textContent = wrong
       ? `${wrong.title}. ${wrong.message}`
       : t(lang(), `rinse.${phase}`, { ml: amount });
-    $("rinse-start").hidden = phase === "rinsing" || phase === "done";
+    $("rinse-start").hidden = phase === "rinsing" || phase === "done" || !offered;
     $("rinse-start").textContent = t(lang(), "rinse.start");
   }
 

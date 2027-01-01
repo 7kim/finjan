@@ -415,14 +415,6 @@
         <h2 id="check-recipe" class="usual-name" dir="auto"></h2>
         <p id="check-cup" dir="auto" hidden></p>
         <p id="check-change" dir="auto" hidden></p>
-        <button id="check-bag" class="button secondary" type="button" dir="auto" hidden></button>
-        <p id="decaf-note" class="note" role="status" aria-live="polite" dir="auto" hidden></p>
-        <button id="decaf-use" class="button secondary" type="button" data-i18n="beans.use" hidden>Use this bag</button>
-        <div id="rinse" class="panel rinse" hidden>
-          <h3 data-i18n="rinse.title">Filter rinse</h3>
-          <p id="rinse-text" role="status" aria-live="polite"></p>
-          <button id="rinse-start" class="button secondary" type="button"></button>
-        </div>
         <p id="check-first" class="take-out" data-i18n="pi.turn_note" hidden>The cup before yours is done. Take it out first.</p>
         <div class="panel">
           <h3 data-i18n="ready.legend">Confirm that these are in place</h3>
@@ -432,9 +424,19 @@
             <li id="ready-cup-text" data-i18n="ready.cup">A cup under the dripper</li>
           </ul>
         </div>
+        <button id="check-bag" class="button secondary" type="button" dir="auto" hidden></button>
+        <p id="decaf-note" class="note" role="status" aria-live="polite" dir="auto" hidden></p>
+        <button id="decaf-use" class="button secondary" type="button" data-i18n="beans.use" hidden>Use this bag</button>
+        <div id="rinse" class="panel rinse" hidden>
+          <h3 data-i18n="rinse.title">Filter rinse</h3>
+          <p id="rinse-text" role="status" aria-live="polite"></p>
+          <button id="rinse-start" class="button secondary" type="button"></button>
+        </div>
         <p id="check-note" class="note" role="status" aria-live="polite" hidden></p>
-        <button id="check-brew" class="button primary" type="button" data-i18n="card.confirm">Confirm</button>
-        <button id="check-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+        <div class="check-actions">
+          <button id="check-brew" class="button primary" type="button" data-i18n="card.confirm">Confirm</button>
+          <button id="check-back" class="button secondary" type="button" data-i18n="pi.back">Back</button>
+        </div>
       </section>
 
       <!-- The water test (decision 0081): one question, then it runs. -->

@@ -4,9 +4,10 @@
 // What Gahwaji would do comes as a card (#71). Only a tap on Confirm does it, and the hub does
 // what its own copy of the card says.
 
+import { decafLine, decafPath } from "../i18n/decaf.js";
 import { recipeLines } from "../i18n/recipe_lines.js";
 import { cupInPlace, formatGrams, formatNumber, plainDay, queueLine, t } from "../i18n/strings.js";
-import { newIdempotencyKey } from "./logic.js";
+import { newIdempotencyKey, tooSoon } from "./logic.js";
 
 const ANSWER_MS = 70000; // the hub gives up on a slow AI before this
 const MOST_TURNS = 21; // the hub takes no more, and the first is always the person's
@@ -101,6 +102,7 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
   let skill = null; // the one whose sentence shows
   let drawn = null; // that sentence, as it stands on the page
   let parts = [];
+  let shownAt = 0; // when the newest card came on screen, or last moved
 
   function button(key, kind, tap) {
     const made = document.createElement("button");
@@ -153,6 +155,14 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     );
     box.append(what, name, lines);
     if (fate === "waiting") {
+      const decaf = decafLine(turn.decaf, lang());
+      if (decaf) {
+        const late = document.createElement("p");
+        late.className = "note";
+        late.dir = "auto";
+        late.textContent = decaf;
+        box.append(late);
+      }
       if (card.action === "brew") box.append(...inPlace(card));
       box.append(
         button("card.confirm", "primary", () => confirm(turn)),
@@ -198,8 +208,25 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     return null;
   }
 
+  /** After the caffeine cut-off, a brew card says so (#78). Confirm never waits for this. */
+  async function suggestDecaf(turn) {
+    const { card } = turn;
+    shownAt = performance.now();
+    if (card?.action !== "brew" || !card.recipe_id) return;
+    let answer = null;
+    try {
+      answer = await call(decafPath(owner, card.recipe_id));
+    } catch {
+      return; // only a suggestion
+    }
+    if (turn.fate !== "waiting" || !answer.ok || !answer.data?.suggest) return;
+    turn.decaf = answer.data;
+    shownAt = performance.now(); // the line moves the buttons: a late tap on Stop is no yes
+    redraw();
+  }
+
   async function confirm(turn) {
-    if (turn.card.action === "brew") return onBrew(turn.card);
+    if (turn.card.action === "brew") return tooSoon(shownAt) ? undefined : onBrew(turn.card);
     turn.key ??= newIdempotencyKey(); // a second try after no reply saves nothing twice
     const answer = await act(`/phone/cards/${turn.card.id}/confirm`, {
       body: {},
@@ -216,7 +243,9 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     if (!next) return settle(turn, "unsynced", canUndo);
     turn.text = [turn.text, t(lang(), "card.saved_synced")].filter(Boolean).join("\n");
     turn.card = next;
-    return settle(turn, "waiting"); // the brew waits for its own Confirm
+    settle(turn, "waiting"); // the brew waits for its own Confirm
+    suggestDecaf(turn);
+    return undefined;
   }
 
   async function undo(turn) {
@@ -358,6 +387,7 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
       const said = did ? commandText(answer.data, lang()) : answer.data.text;
       turns = [...asked, { role: "assistant", text: said, card, fate: card ? "waiting" : null }];
       redraw()?.scrollIntoView?.({ block: "start" });
+      suggestDecaf(turns.at(-1));
       return;
     }
     // The question goes back in the box, so sending again asks it once.
@@ -378,6 +408,7 @@ export function showChat({ call, $, lang, problem, onBrew = () => {}, onSaved = 
     open(profileId) {
       if (owner !== profileId) forget();
       owner = profileId;
+      shownAt = performance.now();
       redraw();
     },
     forget,
