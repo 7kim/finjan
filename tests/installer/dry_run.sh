@@ -79,7 +79,7 @@ check "screen user is in the video and input groups" \
 check "hub command installed" test -x /opt/finjan/venv/bin/finjan-hub
 check "hub imports" /opt/finjan/venv/bin/python -c 'import finjan.main'
 check "the new phone app's built files installed" \
-    bash -c 'test -s "$(/opt/finjan/venv/bin/python -c "from finjan.api.app import PHONE_APP_DIR as d; print(d)")/assets/app.js"'
+    bash -c 'find /opt/finjan/venv -path "*/finjan/api/phone_app/assets/app.js" -size +0 | grep -q .'
 check "no Node on the Pi" bash -c '! command -v node && ! find /opt/finjan -name node_modules | grep -q .'
 check "dev tools left out" bash -c '! test -e /opt/finjan/venv/bin/pytest'
 check "code is owned by root" test "$(stat -c %U /opt/finjan/venv/bin/finjan-hub)" = root
