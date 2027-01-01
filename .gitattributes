@@ -1,0 +1,5 @@
+# Built from web/ by `make web`. On a merge conflict, build again instead of merging.
+# Never -diff: git would call the files binary, and the secret scan would skip them.
+src/finjan/api/phone_app/** linguist-generated -merge
+web/src/api/schema.d.ts linguist-generated
+web/package-lock.json linguist-generated

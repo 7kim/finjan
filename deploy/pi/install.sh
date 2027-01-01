@@ -271,7 +271,7 @@ fi
 say "Copying the hub to $APP_DIR"
 install -d -m 755 "$PREFIX" "$APP_DIR" "$BIN_DIR" "$CACHE_DIR"
 rsync -a --delete --chown=root:root --chmod=D755,F644 \
-    --exclude=.git --exclude=.venv --exclude='__pycache__' \
+    --exclude=.git --exclude=.venv --exclude='__pycache__' --exclude=node_modules \
     --exclude='.*_cache' --exclude=secrets.toml --exclude='*.sqlite3*' \
     "$repo_dir/" "$APP_DIR/"
 

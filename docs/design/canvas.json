@@ -1,0 +1,95 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2027-01-01T02:20:00Z"
+ },
+ "title": "Finjan Pi screens",
+ "designSystems": [],
+ "pages": [
+  {
+   "id": "screens",
+   "name": "Pi"
+  },
+  {
+   "id": "phone",
+   "name": "Phone"
+  },
+  {
+   "id": "colors",
+   "name": "Light and dark"
+  },
+  {
+   "id": "plan",
+   "name": "What moves"
+  }
+ ],
+ "launch": {
+  "view": "canvas",
+  "page": "screens"
+ },
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1376,
+   "title": "The Pi, light",
+   "page": "screens",
+   "is_interactive": true
+  },
+  "PiDark.dc.html": {
+   "x": 1400,
+   "y": 0,
+   "w": 1280,
+   "h": 1376,
+   "title": "The Pi, dark",
+   "page": "screens",
+   "is_interactive": true
+  },
+  "PhoneLight.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 798,
+   "h": 908,
+   "title": "The iPhone app, light",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneDark.dc.html": {
+   "x": 918,
+   "y": 0,
+   "w": 798,
+   "h": 908,
+   "title": "The iPhone app, dark",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "DayAndNight.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1240,
+   "h": 1120,
+   "title": "Light by day, dark by night",
+   "page": "colors",
+   "is_interactive": true
+  },
+  "Plan.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1520,
+   "h": 1500,
+   "title": "What moves to the phone",
+   "page": "plan"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "PiDark.dc.html",
+  "PhoneLight.dc.html",
+  "PhoneDark.dc.html",
+  "DayAndNight.dc.html",
+  "Plan.dc.html"
+ ],
+ "notes": {}
+}

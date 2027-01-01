@@ -5,7 +5,7 @@
 // English is left in it, apart from names and the hub's own detail lines.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -70,6 +70,12 @@ const SCRIPTS = [
   "iphone_app/shared_logic.js",
 ];
 
+// The new phone app's source (#255). Its type check also refuses a key that isn't in the catalog.
+const WEB = new URL("../../web/src/", import.meta.url);
+const NEW_APP = readdirSync(WEB, { recursive: true })
+  .filter((name) => /\.tsx?$/.test(name) && !name.endsWith(".d.ts"))
+  .map((name) => [name, readFileSync(new URL(name, WEB), "utf-8")]);
+
 const placeholders = (text) =>
   new Set([...(typeof text === "string" ? text : Object.values(text).join(" ")).matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
 
@@ -115,6 +121,22 @@ test("every word a page or a script asks for is in the catalog", () => {
       assert.ok(match[1] in STRINGS.en, `${script}: ${match[1]}`);
     }
   }
+});
+
+test("every word the new phone app asks for is in the catalog, and it has none of its own", () => {
+  let asked = 0;
+  for (const [name, code] of NEW_APP) {
+    for (const [, key] of code.matchAll(/\bt\(\s*"([^"]+)"/g)) {
+      asked += 1;
+      assert.ok(key in STRINGS.en && key in STRINGS.ar, `${name}: ${key}`);
+    }
+    if (!name.endsWith(".tsx")) continue;
+    // Words written straight into the markup: between two tags, or in a label.
+    assert.doesNotMatch(code, /<\/?\w[^<>{}=]*>\s*[A-Za-z\u0600-\u06ff][^<>{}();=]*<\//, name);
+    assert.doesNotMatch(code, /\b(aria-label|title|placeholder|alt|note)="[^"]/, name);
+  }
+  assert.ok(asked > 15, "the app takes its words with t()");
+  for (const tab of ["brew", "recipes", "gahwaji", "cups", "machine"]) assert.ok(`tab.${tab}` in STRINGS.ar);
 });
 
 test("no script writes words of its own onto the page", () => {

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Light by day, dark by night</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&amp;family=Jost:wght@400;500;600&amp;family=Noto+Naskh+Arabic:wght@500;600&amp;family=Noto+Sans+Arabic:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5A49}a:hover{opacity:.85}
+::placeholder{color:inherit;opacity:.75}
+button:active,a:active{opacity:.7}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0!important}
+button{cursor:pointer}button[aria-pressed="true"]{background:#1F5A49!important;color:#FFF9EE!important}@keyframes lap{from{offset-distance:0%}to{offset-distance:100%}}.bean{animation:lap 60s linear infinite}@media (prefers-reduced-motion:reduce){.bean{animation:none}}</style>
+</helmet>
+<div style="width:1240px;height:1120px;box-sizing:border-box;padding:48px;background:#F3E6D2;color:#2A1A10;font-family:Jost,'Noto Sans Arabic',system-ui,sans-serif;font-size:22px;line-height:1.35;display:grid;grid-template-columns:1fr 576px;gap:56px">
+<div style="display:flex;flex-direction:column;gap:30px"><h1 style="margin:0;font-family:'Cormorant Garamond','Noto Naskh Arabic',Georgia,serif;font-weight:600;font-size:72px;line-height:1">Light by day, dark by night</h1>
+<p style="margin:0;color:#674F3C">Move the time past sunrise (07:04) or sunset (17:40) and watch the Pi. The Pi beside this works too.</p>
+<div style="display:flex;flex-direction:column;gap:12px"><label for="hour" style="font-weight:500">Time of day</label><div style="font-size:88px;line-height:1;font-variant-numeric:tabular-nums">{{ clock }}</div><input id="hour" type="range" min="0" max="1439" step="5" value="{{ minutes }}" onInput="{{ move }}" style="width:100%;height:48px;accent-color:#1F5A49"></div>
+<div style="display:flex;flex-direction:column;gap:12px"><span style="font-weight:500">Set on the phone</span><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" onClick="{{ m.auto.tap }}" aria-pressed="{{ m.auto.on }}" style="min-height:64px;border:2px solid #8F7656;border-radius:16px;padding:0 20px;font-family:inherit;font-size:22px;font-weight:500;background:#FFF9EE;color:#2A1A10">Automatic</button><button type="button" onClick="{{ m.light.tap }}" aria-pressed="{{ m.light.on }}" style="min-height:64px;border:2px solid #8F7656;border-radius:16px;padding:0 20px;font-family:inherit;font-size:22px;font-weight:500;background:#FFF9EE;color:#2A1A10">Light</button><button type="button" onClick="{{ m.dark.tap }}" aria-pressed="{{ m.dark.on }}" style="min-height:64px;border:2px solid #8F7656;border-radius:16px;padding:0 20px;font-family:inherit;font-size:22px;font-weight:500;background:#FFF9EE;color:#2A1A10">Dark</button></div></div>
+<div style="display:flex;flex-direction:column;gap:12px"><span style="font-weight:500">At the Pi</span><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" onClick="{{ m.use.tap }}" aria-pressed="{{ m.use.on }}" style="min-height:64px;border:2px solid #8F7656;border-radius:16px;padding:0 20px;font-family:inherit;font-size:22px;font-weight:500;background:#FFF9EE;color:#2A1A10">Someone is there</button><button type="button" onClick="{{ m.idle.tap }}" aria-pressed="{{ m.idle.on }}" style="min-height:64px;border:2px solid #8F7656;border-radius:16px;padding:0 20px;font-family:inherit;font-size:22px;font-weight:500;background:#FFF9EE;color:#2A1A10">Nobody for 2 minutes</button></div></div>
+<p style="margin:0;color:#674F3C">On the real Pi the change waits until nobody is using the screen and no coffee is brewing.</p></div><div><sc-if value="{{ light }}" hint-placeholder-val="{{ true }}"><div style="width:576px;height:1024px;overflow:hidden;border-radius:28px"><div style="width:720px;height:1280px;transform:scale(.8);transform-origin:0 0"><dc-import name="Main" bare="{{ true }}" idle="{{ idle }}" wake="{{ wake }}" hint-size="720px,1280px"></dc-import></div></div></sc-if><sc-if value="{{ dark }}" hint-placeholder-val="{{ false }}"><div style="width:576px;height:1024px;overflow:hidden;border-radius:28px"><div style="width:720px;height:1280px;transform:scale(.8);transform-origin:0 0"><dc-import name="PiDark" bare="{{ true }}" idle="{{ idle }}" wake="{{ wake }}" hint-size="720px,1280px"></dc-import></div></div></sc-if></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1240, "height": 1120}}'>
+class Component extends DCLogic {
+state = { min: 615, mode: 'auto', idle: false };
+renderVals() {
+  const s = this.state, two = (n) => String(n).padStart(2, '0'), dark = s.mode === 'dark' || (s.mode === 'auto' && (s.min < 424 || s.min >= 1060));
+  const pick = (key, v) => ({ on: s[key] === v, tap: () => this.setState({ [key]: v }) });
+  return { minutes: s.min, clock: two(Math.floor(s.min / 60)) + ':' + two(s.min % 60), move: (e) => this.setState({ min: Number(e.target.value) }), light: !dark, dark, idle: s.idle, wake: () => this.setState({ idle: false }),
+    m: { auto: pick('mode', 'auto'), light: pick('mode', 'light'), dark: pick('mode', 'dark'), use: pick('idle', false), idle: pick('idle', true) } };
+}
+}
+</script>
+</body>
+</html>

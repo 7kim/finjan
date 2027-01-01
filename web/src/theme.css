@@ -1,0 +1,129 @@
+/*
+ * Finjan's look, in one place: light is Porcelain, dark is Ember (docs/design).
+ *
+ * Each screen imports this after Tailwind. What is dark is decided by Tailwind's `dark`
+ * variant, which follows the device. A screen that decides by itself, such as the Pi,
+ * redefines that variant with @custom-variant and keeps these colours.
+ *
+ * A `-fill` is a background that may be a gradient. Where one has a plain colour beside it,
+ * shadcn's parts use the plain one. tests/theme.test.ts checks every pair's contrast.
+ */
+
+@font-face {
+  font-family: "Jost";
+  src: url("@fontsource-variable/jost/files/jost-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("@fontsource-variable/cormorant-garamond/files/cormorant-garamond-latin-wght-normal.woff2")
+    format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans Arabic";
+  src: url("@fontsource-variable/noto-sans-arabic/files/noto-sans-arabic-arabic-wght-normal.woff2")
+    format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF;
+}
+
+@font-face {
+  font-family: "Noto Naskh Arabic";
+  src: url("@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2")
+    format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0600-06FF;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --background: #f3e6d2;
+  --page-fill: linear-gradient(#f3e6d2, #f3e6d2);
+  --foreground: #2a1a10;
+  --heading-fill: linear-gradient(#2a1a10, #2a1a10);
+  --card: #fff9ee;
+  --card-fill: linear-gradient(#fff9ee, #fff9ee);
+  --card-shadow: 0 0 #0000;
+  --nav-fill: linear-gradient(#fff9ee, #fff9ee);
+  --primary: #1f5a49;
+  --primary-fill: linear-gradient(#1f5a49, #1f5a49);
+  --primary-foreground: #fff9ee;
+  --primary-shadow: 0 0 #0000;
+  --muted: #e9d7bc;
+  --muted-foreground: #674f3c;
+  --good: #1f6b52;
+  --warning: #8c4a00;
+  --destructive: #a3301c;
+  --border: #e9d7bc;
+  --input: #8f7656;
+  --bubble: #1f5a49;
+  --bubble-foreground: #fff9ee;
+
+  @variant dark {
+    --background: #1b1410;
+    --page-fill: radial-gradient(ellipse at 50% 40%, #302119 0%, #1b1410 45%, #100d0b 83%);
+    --foreground: #f5e8d5;
+    --heading-fill: linear-gradient(180deg, #fff6e6 0%, #f5e8d5 38%, #d8aa76 100%);
+    --card: #302119;
+    --card-fill: linear-gradient(165deg, #302119 0%, #1b1410 100%);
+    --card-shadow: inset 0 1px 0 rgb(245 232 213 / 0.22), 0 14px 34px rgb(0 0 0 / 0.35);
+    --nav-fill: linear-gradient(180deg, #302119 0%, #1b1410 60%);
+    --primary: #d8aa76;
+    --primary-fill: linear-gradient(180deg, #f0cda0 0%, #d8aa76 48%, #b78552 100%);
+    --primary-foreground: #100d0b;
+    --primary-shadow: inset 0 2px 0 rgb(255 244 226 / 0.65), 0 10px 44px rgb(216 170 118 / 0.28);
+    --muted: #302119;
+    --muted-foreground: #cdb79e;
+    --good: #86bfaf;
+    --warning: #ff9e52;
+    --destructive: #ff9a86;
+    --border: #634a36;
+    --input: #a77749;
+    --bubble: #51301e;
+    --bubble-foreground: #f5e8d5;
+  }
+}
+
+@theme inline {
+  --font-sans: "Jost", "Noto Sans Arabic", system-ui, sans-serif;
+  --font-serif: "Cormorant Garamond", "Noto Naskh Arabic", Georgia, serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--card);
+  --color-secondary-foreground: var(--foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--primary);
+  --color-bubble: var(--bubble);
+  --color-bubble-foreground: var(--bubble-foreground);
+
+  --background-image-page-fill: var(--page-fill);
+  --background-image-heading-fill: var(--heading-fill);
+  --background-image-card-fill: var(--card-fill);
+  --background-image-nav-fill: var(--nav-fill);
+  --background-image-primary-fill: var(--primary-fill);
+  --shadow-card: var(--card-shadow);
+  --shadow-primary: var(--primary-shadow);
+}
