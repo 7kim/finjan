@@ -15,15 +15,19 @@ from pathlib import Path
 import uvicorn
 
 from finjan.api.app import create_app
+from finjan.core.secrets.setup import secrets_text, write_new_secrets_file
 from finjan.core.storage import create_db_engine
-from tests.fake_hub import seeded_hub
+from tests.fake_hub import FAKE_EMAIL, FAKE_PASSWORD, seeded_hub
 
 
 def main() -> None:
     port = int(sys.argv[1])
     with tempfile.TemporaryDirectory() as folder:
         engine = create_db_engine(Path(folder) / "finjan.sqlite3")
-        app = create_app(seeded_hub(engine).hub, run_background=False)
+        secrets = Path(folder) / "secrets.toml"  # the keys and logins a test saves
+        write_new_secrets_file(secrets, secrets_text(FAKE_EMAIL, FAKE_PASSWORD))
+        hub = seeded_hub(engine, secrets_path=secrets).hub
+        app = create_app(hub, run_background=False)
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 

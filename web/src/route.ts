@@ -24,8 +24,10 @@ export function useRoute(): { tab: Tab; page: string } {
 }
 
 /** What a page's Back button does: the same as the back gesture, but it never leaves the app. */
-export function goBack(tab: Tab) {
+export function goBack(to: string) {
   const { state } = globalThis.history as { state: { opened?: boolean } | null };
-  if (state?.opened) globalThis.location.replace(`#${tab}`);
-  else globalThis.history.back();
+  if (!state?.opened) return globalThis.history.back();
+  // Keep the mark: the page this leads to may have a Back button too.
+  globalThis.history.replaceState({ opened: true }, "", `#${to}`);
+  globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
 }

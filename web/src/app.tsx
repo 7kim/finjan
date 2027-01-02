@@ -2,6 +2,7 @@
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
+import { ask, SIGNED_OUT } from "@/api/ask";
 import { api, FROM_IPHONE, type HubError, type Schemas } from "@/api/client";
 import { Page, SettingsLink } from "@/components/page";
 import { TabBar } from "@/components/tab-bar";
@@ -10,7 +11,7 @@ import { ProblemPage } from "@/pages/problem";
 import { SettingsPage } from "@/pages/settings";
 import { SignInPage } from "@/pages/sign-in";
 import { type Tab, useRoute } from "@/route";
-import { phoneLanguage, useWords, WordsProvider } from "@/words";
+import { type Language, phoneLanguage, useWords, WordsProvider } from "@/words";
 
 type Session =
   | { at: "opening" }
@@ -32,7 +33,6 @@ async function readSession(): Promise<Session> {
 export function App() {
   const [session, setSession] = useState<Session>({ at: "opening" });
   const [lang, setLang] = useState(() => phoneLanguage(navigator.languages));
-  const [notSaved, setNotSaved] = useState(false);
 
   const enter = useCallback((next: Session) => {
     // A signed-in phone shows its person's language.
@@ -52,6 +52,8 @@ export function App() {
       if (closed) return;
       const other = next.at === "signed-in" && next.phone.phone.id !== session.phone.phone.id;
       if (next.at === "signed-out" || other) enter(next);
+      // Today's app or the Pi may have changed this person's settings.
+      else if (next.at === "signed-in") setSession(next);
     };
     document.addEventListener("visibilitychange", shown);
     return () => {
@@ -60,27 +62,43 @@ export function App() {
     };
   }, [session, enter]);
 
+  // The hub told a page that it doesn't know this phone any more.
+  useEffect(() => {
+    const signedOut = () => enter({ at: "signed-out" });
+    globalThis.addEventListener(SIGNED_OUT, signedOut);
+    return () => globalThis.removeEventListener(SIGNED_OUT, signedOut);
+  }, [enter]);
+
   async function retry() {
     setSession({ at: "opening" });
     enter(await readSession());
   }
 
+  const profileId = session.at === "signed-in" ? session.phone.profile.id : null;
+  const keepProfile = useCallback((changed: Partial<Schemas["Profile"]>) => {
+    setSession((now) =>
+      now.at === "signed-in"
+        ? { ...now, phone: { ...now.phone, profile: { ...now.phone.profile, ...changed } } }
+        : now,
+    );
+  }, []);
+
   // The screen changes at once; a signed-in phone also keeps it in its person's profile.
-  async function switchLanguage() {
-    const language = lang === "en" ? "ar" : "en";
-    setLang(language);
-    setNotSaved(false);
-    if (session.at !== "signed-in") return;
-    try {
-      const { error } = await api.PUT("/api/v1/profiles/{profile_id}/language", {
-        params: { path: { profile_id: session.phone.profile.id }, header: FROM_IPHONE },
-        body: { language },
-      });
-      setNotSaved(error !== undefined);
-    } catch {
-      setNotSaved(true);
-    }
-  }
+  const setLanguage = useCallback(
+    async (language: Language) => {
+      setLang(language);
+      if (profileId === null) return true;
+      const answer = await ask(
+        api.PUT("/api/v1/profiles/{profile_id}/language", {
+          params: { path: { profile_id: profileId }, header: FROM_IPHONE },
+          body: { language },
+        }),
+      );
+      if ("data" in answer) keepProfile(answer.data);
+      return "data" in answer;
+    },
+    [profileId, keepProfile],
+  );
 
   async function signOut() {
     try {
@@ -112,10 +130,10 @@ export function App() {
       shown = <ProblemPage error={session.error} onRetry={() => void retry()} />;
       break;
     case "signed-in":
-      shown = <Tabs phone={session.phone} onSignOut={signOut} />;
+      shown = <Tabs phone={session.phone} onProfile={keepProfile} onSignOut={signOut} />;
   }
   return (
-    <WordsProvider lang={lang} switchLanguage={() => void switchLanguage()} notSaved={notSaved}>
+    <WordsProvider lang={lang} setLanguage={setLanguage}>
       <div className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
         {shown}
       </div>
@@ -130,15 +148,23 @@ function Opening() {
 
 interface TabsProps {
   phone: Schemas["ThisPhone"];
+  onProfile: (changed: Partial<Schemas["Profile"]>) => void;
   onSignOut: () => Promise<void>;
 }
 
-function Tabs({ phone, onSignOut }: TabsProps) {
+function Tabs({ phone, onProfile, onSignOut }: TabsProps) {
   const { tab, page } = useRoute();
+  const [name, ...rest] = page.split("/");
   return (
     <>
-      {page === "settings" ? (
-        <SettingsPage phone={phone} onSignOut={onSignOut} />
+      {name === "settings" ? (
+        <SettingsPage
+          key={page}
+          at={rest.join("/")}
+          phone={phone}
+          onProfile={onProfile}
+          onSignOut={onSignOut}
+        />
       ) : tab === "brew" ? (
         <BrewPage name={phone.profile.name} />
       ) : (

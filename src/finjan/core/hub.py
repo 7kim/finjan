@@ -1913,6 +1913,11 @@ class Hub:
         local copy, not brewable, full), each with its code.
         """
         _require_the_pi_screen(source)
+        return self._add_to_guest_menu(profile_id, recipe_id, source)
+
+    def _add_to_guest_menu(
+        self, profile_id: str, recipe_id: str, source: ActivitySource
+    ) -> list[LocalRecipe]:
         with self._logged(
             ActivityAction.GUEST_MENU_ADDED, source, profile_id, _Logged(recipe_id=recipe_id)
         ):
@@ -1926,10 +1931,30 @@ class Hub:
         Only the owner, on the Pi's touchscreen, as for :meth:`add_to_guest_menu`.
         """
         _require_the_pi_screen(source)
+        return self._remove_from_guest_menu(profile_id, recipe_id, source)
+
+    def _remove_from_guest_menu(
+        self, profile_id: str, recipe_id: str, source: ActivitySource
+    ) -> list[LocalRecipe]:
         with self._logged(
             ActivityAction.GUEST_MENU_REMOVED, source, profile_id, _Logged(recipe_id=recipe_id)
         ):
             return remove_from_guest_menu(self._engine, profile_id, recipe_id)
+
+    def add_to_guest_menu_from_phone(
+        self, secret: str | None, recipe_id: str, *, source: ActivitySource
+    ) -> list[LocalRecipe]:
+        """:meth:`add_to_guest_menu` from the owner's own signed-in phone (#263).
+
+        Raises the phone's sign-in errors, and ``OwnerOnlyError`` on anyone else's phone.
+        """
+        return self._add_to_guest_menu(self._setup_owner(secret).id, recipe_id, source)
+
+    def remove_from_guest_menu_from_phone(
+        self, secret: str | None, recipe_id: str, *, source: ActivitySource
+    ) -> list[LocalRecipe]:
+        """:meth:`remove_from_guest_menu` from the owner's own signed-in phone (#263)."""
+        return self._remove_from_guest_menu(self._setup_owner(secret).id, recipe_id, source)
 
     def profile_brews(
         self, profile_id: str, limit: int = 50, water_id: int | None = None

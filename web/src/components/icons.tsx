@@ -40,6 +40,8 @@ export const SettingsIcon = icon(
     <circle cx="9.5" cy="16.5" r="2.5" />
   </>,
 );
+export const NextIcon = icon(<path d="M9.5 5.5L16 12l-6.5 6.5" />);
+export const TickIcon = icon(<path d="M5 12.5l4.5 4.5L19 7.5" />);
 export const BackIcon = icon(<path d="M14.5 5.5L8 12l6.5 6.5" />);
 
 /** The small diamond that marks the open tab. */

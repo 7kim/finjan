@@ -15,7 +15,7 @@ from alembic import command
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, inspect
 
-from finjan.api.app import API_PREFIX, create_app
+from finjan.api.app import API_PREFIX, PHONE_COOKIE, create_app
 from finjan.api.models import RecipeSummary
 from finjan.core.activity import (
     DONE,
@@ -43,6 +43,7 @@ from finjan.core.sync import LocalRecipeNotFoundError, RecipeNotBrewableError
 from tests.fake_hub import FROM_PI, PI, READY, READY_BODY, SeededHub, seeded_hub
 from tests.test_profiles import keep_copy
 
+FROM_IPHONE = {"Finjan-Surface": "iphone"}
 THE_PI = ("127.0.0.1", 50000)
 OVER_TAILNET = ("100.101.102.103", 50000)
 MENU = f"{API_PREFIX}/guest/menu"
@@ -189,6 +190,22 @@ def test_the_guest_menu_is_picked_only_on_the_pi(
 def test_a_phone_cant_change_the_guest_menu(phone: TestClient) -> None:
     for answer in (phone.put(menu_item("r-1")), phone.delete(menu_item("r-1"))):
         assert (answer.status_code, answer.json()["error"]["code"]) == (403, "pi_only")
+
+
+def test_only_the_owners_phone_changes_the_guest_menu(
+    phone: TestClient, seeded: SeededHub, engine: Engine
+) -> None:
+    item = f"{API_PREFIX}/phone/guest-menu/r-1"
+    for who, status in (("brother", 403), ("hakim", 200)):
+        code = seeded.hub.make_phone_code(who, source=PI)
+        phone.cookies.set(PHONE_COOKIE, seeded.hub.sign_in_phone(code.code, source=IPHONE).secret)
+        answer = phone.put(item, headers=FROM_IPHONE)
+        assert answer.status_code == status
+        assert on_menu(phone) == (["r-1"] if status == 200 else [])
+    newest = entries(engine)[-1]
+    assert (newest.action, newest.profile) == (ActivityAction.GUEST_MENU_ADDED, HAKIM)
+    assert newest.source == IPHONE
+    assert phone.delete(item, headers=FROM_IPHONE).json()["recipes"] == []
 
 
 def test_a_recipe_hakim_lost_drops_off_the_menu(seeded: SeededHub, engine: Engine) -> None:

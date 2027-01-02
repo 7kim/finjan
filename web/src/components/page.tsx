@@ -4,15 +4,15 @@ import type { ReactNode } from "react";
 
 import { BackIcon, SettingsIcon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { goBack, type Tab } from "@/route";
+import { goBack } from "@/route";
 import { useWords } from "@/words";
 
 interface Props {
   title: string;
   /** The line under the title. It is read out when it changes. */
   note?: string;
-  /** The tab this page is in, for a page with a Back button. */
-  back?: Tab;
+  /** Where a page's Back button leads: its tab, or the page it was opened from. */
+  back?: string;
   /** What is at the end of the title row, such as the Settings button. */
   end?: ReactNode;
   children?: ReactNode;
@@ -72,13 +72,14 @@ export function SettingsLink() {
 
 /** The switch names the other language, in that language. */
 export function LanguageButton() {
-  const { lang, t, switchLanguage } = useWords();
+  const { lang, t, setLanguage } = useWords();
+  const other = lang === "en" ? "ar" : "en";
   return (
     <Button
       variant="outline"
-      lang={lang === "en" ? "ar" : "en"}
+      lang={other}
       aria-label={t("language.switch_label")}
-      onClick={switchLanguage}
+      onClick={() => void setLanguage(other)}
     >
       {t("language.switch")}
     </Button>
