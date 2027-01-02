@@ -16,7 +16,7 @@ import {
 
 import { ask, type Result } from "@/api/ask";
 import { api, FROM_IPHONE, type HubError, type Schemas, waitUpTo } from "@/api/client";
-import { readSettings, type Settings } from "@/brew/recipe";
+import { type Change, readSettings, type Settings } from "@/brew/recipe";
 import { type Rinsing, useRinse } from "@/brew/rinse";
 import { isOver } from "@/brew/views";
 import { replaceWith } from "@/route";
@@ -67,15 +67,22 @@ export interface Plan {
   send: (key: string, ready: ReadyAnswer) => Promise<Result<BrewRequest>>;
 }
 
-/** A saved recipe, as it is. */
-export function recipePlan({ id, name, water_ml, ice_g }: Cup): Plan {
+/** A saved recipe as it is, or with the change that gave `settings`. */
+export function recipePlan(
+  { id, name, water_ml, ice_g }: Cup,
+  changed?: { change: Change; settings: Settings },
+): Plan {
+  const settings = changed?.settings;
   return {
-    cup: { id, name, water_ml, ice_g },
+    cup: settings
+      ? { id, name, water_ml: settings.water_ml, ice_g: settings.settings.ice_g }
+      : { id, name, water_ml, ice_g },
+    ...(settings && { settings }),
     send: (key, ready) =>
       ask(
         api.POST("/api/v1/phone/brews", {
           params: { header: { ...FROM_IPHONE, "Idempotency-Key": key } },
-          body: { recipe_id: id, ready, one_time: null },
+          body: { recipe_id: id, ready, one_time: changed?.change ?? null },
           fetch: waitUpTo(START_MS),
         }),
       ),
@@ -96,7 +103,7 @@ interface Run {
   ready: ReadyAnswer;
   /** What it brews. A brew found in the queue has it once its recipe is read. */
   plan?: Plan;
-  /** True for one found in the queue, which may have had a change for that cup alone. */
+  /** True for one found in the queue, which may be a dial-in's cup with its own grind. */
   found?: boolean;
   /** The newest answer, or undefined while the first is on its way. */
   request?: BrewRequest | undefined;
@@ -198,11 +205,13 @@ export function BrewProvider({ children }: { children: ReactNode }) {
       const key = newKey();
       start({ key, ready: ALL_IN_PLACE, request: found, found: true });
       void (async () => {
-        const read = await readSettings(found.profile, found.recipe_id);
+        const asked = found.one_time;
+        const read = await readSettings(found.profile, found.recipe_id, asked);
         if ("error" in read) return;
         const { name, water_ml, settings } = read.data;
         const cup = { id: found.recipe_id, name, water_ml, ice_g: settings.ice_g };
-        change(key, (now) => ({ ...now, plan: recipePlan(cup) }));
+        const changed = asked ? { change: asked, settings: read.data } : undefined;
+        change(key, (now) => ({ ...now, plan: recipePlan(cup, changed) }));
       })();
     },
     [start, change],

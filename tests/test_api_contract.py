@@ -646,6 +646,7 @@ def _scaled_to_12_g(body: dict[str, Any]) -> None:
 def _brewed_with_12_g(body: dict[str, Any]) -> None:
     assert body["profile"] == "hakim"
     assert body["brew"]["one_time"] is True
+    assert body["one_time"] == {"dose_g": 12, "ratio": 15, "ice_percent": 0}
     assert body["brew"]["settings"]["dose_g"] == 12
 
 

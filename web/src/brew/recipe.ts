@@ -9,11 +9,14 @@ import type { Language } from "@/words";
 
 export type Settings = Schemas["OneTimeRecipe"];
 
-/** The recipe as saved: a one-time cup with no change. */
-export const readSettings = (profileId: string, recipeId: string) =>
+/** Another dose, ratio or ice, for one cup. */
+export type Change = Required<Schemas["OneTimeChange"]>;
+
+/** A recipe with a change for one cup, or as saved. */
+export const readSettings = (profileId: string, recipeId: string, change?: Change | null) =>
   ask(
     api.GET("/api/v1/profiles/{profile_id}/recipes/{recipe_id}/one-time", {
-      params: { path: { profile_id: profileId, recipe_id: recipeId } },
+      params: { path: { profile_id: profileId, recipe_id: recipeId }, query: change ?? {} },
     }),
   );
 

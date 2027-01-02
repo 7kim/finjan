@@ -14399,6 +14399,17 @@
             "title": "Ready Check Answer By",
             "description": "Set while the request's turn has come and it asks for its ready check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the brew doesn't start. `null` otherwise."
           },
+          "one_time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OneTimeChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The other dose, ratio or ice asked for this cup (#171); `null` for the recipe as saved, for a dial-in's test cup, and once the hub has started again."
+          },
           "who": {
             "$ref": "#/components/schemas/QueuePerson",
             "description": "Who asked, as the queue shows them (#33)."
@@ -14427,6 +14438,7 @@
           "message",
           "brew",
           "ready_check_answer_by",
+          "one_time",
           "who",
           "brewing_now"
         ],
@@ -16254,6 +16266,18 @@
             "title": "Water Ml",
             "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
           },
+          "dose_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dose G",
+            "description": "Coffee or tea in grams. `null` when the xBloom account's value couldn't be read."
+          },
           "ice_g": {
             "type": "number",
             "title": "Ice G",
@@ -16330,6 +16354,7 @@
           "not_brewable_reason",
           "in_account",
           "water_ml",
+          "dose_g",
           "ice_g",
           "last_seen_at",
           "changed_at",
@@ -17836,6 +17861,18 @@
             "title": "Water Ml",
             "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
           },
+          "dose_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dose G",
+            "description": "Coffee or tea in grams. `null` when the xBloom account's value couldn't be read."
+          },
           "ice_g": {
             "type": "number",
             "title": "Ice G",
@@ -17867,6 +17904,7 @@
           "not_brewable_reason",
           "in_account",
           "water_ml",
+          "dose_g",
           "ice_g",
           "last_seen_at",
           "changed_at",
@@ -18265,6 +18303,18 @@
             "title": "Water Ml",
             "description": "All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
           },
+          "dose_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dose G",
+            "description": "Coffee or tea in grams. `null` when the xBloom account's value couldn't be read."
+          },
           "ice_g": {
             "type": "number",
             "title": "Ice G",
@@ -18293,6 +18343,7 @@
           "not_brewable_reason",
           "in_account",
           "water_ml",
+          "dose_g",
           "ice_g",
           "last_seen_at",
           "changed_at"

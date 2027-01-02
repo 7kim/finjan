@@ -1,0 +1,223 @@
+// The Recipes tab on a made-up hub: the order, a recipe's marks, and a changed cup (#257).
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "@/app";
+
+const PROFILE = {
+  id: "hakim",
+  name: "Hakim",
+  language: "en",
+  admin: true,
+  rinse_ml: null,
+  usual_recipe_id: "b",
+  favourite_recipe_ids: [] as string[],
+};
+const recipe = (id: string, name: string, more: object = {}) => ({
+  id,
+  name,
+  dripper: "omni",
+  brewable: true,
+  not_brewable_reason: null,
+  dose_g: 15,
+  water_ml: 240,
+  ice_g: 0,
+  favourite: false,
+  brews: 19,
+  last_brewed_on: "2027-01-01",
+  rating: 4.5,
+  ...more,
+});
+const LIST = {
+  recipes: [
+    recipe("x", "Too hot", { brewable: false, not_brewable_reason: "Pour 1 is too hot.", dose_g: null }),
+    recipe("a", "House omni"),
+  ],
+  last_sync: { ok: true, finished_at: "2020-12-20T12:00:00Z" },
+  sort: "most_used",
+  sort_note: null,
+  today: "2027-01-02",
+};
+const settings = (query: URLSearchParams) => {
+  const dose_g = Number(query.get("dose_g") ?? 15);
+  const ratio = Number(query.get("ratio") ?? 16);
+  const ice = Math.round((dose_g * ratio * Number(query.get("ice_percent") ?? 0)) / 100);
+  const pour = { temperature: 93, pattern: "spiral", flow_ml_s: 3, pause_s: 30 };
+  return {
+    name: "House omni",
+    settings: {
+      dripper: "omni",
+      dose_g,
+      ratio: (dose_g * ratio - ice) / dose_g,
+      grind: 50,
+      grinder_speed_rpm: 100,
+      bypass: null,
+      ice_g: ice,
+      pours: [{ ...pour, water_ml: dose_g * ratio - ice }],
+    },
+    water_ml: dose_g * ratio - ice,
+    pours: [],
+    problems: dose_g > 16 ? ["Dose is 17 g, above 16 g."] : [],
+    bag_dose_g: null,
+  };
+};
+
+type Answer = [status: number, body: unknown];
+let answers: Record<string, Answer | ((query: URLSearchParams) => Answer)>;
+let sent: { call: string; body: unknown }[];
+
+beforeEach(() => {
+  answers = {
+    "GET /phone": [200, { phone: { id: 3, profile: "hakim" }, profile: PROFILE, usual: null }],
+    "GET /profiles/hakim/recipes": (query) => [200, { ...LIST, sort: query.get("sort") ?? "name" }],
+    "GET /profiles/hakim/recipes/a/one-time": (query) => [200, settings(query)],
+    "GET /profiles/hakim/made-recipes": [200, { recipes: [{ name: "House omni, iced" }] }],
+    "GET /profiles/hakim/decaf": [200, { suggest: false }],
+    "GET /guest/menu": [200, { recipes: [], most: 6 }],
+    "GET /tank": [200, { low: false, cups: 3 }],
+  };
+  sent = [];
+  localStorage.clear();
+  globalThis.location.hash = "#recipes";
+  vi.stubGlobal("fetch", async (asked: Request) => {
+    const url = new URL(asked.url);
+    const call = `${asked.method} ${url.pathname.replace("/api/v1", "")}`;
+    if (asked.method !== "GET") {
+      const body = await asked.text();
+      sent.push({ call, body: body ? (JSON.parse(body) as unknown) : null });
+    }
+    const refused = { error: { code: "not_found", message: "Not here.", details: [] } };
+    const answer = answers[call] ?? [404, refused];
+    const [status, body] = typeof answer === "function" ? answer(url.searchParams) : answer;
+    return Response.json(body, { status });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const button = (name: string) => screen.findByRole<HTMLButtonElement>("button", { name });
+const tap = async (name: string) => fireEvent.click(await button(name));
+const open = (hash: string) => {
+  globalThis.location.hash = hash;
+  render(<App />);
+};
+
+const rows = () => screen.getAllByRole("row").map((row) => row.textContent);
+
+test("the last column follows the order, which is kept for next time", async () => {
+  render(<App />);
+  await screen.findByText("2 recipes · synced on 20 Dec 2020");
+  // What can't brew comes last.
+  expect(rows()).toEqual([
+    "RecipeCoffeeWaterTimes used",
+    "House omni15 g240 ml19×",
+    "Too hotCan't brew–240 ml19×",
+  ]);
+  await tap("Recent");
+  await screen.findByText("Last used");
+  expect(rows()[1]).toBe("House omni15 g240 mlYesterday");
+  cleanup();
+  render(<App />);
+  await screen.findByText("Last used");
+  expect((await button("Recent")).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("Sync now says what came of it", async () => {
+  answers["POST /profiles/hakim/recipes/sync"] = [200, { added: 2 }];
+  render(<App />);
+  await tap("Sync now");
+  await screen.findByText("Synced. 2 new.");
+  const error = { code: "no_xbloom_account", message: "No xBloom account yet.", details: [] };
+  answers["POST /profiles/hakim/recipes/sync"] = [409, { error }];
+  await tap("Sync now");
+  await screen.findByText("No xBloom account yet.");
+});
+
+test("a recipe shows its pours, and its marks are saved one by one", async () => {
+  open("#recipes/a");
+  await screen.findByText("Omni dripper · grind 50");
+  const [, pour] = screen.getAllByRole("row");
+  expect(within(pour!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["240 ml", "93 °C", "30 s"]);
+  answers["PUT /profiles/hakim/favourites/a"] = [200, { ...PROFILE, favourite_recipe_ids: ["a"] }];
+  await tap("Favourite");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await waitFor(async () => expect((await button("Favourite")).getAttribute("aria-pressed")).toBe("true"));
+  await tap("On the guest menu"); // refused
+  await screen.findByRole("alert");
+  expect((await button("On the guest menu")).getAttribute("aria-pressed")).toBe("false");
+  answers["PUT /profiles/hakim/usual"] = [200, { ...PROFILE, usual_recipe_id: "a" }];
+  answers["GET /phone"] = [
+    200,
+    {
+      phone: { id: 3, profile: "hakim" },
+      profile: { ...PROFILE, usual_recipe_id: "a" },
+      usual: recipe("a", "House omni"),
+    },
+  ];
+  await tap("My usual");
+  await waitFor(async () => expect((await button("My usual")).getAttribute("aria-pressed")).toBe("true"));
+  expect(sent.at(-1)).toEqual({ call: "PUT /profiles/hakim/usual", body: { recipe_id: "a" } });
+  // The Brew tab has it at once.
+  globalThis.location.hash = "#brew";
+  await button("Brew");
+});
+
+test("a recipe that can't brew says why, and can't be confirmed or made the usual", async () => {
+  open("#recipes/x");
+  await screen.findByText("Pour 1 is too hot.");
+  await button("Favourite");
+  for (const name of ["Confirm and brew", "My usual", "On the guest menu"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+});
+
+test("a cup changed to iced brews once with that change, and Back keeps it", async () => {
+  open("#recipes/a/change");
+  await tap("Iced");
+  await tap("More coffee");
+  await screen.findByText("102 g"); // 16 × 16 ml, 40% of it ice
+  await waitFor(async () => expect((await button("Brew once")).disabled).toBe(false));
+  cleanup();
+  render(<App />);
+  await screen.findByText("102 g");
+  await tap("Brew once");
+  await screen.findByText("A cup with 102 g of ice under the dripper");
+  const now = performance.now();
+  vi.spyOn(performance, "now").mockReturnValue(now + 1000);
+  await tap("Confirm");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({
+    call: "POST /phone/brews",
+    body: { recipe_id: "a", one_time: { dose_g: 16, ratio: 16, ice_percent: 40 } },
+  });
+});
+
+test("a changed cup is saved once, under a name that is free", async () => {
+  answers["POST /profiles/hakim/made-recipes"] = [
+    201,
+    { name: "House omni, iced 2", xbloom: { state: "no_account" } },
+  ];
+  open("#recipes/a/change");
+  await tap("Iced");
+  await screen.findByText("96 g");
+  await waitFor(async () => expect((await button("Save as a new recipe")).disabled).toBe(false));
+  await tap("Save as a new recipe");
+  await screen.findByText(/^Saved as House omni, iced 2\. Not in an xBloom app/);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.body).toMatchObject({ name: "House omni, iced 2", dose_g: 15, ice_g: 96 });
+  expect((await button("Save as a new recipe")).disabled).toBe(true);
+});
+
+test("a change outside the machine's limits can't be brewed or saved", async () => {
+  open("#recipes/a/change");
+  await tap("More coffee");
+  await tap("More coffee");
+  await screen.findByText(/Dose is 17 g, above 16 g\./);
+  expect((await button("Brew once")).disabled).toBe(true);
+  expect((await button("Save as a new recipe")).disabled).toBe(true);
+});

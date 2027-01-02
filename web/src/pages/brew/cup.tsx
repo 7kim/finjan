@@ -24,8 +24,9 @@ import { useWords } from "@/words";
 export function CupPage({ profile }: { profile: Schemas["Profile"] }) {
   const { lang, t } = useWords();
   const { run, follow, check, close, confirm, sendAgain, answerTurn, cancel } = useBrew();
-  // A cup with a change of its own can't be asked for again from its recipe alone.
-  const plan = run?.found && run.request?.brew?.one_time ? undefined : run?.plan;
+  // A dial-in's cup has a grind of its own, so it can't be asked for again from here.
+  const other = run?.found && run.request?.brew?.one_time && !run.request.one_time;
+  const plan = other ? undefined : run?.plan;
 
   // Opened with nothing to follow, such as after the app was closed: find the brew again.
   useEffect(() => {

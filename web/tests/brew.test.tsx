@@ -45,6 +45,7 @@ const request = (changed: Partial<BrewRequest>): BrewRequest => ({
   ready_check_answer_by: null,
   who: HAKIM,
   brewing_now: null,
+  one_time: null,
   ...changed,
 });
 const failed = (failure: Brew["failure"], more: Partial<Brew> = {}) =>
@@ -132,7 +133,7 @@ beforeEach(() => {
     "GET /machine": [200, { connected: true, link: "connected", busy: false }],
     "GET /queue": [200, IDLE],
     "GET /profiles/hakim/recipes/a/one-time": [200, SETTINGS],
-    "GET /profiles/hakim/recipes": [200, { recipes: [], today: "2027-01-02" }],
+    "GET /profiles/hakim/recipes": [200, { recipes: [], last_sync: null, sort: "recent", sort_note: null, today: "2027-01-02" }],
     "GET /profiles/hakim/decaf": [200, { suggest: false }],
     "GET /tank": [200, { low: false, cups: 3 }],
   };

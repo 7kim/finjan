@@ -2936,6 +2936,8 @@ export interface components {
              * @description Set while the request's turn has come and it asks for its ready check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the brew doesn't start. `null` otherwise.
              */
             ready_check_answer_by: string | null;
+            /** @description The other dose, ratio or ice asked for this cup (#171); `null` for the recipe as saved, for a dial-in's test cup, and once the hub has started again. */
+            one_time: components["schemas"]["OneTimeChange"] | null;
             /** @description Who asked, as the queue shows them (#33). */
             who: components["schemas"]["QueuePerson"];
             /** @description While the request waits: whose brew has the machine now (#33). `null` otherwise, and while the machine is busy with a brew started at the machine. */
@@ -3744,6 +3746,11 @@ export interface components {
              * @description All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read.
              */
             water_ml: number | null;
+            /**
+             * Dose G
+             * @description Coffee or tea in grams. `null` when the xBloom account's value couldn't be read.
+             */
+            dose_g: number | null;
             /**
              * Ice G
              * @description Grams of ice a person puts in the cup before the brew (#174); 0 for none.
@@ -4592,6 +4599,11 @@ export interface components {
              */
             water_ml: number | null;
             /**
+             * Dose G
+             * @description Coffee or tea in grams. `null` when the xBloom account's value couldn't be read.
+             */
+            dose_g: number | null;
+            /**
              * Ice G
              * @description Grams of ice a person puts in the cup before the brew (#174); 0 for none.
              */
@@ -4800,6 +4812,11 @@ export interface components {
              * @description All the water a brew of it takes from the tank, every pour and the bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read.
              */
             water_ml: number | null;
+            /**
+             * Dose G
+             * @description Coffee or tea in grams. `null` when the xBloom account's value couldn't be read.
+             */
+            dose_g: number | null;
             /**
              * Ice G
              * @description Grams of ice a person puts in the cup before the brew (#174); 0 for none.

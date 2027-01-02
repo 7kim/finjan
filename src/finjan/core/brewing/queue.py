@@ -115,6 +115,8 @@ class QueuedBrew:
     message: str | None
     """Why a request left the queue without running. None otherwise; the brew in
     history carries the message for a brew that ran."""
+    change: OneTimeChange | None = None
+    """What was asked for instead of the recipe as saved (#171). None after a restart."""
 
 
 @dataclass(frozen=True)
@@ -243,6 +245,7 @@ class BrewTicket:
             position=position,
             brew_id=self._brew_id,
             message=self._message,
+            change=self.change,
         )
 
     # --- Moved on by the queue only ---------------------------------------
