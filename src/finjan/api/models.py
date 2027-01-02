@@ -288,6 +288,10 @@ class RecipeSummary(ApiModel):
         description="All the water a brew of it takes from the tank, every pour and the "
         "bypass, in ml (NFR-23). `null` when the xBloom account's values couldn't be read."
     )
+    dose_g: float | None = Field(
+        description="Coffee or tea in grams. `null` when the xBloom account's value couldn't "
+        "be read."
+    )
     ice_g: float = Field(description=_ICE)
     last_seen_at: datetime = Field(description="The last sync that found it in the account (UTC).")
     changed_at: datetime = Field(description="The last sync that changed the local copy (UTC).")
@@ -306,6 +310,7 @@ def _summary_fields(local: LocalRecipe) -> dict[str, object]:
         "not_brewable_reason": local.not_brewable_reason,
         "in_account": local.in_account,
         "water_ml": _water_ml(local),
+        "dose_g": _number(local.recipe.dose_g),
         "ice_g": local.recipe.ice_g,
         "last_seen_at": _utc(local.last_seen_at),
         "changed_at": _utc(local.changed_at),
@@ -520,6 +525,14 @@ class OneTimeChange(ApiModel):
 
     def to_core(self) -> CoreOneTimeChange:
         return CoreOneTimeChange(self.dose_g, self.ratio, ice_percent=self.ice_percent)
+
+    @classmethod
+    def from_core(cls, change: CoreOneTimeChange | None) -> Self | None:
+        """What was asked for; None for no change, or one with its own grind (a dial-in's cup),
+        which a screen can't ask for again."""
+        if change is None or change.grind is not None:
+            return None
+        return cls(dose_g=change.dose_g, ratio=change.ratio, ice_percent=change.ice_percent)
 
 
 class OneTimePour(ApiModel):
@@ -953,6 +966,10 @@ class BrewRequest(ApiModel):
         "check: answer at `POST /queue/{request_id}/ready` before this time (UTC), or the "
         "brew doesn't start. `null` otherwise."
     )
+    one_time: OneTimeChange | None = Field(
+        description="The other dose, ratio or ice asked for this cup (#171); `null` for the "
+        "recipe as saved, for a dial-in's test cup, and once the hub has started again."
+    )
     who: QueuePerson = Field(description="Who asked, as the queue shows them (#33).")
     brewing_now: QueuePerson | None = Field(
         description="While the request waits: whose brew has the machine now (#33). `null` "
@@ -974,6 +991,7 @@ class BrewRequest(ApiModel):
             ready_check_answer_by=(
                 None if view.ready_check_answer_by is None else _utc(view.ready_check_answer_by)
             ),
+            one_time=OneTimeChange.from_core(request.change),
             who=QueuePerson.from_core(view.who),
             brewing_now=(
                 None if view.brewing_now is None else QueuePerson.from_core(view.brewing_now)

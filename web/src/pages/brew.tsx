@@ -153,7 +153,7 @@ function Usual({ usual, profileId }: { usual: Schemas["ThisPhone"]["usual"]; pro
     return (
       <Card>
         <h2 className="text-xl font-semibold">{t("app.no_usual")}</h2>
-        <Note>{t("app.no_usual_note")}</Note>
+        <Note>{t("brew.no_usual_note")}</Note>
       </Card>
     );
   }

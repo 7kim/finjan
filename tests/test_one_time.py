@@ -10,6 +10,7 @@ import pytest
 from alembic import command
 from sqlalchemy import Engine
 
+from finjan.api.models import OneTimeChange as ApiOneTimeChange
 from finjan.core.activity import list_activity
 from finjan.core.beans import BagDraft
 from finjan.core.brewing import BrewRecord, BrewStatus
@@ -149,6 +150,13 @@ def test_a_change_outside_the_limits_never_reaches_the_machine(seeded: SeededHub
     assert (refused.failure, refused.recipe, refused.started_at) == ("limits", None, None)
 
 
+def test_a_screen_is_told_only_a_change_it_could_ask_for() -> None:
+    asked = ApiOneTimeChange.from_core(OneTimeChange(12, 15, ice_percent=40))
+    assert asked == ApiOneTimeChange(dose_g=12, ratio=15, ice_percent=40)
+    assert ApiOneTimeChange.from_core(OneTimeChange(12, 15, grind=40)) is None  # a dial-in's cup
+    assert ApiOneTimeChange.from_core(None) is None
+
+
 def test_a_change_waits_in_the_queue_with_its_request(seeded: SeededHub) -> None:
     async def run() -> None:
         hub = seeded.hub
@@ -157,6 +165,7 @@ def test_a_change_waits_in_the_queue_with_its_request(seeded: SeededHub) -> None
         waiting = await hub.start_brew("r-1", "second", source=PI, change=change)
         request_id = waiting.view.request.request_id
         assert waiting.view.brew is None
+        assert waiting.view.request.change == change
         async with asyncio.timeout(10):
             while hub.brew_request(request_id).ready_check_answer_by is None:
                 await asyncio.sleep(0.005)

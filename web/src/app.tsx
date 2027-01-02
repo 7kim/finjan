@@ -9,6 +9,7 @@ import { Page, SettingsLink } from "@/components/page";
 import { TabBar } from "@/components/tab-bar";
 import { BrewPage } from "@/pages/brew";
 import { ProblemPage } from "@/pages/problem";
+import { RecipesPage } from "@/pages/recipes";
 import { SettingsPage } from "@/pages/settings";
 import { SignInPage } from "@/pages/sign-in";
 import { type Tab, useRoute } from "@/route";
@@ -84,6 +85,21 @@ export function App() {
     );
   }, []);
 
+  const keepUsual = useCallback((usual: Schemas["ThisPhone"]["usual"]) => {
+    setSession((now) =>
+      now.at === "signed-in"
+        ? {
+            ...now,
+            phone: {
+              ...now.phone,
+              usual,
+              profile: { ...now.phone.profile, usual_recipe_id: usual?.id ?? null },
+            },
+          }
+        : now,
+    );
+  }, []);
+
   // The screen changes at once; a signed-in phone also keeps it in its person's profile.
   const setLanguage = useCallback(
     async (language: Language) => {
@@ -134,7 +150,12 @@ export function App() {
       shown = (
         // Another phone's sign-in starts afresh: a brew belongs to the person who asked for it.
         <BrewProvider key={session.phone.phone.id}>
-          <Tabs phone={session.phone} onProfile={keepProfile} onSignOut={signOut} />
+          <Tabs
+            phone={session.phone}
+            onProfile={keepProfile}
+            onUsual={keepUsual}
+            onSignOut={signOut}
+          />
         </BrewProvider>
       );
   }
@@ -155,10 +176,11 @@ function Opening() {
 interface TabsProps {
   phone: Schemas["ThisPhone"];
   onProfile: (changed: Partial<Schemas["Profile"]>) => void;
+  onUsual: (usual: Schemas["ThisPhone"]["usual"]) => void;
   onSignOut: () => Promise<void>;
 }
 
-function Tabs({ phone, onProfile, onSignOut }: TabsProps) {
+function Tabs({ phone, onProfile, onUsual, onSignOut }: TabsProps) {
   const { tab, page } = useRoute();
   const [name, ...rest] = page.split("/");
   return (
@@ -173,6 +195,8 @@ function Tabs({ phone, onProfile, onSignOut }: TabsProps) {
         />
       ) : tab === "brew" ? (
         <BrewPage key={page} at={page} phone={phone} />
+      ) : tab === "recipes" ? (
+        <RecipesPage key={page} at={page} phone={phone} onProfile={onProfile} onUsual={onUsual} />
       ) : (
         <EmptyPage key={tab} tab={tab} />
       )}
@@ -181,7 +205,7 @@ function Tabs({ phone, onProfile, onSignOut }: TabsProps) {
   );
 }
 
-/** A tab until its own ticket: #257 Recipes, #259 Gahwaji, #260 My cups, #262 Machine. */
+/** A tab until its own ticket: #259 Gahwaji, #260 My cups, #262 Machine. */
 function EmptyPage({ tab }: { tab: Tab }) {
   const { t } = useWords();
   const gear = tab === "cups" || tab === "machine";

@@ -70,4 +70,4 @@ export async function expectToFit(page: Page) {
   }
 }
 
-export { expect };
+export { expect, type Page };

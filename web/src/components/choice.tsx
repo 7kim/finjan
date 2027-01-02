@@ -1,7 +1,7 @@
 // Picking one of a few, saved at once. Each option is a real radio button or checkbox that
 // covers its whole line, so the keyboard and the screen reader work as anywhere else.
 
-import { type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
 
@@ -9,6 +9,7 @@ import type { HubError } from "@/api/client";
 import { TickIcon } from "@/components/icons";
 import { Note, Outcome } from "@/components/list";
 import { Page } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { useProblem, useWords, type Word } from "@/words";
 
 const COVER =
@@ -80,6 +81,24 @@ export function Switch({ on, onChange, children }: SwitchProps) {
         <span className="size-[22px] rounded-full" />
       </span>
     </label>
+  );
+}
+
+interface PressProps extends ComponentProps<typeof Button> {
+  on: boolean;
+  /** With no edge of its own while it is off, such as one half of a pair in a frame. */
+  plain?: boolean;
+}
+
+/** A button that stays pressed while what it names is so. */
+export function PressButton({ on, plain = false, className, ...props }: PressProps) {
+  return (
+    <Button
+      variant={on ? "default" : "outline"}
+      aria-pressed={on}
+      className={cn("font-medium", plain && !on && "border-transparent bg-none shadow-none", className)}
+      {...props}
+    />
   );
 }
 

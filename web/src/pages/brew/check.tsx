@@ -25,8 +25,6 @@ interface Props {
 
 export function CheckPage({ plan, profile }: Props) {
   const { lang, t } = useWords();
-  const { confirm, rinsing } = useBrew();
-  const settled = useSettled();
   const { cup } = plan;
   const read = useCallback(
     () =>
@@ -40,9 +38,6 @@ export function CheckPage({ plan, profile }: Props) {
   );
   const tank = useRead(readTank).found;
   const settings = found && "data" in found ? found.data : undefined;
-  const { offer } = rinsing;
-  // A rinse that ended while this was closed still shows once: the cup must be emptied.
-  useEffect(() => offer, [offer]);
   return (
     <Page title={cup.name} back="brew">
       {settings && (
@@ -65,27 +60,64 @@ export function CheckPage({ plan, profile }: Props) {
         )}
         {tank && "error" in tank && <Note>{t("tank.unread")}</Note>}
       </Card>
-      <DecafNote profileId={profile.id} recipeId={cup.id} />
-      <RinsePanel
-        rinsing={rinsing}
-        profile={profile}
-        dripper={settings?.settings.dripper}
-        newKey={newKey}
-      />
-      <Button
-        size="lg"
-        className="sticky bottom-0 z-10 mt-auto"
-          disabled={rinsing.rinse.at === "rinsing"}
-          onClick={() =>
-            settled(() => {
-              confirm(plan);
-              replaceWith(CUP);
-            })
-          }
-        >
-          {t("brew.confirm")}
-        </Button>
+      <BeforeBrewing plan={plan} profile={profile} dripper={settings?.settings.dripper} />
+      <ConfirmButton plan={plan} className="sticky bottom-0 z-10 mt-auto" inPlace>
+        {t("brew.confirm")}
+      </ConfirmButton>
     </Page>
+  );
+}
+
+/** The pages a cup is prepared on: Confirm, a recipe, and its change. */
+const SAME_CUP = /^#(brew\/check$|recipes\/.)/;
+
+/** What a person may do first: take decaf instead, and rinse the filter. */
+export function BeforeBrewing({ plan, profile, dripper }: Props & { dripper: string | undefined }) {
+  const { rinsing } = useBrew();
+  const { offer } = rinsing;
+  // A rinse that ended while this was closed still shows once: the cup must be emptied. It also
+  // stays on the way from a recipe's page to Confirm, as it is the same cup.
+  useEffect(
+    () => () => {
+      if (!SAME_CUP.test(globalThis.location.hash)) offer();
+    },
+    [offer],
+  );
+  return (
+    <>
+      <DecafNote profileId={profile.id} recipeId={plan.cup.id} />
+      <RinsePanel rinsing={rinsing} profile={profile} dripper={dripper} newKey={newKey} />
+    </>
+  );
+}
+
+interface ConfirmProps {
+  plan: Plan;
+  className?: string;
+  /** Follow the brew in this page's place, so Back doesn't lead to Confirm again. */
+  inPlace?: boolean;
+  children: string;
+}
+
+/** The one tap that brews. It waits for a filter rinse, and ignores a double tap. */
+export function ConfirmButton({ plan, className, inPlace = false, children }: ConfirmProps) {
+  const { confirm, rinsing } = useBrew();
+  const settled = useSettled();
+  return (
+    <Button
+      size="lg"
+      className={className}
+      disabled={rinsing.rinse.at === "rinsing"}
+      onClick={() =>
+        settled(() => {
+          confirm(plan);
+          if (inPlace) replaceWith(CUP);
+          else globalThis.location.hash = CUP;
+        })
+      }
+    >
+      {children}
+    </Button>
   );
 }
 

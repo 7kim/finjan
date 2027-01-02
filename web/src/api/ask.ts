@@ -39,20 +39,23 @@ interface Read<T> {
 export function useRead<T>(read: () => Promise<Result<T>>): Read<T> {
   const [found, setFound] = useState<Result<T>>();
   const newest = useRef(0);
+  // What to read now: `again` kept from an earlier render reads this too.
+  const wanted = useRef(read);
   const load = useCallback(async () => {
     const mine = ++newest.current;
-    const answer = await read();
+    const answer = await wanted.current();
     // A change since, or a newer read, has the last word.
     if (mine === newest.current) setFound(answer);
-  }, [read]);
+  }, []);
   const again = useCallback(() => void load(), [load]);
   const show = useCallback((data: T) => {
     newest.current += 1;
     setFound({ data });
   }, []);
   useEffect(() => {
+    wanted.current = read;
     again();
     return () => void (newest.current += 1);
-  }, [again]);
+  }, [read, again]);
   return { found, show, again };
 }
