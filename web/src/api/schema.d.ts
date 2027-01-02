@@ -1485,6 +1485,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phone/guest-menu/{recipe_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put one of the owner's recipes on the guest menu, from the owner's phone
+         * @description Over the tailnet only, and only from a phone signed in as the owner. The same rules as on the Pi: one of the owner's own synced recipes, brewable, and at most 6. Answers with the menu as it now stands.
+         */
+        put: operations["addToGuestMenuFromThisPhone"];
+        post?: never;
+        /**
+         * Take a recipe off the guest menu, from the owner's phone
+         * @description Over the tailnet only, and only from a phone signed in as the owner. Harmless when the recipe isn't on the menu.
+         */
+        delete: operations["removeFromGuestMenuFromThisPhone"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/phone/ai": {
         parameters: {
             query?: never;
@@ -10294,6 +10318,158 @@ export interface operations {
                 };
             };
             /** @description Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source`, `owner_setup_invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error. Codes: `internal_error` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addToGuestMenuFromThisPhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses. */
+                "Finjan-Surface": components["schemas"]["Surface"];
+                /** @description The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`. */
+                "Finjan-AI"?: components["schemas"]["AiName"] | null;
+            };
+            path: {
+                /** @description The recipe's id in the xBloom account. */
+                recipe_id: string;
+            };
+            cookie?: {
+                /** @description This phone's own secret, set when it signed in. Sent by the browser. */
+                finjan_phone?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestMenu"];
+                };
+            };
+            /** @description Unauthorized. Codes: `phone_not_signed_in` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden. Codes: `not_over_tailscale`, `owner_only` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found. Codes: `recipe_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict. Codes: `recipe_not_brewable`, `guest_menu_full` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error. Codes: `internal_error` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeFromGuestMenuFromThisPhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses. */
+                "Finjan-Surface": components["schemas"]["Surface"];
+                /** @description The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`. */
+                "Finjan-AI"?: components["schemas"]["AiName"] | null;
+            };
+            path: {
+                /** @description The recipe's id in the xBloom account. */
+                recipe_id: string;
+            };
+            cookie?: {
+                /** @description This phone's own secret, set when it signed in. Sent by the browser. */
+                finjan_phone?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestMenu"];
+                };
+            };
+            /** @description Unauthorized. Codes: `phone_not_signed_in` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden. Codes: `not_over_tailscale`, `owner_only` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity. Codes: `invalid_request`, `invalid_activity_source` */
             422: {
                 headers: {
                     [name: string]: unknown;

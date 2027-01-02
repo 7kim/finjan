@@ -1,13 +1,21 @@
 // The app on a made-up hub: who it opens for, what it sends, and what it says when things fail.
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "@/app";
 
 const phone = (language = "en") => ({
   phone: { id: 3, profile: "hakim", signed_in_at: "2026-12-27T07:00:00Z" },
-  profile: { id: "hakim", name: "Hakim", language },
+  profile: {
+    id: "hakim",
+    name: "Hakim",
+    language,
+    admin: false,
+    keeps_data: true,
+    rinse_ml: null,
+    caffeine_cut_off_hour: null,
+  },
   usual: null,
 });
 const refused = (code: string, message = "The hub's own words.") => ({
@@ -52,6 +60,7 @@ afterEach(() => {
 });
 
 const title = (name: string) => screen.findByRole("heading", { level: 1, name });
+const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 test("a signed-in phone opens on its person, with the machine's state and five tabs", async () => {
@@ -144,27 +153,26 @@ test("an Arabic profile opens right to left, with the hub's messages in Arabic",
 });
 
 test("the language changes at once, is saved, and says when it isn't", async () => {
-  globalThis.location.hash = "#machine/settings";
+  globalThis.location.hash = "#machine/settings/language";
   answers["PUT /profiles/hakim/language"] = [200, phone("ar").profile];
   render(<App />);
-  await title("Settings");
-  tap("Show Finjan in Arabic");
-  await title("الإعدادات");
-  await waitFor(() =>
-    expect(sent).toEqual([
-      { call: "PUT /profiles/hakim/language", surface: "iphone", body: { language: "ar" } },
-    ]),
-  );
+  await title("Language");
+  pick("العربية");
+  await title("اللغة");
+  await screen.findByText("تم الحفظ.");
+  expect(sent).toEqual([
+    { call: "PUT /profiles/hakim/language", surface: "iphone", body: { language: "ar" } },
+  ]);
   offline = true;
-  tap("اعرض فنجان بالإنجليزية");
+  pick("English");
   await screen.findByText(/^Finjan couldn't save the language/);
 });
 
 test("signing out takes two taps", async () => {
-  globalThis.location.hash = "#machine/settings";
+  globalThis.location.hash = "#machine/settings/people";
   answers["DELETE /phone"] = [200, phone().phone];
   render(<App />);
-  await title("Settings");
+  await title("This phone");
   tap("Sign out of this phone");
   tap("Keep me signed in");
   expect(sent).toEqual([]);

@@ -1957,6 +1957,51 @@ async def link_setup_account(
     )
 
 
+_PHONE_GUEST_MENU_ERRORS = (*_SETUP_ERRORS, ErrorCode.INVALID_ACTIVITY_SOURCE)
+
+
+@router.put(
+    "/phone/guest-menu/{recipe_id}",
+    operation_id="addToGuestMenuFromThisPhone",
+    tags=["guest"],
+    summary="Put one of the owner's recipes on the guest menu, from the owner's phone",
+    description="Over the tailnet only, and only from a phone signed in as the owner. The "
+    "same rules as on the Pi: one of the owner's own synced recipes, brewable, and at most "
+    f"{GUEST_MENU_SIZE}. Answers with the menu as it now stands.",
+    dependencies=OVER_TAILNET,
+    responses=documented(
+        *_PHONE_GUEST_MENU_ERRORS,
+        ErrorCode.RECIPE_NOT_FOUND,
+        ErrorCode.RECIPE_NOT_BREWABLE,
+        ErrorCode.GUEST_MENU_FULL,
+    ),
+)
+def add_to_guest_menu_from_phone(
+    hub: HubDep, source: SourceDep, recipe_id: FavouriteRecipeId, secret: PhoneSecret = None
+) -> GuestMenu:
+    return GuestMenu.from_core(
+        hub.add_to_guest_menu_from_phone(secret, recipe_id, source=source), GUEST_MENU_SIZE
+    )
+
+
+@router.delete(
+    "/phone/guest-menu/{recipe_id}",
+    operation_id="removeFromGuestMenuFromThisPhone",
+    tags=["guest"],
+    summary="Take a recipe off the guest menu, from the owner's phone",
+    description="Over the tailnet only, and only from a phone signed in as the owner. "
+    "Harmless when the recipe isn't on the menu.",
+    dependencies=OVER_TAILNET,
+    responses=documented(*_PHONE_GUEST_MENU_ERRORS),
+)
+def remove_from_guest_menu_from_phone(
+    hub: HubDep, source: SourceDep, recipe_id: FavouriteRecipeId, secret: PhoneSecret = None
+) -> GuestMenu:
+    return GuestMenu.from_core(
+        hub.remove_from_guest_menu_from_phone(secret, recipe_id, source=source), GUEST_MENU_SIZE
+    )
+
+
 @router.get(
     "/phone/ai",
     operation_id="getAiSetup",

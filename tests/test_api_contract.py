@@ -39,7 +39,7 @@ from finjan.core import blind_test, dial_in
 from finjan.core.activity import ActivitySource, AiName, Surface
 from finjan.core.beans import BagDraft, take_dose
 from finjan.core.brewing.history import BrewStatus, add_brew, update_brew
-from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu
+from finjan.core.guest import GUEST_MENU_SIZE, add_to_guest_menu, remove_from_guest_menu
 from finjan.core.recipes import Recipe
 from finjan.core.secrets.setup import secrets_text, write_new_secrets_file
 from finjan.core.storage import BrewTraceRow, create_db_engine
@@ -4535,6 +4535,86 @@ def _guest_cases() -> list["Case"]:
 
 
 CASES += _guest_cases()
+
+PHONE_GUEST_MENU_ITEM = f"{API_PREFIX}/phone/guest-menu/{{recipe_id}}"
+
+
+def _no_guest_menu(running: RunningHub) -> None:
+    """Hakim's phone, with nothing on the guest menu."""
+    _keep_phone_secret(running)
+    for recipe in httpx.get(running.url + GUEST_MENU, timeout=10).json()["recipes"]:
+        remove_from_guest_menu(running.engine, "hakim", recipe["id"])
+
+
+def _full_guest_menu(running: RunningHub) -> None:
+    _no_guest_menu(running)
+    for number in range(GUEST_MENU_SIZE):
+        keep_copy(running.engine, "hakim", f"p-{number}")
+        add_to_guest_menu(running.engine, "hakim", f"p-{number}")
+
+
+def _phone_guest_menu_cases() -> list["Case"]:
+    def change(name: str, method: str, status: int, **other: Any) -> Case:  # noqa: ANN401
+        given: dict[str, Any] = {
+            "params": {"recipe_id": "r-1"},
+            "phone_cookie": True,
+            "before": _no_guest_menu,
+        }
+        return Case(name, method, PHONE_GUEST_MENU_ITEM, status, **(given | other))
+
+    cases = [
+        change("the owner's phone adds to the guest menu", "put", 200, check=_guest_menu("r-1")),
+        change(
+            "the owner's phone adds an unknown recipe",
+            "put",
+            404,
+            params={"recipe_id": "nope"},
+            check=_error("recipe_not_found"),
+        ),
+        change(
+            "the owner's phone adds a recipe that can't brew",
+            "put",
+            409,
+            params={"recipe_id": "r-2"},
+            check=_error("recipe_not_brewable"),
+        ),
+        change(
+            "the owner's phone adds to a full guest menu",
+            "put",
+            409,
+            before=_full_guest_menu,
+            check=_error("guest_menu_full"),
+        ),
+        change("the owner's phone takes one off the guest menu", "delete", 200),
+    ]
+    for method in ("put", "delete"):
+        cases += [
+            change(
+                f"{method} the guest menu from a signed-out phone",
+                method,
+                401,
+                phone_cookie=False,
+                check=_error("phone_not_signed_in"),
+            ),
+            change(
+                f"{method} the guest menu from the home network",
+                method,
+                403,
+                headers=HOME_NETWORK,
+                check=_error("not_over_tailscale"),
+            ),
+            change(
+                f"{method} the guest menu with a recipe id too long",
+                method,
+                422,
+                params={"recipe_id": "x" * 300},
+                check=_error("invalid_request"),
+            ),
+        ]
+    return cases
+
+
+CASES += _phone_guest_menu_cases()
 
 SETUP = f"{API_PREFIX}/phone/setup"
 SETUP_NAME = SETUP + "/{profile_id}/name"

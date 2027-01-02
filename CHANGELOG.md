@@ -7,6 +7,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- **Settings** in the new phone app at `/next/` (#263): the screensaver's coffees, the guest menu, the filter rinse, the decaf hour, what Gahwaji remembers, the AI key, Connect Claude, the language, each person's name and xBloom login, and signing out. Each change is saved at once, and says so if it couldn't be. New: `PUT` and `DELETE /phone/guest-menu/{recipe_id}`, for the owner's phone only. Decision 0090.
 - The start of the new phone app, at `/next/` (#255): sign-in, the five tabs in the approved look, light and dark, English and Arabic. The tabs are empty until their own tickets, and today's app at `/app/` stays as it is. Decision 0086.
 - **Connect Claude** in the phone app (#247): it makes one short line to run on a computer, which connects Claude Code to your own Finjan. The app lists your connected computers, and you can remove one.
 - Screensaver modes: the Pi's screensaver names a coffee for five minutes at a time, and **Screensaver** on the iPhone chooses our bag, the 12 examples or both. Only the bag in use says "In the machine". The clock is now lights on the drawn machine, and First Roast shows the coffee that was on the screensaver. A bag can have a variety and a process. Not tried on the Pi yet. New: `PUT /screensaver`, `screensaver` on `GET /idle`, `PUT /beans/bags/{bag_id}/coffee`, `variety` and `process` on each bag, the activities `screensaver_set` and `bean_bag_coffee_set`, and migration 0046. Decision 0084.
