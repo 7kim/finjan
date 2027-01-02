@@ -2638,6 +2638,31 @@ _STOP_DESCRIPTION = (
 )
 
 
+@router.delete(
+    "/phone/queue/{request_id}",
+    operation_id="cancelBrewRequestFromThisPhone",
+    tags=["phones", "brews"],
+    summary="Cancel this phone's person's waiting brew",
+    description="Over the tailnet only. The person is the one the `finjan_phone` cookie "
+    "belongs to; nobody else's request can be cancelled, and only while it is still waiting.",
+    responses=documented(
+        ErrorCode.NOT_OVER_TAILSCALE,
+        ErrorCode.PHONE_NOT_SIGNED_IN,
+        ErrorCode.BREW_REQUEST_NOT_FOUND,
+        ErrorCode.NOT_YOUR_BREW_REQUEST,
+        ErrorCode.BREW_REQUEST_NOT_WAITING,
+        ErrorCode.INVALID_ACTIVITY_SOURCE,
+        ErrorCode.INVALID_REQUEST,
+    ),
+    dependencies=OVER_TAILNET,
+)
+def cancel_brew_request_from_this_phone(
+    hub: HubDep, source: SourceDep, request_id: RequestId, secret: PhoneSecret = None
+) -> BrewRequest:
+    view = hub.cancel_brew_request_from_this_phone(secret, request_id, source=source)
+    return BrewRequest.from_core(view)
+
+
 @router.post(
     "/phone/brews/{brew_id}/stop",
     operation_id="stopBrewFromThisPhone",

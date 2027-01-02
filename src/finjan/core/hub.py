@@ -864,6 +864,21 @@ class Hub:
         _require_the_pi_screen(source)
         return self.cancel_brew_request(request_id, profile, source=source)
 
+    def cancel_brew_request_from_this_phone(
+        self, secret: str | None, request_id: int, *, source: ActivitySource
+    ) -> BrewRequestView:
+        """Cancel a waiting brew for the person whose phone holds ``secret`` (#256).
+
+        The profile comes from the phone alone, as for :meth:`brew_usual`, so a phone
+        cancels only its own person's request.
+
+        Raises:
+            PhoneNotSignedInError: No signed-in phone holds ``secret``.
+            And everything :meth:`cancel_brew_request` raises.
+        """
+        phone = phone_for_secret(self._engine, secret, clock=self._clock)
+        return self.cancel_brew_request(request_id, phone.profile, source=source)
+
     # --- Stop the running brew (#36, FR-04) ---------------------------------
 
     async def stop_brew_at_the_pi(

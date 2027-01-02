@@ -2973,6 +2973,91 @@ STOP_CASES = [
     ),
 ]
 CASES += STOP_CASES
+
+# --- Cancel a waiting brew from a phone (#256) --------------------------------
+
+PHONE_REQUEST = f"{API_PREFIX}/phone/queue/{{request_id}}"
+
+
+def _second_waits(running: RunningHub) -> dict[str, str]:
+    """Hakim's second request waits behind his running brew; both phones are signed in."""
+    _running("hakim", _phone_secret_for("hakim"), _phone_secret_for("brother"))(running)
+    url = f"{running.url}{API_PREFIX}/profiles/hakim/brews"
+    headers = {**FROM_PI, "Idempotency-Key": f"cancel-{uuid.uuid4()}"}
+    SEEN["phone_second"] = httpx.post(url, json=R1, headers=headers, timeout=10).json()
+    SEEN["phone_first"] = httpx.get(f"{running.url}{API_PREFIX}/queue", timeout=10).json()[
+        "running"
+    ]
+    return {"request_id": str(SEEN["phone_second"]["request_id"])}
+
+
+CASES += [
+    Case(
+        "cancel Hakim's waiting request from the brother's phone",
+        "delete",
+        PHONE_REQUEST,
+        403,
+        before=_second_waits,
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="brother_phone",
+        check=_error("not_your_brew_request"),
+    ),
+    Case(
+        "cancel a request from a phone that isn't signed in",
+        "delete",
+        PHONE_REQUEST,
+        401,
+        before=_ids(request_id="phone_second"),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        check=_error("phone_not_signed_in"),
+    ),
+    Case(
+        "cancel Hakim's waiting request from his phone",
+        "delete",
+        PHONE_REQUEST,
+        200,
+        before=_ids(request_id="phone_second"),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="hakim_phone",
+        check=_cancelled,
+    ),
+    Case(
+        "cancel Hakim's running request from his phone",
+        "delete",
+        PHONE_REQUEST,
+        409,
+        before=_ids(request_id="phone_first"),
+        headers=OVER_TAILNET,
+        source=FROM_IPHONE,
+        phone_cookie=True,
+        phone_secret="hakim_phone",
+        check=_error("brew_request_not_waiting"),
+    ),
+    *(
+        Case(
+            f"cancel request {request_id} from a phone",
+            "delete",
+            PHONE_REQUEST,
+            status,
+            {"request_id": request_id},
+            headers=OVER_TAILNET,
+            source=FROM_IPHONE,
+            phone_cookie=True,
+            phone_secret="hakim_phone",
+            check=_error(code),
+        )
+        for request_id, status, code in (
+            ("999999", 404, "brew_request_not_found"),
+            ("0", 422, "invalid_request"),
+        )
+    ),
+]
+
 # --- Recipes made in Finjan (#42) ---------------------------------------------
 
 MADE = f"{API_PREFIX}/profiles/{{profile_id}}/made-recipes"

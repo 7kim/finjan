@@ -27,7 +27,12 @@ export function useRoute(): { tab: Tab; page: string } {
 export function goBack(to: string) {
   const { state } = globalThis.history as { state: { opened?: boolean } | null };
   if (!state?.opened) return globalThis.history.back();
-  // Keep the mark: the page this leads to may have a Back button too.
-  globalThis.history.replaceState({ opened: true }, "", `#${to}`);
+  return replaceWith(to);
+}
+
+/** Show another page in this one's place, so Back doesn't lead here again. */
+export function replaceWith(to: string) {
+  // Keep the mark of where the app opened: the page this leads to may have a Back button too.
+  globalThis.history.replaceState(globalThis.history.state, "", `#${to}`);
   globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
 }

@@ -1,0 +1,149 @@
+// Confirm: the cup about to be brewed, and what has to be in place. Nothing brews before this.
+
+import { useCallback, useEffect, useState } from "react";
+
+import { decafLine } from "@i18n/decaf.js";
+import { cupInPlace, tankLeft } from "@i18n/strings.js";
+
+import { ask, useRead } from "@/api/ask";
+import { api, FROM_IPHONE, type Schemas } from "@/api/client";
+import { CUP, newKey, type Plan, useBrew, useSettled } from "@/brew/brew";
+import { cupFacts, readSettings } from "@/brew/recipe";
+import { RinsePanel } from "@/brew/rinse";
+import { Facts } from "@/components/facts";
+import { Gem } from "@/components/icons";
+import { Card, Note, Outcome } from "@/components/list";
+import { Page } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { replaceWith } from "@/route";
+import { useWords } from "@/words";
+
+interface Props {
+  plan: Plan;
+  profile: Schemas["Profile"];
+}
+
+export function CheckPage({ plan, profile }: Props) {
+  const { lang, t } = useWords();
+  const { confirm, rinsing } = useBrew();
+  const settled = useSettled();
+  const { cup } = plan;
+  const read = useCallback(
+    () =>
+      plan.settings ? Promise.resolve({ data: plan.settings }) : readSettings(profile.id, cup.id),
+    [plan, profile.id, cup.id],
+  );
+  const { found } = useRead(read);
+  const readTank = useCallback(
+    () => ask(api.GET("/api/v1/tank", { params: { query: { profile_id: profile.id } } })),
+    [profile.id],
+  );
+  const tank = useRead(readTank).found;
+  const settings = found && "data" in found ? found.data : undefined;
+  const { offer } = rinsing;
+  // A rinse that ended while this was closed still shows once: the cup must be emptied.
+  useEffect(() => offer, [offer]);
+  return (
+    <Page title={cup.name} back="brew">
+      {settings && (
+        <Card>
+          <Facts of={cupFacts(settings, lang)} />
+        </Card>
+      )}
+      {/* The brew itself says what is wrong with the recipe: the check doesn't wait for this. */}
+      {found && "error" in found && <Note>{t("adjust.unread")}</Note>}
+      <InPlace ice={settings?.settings.ice_g ?? cup.ice_g} />
+      <Card className="flex-row items-center justify-between">
+        <h2 className="font-medium">{t("tank.title")}</h2>
+        {tank && "data" in tank && (
+          <span
+            className={`flex items-center gap-1.5 text-end text-base ${tank.data.low ? "text-warning" : "text-good"}`}
+          >
+            <Gem className="size-2.5 shrink-0" />
+            {tankLeft(tank.data, lang)}
+          </span>
+        )}
+        {tank && "error" in tank && <Note>{t("tank.unread")}</Note>}
+      </Card>
+      <DecafNote profileId={profile.id} recipeId={cup.id} />
+      <RinsePanel
+        rinsing={rinsing}
+        profile={profile}
+        dripper={settings?.settings.dripper}
+        newKey={newKey}
+      />
+      <Button
+        size="lg"
+        className="sticky bottom-0 z-10 mt-auto"
+          disabled={rinsing.rinse.at === "rinsing"}
+          onClick={() =>
+            settled(() => {
+              confirm(plan);
+              replaceWith(CUP);
+            })
+          }
+        >
+          {t("brew.confirm")}
+        </Button>
+    </Page>
+  );
+}
+
+/** Beans, a filter and a cup, with its ice. */
+export function InPlace({ ice }: { ice: number }) {
+  const { lang, t } = useWords();
+  return (
+    <Card className="gap-2 text-start">
+      <h2 className="font-semibold">{t("ready.legend")}</h2>
+      <ul className="flex flex-col gap-2">
+        {[t("ready.beans"), t("ready.filter"), cupInPlace(ice, lang)].map((line) => (
+          <li key={line} className="flex items-center gap-2.5">
+            <Gem className="size-2.5 shrink-0 text-good" />
+            <span>{line}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** After the person's caffeine cut-off: decaf, as advice. It never stops a brew. */
+function DecafNote({ profileId, recipeId }: { profileId: string; recipeId: string }) {
+  const { lang, t } = useWords();
+  const read = useCallback(
+    () =>
+      ask(
+        api.GET("/api/v1/profiles/{profile_id}/decaf", {
+          params: { path: { profile_id: profileId }, query: { recipe_id: recipeId } },
+        }),
+      ),
+    [profileId, recipeId],
+  );
+  const { found, again } = useRead(read);
+  const [failed, setFailed] = useState(false);
+  const advice = found && "data" in found ? found.data : null;
+  const line = decafLine(advice, lang);
+  if (line === null) return null;
+  const bag = advice?.bag_id;
+  async function use(bagId: number) {
+    const answer = await ask(
+      api.PUT("/api/v1/beans/in-use", {
+        params: { header: FROM_IPHONE },
+        body: { bag_id: bagId, profile_id: profileId },
+      }),
+    );
+    setFailed("error" in answer);
+    if ("data" in answer) again();
+  }
+  return (
+    <Card>
+      <p>{line}</p>
+      {typeof bag === "number" && (
+        <Button variant="outline" onClick={() => void use(bag)}>
+          {t("beans.use")}
+        </Button>
+      )}
+      {failed && <Outcome good={false}>{t("beans.not_saved")}</Outcome>}
+    </Card>
+  );
+}
