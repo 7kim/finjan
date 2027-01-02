@@ -7,6 +7,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Added
 
+- **Brew a cup** in the new phone app at `/next/` (#256): your usual in two taps, the two recipes you brewed last, and **What should I brew?**. Then Confirm with the filter rinse, the live brew with its ring and **Stop**, and the rating and taste scores. Waiting, your turn, low water, no machine, a failed brew and a stopped one each have a screen. New: `DELETE /phone/queue/{request_id}`, so a phone can cancel its own person's waiting brew. Decision 0091.
 - **Settings** in the new phone app at `/next/` (#263): the screensaver's coffees, the guest menu, the filter rinse, the decaf hour, what Gahwaji remembers, the AI key, Connect Claude, the language, each person's name and xBloom login, and signing out. Each change is saved at once, and says so if it couldn't be. New: `PUT` and `DELETE /phone/guest-menu/{recipe_id}`, for the owner's phone only. Decision 0090.
 - The start of the new phone app, at `/next/` (#255): sign-in, the five tabs in the approved look, light and dark, English and Arabic. The tabs are empty until their own tickets, and today's app at `/app/` stays as it is. Decision 0086.
 - **Connect Claude** in the phone app (#247): it makes one short line to run on a computer, which connects Claude Code to your own Finjan. The app lists your connected computers, and you can remove one.

@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { ask, SIGNED_OUT } from "@/api/ask";
 import { api, FROM_IPHONE, type HubError, type Schemas } from "@/api/client";
+import { BrewProvider } from "@/brew/brew";
 import { Page, SettingsLink } from "@/components/page";
 import { TabBar } from "@/components/tab-bar";
 import { BrewPage } from "@/pages/brew";
@@ -130,7 +131,12 @@ export function App() {
       shown = <ProblemPage error={session.error} onRetry={() => void retry()} />;
       break;
     case "signed-in":
-      shown = <Tabs phone={session.phone} onProfile={keepProfile} onSignOut={signOut} />;
+      shown = (
+        // Another phone's sign-in starts afresh: a brew belongs to the person who asked for it.
+        <BrewProvider key={session.phone.phone.id}>
+          <Tabs phone={session.phone} onProfile={keepProfile} onSignOut={signOut} />
+        </BrewProvider>
+      );
   }
   return (
     <WordsProvider lang={lang} setLanguage={setLanguage}>
@@ -166,7 +172,7 @@ function Tabs({ phone, onProfile, onSignOut }: TabsProps) {
           onSignOut={onSignOut}
         />
       ) : tab === "brew" ? (
-        <BrewPage name={phone.profile.name} />
+        <BrewPage key={page} at={page} phone={phone} />
       ) : (
         <EmptyPage key={tab} tab={tab} />
       )}

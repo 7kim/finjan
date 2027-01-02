@@ -1840,6 +1840,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phone/queue/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel this phone's person's waiting brew
+         * @description Over the tailnet only. The person is the one the `finjan_phone` cookie belongs to; nobody else's request can be cancelled, and only while it is still waiting.
+         */
+        delete: operations["cancelBrewRequestFromThisPhone"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/phone/brews/{brew_id}/stop": {
         parameters: {
             query?: never;
@@ -12256,6 +12276,91 @@ export interface operations {
             };
             /** @description Gateway Timeout. Codes: `machine_no_reply` */
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancelBrewRequestFromThisPhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses. */
+                "Finjan-Surface": components["schemas"]["Surface"];
+                /** @description The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`. */
+                "Finjan-AI"?: components["schemas"]["AiName"] | null;
+            };
+            path: {
+                /** @description The queue's id for the brew request. */
+                request_id: number;
+            };
+            cookie?: {
+                /** @description This phone's own secret, set when it signed in. Sent by the browser. */
+                finjan_phone?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrewRequest"];
+                };
+            };
+            /** @description Unauthorized. Codes: `phone_not_signed_in` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden. Codes: `not_over_tailscale`, `not_your_brew_request` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found. Codes: `brew_request_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict. Codes: `brew_request_not_waiting` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error. Codes: `internal_error` */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
