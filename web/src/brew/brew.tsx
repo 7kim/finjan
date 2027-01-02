@@ -16,9 +16,10 @@ import {
 
 import { ask, type Result } from "@/api/ask";
 import { api, FROM_IPHONE, type HubError, type Schemas, waitUpTo } from "@/api/client";
-import type { Settings } from "@/brew/recipe";
+import { readSettings, type Settings } from "@/brew/recipe";
 import { type Rinsing, useRinse } from "@/brew/rinse";
 import { isOver } from "@/brew/views";
+import { replaceWith } from "@/route";
 
 export type BrewRequest = Schemas["BrewRequest"];
 export type ReadyAnswer = Schemas["ReadyAnswer"];
@@ -93,8 +94,12 @@ export function newKey(): string {
 interface Run {
   key: string;
   ready: ReadyAnswer;
+  /** What it brews. A brew found in the queue has it once its recipe is read. */
+  plan?: Plan;
+  /** True for one found in the queue, which may have had a change for that cup alone. */
+  found?: boolean;
   /** The newest answer, or undefined while the first is on its way. */
-  request?: BrewRequest;
+  request?: BrewRequest | undefined;
   /** What went wrong instead: the hub's error, or null for no answer. */
   failed?: HubError | null;
   /** True from a Confirm at its turn until the hub takes it. */
@@ -114,14 +119,21 @@ export function ownBrew(
   return all.filter((one) => one !== null).find((one) => one.profile === profileId && isCup(one));
 }
 
+/** A cup's scores, as tapped. */
+export interface Opinion {
+  score?: number;
+  taste?: Schemas["CupTaste"];
+}
+
 interface Brewing {
+  /** What Confirm shows. The running brew has its own. */
   plan: Plan | undefined;
   run: Run | undefined;
   rinsing: Rinsing;
-  /** Open Confirm for this. */
-  check: (plan: Plan) => void;
-  /** Ask for the plan's brew, as a new one. */
-  confirm: (options?: { onLowWater?: boolean }) => void;
+  /** Open Confirm for this, in the place of the page that is open when it is a second try. */
+  check: (plan: Plan, options?: { inPlace?: boolean }) => void;
+  /** Ask for a plan's brew, as a new one. */
+  confirm: (plan: Plan, options?: { onLowWater?: boolean }) => void;
   /** Send the same request again, as its answer was lost. */
   sendAgain: () => void;
   /** Everything is in place, at this brew's turn. */
@@ -132,6 +144,9 @@ interface Brewing {
   follow: (request: BrewRequest) => void;
   /** Done with it. */
   close: () => void;
+  /** What this person said about the cup that is ready, for when they come back to it. */
+  opinion: Opinion;
+  keepOpinion: (said: Opinion) => void;
 }
 
 const BrewContext = createContext<Brewing | null>(null);
@@ -153,9 +168,11 @@ export function BrewProvider({ children }: { children: ReactNode }) {
   // An answer for a run that isn't the one shown any more is dropped.
   const current = useRef("");
 
+  const [opinion, setOpinion] = useState<Opinion>({});
   const start = useCallback((next: Run | undefined) => {
     current.current = next?.key ?? "";
     setRun(next);
+    setOpinion({});
   }, []);
 
   /** Show what the hub said about a run, unless another has taken its place. */
@@ -163,18 +180,32 @@ export function BrewProvider({ children }: { children: ReactNode }) {
     if (current.current === key) setRun((now) => now && next(now));
   }, []);
   const keep = useCallback(
-    (key: string, request: BrewRequest) => change(key, ({ ready }) => ({ key, ready, request })),
+    (key: string, request: BrewRequest) =>
+      change(key, (now) => ({ ...now, request, answering: false })),
     [change],
   );
   const send = useCallback(
-    async (key: string, ready: ReadyAnswer) => {
-      if (!plan) return;
-      start({ key, ready });
-      const answer = await plan.send(key, ready);
+    async (next: Plan, key: string, ready: ReadyAnswer) => {
+      start({ key, ready, plan: next });
+      const answer = await next.send(key, ready);
       if ("data" in answer) keep(key, answer.data);
-      else change(key, () => ({ key, ready, failed: answer.error }));
+      else change(key, (now) => ({ ...now, failed: answer.error }));
     },
-    [plan, start, keep, change],
+    [start, keep, change],
+  );
+  const follow = useCallback(
+    (found: BrewRequest) => {
+      const key = newKey();
+      start({ key, ready: ALL_IN_PLACE, request: found, found: true });
+      void (async () => {
+        const read = await readSettings(found.profile, found.recipe_id);
+        if ("error" in read) return;
+        const { name, water_ml, settings } = read.data;
+        const cup = { id: found.recipe_id, name, water_ml, ice_g: settings.ice_g };
+        change(key, (now) => ({ ...now, plan: recipePlan(cup) }));
+      })();
+    },
+    [start, change],
   );
 
   // Read the request until it is over. Reading never starts anything, so after a lost answer
@@ -191,11 +222,19 @@ export function BrewProvider({ children }: { children: ReactNode }) {
         api.GET("/api/v1/queue/{request_id}", { params: { path: { request_id } } }),
       );
       if (closed) return;
-      if ("data" in answer) change(mine, (now) => ({ ...now, request: answer.data }));
-      else if (answer.error?.code === "brew_request_not_found") {
+      if ("data" in answer) {
+        change(mine, (now) => ({ ...now, request: answer.data }));
+        // An earlier one of this person's may have its turn first, and only they can answer.
+        if (answer.data.status === "waiting") {
+          const queue = await ask(api.GET("/api/v1/queue"));
+          const first = "data" in queue ? ownBrew(queue.data, answer.data.profile) : undefined;
+          if (closed) return;
+          if (first?.ready_check_answer_by && first.request_id !== request_id) return follow(first);
+        }
+      } else if (answer.error?.code === "brew_request_not_found") {
         // The hub started again, and its queue with it.
         const { error } = answer;
-        return change(mine, ({ ready }) => ({ key: mine, ready, failed: error }));
+        return change(mine, (now) => ({ ...now, request: undefined, failed: error }));
       }
       later(request_id, mine);
     }
@@ -207,7 +246,7 @@ export function BrewProvider({ children }: { children: ReactNode }) {
       closed = true;
       clearTimeout(timer);
     };
-  }, [id, key, change]);
+  }, [id, key, change, follow]);
 
   // Its turn came while another page was open: the hub waits for the answer, but not for long.
   const asking = request?.status === "running" && Boolean(request.ready_check_answer_by);
@@ -220,16 +259,18 @@ export function BrewProvider({ children }: { children: ReactNode }) {
       plan,
       run,
       rinsing,
-      check: (next) => {
+      check: (next, { inPlace = false } = {}) => {
         setPlan(next);
-        start(undefined);
-        globalThis.location.hash = CHECK;
+        // A brew under way goes on, and is followed, until another is confirmed.
+        if (id === undefined) start(undefined);
+        if (inPlace) replaceWith(CHECK);
+        else globalThis.location.hash = CHECK;
       },
-      confirm: ({ onLowWater = false } = {}) => {
-        void send(newKey(), { ...ALL_IN_PLACE, brew_on_low_water: onLowWater });
+      confirm: (next, { onLowWater = false } = {}) => {
+        void send(next, newKey(), { ...ALL_IN_PLACE, brew_on_low_water: onLowWater });
       },
       sendAgain: () => {
-        if (run) void send(run.key, run.ready);
+        if (run?.plan) void send(run.plan, run.key, run.ready);
       },
       answerTurn: () => {
         if (!run?.request || run.answering) return;
@@ -261,13 +302,12 @@ export function BrewProvider({ children }: { children: ReactNode }) {
           if ("data" in answer) keep(run.key, answer.data);
         })();
       },
-      follow: (found) => {
-        setPlan(undefined);
-        start({ key: newKey(), ready: ALL_IN_PLACE, request: found });
-      },
+      follow,
       close: () => start(undefined),
+      opinion,
+      keepOpinion: (said) => setOpinion((now) => ({ ...now, ...said })),
     }),
-    [plan, run, rinsing, send, start, keep, change],
+    [plan, run, id, rinsing, opinion, send, start, keep, change, follow],
   );
   return <BrewContext value={value}>{children}</BrewContext>;
 }

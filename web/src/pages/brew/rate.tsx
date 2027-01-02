@@ -6,6 +6,7 @@ import { TASTES } from "@i18n/cup_taste.js";
 
 import { ask, type Result } from "@/api/ask";
 import { api, FROM_IPHONE, type Schemas } from "@/api/client";
+import { useBrew } from "@/brew/brew";
 import { Gem } from "@/components/icons";
 import { Card, Note, Outcome } from "@/components/list";
 import { Page } from "@/components/page";
@@ -17,9 +18,8 @@ const SCORES = [1, 2, 3, 4, 5];
 
 type Saving = "saving" | "saved" | "failed" | undefined;
 
-/** Save what was tapped last, one save at a time, so quick taps can't arrive out of order. */
-function useSave<T>(save: (value: T) => Promise<Result<unknown>>) {
-  const [value, setValue] = useState<T>();
+/** `value` is what was tapped last. It is saved one save at a time, so quick taps can't arrive out of order. */
+function useSave<T>(save: (value: T) => Promise<Result<unknown>>, value: T | undefined, setValue: (value: T) => void) {
   const [status, setStatus] = useState<Saving>();
   const next = useRef<{ value: T } | undefined>(undefined);
   const busy = useRef(false);
@@ -79,11 +79,17 @@ export function RatePage({ brew, lines, onDone }: Props) {
   const { t } = useWords();
   const [tasting, setTasting] = useState(false);
   const params = { path: { brew_id: brew.id }, header: FROM_IPHONE };
-  const rating = useSave((score: number) =>
-    ask(api.PUT("/api/v1/phone/brews/{brew_id}/rating", { params, body: { score } })),
+  const { opinion, keepOpinion } = useBrew();
+  const rating = useSave(
+    (score: number) => ask(api.PUT("/api/v1/phone/brews/{brew_id}/rating", { params, body: { score } })),
+    opinion.score,
+    (score) => keepOpinion({ score }),
   );
-  const taste = useSave((scores: Schemas["CupTaste"]) =>
-    ask(api.PUT("/api/v1/phone/brews/{brew_id}/taste", { params, body: scores })),
+  const taste = useSave(
+    (scores: Schemas["CupTaste"]) =>
+      ask(api.PUT("/api/v1/phone/brews/{brew_id}/taste", { params, body: scores })),
+    opinion.taste,
+    (scores) => keepOpinion({ taste: scores }),
   );
   if (tasting) return <TastePage taste={taste} onDone={onDone} />;
   const { value, status, pick } = rating;

@@ -75,6 +75,10 @@ test("only a brew that never began is asked for again without a new Confirm", ()
   for (const began of ["machine_error", "link_lost", "no_reply", "machine_refused"] as const) {
     expect(failed(began), began).toMatchObject({ again: "confirm", note: "brew.look", brewAnyway: false });
   }
+  // A turn nobody answered: the cup before it may still be there.
+  expect(failed("not_ready")).toMatchObject({ again: "confirm", note: "brew.nothing" });
+  expect(failed("limits")).toMatchObject({ again: "confirm", note: "brew.nothing" });
+  expect(requestView(request({ status: "not_started" }), "en").note).toBe("brew.look");
   // The water ran out part way: there is coffee in the cup.
   const partWay = failed("low_water", { started_at: "2027-01-02T07:00:00Z" });
   expect(partWay).toMatchObject({ again: "confirm", note: "brew.look" });
@@ -89,7 +93,9 @@ test("an error says what Try again does, in both languages", () => {
   expect(errorView(null, null, "en")).toMatchObject({ again: "same", why: "hub" });
   expect(errorView(error("machine_busy"), null, "en")).toMatchObject({ again: "new", note: "brew.nothing" });
   expect(errorView(error("machine_no_reply"), null, "en")).toMatchObject({ again: "confirm", note: "brew.look" });
-  expect(errorView(error("brew_request_not_found"), null, "en").note).toBe("brew.look");
+  for (const code of ["driver_error", "internal_error", "brew_request_not_found"]) {
+    expect(errorView(error(code), null, "en"), code).toMatchObject({ again: "confirm", note: "brew.look" });
+  }
   const low = errorView(error("low_water_warning"), 340, "ar");
   expect(low.brewAnyway).toBe(true);
   expect(low.message).toContain("340");
@@ -223,6 +229,75 @@ test("the Brew tab opens an earlier brew whose turn has come", async () => {
   tap("It's ready, brew");
   await heading("Your coffee is ready");
   expect(sent.map(({ call }) => call)).toEqual(["POST /queue/5/ready"]);
+});
+
+test("after a lost answer the Brew tab still leads to the brew the hub has", async () => {
+  answers["POST /phone/brews"] = "no answer";
+  await confirmUsual();
+  await heading("Can't reach Finjan");
+  answers["GET /queue"] = [200, { ...IDLE, busy: true, running: request({ brew: brew({ status: "started" }) }) }];
+  globalThis.location.hash = "#brew";
+  await screen.findByRole("link", { name: /^Your brew/ });
+});
+
+test("looking at another recipe leaves a waiting brew followed, and its turn comes up", async () => {
+  answers["POST /phone/brews"] = [202, request({ status: "waiting", position: 1 })];
+  answers["GET /queue/5"] = [200, request({ status: "waiting", position: 1 })];
+  await confirmUsual();
+  await heading("Waiting its turn");
+  globalThis.location.hash = "#brew";
+  fireEvent.click(await screen.findByRole("button", { name: "Brew" }));
+  await heading("House omni");
+  globalThis.location.hash = "#recipes";
+  answers["GET /queue/5"] = [200, request({ ready_check_answer_by: "2027-01-02T07:05:00Z" })];
+  await screen.findByRole("heading", { name: "Your turn, Hakim" }, { timeout: 3000 });
+});
+
+test("a brew found in the queue again can brew anyway, with its recipe's ice at its turn", async () => {
+  const iced = { ...SETTINGS, settings: { ...SETTINGS.settings, ice_g: 96 } };
+  answers["GET /profiles/hakim/recipes/a/one-time"] = [200, iced];
+  const asking = request({ ready_check_answer_by: "2027-01-02T07:05:00Z" });
+  answers["GET /queue"] = [200, { ...IDLE, busy: true, running: asking }];
+  const low = brew({ status: "failed", failure: "low_water_warning", started_at: null });
+  answers["GET /queue/5"] = [200, request({ status: "done", brew: low })];
+  render(<App />);
+  await screen.findByText("A cup with 96 g of ice under the dripper");
+  await screen.findByRole("button", { name: "Brew anyway" }, { timeout: 3000 });
+});
+
+const rinse = (status: BrewRequest["status"]) =>
+  request({ recipe_id: "rinse-60", status, brew: status === "done" ? BREW : null });
+
+test("a rinse that ends while Confirm is closed still says to empty the cup", async () => {
+  answers["GET /phone"] = [
+    200,
+    { phone: { id: 3, profile: "hakim" }, profile: { ...PROFILE, rinse_ml: 60 }, usual: USUAL },
+  ];
+  answers["POST /phone/rinse"] = [202, rinse("running")];
+  answers["GET /queue/5"] = [200, rinse("done")];
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Brew" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Rinse the filter with 60 ml" }));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Confirm" }).disabled).toBe(true);
+  globalThis.location.hash = "#brew";
+  const again = await screen.findByRole("button", { name: "Brew" });
+  await new Promise((done) => setTimeout(done, 1200));
+  fireEvent.click(again);
+  await screen.findByText(/^The filter is rinsed\. Empty the cup/);
+});
+
+test("scores stay when the person looks at another page", async () => {
+  answers["POST /phone/brews"] = [202, request({ status: "done", brew: BREW })];
+  answers["PUT /phone/brews/12/rating"] = [200, {}];
+  await confirmUsual();
+  await heading("Your coffee is ready");
+  tap("How was this cup?: 5 out of 5");
+  await screen.findByText(/^Thanks\./);
+  globalThis.location.hash = "#recipes";
+  await heading("Recipes");
+  globalThis.location.hash = "#brew/cup";
+  const five = await screen.findByRole("button", { name: "How was this cup?: 5 out of 5" });
+  expect(five.getAttribute("aria-pressed")).toBe("true");
 });
 
 test("a rating that isn't saved says so, and a cup's taste goes out one save at a time", async () => {

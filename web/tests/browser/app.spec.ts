@@ -69,7 +69,7 @@ test("Back on a page opened by its own link stays in the app", async ({ page, re
   await page.goto("/app/");
   await page.goto("/next/#machine/settings");
   // Even after a move and the back gesture, which leave pages after this one in the history.
-  await page.getByRole("link", { name: "Recipes" }).click();
+  await page.getByRole("link", { name: "Recipes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Recipes" })).toBeVisible();
   await page.goBack();
   await page.getByRole("button", { name: "Back" }).click();

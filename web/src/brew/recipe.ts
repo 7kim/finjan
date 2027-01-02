@@ -20,14 +20,13 @@ export const readSettings = (profileId: string, recipeId: string) =>
 /** The pours' target temperatures in a few words: one, or from the lowest to the highest. */
 function target(settings: Settings["settings"], lang: Language): string | null {
   const all = settings.pours.map((pour) => pour.temperature).filter((one) => one !== null);
+  if (all.length === 0) return null;
   const numbers = all.filter((one) => typeof one === "number");
   const [low, high] = [Math.min(...numbers), Math.max(...numbers)];
   if (numbers.length === all.length && low !== high) {
     return t(lang, "unit.celsius", { value: `${formatNumber(low)}–${formatNumber(high)}` });
   }
-  return all.length === 0
-    ? null
-    : [...new Set(all.map((one) => targetText(one, lang)))].join(" · ");
+  return [...new Set(all.map((one) => targetText(one, lang)))].join(" · ");
 }
 
 /** A cup's coffee, water and temperature, each with the word for it. */

@@ -11,7 +11,7 @@ import { ask, useRead } from "@/api/ask";
 import { api, type Schemas } from "@/api/client";
 import { CUP, ownBrew, recipePlan, useBrew } from "@/brew/brew";
 import { cupFacts, readSettings } from "@/brew/recipe";
-import { requestView } from "@/brew/views";
+import { isOver, requestView } from "@/brew/views";
 import { Facts } from "@/components/facts";
 import { NextIcon } from "@/components/icons";
 import { Card, Note, SmallHeading } from "@/components/list";
@@ -132,7 +132,8 @@ function HomePage({ phone: { profile, usual } }: { phone: Schemas["ThisPhone"] }
 function OwnBrew({ queue, profileId }: { queue: Schemas["BrewQueueState"] | null; profileId: string }) {
   const { lang, t } = useWords();
   const { run } = useBrew();
-  const request = run ? run.request : ownBrew(queue, profileId);
+  // The one followed, or after a lost answer the one the hub has all the same.
+  const request = (run?.request && !isOver(run.request) ? run.request : ownBrew(queue, profileId)) ?? run?.request;
   if (!request) return null;
   const view = requestView(request, lang);
   if (view.kind === "failed" || view.kind === "stopped") return null;

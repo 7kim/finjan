@@ -6,7 +6,7 @@ import { liveView, stopNote } from "@i18n/live.js";
 
 import { ask } from "@/api/ask";
 import { api, FROM_IPHONE, type Schemas } from "@/api/client";
-import { type BrewRequest, CHECK, ownBrew, useBrew, useSettled } from "@/brew/brew";
+import { type BrewRequest, ownBrew, useBrew, useSettled } from "@/brew/brew";
 import { type Live, useLive } from "@/brew/live";
 import { Ring, type RingProps } from "@/brew/ring";
 import { errorView, isOver, requestView, type View } from "@/brew/views";
@@ -23,7 +23,9 @@ import { useWords } from "@/words";
 
 export function CupPage({ profile }: { profile: Schemas["Profile"] }) {
   const { lang, t } = useWords();
-  const { plan, run, follow, close, confirm, sendAgain, answerTurn, cancel } = useBrew();
+  const { run, follow, check, close, confirm, sendAgain, answerTurn, cancel } = useBrew();
+  // A cup with a change of its own can't be asked for again from its recipe alone.
+  const plan = run?.found && run.request?.brew?.one_time ? undefined : run?.plan;
 
   // Opened with nothing to follow, such as after the app was closed: find the brew again.
   useEffect(() => {
@@ -95,18 +97,15 @@ export function CupPage({ profile }: { profile: Schemas["Profile"] }) {
         <Ended
           view={view}
           onClose={done}
-          onAnyway={view.brewAnyway && plan ? () => confirm({ onLowWater: true }) : undefined}
+          onAnyway={view.brewAnyway && plan ? () => confirm(plan, { onLowWater: true }) : undefined}
           onAgain={
             view.again === "same"
               ? sendAgain
               : !plan || view.again === undefined
                 ? undefined
                 : view.again === "new"
-                  ? () => confirm()
-                  : () => {
-                      close();
-                      replaceWith(CHECK);
-                    }
+                  ? () => confirm(plan)
+                  : () => check(plan, { inPlace: true })
           }
         />
       );

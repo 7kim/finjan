@@ -24,7 +24,7 @@ export type Rinse =
 export interface Rinsing {
   rinse: Rinse;
   start: (dripper: Schemas["DripperType"], key: string) => void;
-  /** Confirm opened again: offer a new one, unless the water is running. */
+  /** Confirm closed: offer a new one next time, unless the water is running. */
   offer: () => void;
 }
 

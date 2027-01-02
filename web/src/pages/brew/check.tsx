@@ -41,7 +41,8 @@ export function CheckPage({ plan, profile }: Props) {
   const tank = useRead(readTank).found;
   const settings = found && "data" in found ? found.data : undefined;
   const { offer } = rinsing;
-  useEffect(offer, [offer, plan]);
+  // A rinse that ended while this was closed still shows once: the cup must be emptied.
+  useEffect(() => offer, [offer]);
   return (
     <Page title={cup.name} back="brew">
       {settings && (
@@ -77,7 +78,7 @@ export function CheckPage({ plan, profile }: Props) {
           disabled={rinsing.rinse.at === "rinsing"}
           onClick={() =>
             settled(() => {
-              confirm();
+              confirm(plan);
               replaceWith(CUP);
             })
           }

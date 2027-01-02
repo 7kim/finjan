@@ -78,18 +78,28 @@ const FAILURE_TITLES: Record<NonNullable<Brew["failure"]>, Word> = {
   recipe_not_supported: "title.recipe_not_supported",
 };
 
-// The machine may have begun before this was known.
-const UNSURE = new Set(["machine_no_reply", "machine_refused", "brew_request_not_found"]);
-
-// Nothing was sent to the machine, or it refused before it began: the coffee is as it was.
-const NEVER_BEGAN = new Set([
-  "not_ready",
+// The machine refused or was never asked, and is as it was: asking again is a fresh start.
+const ASK_AGAIN = new Set([
   "not_on_standby",
   "machine_held",
   "low_water",
   "low_water_warning",
   "machine_busy",
   "machine_unavailable",
+]);
+
+// The hub turned it down before it asked the machine. After any other code the machine may have
+// begun, so the person has to look.
+const NEVER_BEGAN = new Set([
+  ...ASK_AGAIN,
+  "not_ready", // a turn nobody answered: the cup before it may still be there
+  "no_local_copy",
+  "not_brewable",
+  "limits",
+  "recipe_not_brewable",
+  "recipe_not_found",
+  "recipe_not_supported",
+  "recipe_outside_limits",
 ]);
 
 function why(code: string): View["why"] {
@@ -131,8 +141,8 @@ export function errorView(error: HubError | null, waterMl: number | null, lang: 
     lines: error.details.map(String), // the hub's detail lines stay as it wrote them
     why: why(error.code),
     brewAnyway: warning,
-    note: UNSURE.has(error.code) ? "brew.look" : "brew.nothing",
-    again: NEVER_BEGAN.has(error.code) ? "new" : "confirm",
+    note: NEVER_BEGAN.has(error.code) ? "brew.nothing" : "brew.look",
+    again: ASK_AGAIN.has(error.code) ? "new" : "confirm",
   };
 }
 
@@ -211,7 +221,7 @@ function brewView(brew: Brew, lang: Language): View {
           why: failure ? why(failure) : undefined,
           brewAnyway: failure === "low_water_warning",
           note: began ? "brew.look" : "brew.nothing",
-          again: began ? "confirm" : "new",
+          again: !began && ASK_AGAIN.has(failure) ? "new" : "confirm",
         },
       );
     }
@@ -267,7 +277,8 @@ export function requestView(request: BrewRequest, lang: Language): View {
           "view.not_started",
           hubText(lang, "view.not_started_message", request.message),
         ),
-        note: "brew.nothing",
+        // Held back in the queue, or lost as the hub restarted: both may have left a cup.
+        note: "brew.look",
         again: "confirm",
       };
   }
