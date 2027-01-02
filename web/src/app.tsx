@@ -85,12 +85,18 @@ export function App() {
     );
   }, []);
 
-  /** Read this phone's person and usual again, and change nothing when that fails. */
-  const refresh = useCallback(async () => {
-    const next = await readSession();
-    if (next.at !== "signed-in") return;
+  const keepUsual = useCallback((usual: Schemas["ThisPhone"]["usual"]) => {
     setSession((now) =>
-      now.at === "signed-in" && now.phone.phone.id === next.phone.phone.id ? next : now,
+      now.at === "signed-in"
+        ? {
+            ...now,
+            phone: {
+              ...now.phone,
+              usual,
+              profile: { ...now.phone.profile, usual_recipe_id: usual?.id ?? null },
+            },
+          }
+        : now,
     );
   }, []);
 
@@ -147,7 +153,7 @@ export function App() {
           <Tabs
             phone={session.phone}
             onProfile={keepProfile}
-            onRefresh={() => void refresh()}
+            onUsual={keepUsual}
             onSignOut={signOut}
           />
         </BrewProvider>
@@ -170,11 +176,11 @@ function Opening() {
 interface TabsProps {
   phone: Schemas["ThisPhone"];
   onProfile: (changed: Partial<Schemas["Profile"]>) => void;
-  onRefresh: () => void;
+  onUsual: (usual: Schemas["ThisPhone"]["usual"]) => void;
   onSignOut: () => Promise<void>;
 }
 
-function Tabs({ phone, onProfile, onRefresh, onSignOut }: TabsProps) {
+function Tabs({ phone, onProfile, onUsual, onSignOut }: TabsProps) {
   const { tab, page } = useRoute();
   const [name, ...rest] = page.split("/");
   return (
@@ -190,7 +196,7 @@ function Tabs({ phone, onProfile, onRefresh, onSignOut }: TabsProps) {
       ) : tab === "brew" ? (
         <BrewPage key={page} at={page} phone={phone} />
       ) : tab === "recipes" ? (
-        <RecipesPage key={page} at={page} phone={phone} onProfile={onProfile} onRefresh={onRefresh} />
+        <RecipesPage key={page} at={page} phone={phone} onProfile={onProfile} onUsual={onUsual} />
       ) : (
         <EmptyPage key={tab} tab={tab} />
       )}

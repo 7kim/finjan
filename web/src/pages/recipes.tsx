@@ -1,6 +1,6 @@
 // The Recipes tab (#257): this person's own recipes in the order they like, and Sync now.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { columnTitle, columnValue } from "@i18n/recipe_column.js";
 import { formatClock, formatDay, formatGrams, formatMl, hubText } from "@i18n/strings.js";
@@ -25,8 +25,8 @@ const DASH = "–";
 export interface RecipesProps {
   phone: Schemas["ThisPhone"];
   onProfile: (changed: Partial<Schemas["Profile"]>) => void;
-  /** Read this phone's person and usual again, after a change to them. */
-  onRefresh: () => void;
+  /** The usual has changed, or what it brews has. */
+  onUsual: (usual: Schemas["ThisPhone"]["usual"]) => void;
 }
 
 /** The tab, or one recipe in it: `<id>`, or `<id>/change`. */
@@ -58,7 +58,7 @@ function keepSort(profileId: string, sort: Sort) {
   }
 }
 
-function ListPage({ phone: { profile }, onRefresh }: RecipesProps) {
+function ListPage({ phone: { profile, usual }, onUsual }: RecipesProps) {
   const { lang, t } = useWords();
   const problem = useProblem();
   const [sort, setSort] = useState(() => keptSort(profile.id));
@@ -88,10 +88,14 @@ function ListPage({ phone: { profile }, onRefresh }: RecipesProps) {
     );
     setSyncing(false);
     again();
-    onRefresh(); // the usual may have a new name or more water
   }
 
   const list = found && "data" in found ? found.data : undefined;
+  // A sync may have given the usual a new name or more water, which the Brew tab shows.
+  const newest = list?.recipes.find(({ id }) => id === usual?.id);
+  useEffect(() => {
+    if (newest) onUsual(newest);
+  }, [newest, onUsual]);
   return (
     <Page title={t("tab.recipes")} note={list ? listLine(list, lang, t) : ""}>
       <div role="group" aria-label={t("sort.label")} className="flex flex-wrap gap-2">

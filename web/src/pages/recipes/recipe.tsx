@@ -27,7 +27,7 @@ interface Props extends RecipesProps {
   id: string;
 }
 
-export function RecipePage({ id, phone, onProfile, onRefresh }: Props) {
+export function RecipePage({ id, phone, onProfile, onUsual }: Props) {
   const { lang, t } = useWords();
   const { profile } = phone;
   const read = useCallback(async (): Promise<Result<Found>> => readRecipe(profile.id, id), [profile.id, id]);
@@ -54,7 +54,7 @@ export function RecipePage({ id, phone, onProfile, onRefresh }: Props) {
     t(`dripper.${dripper}` as Word),
     grind ? t("recipes.grind", { grind: formatNumber(grind) }) : null,
   ];
-  const marks = <Marks recipe={recipe} profile={profile} onProfile={onProfile} onRefresh={onRefresh} />;
+  const marks = <Marks recipe={recipe} profile={profile} onProfile={onProfile} onUsual={onUsual} />;
   if (!settings) {
     return (
       <Page title={recipe.name} back={BACK} note={sub.filter(Boolean).join(" · ")}>
@@ -166,9 +166,10 @@ function Pours({ settings: { settings } }: { settings: Settings }) {
 type Mark = "favourite" | "usual" | "guest";
 
 /** Favourite, usual, and for the owner on the guest menu. Each is saved as it is tapped. */
-function Marks({ recipe: { id, brewable }, profile, onProfile, onRefresh }: Omit<RecipesProps, "phone"> & { recipe: Listed; profile: Schemas["Profile"] }) {
+function Marks({ recipe, profile, onProfile, onUsual }: Omit<RecipesProps, "phone"> & { recipe: Listed; profile: Schemas["Profile"] }) {
   const { t } = useWords();
   const problem = useProblem();
+  const { id, brewable } = recipe;
   const { admin } = profile;
   const readMenu = useCallback(
     () => (admin ? readGuestMenu() : Promise.resolve({ error: null })),
@@ -191,12 +192,9 @@ function Marks({ recipe: { id, brewable }, profile, onProfile, onRefresh }: Omit
     const answer = await save(mark, !is[mark], profile.id, id);
     if ("error" in answer) setFailed(answer);
     else if ("most" in answer.data) menu.show(answer.data);
-    else {
-      // Only what this tap changed: another one's answer may have come first.
-      const { favourite_recipe_ids, usual_recipe_id } = answer.data;
-      onProfile(mark === "usual" ? { usual_recipe_id } : { favourite_recipe_ids });
-      if (mark === "usual") onRefresh(); // the Brew tab shows its name and water
-    }
+    // Only what this tap changed: another one's answer may have come first.
+    else if (mark === "usual") onUsual(is.usual ? null : recipe);
+    else onProfile({ favourite_recipe_ids: answer.data.favourite_recipe_ids });
     setChanging((now) => now.filter((one) => one !== mark));
   }
 

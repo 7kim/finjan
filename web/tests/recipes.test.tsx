@@ -64,7 +64,7 @@ const settings = (query: URLSearchParams) => {
 };
 
 type Answer = [status: number, body: unknown];
-let answers: Record<string, Answer | ((query: URLSearchParams) => Answer)>;
+let answers: Record<string, Answer | ((query: URLSearchParams) => Answer | Promise<Answer>)>;
 let sent: { call: string; body: unknown }[];
 
 beforeEach(() => {
@@ -89,7 +89,7 @@ beforeEach(() => {
     }
     const refused = { error: { code: "not_found", message: "Not here.", details: [] } };
     const answer = answers[call] ?? [404, refused];
-    const [status, body] = typeof answer === "function" ? answer(url.searchParams) : answer;
+    const [status, body] = typeof answer === "function" ? await answer(url.searchParams) : answer;
     return Response.json(body, { status });
   });
 });
@@ -151,14 +151,6 @@ test("a recipe shows its pours, and its marks are saved one by one", async () =>
   await screen.findByRole("alert");
   expect((await button("On the guest menu")).getAttribute("aria-pressed")).toBe("false");
   answers["PUT /profiles/hakim/usual"] = [200, { ...PROFILE, usual_recipe_id: "a" }];
-  answers["GET /phone"] = [
-    200,
-    {
-      phone: { id: 3, profile: "hakim" },
-      profile: { ...PROFILE, usual_recipe_id: "a" },
-      usual: recipe("a", "House omni"),
-    },
-  ];
   await tap("My usual");
   await waitFor(async () => expect((await button("My usual")).getAttribute("aria-pressed")).toBe("true"));
   expect(sent.at(-1)).toEqual({ call: "PUT /profiles/hakim/usual", body: { recipe_id: "a" } });
@@ -220,4 +212,53 @@ test("a change outside the machine's limits can't be brewed or saved", async () 
   await screen.findByText(/Dose is 17 g, above 16 g\./);
   expect((await button("Brew once")).disabled).toBe(true);
   expect((await button("Save as a new recipe")).disabled).toBe(true);
+});
+
+test("an order picked while a sync runs stays when it ends", async () => {
+  const ended: ((answer: Answer) => void)[] = [];
+  answers["POST /profiles/hakim/recipes/sync"] = () =>
+    new Promise<Answer>((done) => {
+      ended.push(done);
+    });
+  render(<App />);
+  await tap("Sync now");
+  await tap("Recent");
+  await screen.findByText("Last used");
+  ended[0]!([200, { added: 0 }]);
+  await screen.findByText("Synced. Your recipes are up to date.");
+  await new Promise((done) => setTimeout(done, 50));
+  screen.getByText("Last used");
+});
+
+test("a recipe saved iced keeps its own ice, with no switch even while the hub works", async () => {
+  const found = settings(new URLSearchParams());
+  const iced = { ...found, settings: { ...found.settings, ice_g: 90 } };
+  answers["GET /profiles/hakim/recipes/a/one-time"] = [200, iced];
+  open("#recipes/a/change");
+  await screen.findByText("90 g");
+  answers["GET /profiles/hakim/recipes/a/one-time"] = () => new Promise<Answer>(() => {});
+  await tap("More coffee");
+  await screen.findByText("16 g");
+  expect(screen.queryByRole("button", { name: "Iced" })).toBeNull();
+  expect((await button("Brew once")).disabled).toBe(true);
+});
+
+test("nothing changes while a cup is being saved", async () => {
+  answers["POST /profiles/hakim/made-recipes"] = () => new Promise<Answer>(() => {});
+  open("#recipes/a/change");
+  await tap("Save as a new recipe");
+  await waitFor(() => expect(screen.getByRole("group", { name: "" })).toHaveProperty("disabled", true));
+});
+
+test("a rinse's word to empty the cup stays on the way through Change to Confirm", async () => {
+  const profile = { ...PROFILE, rinse_ml: 60 };
+  answers["GET /phone"] = [200, { phone: { id: 3, profile: "hakim" }, profile, usual: null }];
+  const brew = { status: "finished", ok: true };
+  answers["POST /phone/rinse"] = [202, { request_id: 5, status: "done", recipe_id: "rinse-omni", brew }];
+  open("#recipes/a");
+  await tap("Rinse the filter with 60 ml");
+  await screen.findByText(/^The filter is rinsed\. Empty the cup/);
+  globalThis.location.hash = "#recipes/a/change";
+  await tap("Brew once");
+  await screen.findByText(/^The filter is rinsed\. Empty the cup/);
 });

@@ -68,12 +68,21 @@ export function CheckPage({ plan, profile }: Props) {
   );
 }
 
+/** The pages a cup is prepared on: Confirm, a recipe, and its change. */
+const SAME_CUP = /^#(brew\/check$|recipes\/.)/;
+
 /** What a person may do first: take decaf instead, and rinse the filter. */
 export function BeforeBrewing({ plan, profile, dripper }: Props & { dripper: string | undefined }) {
   const { rinsing } = useBrew();
   const { offer } = rinsing;
-  // A rinse that ended while this was closed still shows once: the cup must be emptied.
-  useEffect(() => offer, [offer]);
+  // A rinse that ended while this was closed still shows once: the cup must be emptied. It also
+  // stays on the way from a recipe's page to Confirm, as it is the same cup.
+  useEffect(
+    () => () => {
+      if (!SAME_CUP.test(globalThis.location.hash)) offer();
+    },
+    [offer],
+  );
   return (
     <>
       <DecafNote profileId={profile.id} recipeId={plan.cup.id} />

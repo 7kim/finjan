@@ -52,29 +52,38 @@ export function ChangePage({ id, profileId }: Props) {
   const problem = useProblem();
   const { check } = useBrew();
   const [tapped, setTapped] = useState(() => keptChange(id));
+  const saved = useRead(useCallback(() => readSettings(profileId, id), [profileId, id]));
+  const own = saved.found && "data" in saved.found ? saved.found.data : undefined;
   const read = useCallback(async () => {
+    if (!tapped) return { data: undefined };
     const answer = await readSettings(profileId, id, tapped);
     return "data" in answer ? { data: { tapped, settings: answer.data } } : answer;
   }, [profileId, id, tapped]);
-  const { found, again } = useRead(read);
+  const { found } = useRead(read);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<Result<Schemas["MadeRecipe"]>>();
+  const [made, setMade] = useState<Result<Schemas["MadeRecipe"]>>();
 
-  const shown = found && "data" in found ? found.data.settings : undefined;
-  const change = tapped ?? (shown && asSaved(shown));
-  if (!change) {
+  if (!own) {
     return (
       <Page title={t("recipes.change")} back={`recipes/${encodeURIComponent(id)}`}>
-        {found && "error" in found && <Unread error={found.error} onRetry={again} />}
+        {saved.found && "error" in saved.found && (
+          <Unread error={saved.found.error} onRetry={saved.again} />
+        )}
       </Page>
     );
   }
+  const change = tapped ?? asSaved(own);
+  const answered = found && "data" in found ? found.data : undefined;
+  // The newest figures there are, and those for what is on the screen: nothing can be brewed or
+  // saved from an answer to other numbers.
+  const shown = answered?.settings ?? own;
+  const current = answered?.tapped === tapped ? shown : undefined;
 
   const set = (next: Partial<Change>) => {
     const changed = { ...change, ...next };
     globalThis.history.replaceState({ ...keptState(), changed: { id, change: changed } }, "");
     setTapped(changed);
-    setSaved(undefined);
+    setMade(undefined);
   };
   const step = (key: keyof Change, by: number) => {
     const [least, most] = RANGE[key];
@@ -82,22 +91,20 @@ export function ChangePage({ id, profileId }: Props) {
     return value < least || value > most ? undefined : () => set({ [key]: value });
   };
 
-  // Nothing can be brewed or saved from an answer to other numbers.
-  const current = found && "data" in found && found.data.tapped === tapped ? shown : undefined;
   const problems = current?.problems ?? [];
   const ready = current !== undefined && problems.length === 0 && !saving;
   const iced = change.ice_percent > 0;
   // A recipe saved iced has its own ice, which follows the dose.
-  const savedIced = !iced && (current?.settings.ice_g ?? 0) > 0;
-  const ice = shown?.settings.ice_g ?? 0;
+  const savedIced = own.settings.ice_g > 0;
+  const ice = shown.settings.ice_g;
   const bag = current?.bag_dose_g ?? null;
 
   async function save(settings: Settings) {
     setSaving(true);
-    setSaved(undefined);
+    setMade(undefined);
     const base = settings.name.slice(0, LONGEST_NAME);
     const answer = await saveAsNew(profileId, settings, iced ? t("adjust.iced_name", { name: base }) : base);
-    setSaved(answer);
+    setMade(answer);
     setSaving(false);
   }
 
@@ -105,59 +112,60 @@ export function ChangePage({ id, profileId }: Props) {
     <Page
       title={t("recipes.change")}
       back={`recipes/${encodeURIComponent(id)}`}
-      note={shown ? t("recipes.stays", { name: shown.name }) : ""}
+      note={t("recipes.stays", { name: own.name })}
     >
-      {!savedIced && (
-        <div
-          role="group"
-          aria-label={t("recipes.hot_or_iced")}
-          className="grid grid-cols-2 gap-1 rounded-2xl border border-input p-1"
-        >
-          <PressButton on={!iced} plain onClick={() => iced && set({ ice_percent: 0 })}>
-            {t("recipes.hot")}
-          </PressButton>
-          <PressButton on={iced} plain onClick={() => !iced && set({ ice_percent: USUAL_ICE })}>
-            {t("recipes.iced")}
-          </PressButton>
-        </div>
-      )}
-      <Card className="gap-0 divide-y py-1">
-        <Stepper
-          name={t("recipes.coffee")}
-          value={formatGrams(change.dose_g, lang)}
-          less={["adjust.less_dose", step("dose_g", -1)]}
-          more={["adjust.more_dose", step("dose_g", 1)]}
-        />
-        <Stepper
-          name={t("adjust.ratio")}
-          value={`1:${formatNumber(change.ratio)}`}
-          less={["adjust.less_ratio", step("ratio", -1)]}
-          more={["adjust.more_ratio", step("ratio", 1)]}
-        />
-        {iced && (
-          <Stepper
-            name={t("adjust.ice")}
-            value={`${change.ice_percent}%`}
-            less={["adjust.less_ice", step("ice_percent", -1)]}
-            more={["adjust.more_ice", step("ice_percent", 1)]}
-          />
+      {/* Held while it is saved, so what is on the screen is what was saved. */}
+      <fieldset disabled={saving} className="contents">
+        {!savedIced && (
+          <div
+            role="group"
+            aria-label={t("recipes.hot_or_iced")}
+            className="grid grid-cols-2 gap-1 rounded-2xl border border-input p-1"
+          >
+            <PressButton on={!iced} plain onClick={() => iced && set({ ice_percent: 0 })}>
+              {t("recipes.hot")}
+            </PressButton>
+            <PressButton on={iced} plain onClick={() => !iced && set({ ice_percent: USUAL_ICE })}>
+              {t("recipes.iced")}
+            </PressButton>
+          </div>
         )}
-      </Card>
-      {bag !== null && bag !== change.dose_g && (
-        <Button variant="outline" onClick={() => set({ dose_g: bag })}>
-          {t("adjust.bag", { grams: formatGrams(bag, lang) })}
-        </Button>
-      )}
-      {shown && (
-        <Card>
-          <Facts
-            of={[
-              [formatMl(shown.water_ml, lang), t("recipes.poured")],
-              ...(ice > 0 ? [[formatGrams(ice, lang), t("recipes.ice")] as [string, string]] : []),
-            ]}
+        <Card className="gap-0 divide-y py-1">
+          <Stepper
+            name={t("recipes.coffee")}
+            value={formatGrams(change.dose_g, lang)}
+            less={["adjust.less_dose", step("dose_g", -1)]}
+            more={["adjust.more_dose", step("dose_g", 1)]}
           />
+          <Stepper
+            name={t("adjust.ratio")}
+            value={`1:${formatNumber(change.ratio)}`}
+            less={["adjust.less_ratio", step("ratio", -1)]}
+            more={["adjust.more_ratio", step("ratio", 1)]}
+          />
+          {iced && (
+            <Stepper
+              name={t("adjust.ice")}
+              value={`${change.ice_percent}%`}
+              less={["adjust.less_ice", step("ice_percent", -1)]}
+              more={["adjust.more_ice", step("ice_percent", 1)]}
+            />
+          )}
         </Card>
-      )}
+        {bag !== null && bag !== change.dose_g && (
+          <Button variant="outline" onClick={() => set({ dose_g: bag })}>
+            {t("adjust.bag", { grams: formatGrams(bag, lang) })}
+          </Button>
+        )}
+      </fieldset>
+      <Card>
+        <Facts
+          of={[
+            [formatMl(shown.water_ml, lang), t("recipes.poured")],
+            ...(ice > 0 ? [[formatGrams(ice, lang), t("recipes.ice")] as [string, string]] : []),
+          ]}
+        />
+      </Card>
       {iced && <Note>{t("adjust.ice_note")}</Note>}
       {problems.length > 0 && (
         <Outcome good={false}>
@@ -168,18 +176,18 @@ export function ChangePage({ id, profileId }: Props) {
         <Outcome good={false}>{problem(found.error, "adjust.unread")}</Outcome>
       )}
       <div className="mt-auto flex flex-col gap-2.5">
-        {saved && "data" in saved && (
+        {made && "data" in made && (
           <Outcome good>
-            {t("adjust.saved", { name: saved.data.name })} {t(`app.made_xbloom_${saved.data.xbloom.state}`)}
+            {t("adjust.saved", { name: made.data.name })} {t(`app.made_xbloom_${made.data.xbloom.state}`)}
           </Outcome>
         )}
-        {saved && "error" in saved && (
-          <Outcome good={false}>{problem(saved.error, "adjust.not_saved")}</Outcome>
+        {made && "error" in made && (
+          <Outcome good={false}>{problem(made.error, "adjust.not_saved")}</Outcome>
         )}
         <Button
           variant="outline"
           // Once is enough: another tap would save the same recipe again.
-          disabled={!ready || (saved !== undefined && "data" in saved)}
+          disabled={!ready || (made !== undefined && "data" in made)}
           onClick={() => current && void save(current)}
         >
           {t("recipes.save")}
