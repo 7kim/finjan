@@ -59,7 +59,7 @@ const SCRIPTS = [
   "iphone_app/connect.js",
   "iphone_app/first_recipe.js",
   "iphone_app/made.js",
-  "iphone_app/editor_logic.js",
+  "i18n/recipe_editor.js",
   "iphone_app/beans.js",
   "iphone_app/beans_logic.js",
   "iphone_app/taste.js",
@@ -67,7 +67,7 @@ const SCRIPTS = [
   "iphone_app/insights.js",
   "iphone_app/rating.js",
   "iphone_app/shared.js",
-  "iphone_app/shared_logic.js",
+  "i18n/shared_recipe.js",
 ];
 
 // The new phone app's source (#255). Its type check also refuses a key that isn't in the catalog.

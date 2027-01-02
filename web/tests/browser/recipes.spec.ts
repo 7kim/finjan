@@ -44,7 +44,7 @@ test("sorts the list, keeps the order, and syncs", async ({ page }) => {
 });
 
 test("opens a recipe and marks it", async ({ page }) => {
-  await page.getByRole("link", { name: "Pink bourbon" }).click();
+  await page.getByRole("link", { name: "Pink bourbon", exact: true }).click();
   await expect(title(page, "Pink bourbon")).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Heat" })).toBeVisible();
   for (const name of ["Favourite", "My usual", "On the guest menu"]) {
@@ -62,14 +62,14 @@ test("opens a recipe and marks it", async ({ page }) => {
 });
 
 test("brews a recipe as saved from its own page", async ({ page }) => {
-  await page.getByRole("link", { name: "Pink bourbon" }).click();
+  await page.getByRole("link", { name: "Pink bourbon", exact: true }).click();
   await page.waitForTimeout(750); // sooner, it is taken for a double tap
   await tap(page, "Confirm and brew");
   await expect(title(page, "Your coffee is ready")).toBeVisible();
 });
 
 test("changes a cup to iced, brews it, and saves it as new", async ({ page, request }) => {
-  await page.getByRole("link", { name: "Pink bourbon" }).click();
+  await page.getByRole("link", { name: "Pink bourbon", exact: true }).click();
   await page.getByRole("link", { name: "Change this cup" }).click();
   await expect(page.getByText("Pink bourbon stays as it is")).toBeVisible();
   await expect(page.getByText("ice in the cup")).toHaveCount(0);

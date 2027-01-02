@@ -2,7 +2,7 @@
 
 import { careList } from "../i18n/care.js";
 import { t } from "../i18n/strings.js";
-import { parseNumber } from "./editor_logic.js";
+import { parseNumber } from "../i18n/recipe_editor.js";
 
 const FIELDS = ["done_on", "count", "interval"];
 

@@ -4,7 +4,7 @@
 // Each new count goes with the one this phone showed, so a tap sent twice takes one.
 
 import { formatNumber, t } from "../i18n/strings.js";
-import { parseNumber } from "./editor_logic.js";
+import { parseNumber } from "../i18n/recipe_editor.js";
 
 const MAX = 9999;
 const FIELDS = ["added", "count", "low_level"];

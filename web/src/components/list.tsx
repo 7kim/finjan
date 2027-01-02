@@ -6,7 +6,7 @@ import { cn } from "cn";
 
 import type { HubError } from "@/api/client";
 import { NextIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useProblem, useWords } from "@/words";
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
@@ -72,5 +72,35 @@ export function Unread({ error, onRetry }: { error: HubError | null; onRetry: ()
         {t("action.try_again")}
       </Button>
     </>
+  );
+}
+
+interface LineLinkProps {
+  name: string;
+  line: string;
+  to?: string;
+  onOpen?: () => void;
+}
+
+/** A card that leads on: a name over a quiet line. */
+export function LineLink({ name, line, to, onOpen }: LineLinkProps) {
+  const className = cn(buttonVariants({ variant: "outline" }), "min-h-15 justify-between py-2 text-start");
+  const inside = (
+    <>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <bdi className="text-[17px]">{name}</bdi>
+        <span className="text-sm font-normal text-muted-foreground">{line}</span>
+      </span>
+      <NextIcon className="size-5 shrink-0 rtl:-scale-x-100" />
+    </>
+  );
+  return to ? (
+    <a href={`#${to}`} className={className}>
+      {inside}
+    </a>
+  ) : (
+    <button type="button" className={className} onClick={onOpen}>
+      {inside}
+    </button>
   );
 }

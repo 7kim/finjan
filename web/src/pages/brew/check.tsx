@@ -69,7 +69,7 @@ export function CheckPage({ plan, profile }: Props) {
 }
 
 /** The pages a cup is prepared on: Confirm, a recipe, and its change. */
-const SAME_CUP = /^#(brew\/check$|recipes\/.)/;
+const SAME_CUP = /^#(brew\/check|recipes\/(?!(new|link|made)(\/|$))[^/]+(\/change)?)$/;
 
 /** What a person may do first: take decaf instead, and rinse the filter. */
 export function BeforeBrewing({ plan, profile, dripper }: Props & { dripper: string | undefined }) {

@@ -16,7 +16,7 @@ import {
   readQrPath,
   scaledSize,
   sharedPath,
-} from "./shared_logic.js";
+} from "../i18n/shared_recipe.js";
 import { t } from "../i18n/strings.js";
 
 async function pictureLevels(file) {

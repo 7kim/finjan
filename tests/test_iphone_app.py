@@ -21,7 +21,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from finjan.api.app import IPHONE_APP_DIR, IPHONE_APP_PATH, create_app, openapi_document
+from finjan.api.app import (
+    IPHONE_APP_DIR,
+    IPHONE_APP_PATH,
+    STRINGS_DIR,
+    create_app,
+    openapi_document,
+)
 from tests.fake_hub import seeded_hub
 from tests.test_pi_screen import _contrast, _rule, _variables
 
@@ -255,7 +261,7 @@ def test_recipes_made_in_finjan_are_only_ever_the_phones_own_profiles() -> None:
     assert "showMadeRecipes({\n    call,\n    $,\n    profileId: thisPhone.profile.id," in app_file(
         "app.js"
     )
-    logic = app_file("editor_logic.js")
+    logic = (STRINGS_DIR / "recipe_editor.js").read_text("utf-8")
     assert re.findall(r"`(/[^`]*)`", logic) == [
         "/profiles/${encodeURIComponent(profileId)}/made-recipes"
     ]
@@ -270,8 +276,8 @@ def test_recipes_made_in_finjan_are_only_ever_the_phones_own_profiles() -> None:
 
 
 def test_the_hub_serves_the_editors_scripts(client: TestClient) -> None:
-    for name in ("made.js", "editor_logic.js"):
-        answer = client.get(f"/app/{name}")
+    for path in ("/app/made.js", "/i18n/recipe_editor.js"):
+        answer = client.get(path)
         assert answer.status_code == 200
         assert "javascript" in answer.headers["content-type"]
 

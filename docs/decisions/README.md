@@ -96,3 +96,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0090](0090-phone-settings-page.md) | The new phone app has one Settings page, and the owner's phone can change the guest menu | Accepted |
 | [0091](0091-brew-a-cup-in-the-new-app.md) | Brewing in the new phone app: two taps, one key for each brew, and a phone cancels its own | Accepted |
 | [0092](0092-recipes-tab.md) | The Recipes tab in the new phone app: a recipe's own page confirms, and the queue says what was changed | Accepted |
+| [0093](0093-make-recipes-in-the-new-app.md) | Making recipes in the new phone app: four numbers first, and every setting behind them | Accepted |

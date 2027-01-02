@@ -7,7 +7,7 @@
 // was typed. Every word comes from ../i18n/strings.js, in English or Arabic.
 
 import { formatGrams, t } from "../i18n/strings.js";
-import { parseNumber } from "./editor_logic.js";
+import { parseNumber } from "../i18n/recipe_editor.js";
 
 /** The fields of the add-a-bag form, in the order they show. */
 export const BAG_FIELDS = ["name", "origin", "variety", "process", "roast_date", "weight_g", "price", "rest_from_days", "rest_to_days"];

@@ -2,7 +2,7 @@
 //
 // The hub does the maths and checks the machine's limits (decision 0052): each tap asks it again.
 
-import { type ReactNode, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { formatGrams, formatMl, formatNumber } from "@i18n/strings.js";
 
@@ -14,8 +14,10 @@ import { PressButton } from "@/components/choice";
 import { Facts } from "@/components/facts";
 import { Card, Note, Outcome, Unread } from "@/components/list";
 import { Page } from "@/components/page";
+import { Stepper } from "@/components/stepper";
 import { Button } from "@/components/ui/button";
-import { useProblem, useWords, type Word } from "@/words";
+import { useKept } from "@/route";
+import { useProblem, useWords } from "@/words";
 
 const STEP: Change = { dose_g: 1, ratio: 0.5, ice_percent: 5 };
 const RANGE: Record<keyof Change, [least: number, most: number]> = {
@@ -25,16 +27,6 @@ const RANGE: Record<keyof Change, [least: number, most: number]> = {
 };
 const USUAL_ICE = 40; // percent of the water
 const LONGEST_NAME = 170; // leaves room for what is added to it
-
-/** What was tapped is kept in the history, so Back from Confirm finds it again. */
-interface Kept {
-  changed?: { id: string; change: Change };
-}
-const keptState = () => globalThis.history.state as Kept | null;
-const keptChange = (id: string) => {
-  const kept = keptState()?.changed;
-  return kept?.id === id ? kept.change : undefined;
-};
 
 const asSaved = ({ settings }: Settings): Change => ({
   dose_g: settings.dose_g ?? 0,
@@ -51,7 +43,7 @@ export function ChangePage({ id, profileId }: Props) {
   const { lang, t } = useWords();
   const problem = useProblem();
   const { check } = useBrew();
-  const [tapped, setTapped] = useState(() => keptChange(id));
+  const [tapped, setTapped] = useKept<Change>(); // Back from Confirm finds it again
   const saved = useRead(useCallback(() => readSettings(profileId, id), [profileId, id]));
   const own = saved.found && "data" in saved.found ? saved.found.data : undefined;
   const read = useCallback(async () => {
@@ -80,9 +72,7 @@ export function ChangePage({ id, profileId }: Props) {
   const current = answered?.tapped === tapped ? shown : undefined;
 
   const set = (next: Partial<Change>) => {
-    const changed = { ...change, ...next };
-    globalThis.history.replaceState({ ...keptState(), changed: { id, change: changed } }, "");
-    setTapped(changed);
+    setTapped({ ...change, ...next });
     setMade(undefined);
   };
   const step = (key: keyof Change, by: number) => {
@@ -231,39 +221,5 @@ async function saveAsNew(
       // The hub worked these out, so every number is there.
       body: { ...settings, name: free } as Schemas["RecipeDraft"],
     }),
-  );
-}
-
-type Step = [label: Word, tap: (() => void) | undefined];
-
-/** A number with − and + beside it. */
-function Stepper({ name, value, less, more }: { name: string; value: ReactNode; less: Step; more: Step }) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-2.5">
-      <span>{name}</span>
-      <span className="flex items-center gap-2">
-        <StepButton step={less}>−</StepButton>
-        <output aria-label={name} className="min-w-17 text-center text-[20px] font-medium tabular-nums">
-          <bdi>{value}</bdi>
-        </output>
-        <StepButton step={more}>+</StepButton>
-      </span>
-    </div>
-  );
-}
-
-function StepButton({ step: [label, tap], children }: { step: Step; children: string }) {
-  const { t } = useWords();
-  return (
-    <Button
-      variant="outline"
-      size="icon"
-      className="text-2xl"
-      aria-label={t(label)}
-      disabled={tap === undefined}
-      onClick={tap}
-    >
-      {children}
-    </Button>
   );
 }

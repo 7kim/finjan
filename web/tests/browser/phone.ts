@@ -18,9 +18,10 @@ export const test = base.extend<{ noTrouble: void }>({
       });
       page.on("response", (response) => {
         // Asking who an unknown phone is, a wrong code and no Tailscale are answers, not trouble.
-        // So is a brew the hub refuses.
+        // So are a brew the hub refuses, and a recipe outside the machine's limits.
         const expected =
           response.url().endsWith("/api/v1/phone/brews") ||
+          (response.url().includes("/made-recipes") && response.status() === 422) ||
           (response.url().includes("/api/v1/phone") && response.status() < 404);
         if (response.status() >= 400 && !expected) {
           trouble.push(`${response.status()} ${response.url()}`);
@@ -56,10 +57,12 @@ export async function expectToFit(page: Page) {
     await page.setViewportSize({ width, height: 844 });
     const found = await page.evaluate(() => ({
       wide: [document.documentElement, ...document.querySelectorAll("*")]
-        .filter((one) => one.scrollWidth > one.clientWidth && getComputedStyle(one).overflowX !== "visible")
+        // A long text in its own field scrolls there.
+        .filter((one) => one.tagName !== "INPUT" && one.scrollWidth > one.clientWidth && getComputedStyle(one).overflowX !== "visible")
         .map((one) => one.outerHTML.slice(0, 80)),
       page: document.documentElement.scrollWidth - innerWidth,
-      small: [...document.querySelectorAll("a, button, input")]
+      small: [...document.querySelectorAll("a, button, input, select")]
+        .filter((one) => one.checkVisibility())
         .filter((one) => {
           const { width: across, height } = one.getBoundingClientRect();
           return across < 48 || height < 48;
