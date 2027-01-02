@@ -12,7 +12,7 @@ import { ProblemPage } from "@/pages/problem";
 import { RecipesPage } from "@/pages/recipes";
 import { SettingsPage } from "@/pages/settings";
 import { SignInPage } from "@/pages/sign-in";
-import { type Tab, useRoute } from "@/route";
+import { forgetAll, type Tab, useRoute } from "@/route";
 import { type Language, phoneLanguage, useWords, WordsProvider } from "@/words";
 
 type Session =
@@ -39,6 +39,7 @@ export function App() {
   const enter = useCallback((next: Session) => {
     // A signed-in phone shows its person's language.
     if (next.at === "signed-in") setLang(next.phone.profile.language);
+    if (next.at === "signed-out") forgetAll(); // the next person may be someone else
     setSession(next);
   }, []);
   useEffect(() => void readSession().then(enter), [enter]);
@@ -53,6 +54,7 @@ export function App() {
       const next = await readSession();
       if (closed) return;
       const other = next.at === "signed-in" && next.phone.phone.id !== session.phone.phone.id;
+      if (other) forgetAll(); // what was typed here was someone else's
       if (next.at === "signed-out" || other) enter(next);
       // Today's app or the Pi may have changed this person's settings.
       else if (next.at === "signed-in") setSession(next);

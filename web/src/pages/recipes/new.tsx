@@ -21,19 +21,18 @@ interface Draft {
 export function NewPage({ profileId }: { profileId: string }) {
   const { t } = useWords();
   const [draft = { form: newForm(), all: false }, setDraft] = useKept<Draft>();
-  const { problems, saving, save } = useSave(profileId, null);
+  const { save, ...saver } = useSave(profileId, null);
   const { form, all } = draft;
   const change = (next: Form) => setDraft({ form: next, all });
   return (
     <Page title={t("editor.new_title")} note={all ? "" : t("recipes.new_note")} back="recipes">
       {all ? (
-        <Editor form={form} onChange={change} problems={problems} saving={saving} onSave={() => void save(form)} />
+        <Editor {...saver} form={form} onChange={change} onSave={() => void save(form)} />
       ) : (
         <Simple
+          {...saver}
           form={form}
           onChange={change}
-          problems={problems}
-          saving={saving}
           onSave={() => void save(form)}
           onAll={() => setDraft({ form, all: true })}
         />
@@ -92,37 +91,39 @@ function Simple({ form, onChange, problems, saving, onSave, onAll }: SimpleProps
   const noName = fields.get("name");
   return (
     <>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="new-name" className="text-[15px] text-muted-foreground">
-          {t("editor.name")}
-        </label>
-        <Input
-          id="new-name"
-          dir="auto"
-          autoComplete="off"
-          value={form.name}
-          placeholder={t("recipes.name_hint")}
-          aria-invalid={noName !== undefined}
-          onChange={(event) => onChange({ ...form, name: event.target.value })}
-        />
-        {noName && <Outcome good={false}>{noName}</Outcome>}
-      </div>
-      <Card className="gap-0 divide-y py-1">
-        {ROWS.map(({ key, name, by, less, more }) => (
-          <Stepper
-            key={key}
-            name={t(name)}
-            value={words[key]}
-            less={[less, step(key, -by)]}
-            more={[more, step(key, by)]}
-            problem={fields.get(key)}
+      <fieldset disabled={saving} className="contents">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="new-name" className="text-[15px] text-muted-foreground">
+            {t("editor.name")}
+          </label>
+          <Input
+            id="new-name"
+            dir="auto"
+            autoComplete="off"
+            value={form.name}
+            placeholder={t("recipes.name_hint")}
+            aria-invalid={noName !== undefined}
+            onChange={(event) => onChange({ ...form, name: event.target.value })}
           />
-        ))}
-      </Card>
-      <Note>{t("recipes.pours_line", { ml: formatMl(water, lang) })}</Note>
-      <Button variant="outline" onClick={onAll}>
-        {t("recipes.every_setting")}
-      </Button>
+          {noName && <Outcome good={false}>{noName}</Outcome>}
+        </div>
+        <Card className="gap-0 divide-y py-1">
+          {ROWS.map(({ key, name, by, less, more }) => (
+            <Stepper
+              key={key}
+              name={t(name)}
+              value={words[key]}
+              less={[less, step(key, -by)]}
+              more={[more, step(key, by)]}
+              problem={fields.get(key)}
+            />
+          ))}
+        </Card>
+        <Note>{t("recipes.pours_line", { ml: formatMl(water, lang) })}</Note>
+        <Button variant="outline" onClick={onAll}>
+          {t("recipes.every_setting")}
+        </Button>
+      </fieldset>
       {message && (
         <Outcome good={false}>
           {message} <bdi>{[...others].join(" ")}</bdi>

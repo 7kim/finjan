@@ -56,6 +56,16 @@ export function RecipePage({ id, phone, onProfile, onUsual }: Props) {
     t(`dripper.${dripper}` as Word),
     grind ? t("recipes.grind", { grind: formatNumber(grind) }) : null,
   ];
+  const mine =
+    made && "data" in made
+      ? made.data.recipes.find(({ xbloom }) => xbloom.account_recipe_id === id)
+      : undefined;
+  // Only one made in Finjan can be edited: the others are xBloom's own.
+  const edit = mine && (
+    <a href={`#recipes/made/${mine.id}`} className={buttonVariants({ variant: "outline" })}>
+      {t("recipes.edit")}
+    </a>
+  );
   const marks = <Marks recipe={recipe} profile={profile} onProfile={onProfile} onUsual={onUsual} />;
   if (!settings) {
     return (
@@ -69,13 +79,10 @@ export function RecipePage({ id, phone, onProfile, onUsual }: Props) {
           )}
         </Card>
         {marks}
+        {edit}
       </Page>
     );
   }
-  const mine =
-    made && "data" in made
-      ? made.data.recipes.find(({ xbloom }) => xbloom.account_recipe_id === id)
-      : undefined;
   const { dose_g: dose, ratio, ice_g: ice } = settings.settings;
   const plan = recipePlan(recipe);
   return (
@@ -95,12 +102,7 @@ export function RecipePage({ id, phone, onProfile, onUsual }: Props) {
       <InPlace ice={ice} />
       <BeforeBrewing plan={plan} profile={profile} dripper={recipe.dripper} />
       <div className="mt-auto flex flex-col gap-2.5">
-        {/* Only one made in Finjan can be edited: the others are xBloom's own. */}
-        {mine && (
-          <a href={`#recipes/made/${mine.id}`} className={buttonVariants({ variant: "outline" })}>
-            {t("recipes.edit")}
-          </a>
-        )}
+        {edit}
         <a
           href={`#recipes/${encodeURIComponent(id)}/change`}
           className={buttonVariants({ variant: "outline" })}

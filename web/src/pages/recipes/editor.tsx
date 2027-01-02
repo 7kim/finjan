@@ -23,7 +23,7 @@ import { Card } from "@/components/list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { goBack } from "@/route";
+import { doneAt, here } from "@/route";
 import { useWords, type Word } from "@/words";
 
 type Temperature = { temperature_kind: string; temperature: string };
@@ -69,6 +69,7 @@ export function useSave(profile_id: string, recipe_id: number | null, start = NO
       const fields = localProblems(missing, lang) as Map<string, string>;
       return setProblems({ fields, message: t("editor.fix_fields") });
     }
+    const place = here();
     setSaving(true);
     setProblems(NO_PROBLEMS);
     const body = draft as Schemas["RecipeDraft"];
@@ -85,10 +86,10 @@ export function useSave(profile_id: string, recipe_id: number | null, start = NO
           }),
     );
     setSaving(false);
-    if ("data" in answer) return goBack("recipes");
+    if ("data" in answer) return doneAt(place, "recipes");
     return setProblems(hubProblems(answer.error, lang));
   }
-  return { problems, saving, save };
+  return { problems, saving, save, onClear: () => setProblems(NO_PROBLEMS) };
 }
 
 /** What the hub said about a recipe, by field. */
@@ -120,9 +121,11 @@ export interface EditorProps {
   problems: Problems;
   saving: boolean;
   onSave: () => void;
+  /** A pour or the bypass is gone: what was wrong is named by the place it had. */
+  onClear: () => void;
 }
 
-export function Editor({ form, onChange, problems, saving, onSave }: EditorProps) {
+export function Editor({ form, onChange, problems, saving, onSave, onClear }: EditorProps) {
   const { t } = useWords();
   const shown = useRef<HTMLDivElement>(null);
   const { fields } = problems;
@@ -209,7 +212,10 @@ export function Editor({ form, onChange, problems, saving, onSave }: EditorProps
             <Wrong id={`pours.${at}.agitate`} problems={problems} />
             <Button
               variant="outline"
-              onClick={() => set({ pours: form.pours.filter((_, one) => one !== at) })}
+              onClick={() => {
+                onClear();
+                set({ pours: form.pours.filter((_, one) => one !== at) });
+              }}
             >
               {t("editor.remove_pour")}
             </Button>
@@ -219,7 +225,13 @@ export function Editor({ form, onChange, problems, saving, onSave }: EditorProps
         <Button variant="outline" onClick={() => set({ pours: [...form.pours, newPour()] })}>
           {t("editor.add_pour")}
         </Button>
-        <Switch on={form.bypass_on} onChange={() => set({ bypass_on: !form.bypass_on })}>
+        <Switch
+          on={form.bypass_on}
+          onChange={() => {
+            onClear();
+            set({ bypass_on: !form.bypass_on });
+          }}
+        >
           {t("editor.bypass")}
         </Switch>
         {form.bypass_on && (

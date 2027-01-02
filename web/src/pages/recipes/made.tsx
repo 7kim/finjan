@@ -1,6 +1,6 @@
 // A recipe made in Finjan: its editor (#42), and every version of it (#43).
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { formFromRecipe, restoreProblem, versionView } from "@i18n/recipe_editor.js";
 
@@ -10,7 +10,7 @@ import { Card, Note, Outcome, Unread } from "@/components/list";
 import { Page } from "@/components/page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Editor, type Form, useSave } from "@/pages/recipes/editor";
-import { forgetKept, useKept } from "@/route";
+import { FORGOTTEN, forgetKept, useKept } from "@/route";
 import { useWords } from "@/words";
 
 interface Props {
@@ -37,7 +37,12 @@ function EditPage({ id, profile: { id: profile_id } }: Props) {
   );
   const { found, again } = useRead(read);
   const [typed, setTyped] = useKept<Form>();
-  const { problems, saving, save } = useSave(profile_id, id);
+  // A version restored after this opened: show that one.
+  useEffect(() => {
+    globalThis.addEventListener(FORGOTTEN, again);
+    return () => globalThis.removeEventListener(FORGOTTEN, again);
+  }, [again]);
+  const { save, ...saver } = useSave(profile_id, id);
   const form = typed ?? (found && "data" in found ? (formFromRecipe(found.data) as Form) : undefined);
   return (
     <Page title={t("editor.change_title")} back="recipes">
@@ -48,7 +53,7 @@ function EditPage({ id, profile: { id: profile_id } }: Props) {
           <a href={`#recipes/made/${id}/versions`} className={buttonVariants({ variant: "outline" })}>
             {t("editor.history")}
           </a>
-          <Editor form={form} onChange={setTyped} problems={problems} saving={saving} onSave={() => void save(form)} />
+          <Editor {...saver} form={form} onChange={setTyped} onSave={() => void save(form)} />
         </>
       )}
     </Page>

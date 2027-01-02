@@ -168,9 +168,12 @@ test("a recipe shows its pours, and its marks are saved one by one", async () =>
 });
 
 test("a recipe that can't brew says why, and can't be confirmed or made the usual", async () => {
+  const mine = { ...MADE, xbloom: { state: "written", account_recipe_id: "x" } };
+  answers["GET /profiles/hakim/made-recipes"] = [200, { recipes: [mine] }];
   open("#recipes/x");
   await screen.findByText("Pour 1 is too hot.");
   await button("Favourite");
+  await screen.findByRole("link", { name: "Edit this recipe" });
   for (const name of ["Confirm and brew", "My usual", "On the guest menu"]) {
     expect(screen.queryByRole("button", { name })).toBeNull();
   }
@@ -377,4 +380,70 @@ test("a shared link shows the recipe before it is saved, and one outside the lim
   await tap("Change it first");
   await screen.findByDisplayValue("Friend's pour");
   expect(screen.getByLabelText("Dose (g)").getAttribute("aria-invalid")).toBe("true");
+});
+
+test("a save that ends after the person has gone elsewhere moves nothing, and nothing is typed again", async () => {
+  const ended: ((answer: Answer) => void)[] = [];
+  answers["POST /profiles/hakim/made-recipes"] = () =>
+    new Promise<Answer>((done) => {
+      ended.push(done);
+    });
+  render(<App />);
+  await screen.findByRole("columnheader", { name: "Times used" });
+  globalThis.location.hash = "#recipes/new";
+  await button("Save the recipe");
+  type("Name", "Sunday cup");
+  await tap("Save the recipe");
+  expect(screen.getByLabelText("Name").closest("fieldset")!.disabled).toBe(true);
+  globalThis.location.hash = "#machine";
+  await screen.findByRole("heading", { level: 1, name: "Machine" });
+  ended[0]!([201, MADE]);
+  await new Promise((done) => setTimeout(done, 50));
+  expect(globalThis.location.hash).toBe("#machine");
+  globalThis.history.back();
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe(""));
+});
+
+test("taking a pour away takes what was wrong with it too", async () => {
+  const fields = [{ field: "pours.1.water_ml", message: "Pour 2 is too much." }];
+  const error = { code: "recipe_outside_limits", message: "Outside.", details: [], fields };
+  answers["GET /profiles/hakim/made-recipes/4"] = [200, MADE];
+  answers["PUT /profiles/hakim/made-recipes/4"] = [422, { error }];
+  open("#recipes/made/4");
+  await tap("Add a pour");
+  await tap("Save the recipe");
+  await screen.findByText("Pour 2 is too much.");
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove this pour" })[0]!);
+  await waitFor(() => expect(screen.queryByText("Pour 2 is too much.")).toBeNull());
+});
+
+test("a version restored after the editor opened shows there", async () => {
+  const ended: ((answer: Answer) => void)[] = [];
+  const version = { number: 1, name: "First", settings: MADE.settings, saved_at: "2027-01-01T08:00:00Z", saved_by: "hakim", surface: "iphone", restored_from: null };
+  answers["GET /profiles/hakim/made-recipes/4"] = [200, MADE];
+  answers["GET /profiles/hakim/made-recipes/4/versions"] = [200, { versions: [{ ...version, number: 2 }, version] }];
+  answers["POST /profiles/hakim/made-recipes/4/versions/1/restore"] = () =>
+    new Promise<Answer>((done) => {
+      ended.push(done);
+    });
+  open("#recipes/made/4/versions");
+  await tap("Restore this version");
+  globalThis.location.hash = "#recipes/made/4";
+  await screen.findByDisplayValue("House omni, iced");
+  type("Name", "Half typed");
+  answers["GET /profiles/hakim/made-recipes/4"] = [200, { ...MADE, name: "First" }];
+  ended[0]!([200, { ...MADE, name: "First", version: 3 }]);
+  await screen.findByDisplayValue("First");
+});
+
+test("signing out forgets what was typed", async () => {
+  open("#recipes/new");
+  await button("Save the recipe");
+  type("Name", "Sunday cup");
+  globalThis.dispatchEvent(new Event("finjan-signed-out"));
+  await screen.findByRole("button", { name: "Sign in" });
+  cleanup();
+  render(<App />);
+  await button("Save the recipe");
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("");
 });

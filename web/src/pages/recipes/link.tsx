@@ -22,7 +22,7 @@ import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Editor, type Form, hubProblems, type Problems, useSave } from "@/pages/recipes/editor";
-import { goBack, useKept } from "@/route";
+import { doneAt, here, useKept } from "@/route";
 import { useWords, type Word } from "@/words";
 
 type Preview = Schemas["SharedRecipePreview"];
@@ -99,6 +99,7 @@ export function LinkPage({ profileId }: { profileId: string }) {
   }
 
   async function save() {
+    const place = here();
     const made = await during(
       "shared.saving",
       ask(
@@ -109,7 +110,7 @@ export function LinkPage({ profileId }: { profileId: string }) {
         }),
       ),
     );
-    if (made) goBack("recipes");
+    if (made) doneAt(place, "recipes");
   }
 
   function submit(event: SubmitEvent) {
@@ -131,6 +132,8 @@ export function LinkPage({ profileId }: { profileId: string }) {
             inputMode="url"
             autoCapitalize="none"
             autoComplete="off"
+            // Held while the hub reads one, as its answer is for that one.
+            disabled={busy !== undefined}
             value={link}
             placeholder={t("recipes.paste")}
             onChange={(event) => keep({ link: event.target.value })}
@@ -183,6 +186,7 @@ export function LinkPage({ profileId }: { profileId: string }) {
           {!note.canSave && preview.unreadable.length === 0 && (
             <Button
               variant="outline"
+              disabled={busy !== undefined}
               onClick={() => keep({ link, preview, form: formFromRecipe(asNewRecipe(preview)) })}
             >
               {t("shared.change_first")}
@@ -203,8 +207,8 @@ interface SharedEditorProps {
 }
 
 function SharedEditor({ profileId, form, start, onChange }: SharedEditorProps) {
-  const { problems, saving, save } = useSave(profileId, null, start);
-  return <Editor form={form} onChange={onChange} problems={problems} saving={saving} onSave={() => void save(form)} />;
+  const { save, ...saver } = useSave(profileId, null, start);
+  return <Editor {...saver} form={form} onChange={onChange} onSave={() => void save(form)} />;
 }
 
 const problemIn = (error: HubError | null, lang: string) =>

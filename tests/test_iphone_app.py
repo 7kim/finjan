@@ -21,7 +21,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from finjan.api.app import IPHONE_APP_DIR, IPHONE_APP_PATH, create_app, openapi_document
+from finjan.api.app import (
+    IPHONE_APP_DIR,
+    IPHONE_APP_PATH,
+    STRINGS_DIR,
+    create_app,
+    openapi_document,
+)
 from tests.fake_hub import seeded_hub
 from tests.test_pi_screen import _contrast, _rule, _variables
 
