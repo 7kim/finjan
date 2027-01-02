@@ -15884,6 +15884,19 @@
             "title": "Last Brewed At",
             "description": "When the newest of those brews started (UTC); `null` if never."
           },
+          "last_brewed_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Brewed On",
+            "description": "The day that was in the Pi's own time zone; `null` if never."
+          },
           "rating": {
             "anyOf": [
               {
@@ -15913,6 +15926,7 @@
           "favourite",
           "brews",
           "last_brewed_at",
+          "last_brewed_on",
           "rating"
         ],
         "title": "ListedRecipe",
@@ -17560,6 +17574,12 @@
             ],
             "title": "Sort Note",
             "description": "A plain line to show when the profile has nothing yet for this sort (no favourites, brews or ratings), so the list is in name order; `null` otherwise."
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today",
+            "description": "Today in the Pi's own time zone, to name the day in `last_brewed_on`."
           }
         },
         "additionalProperties": false,
@@ -17568,7 +17588,8 @@
           "recipes",
           "last_sync",
           "sort",
-          "sort_note"
+          "sort_note",
+          "today"
         ],
         "title": "RecipeList",
         "description": "One profile's local recipes, brewable or not, in the order asked for, and the\nnewest sync run."

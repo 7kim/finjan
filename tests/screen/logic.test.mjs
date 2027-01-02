@@ -9,7 +9,6 @@ import {
   ALL_IN_PLACE,
   beansLine,
   brewAnywayAnswer,
-  brewCount,
   brewWhen,
   brewView,
   busyView,
@@ -250,16 +249,11 @@ test("the sorts are the hub's, and an unknown kept one falls back to name", () =
   assert.equal(knownSort(null), "name");
 });
 
-test("a recipe's line shows what its place in the list comes from", () => {
-  const recipe = { dripper: "omni", brewable: true, favourite: true, brews: 1, rating: null };
+test("a recipe's line shows its cup type and whether it's a favourite", () => {
+  const recipe = { dripper: "omni", brewable: true, favourite: true, brews: 1, rating: 4.5 };
   assert.equal(recipeDetail(recipe), "Omni dripper · Favourite");
-  assert.equal(recipeDetail(recipe, "most_used"), "Omni dripper · Favourite · Brewed once");
-  assert.equal(recipeDetail({ ...recipe, favourite: false, brews: 0 }, "recent"),
-    "Omni dripper · Not brewed yet");
-  assert.equal(recipeDetail({ ...recipe, rating: 4.5 }, "rating"),
-    "Omni dripper · Favourite · Rated 4.5");
+  assert.equal(recipeDetail({ ...recipe, favourite: false }), "Omni dripper");
   assert.equal(recipeDetail({ ...recipe, brewable: false }), "Can't brew: tap to see why");
-  assert.equal(brewCount(7), "Brewed 7 times");
 });
 
 test("small formatting helpers", () => {

@@ -285,6 +285,61 @@ main:has(> #check:not([hidden])) {
   font-weight: 600;
 }
 
+/* The phone's own list (#253): the recipe, its water, then a last column that follows the
+   order. Each column keeps its width, so the figures line up. */
+#recipes .recipe,
+.recipes-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.2em 6.2em;
+  column-gap: 8px;
+  align-items: center;
+}
+
+#recipes .recipe .name,
+#recipes .recipe .detail {
+  grid-column: 1;
+}
+
+#recipes .recipe .figure {
+  grid-row: 1 / span 2;
+}
+
+#recipes .recipe .water {
+  grid-column: 2;
+}
+
+#recipes .recipe .last {
+  grid-column: 3;
+}
+
+#recipes .recipe .button {
+  grid-column: 1 / -1;
+}
+
+.recipe .figure,
+.recipes-head span {
+  justify-self: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.recipes-head {
+  padding: 0 calc(var(--gap) + 1px);
+  color: var(--muted);
+}
+
+.recipes-head span {
+  font-size: 0.85em;
+}
+
+.recipes-head[hidden] {
+  display: none;
+}
+
+.recipes-head span:first-child {
+  grid-column: 2;
+}
+
 .recipe .detail,
 .recipe.not-brewable .name {
   color: var(--muted);

@@ -532,24 +532,11 @@ export function sortNote(list, lang = "en") {
   return hubText(lang, `sort.note.${knownSort(list.sort)}`, list.sort_note);
 }
 
-/** How many times this profile brewed a recipe, in words. */
-export function brewCount(brews, lang = "en") {
-  if (!brews) return t(lang, "recipe.not_brewed");
-  return t(lang, "recipe.brewed", { count: brews });
-}
-
-/**
- * The line under a recipe's name: its cup type, and what the list's sort is
- * built from, so the order makes sense at a glance.
- */
-export function recipeDetail(recipe, sort = "name", lang = "en") {
+/** The line under a recipe's name: its cup type, and whether it's a favourite. */
+export function recipeDetail(recipe, lang = "en") {
   if (!recipe.brewable) return t(lang, "pi.cant_brew_tap");
   const parts = [dripperLabel(recipe.dripper, lang)];
   if (recipe.favourite) parts.push(t(lang, "recipe.favourite"));
-  if (sort === "recent" || sort === "most_used") parts.push(brewCount(recipe.brews, lang));
-  if (sort === "rating" && typeof recipe.rating === "number") {
-    parts.push(t(lang, "recipe.rated", { rating: recipe.rating }));
-  }
   return parts.join(" · ");
 }
 

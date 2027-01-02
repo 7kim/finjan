@@ -6,6 +6,7 @@
 // 0031); this module only asks for it and shows it. The chosen sort is kept on
 // the phone, one per profile.
 
+import { columnTitle, figures } from "../i18n/recipe_column.js";
 import { hubText, t } from "../i18n/strings.js";
 
 /** The ways the list can be sorted, as the hub names them. */
@@ -28,21 +29,11 @@ export function recipesPath(profileId, sort) {
 
 const DRIPPERS = new Set(["omni", "other", "xpod", "tea"]);
 
-/** How many times this profile brewed a recipe, in words. */
-export function brewCount(brews, lang = "en") {
-  if (!brews) return t(lang, "recipe.not_brewed");
-  return t(lang, "recipe.brewed", { count: brews });
-}
-
-/** The line under a recipe's name, with what its place in the list comes from. */
-export function recipeLine(recipe, sort, lang = "en") {
+/** The line under a recipe's name: its cup type, and whether it's a favourite. */
+export function recipeLine(recipe, lang = "en") {
   if (!recipe.brewable) return t(lang, "recipe.cant_brew");
   const parts = [t(lang, DRIPPERS.has(recipe.dripper) ? `dripper.${recipe.dripper}` : "dripper.unknown")];
   if (recipe.favourite) parts.push(t(lang, "recipe.favourite"));
-  if (sort === "recent" || sort === "most_used") parts.push(brewCount(recipe.brews, lang));
-  if (sort === "rating" && typeof recipe.rating === "number") {
-    parts.push(t(lang, "recipe.rated", { rating: recipe.rating }));
-  }
   return parts.join(" · ");
 }
 
@@ -115,8 +106,8 @@ export function showRecipes({ call, $, profileId, lang, onBrew, onAdjust }) {
       name.textContent = recipe.name;
       const line = document.createElement("span");
       line.className = "detail";
-      line.textContent = recipeLine(recipe, sort, lang());
-      item.append(name, line);
+      line.textContent = recipeLine(recipe, lang());
+      item.append(name, line, ...figures(recipe, list.sort, list.today, lang()));
       if (recipe.brewable) {
         for (const [key, action] of [["pi.brew", onBrew], ["adjust.open", onAdjust]]) {
           const button = document.createElement("button");
@@ -130,6 +121,8 @@ export function showRecipes({ call, $, profileId, lang, onBrew, onAdjust }) {
       return item;
     });
     $("recipes").replaceChildren(...items);
+    $("recipes-head").hidden = items.length === 0;
+    $("recipes-column").textContent = columnTitle(list.sort, lang());
     $("no-recipes").hidden = items.length > 0;
     const note = sortNote(list, lang());
     $("sort-note").textContent = note ?? "";

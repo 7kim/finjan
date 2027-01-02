@@ -627,6 +627,7 @@ def _has_cups(body: dict[str, Any]) -> None:
 
 
 def _no_recipes_yet(body: dict[str, Any]) -> None:
+    assert body.pop("today")
     assert body == {"recipes": [], "last_sync": None, "sort": "name", "sort_note": None}
 
 

@@ -470,6 +470,8 @@ class RecipeList:
     recipes: list[LocalRecipe]
     last_sync: SyncRun | None
     """``None`` before the first sync."""
+    today: date
+    """The day it is where the hub runs, to say how long ago each was last brewed (#253)."""
     sort: RecipeSort = RecipeSort.NAME
     stats: Mapping[str, RecipeStats] = field(default_factory=dict)
     """The profile's own favourites, brews and ratings, by recipe id (#46). A recipe
@@ -631,6 +633,7 @@ class Hub:
             sort=sort,
             stats=ordered.stats,
             sort_note=ordered.note,
+            today=self._clock().astimezone().date(),
         )
 
     def recipe(self, recipe_id: str) -> LocalRecipe:
