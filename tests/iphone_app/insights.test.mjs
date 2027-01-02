@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cupsLine, showInsights } from "../../src/finjan/api/iphone_app/insights.js";
+import { cupsLine } from "../../src/finjan/api/i18n/report_lines.js";
+import { showInsights } from "../../src/finjan/api/iphone_app/insights.js";
 
 const WEEK = {
   period: "week",

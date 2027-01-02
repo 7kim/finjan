@@ -71,6 +71,9 @@ jobs:
           node --check src/finjan/api/iphone_app/rating.js
           node --check src/finjan/api/iphone_app/shared.js
           node --check src/finjan/api/i18n/shared_recipe.js
+          node --check src/finjan/api/i18n/chat_lines.js
+          node --check src/finjan/api/i18n/dial_in_lines.js
+          node --check src/finjan/api/i18n/report_lines.js
           node --check src/finjan/api/i18n/strings.js
           node --check src/finjan/api/i18n/live.js
           node --check src/finjan/api/i18n/care.js

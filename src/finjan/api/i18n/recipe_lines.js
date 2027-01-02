@@ -39,6 +39,21 @@ export function cupLine({ settings, water_ml: water }, lang = "en") {
     .join(" · ");
 }
 
+/** Its grind, each pour, and the water straight in the cup. */
+export function howLines(recipe, lang = "en") {
+  return [
+    recipe.grind === 0
+      ? t(lang, "card.no_grind")
+      : t(lang, "card.grind", { grind: recipe.grind, rpm: recipe.grinder_speed_rpm }),
+    ...recipe.pours.map((pour, at) => pourLine(pour, at + 1, lang)),
+    recipe.bypass &&
+      t(lang, "card.bypass", {
+        ml: formatMl(recipe.bypass.water_ml, lang),
+        temperature: temperature(recipe.bypass.temperature, lang),
+      }),
+  ].filter(Boolean);
+}
+
 /** Everything that would be brewed or saved. ``change`` is another dose and ratio for one cup. */
 export function recipeLines(recipe, waterMl, lang = "en", change = null) {
   return [
@@ -49,15 +64,7 @@ export function recipeLines(recipe, waterMl, lang = "en", change = null) {
           grams: formatGrams(recipe.dose_g, lang),
           ratio: formatNumber(recipe.ratio),
         }),
-    recipe.grind === 0
-      ? t(lang, "card.no_grind")
-      : t(lang, "card.grind", { grind: recipe.grind, rpm: recipe.grinder_speed_rpm }),
-    ...recipe.pours.map((pour, at) => pourLine(pour, at + 1, lang)),
-    recipe.bypass &&
-      t(lang, "card.bypass", {
-        ml: formatMl(recipe.bypass.water_ml, lang),
-        temperature: temperature(recipe.bypass.temperature, lang),
-      }),
+    ...howLines(recipe, lang),
     !change && recipe.ice_g > 0 && iceLine(recipe.ice_g, lang),
     t(lang, "card.water", { ml: formatMl(waterMl, lang) }),
   ].filter(Boolean);

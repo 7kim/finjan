@@ -68,6 +68,9 @@ screen:
 	node --check src/finjan/api/iphone_app/rating.js
 	node --check src/finjan/api/iphone_app/shared.js
 	node --check src/finjan/api/i18n/shared_recipe.js
+	node --check src/finjan/api/i18n/chat_lines.js
+	node --check src/finjan/api/i18n/dial_in_lines.js
+	node --check src/finjan/api/i18n/report_lines.js
 	node --test 'tests/screen/*.test.mjs' 'tests/iphone_app/*.test.mjs' 'tests/i18n/*.test.mjs'
 
 # Build the new phone app (#255) from web/ into src/finjan/api/phone_app/, which is committed:

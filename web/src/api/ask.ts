@@ -32,7 +32,8 @@ interface Read<T> {
   found: Result<T> | undefined;
   /** Show what a change answered, with no new read. */
   show: (data: T) => void;
-  again: () => void;
+  /** Read it again. It is done once the answer shows. */
+  again: () => Promise<void>;
 }
 
 /** Read something from the hub when a page opens. Keep `read` the same between renders. */
@@ -47,14 +48,14 @@ export function useRead<T>(read: () => Promise<Result<T>>): Read<T> {
     // A change since, or a newer read, has the last word.
     if (mine === newest.current) setFound(answer);
   }, []);
-  const again = useCallback(() => void load(), [load]);
+  const again = load;
   const show = useCallback((data: T) => {
     newest.current += 1;
     setFound({ data });
   }, []);
   useEffect(() => {
     wanted.current = read;
-    again();
+    void again();
     return () => void (newest.current += 1);
   }, [read, again]);
   return { found, show, again };

@@ -32,11 +32,6 @@ export function CheckPage({ plan, profile }: Props) {
     [plan, profile.id, cup.id],
   );
   const { found } = useRead(read);
-  const readTank = useCallback(
-    () => ask(api.GET("/api/v1/tank", { params: { query: { profile_id: profile.id } } })),
-    [profile.id],
-  );
-  const tank = useRead(readTank).found;
   const settings = found && "data" in found ? found.data : undefined;
   return (
     <Page title={cup.name} back="brew">
@@ -50,21 +45,33 @@ export function CheckPage({ plan, profile }: Props) {
       <InPlace ice={settings?.settings.ice_g ?? cup.ice_g} />
       <Card className="flex-row items-center justify-between">
         <h2 className="font-medium">{t("tank.title")}</h2>
-        {tank && "data" in tank && (
-          <span
-            className={`flex items-center gap-1.5 text-end text-base ${tank.data.low ? "text-warning" : "text-good"}`}
-          >
-            <Gem className="size-2.5 shrink-0" />
-            {tankLeft(tank.data, lang)}
-          </span>
-        )}
-        {tank && "error" in tank && <Note>{t("tank.unread")}</Note>}
+        <TankLeft profileId={profile.id} />
       </Card>
       <BeforeBrewing plan={plan} profile={profile} dripper={settings?.settings.dripper} />
       <ConfirmButton plan={plan} className="sticky bottom-0 z-10 mt-auto" inPlace>
         {t("brew.confirm")}
       </ConfirmButton>
     </Page>
+  );
+}
+
+/** The water left, as the hub counts it. */
+export function TankLeft({ profileId }: { profileId: string }) {
+  const { lang, t } = useWords();
+  const read = useCallback(
+    () => ask(api.GET("/api/v1/tank", { params: { query: { profile_id: profileId } } })),
+    [profileId],
+  );
+  const { found } = useRead(read);
+  if (!found) return null;
+  if ("error" in found) return <Note>{t("tank.unread")}</Note>;
+  return (
+    <span
+      className={`flex items-center gap-1.5 text-end text-base ${found.data.low ? "text-warning" : "text-good"}`}
+    >
+      <Gem className="size-2.5 shrink-0" />
+      {tankLeft(found.data, lang)}
+    </span>
   );
 }
 
@@ -139,18 +146,18 @@ export function InPlace({ ice }: { ice: number }) {
   );
 }
 
+/** Whether it is late for caffeine, and what to have instead. */
+export const readDecaf = (profileId: string, recipeId: string) =>
+  ask(
+    api.GET("/api/v1/profiles/{profile_id}/decaf", {
+      params: { path: { profile_id: profileId }, query: { recipe_id: recipeId } },
+    }),
+  );
+
 /** After the person's caffeine cut-off: decaf, as advice. It never stops a brew. */
 function DecafNote({ profileId, recipeId }: { profileId: string; recipeId: string }) {
   const { lang, t } = useWords();
-  const read = useCallback(
-    () =>
-      ask(
-        api.GET("/api/v1/profiles/{profile_id}/decaf", {
-          params: { path: { profile_id: profileId }, query: { recipe_id: recipeId } },
-        }),
-      ),
-    [profileId, recipeId],
-  );
+  const read = useCallback(() => readDecaf(profileId, recipeId), [profileId, recipeId]);
   const { found, again } = useRead(read);
   const [failed, setFailed] = useState(false);
   const advice = found && "data" in found ? found.data : null;

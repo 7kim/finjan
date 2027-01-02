@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cupLine, showDialIn, startingRecipes } from "../../src/finjan/api/iphone_app/dial_in.js";
+import { cupLine, startingRecipes } from "../../src/finjan/api/i18n/dial_in_lines.js";
+import { showDialIn } from "../../src/finjan/api/iphone_app/dial_in.js";
 
 globalThis.document = {
   createElement: (tag) => ({

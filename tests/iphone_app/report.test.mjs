@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { reportLines, showReport } from "../../src/finjan/api/iphone_app/report.js";
+import { reportLines } from "../../src/finjan/api/i18n/report_lines.js";
+import { showReport } from "../../src/finjan/api/iphone_app/report.js";
 
 const WEEK = {
   first_day: "2026-12-21",

@@ -21,6 +21,7 @@ export const test = base.extend<{ noTrouble: void }>({
         // So are a brew the hub refuses, and a recipe outside the machine's limits.
         const expected =
           response.url().endsWith("/api/v1/phone/brews") ||
+          response.url().endsWith("/api/v1/phone/chat") || // no AI
           (response.url().includes("/made-recipes") && response.status() === 422) ||
           (response.url().includes("/api/v1/phone") && response.status() < 404);
         if (response.status() >= 400 && !expected) {
@@ -57,8 +58,8 @@ export async function expectToFit(page: Page) {
     await page.setViewportSize({ width, height: 844 });
     const found = await page.evaluate(() => ({
       wide: [document.documentElement, ...document.querySelectorAll("*")]
-        // A long text in its own field scrolls there.
-        .filter((one) => one.tagName !== "INPUT" && one.scrollWidth > one.clientWidth && getComputedStyle(one).overflowX !== "visible")
+        // A long text in its own field scrolls there, and some words are only for a screen reader.
+        .filter((one) => one.tagName !== "INPUT" && !one.classList.contains("sr-only") && one.scrollWidth > one.clientWidth && getComputedStyle(one).overflowX !== "visible")
         .map((one) => one.outerHTML.slice(0, 80)),
       page: document.documentElement.scrollWidth - innerWidth,
       small: [...document.querySelectorAll("a, button, input, select")]
