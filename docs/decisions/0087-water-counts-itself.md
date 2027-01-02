@@ -8,6 +8,7 @@
 ## Decision
 
 - **Nobody types an amount.** The xBloom Studio has no water gauge, only a low-water switch. When it goes from low to enough, someone filled the tank, so it counts as full: 946 ml.
+- **A refusal for lack of water counts as low too.** The machine itself says it is short, so the next enough is a refill.
 - **Every brew, filter rinse and water test started since takes its water off.** It is worked out on each read from brew history, so nothing counts twice.
 - **A brew that ended early takes what the machine says it poured**, kept in `brews.poured_ml`. Its whole plan counts when the machine hadn't said, and after a dropped link or a restart, because it may have poured on.
 - **While the switch reads low, every screen says "Low, fill the tank"**, with no number. The estimate never says low by itself: while the switch reads enough it stops at 270 ml and about 1 cup.
@@ -23,6 +24,8 @@
 - A top-up before it says low isn't seen, so the estimate is too low until the next refill.
 - A refill after low counts as full, even if it wasn't.
 - Water used without Finjan isn't seen.
+- Every change from low to enough counts as a refill. If the real switch flickers, or lifting the tank out trips it, the tank reads full too early. To check in the developer test.
+- Before the hub has heard the switch at all it says OK too.
 - If the tank is filled while a brew runs, the rest of that brew's water isn't taken off.
 
 ## Tests

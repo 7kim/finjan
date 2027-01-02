@@ -486,7 +486,7 @@ class XBloomDriver:
             self._set_status(dataclasses.replace(self._status, water_low=low))
 
     def _tell_water(self) -> None:
-        """Pass on what the switch itself just read. A refusal over water isn't a reading."""
+        """Pass on what the switch itself just read. A refusal over water is the brew's to note."""
         low = self._status.water_low
         if self._water_listener is not None and low is not None:
             self._water_listener(low)

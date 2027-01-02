@@ -551,6 +551,7 @@ class Brewer:
             failure = BrewFailure.NOT_ON_STANDBY
         elif CommandRefusal.NO_WATER in reasons:
             failure = BrewFailure.LOW_WATER
+            self._note_switch(True)  # the machine itself says it is short, so the next fill counts
         elif CommandRefusal.MACHINE_BUSY in reasons:
             failure = BrewFailure.MACHINE_BUSY
         else:

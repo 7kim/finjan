@@ -315,7 +315,7 @@ def test_a_water_refusal_marks_the_tank_low() -> None:
         with pytest.raises(MachineRefusedError):
             await driver.load_recipe(RECIPE)
         assert driver.status().water_low is True
-        assert True not in heard  # it isn't the switch's own reading, so no refill follows it
+        assert True not in heard  # the brew action notes a refusal itself
 
     asyncio.run(scenario())
 

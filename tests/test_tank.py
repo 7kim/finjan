@@ -20,6 +20,7 @@ from finjan.core.machine import DriverMachineStatus
 from finjan.core.profiles import GUEST, HAKIM
 from finjan.core.storage import BrewRow, migrate
 from finjan.core.tank import CUP_ML, TANK_ML, Tank, note_switch, tank
+from finjan.driver.interface import CommandRefusal
 from finjan.driver.simulator import SimulatedDriver, SimulatedStudio
 from finjan.driver.simulator.sim_link import simulated_link_factory
 from finjan.driver.xbloom_driver import XBloomDriver
@@ -186,6 +187,18 @@ def test_running_dry_reads_low_and_the_next_fill_is_full(seeded: SeededHub) -> N
     assert _ends_early(seeded, lambda: seeded.studio.tank_reads_low(0)) is None
     assert seeded.hub.tank() == LOW
     seeded.studio.fill_tank()
+    _touch(seeded)
+    assert seeded.hub.tank() == Tank(left_ml=TANK_ML)
+
+
+def test_a_refusal_over_water_reads_low_even_when_the_switch_said_enough(
+    seeded: SeededHub,
+) -> None:
+    hold_water(seeded, 700)
+    seeded.studio.refuse_next(CommandRefusal.NO_WATER)
+    with pytest.raises(BrewNotStartedError):
+        asyncio.run(seeded.hub.start_brew("r-1", "dry", HAKIM, source=PI, ready=READY))
+    assert seeded.hub.tank() == LOW
     _touch(seeded)
     assert seeded.hub.tank() == Tank(left_ml=TANK_ML)
 

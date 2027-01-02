@@ -497,7 +497,8 @@ test("a person's page and Confirm say what is left in cups of their usual, with 
   const base = hub(() => assert.fail("must not brew"));
   const fetch = async (url, options) =>
     url in tanks ? { ok: true, status: 200, json: async () => tanks[url] } : base.fetch(url, options);
-  const page = await loadScreen(fetch);
+  const intervals = [];
+  const page = await loadScreen(fetch, { intervals });
   const $ = (id) => page.elements.get(id);
   await tapName(page, "Hakim");
   assert.equal($("usual-water").textContent, "Water left: About 2 cups");
@@ -505,6 +506,11 @@ test("a person's page and Confirm say what is left in cups of their usual, with 
   $("not-me").tap();
   await tapName(page, "Brother");
   assert.equal($("usual-water").textContent, "Water left: Low, fill the tank");
+  // Filled while the page is open: it follows by itself.
+  tanks["/api/v1/tank?profile_id=brother"] = { low: false, left_ml: 946, cups: 3, cup_ml: 240 };
+  intervals.find(({ ms }) => ms === 3000).fn();
+  await settle();
+  assert.equal($("usual-water").textContent, "Water left: About 3 cups");
   const html = readFileSync(new URL("../../src/finjan/api/pi_screen/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /id="(open-tank|tank-buttons)"/);
 });

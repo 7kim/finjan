@@ -780,7 +780,10 @@ async function loadRecipes() {
 }
 
 async function refreshStatus() {
-  if (state.view === "home" || state.view === "confirm") loadSent();
+  if (state.view === "home" || state.view === "confirm") {
+    loadSent();
+    loadTank(); // someone may be filling it right now
+  }
   try {
     const [machine, queue] = await Promise.all([call("/machine"), call("/queue")]);
     const busy = busyView(machine.data, queue.data, state.lang);
