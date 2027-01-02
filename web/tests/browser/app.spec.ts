@@ -170,6 +170,19 @@ test("each setting changes and reads back, and says when the hub can't be reache
   context,
 }) => {
   await signIn(page, request);
+  // The other browser's run left its choices on the hub, and picking the same again saves nothing.
+  const pi = { headers: { "Finjan-Surface": "pi" } };
+  const phone = { headers: { "Finjan-Surface": "iphone" } };
+  for (const answer of [
+    await request.put("/api/v1/screensaver", { ...pi, data: { mode: "both", profile_id: "hakim" } }),
+    await request.put("/api/v1/profiles/hakim/filter-rinse", { ...pi, data: { ml: null } }),
+    await request.put("/api/v1/profiles/hakim/caffeine-cut-off", { ...pi, data: { hour: null } }),
+    await request.delete("/api/v1/profiles/hakim/guest-menu/r-1", pi),
+    await page.request.delete("/api/v1/phone/ai/gemini", phone),
+  ]) {
+    expect(answer.ok(), `${answer.status()} ${answer.url()}`).toBe(true);
+  }
+  await page.reload();
   const row = (name: string | RegExp) => page.getByRole("link", { name });
   const openSettings = () => page.goto("/next/#machine/settings");
   /** Pick an option on the page behind a line, then read it back on a fresh start of the app. */
