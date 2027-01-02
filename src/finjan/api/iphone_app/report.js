@@ -2,26 +2,8 @@
 //
 // The hub counts it when it is opened, with no AI, so there is always one from last week.
 
-import { estimateLines, formatNumber, plainDay, t } from "../i18n/strings.js";
-import { cupsLine } from "./insights.js";
-
-/** The report's lines. A tie for the favourite goes to the better rated recipe. */
-export function reportLines(found, lang = "en") {
-  const cups = (count) => t(lang, "insights.cups", { count });
-  if (found.cups === 0) return [t(lang, "report.none")];
-  const most = found.by_recipe.filter((group) => group.cups === found.by_recipe[0].cups);
-  const favourite = most.reduce((best, one) => ((one.rating ?? 0) > (best.rating ?? 0) ? one : best));
-  const rating = { rating: formatNumber(found.rating), cups: cups(found.rated_cups) };
-  return [
-    t(lang, "report.cups", { cups: cups(found.cups) }),
-    t(lang, "report.favourite", { name: favourite.name, cups: cupsLine(favourite, lang) }),
-    ...found.by_bean
-      .filter((bean) => bean.name !== null)
-      .map((bean) => t(lang, "report.bean", { name: bean.name, cups: cupsLine(bean, lang) })),
-    found.rated_cups ? t(lang, "report.rating", rating) : t(lang, "report.unrated"),
-    ...estimateLines(found, lang),
-  ];
-}
+import { reportLines } from "../i18n/report_lines.js";
+import { plainDay, t } from "../i18n/strings.js";
 
 /** ``call``, ``$`` and ``lang`` as in picks.js. */
 export function showReport({ call, $, lang }) {

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { t } from "../../src/finjan/api/i18n/strings.js";
-import { SKILLS, cardLines, sentenceParts, showChat } from "../../src/finjan/api/iphone_app/chat.js";
+import { cardLines, sentenceParts } from "../../src/finjan/api/i18n/chat_lines.js";
+import { SKILLS, showChat } from "../../src/finjan/api/iphone_app/chat.js";
 
 globalThis.document = {
   createElement: () => ({

@@ -68,6 +68,9 @@ const SCRIPTS = [
   "iphone_app/rating.js",
   "iphone_app/shared.js",
   "i18n/shared_recipe.js",
+  "i18n/chat_lines.js",
+  "i18n/dial_in_lines.js",
+  "i18n/report_lines.js",
 ];
 
 // The new phone app's source (#255). Its type check also refuses a key that isn't in the catalog.

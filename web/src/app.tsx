@@ -5,9 +5,11 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { ask, SIGNED_OUT } from "@/api/ask";
 import { api, FROM_IPHONE, type HubError, type Schemas } from "@/api/client";
 import { BrewProvider } from "@/brew/brew";
+import { ChatProvider } from "@/chat/chat";
 import { Page, SettingsLink } from "@/components/page";
 import { TabBar } from "@/components/tab-bar";
 import { BrewPage } from "@/pages/brew";
+import { GahwajiPage } from "@/pages/gahwaji";
 import { ProblemPage } from "@/pages/problem";
 import { RecipesPage } from "@/pages/recipes";
 import { SettingsPage } from "@/pages/settings";
@@ -152,12 +154,14 @@ export function App() {
       shown = (
         // Another phone's sign-in starts afresh: a brew belongs to the person who asked for it.
         <BrewProvider key={session.phone.phone.id}>
-          <Tabs
-            phone={session.phone}
-            onProfile={keepProfile}
-            onUsual={keepUsual}
-            onSignOut={signOut}
-          />
+          <ChatProvider>
+            <Tabs
+              phone={session.phone}
+              onProfile={keepProfile}
+              onUsual={keepUsual}
+              onSignOut={signOut}
+            />
+          </ChatProvider>
         </BrewProvider>
       );
   }
@@ -199,6 +203,8 @@ function Tabs({ phone, onProfile, onUsual, onSignOut }: TabsProps) {
         <BrewPage key={page} at={page} phone={phone} />
       ) : tab === "recipes" ? (
         <RecipesPage key={page} at={page} phone={phone} onProfile={onProfile} onUsual={onUsual} />
+      ) : tab === "gahwaji" ? (
+        <GahwajiPage key={page} at={page} phone={phone} />
       ) : (
         <EmptyPage key={tab} tab={tab} />
       )}
@@ -207,9 +213,8 @@ function Tabs({ phone, onProfile, onUsual, onSignOut }: TabsProps) {
   );
 }
 
-/** A tab until its own ticket: #259 Gahwaji, #260 My cups, #262 Machine. */
+/** A tab until its own ticket: #260 My cups, #262 Machine. */
 function EmptyPage({ tab }: { tab: Tab }) {
   const { t } = useWords();
-  const gear = tab === "cups" || tab === "machine";
-  return <Page title={t(`tab.${tab}`)} end={gear && <SettingsLink />} />;
+  return <Page title={t(`tab.${tab}`)} end={<SettingsLink />} />;
 }

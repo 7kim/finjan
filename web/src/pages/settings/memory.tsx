@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { readNotes, SETTINGS } from "@/pages/settings/reads";
 import { useWords } from "@/words";
 
-export function MemoryPage() {
+export function MemoryPage({ back = SETTINGS }: { back?: string }) {
   const { t } = useWords();
   const { found, show, again } = useRead(readNotes);
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export function MemoryPage() {
   }
 
   return (
-    <Page title={t("taste.title")} back={SETTINGS}>
+    <Page title={t("taste.title")} back={back}>
       <Note>{t("taste.about")}</Note>
       {failed && <Outcome good={false}>{t("taste.not_deleted")}</Outcome>}
       {found && "error" in found && <Unread error={found.error} onRetry={again} />}

@@ -2,23 +2,12 @@
 // the best saved as the bean's own recipe. The hub plans the cups and keeps where it stands,
 // so this only shows its answer. Each cup is a card, and Confirm opens the usual Confirm screen.
 
+import { cardLines } from "../i18n/chat_lines.js";
+import { cupLine, startingRecipes } from "../i18n/dial_in_lines.js";
 import { formatGrams, formatNumber, t } from "../i18n/strings.js";
-import { cardLines } from "./chat.js";
 import { SCORES, ratingPath } from "./rating.js";
 
 const DIAL_IN = "/phone/dial-in";
-
-/** One cup in words: its grind, and its rating once it has one. */
-export function cupLine(cup, at, lang = "en") {
-  const words = { number: at + 1, grind: formatNumber(cup.grind), score: cup.score };
-  if (cup.score !== null) return t(lang, "dial_in.cup_rated", words);
-  return t(lang, cup.brew_id === null ? "dial_in.cup_next" : "dial_in.cup_unrated", words);
-}
-
-/** The recipes a dial-in can start from. The hub says no to one that doesn't grind. */
-export function startingRecipes(recipes) {
-  return recipes.filter(({ brewable, dripper }) => brewable && ["omni", "other"].includes(dripper));
-}
 
 /** The screen. ``onBrew`` gets the cup to brew; the other arguments are as in chat.js. */
 export function showDialIn({ call, $, lang, problem, onBrew }) {

@@ -3,15 +3,10 @@
 // The hub counts the cups, for this phone's own profile only. This module asks
 // for a week, a month or 3 months, with any water or one, and shows the answer.
 
+import { cupsLine } from "../i18n/report_lines.js";
 import { estimateLines, plainDay, t } from "../i18n/strings.js";
 
 export const PERIODS = ["week", "month", "three_months"];
-
-/** A recipe's or a bean's cups in words, with the rating when any was rated. */
-export function cupsLine(group, lang = "en") {
-  const cups = t(lang, "insights.cups", { count: group.cups });
-  return group.rating === null ? cups : `${cups} · ${t(lang, "recipe.rated", { rating: group.rating })}`;
-}
 
 function element(tag, props) {
   return Object.assign(document.createElement(tag), props);

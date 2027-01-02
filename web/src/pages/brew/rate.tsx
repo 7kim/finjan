@@ -48,7 +48,7 @@ interface ScoresProps {
   onPick: (score: number) => void;
 }
 
-function Scores({ label, value, onPick }: ScoresProps) {
+export function Scores({ label, value, onPick }: ScoresProps) {
   const { t } = useWords();
   return (
     <div role="group" aria-label={label} className="grid grid-cols-5 gap-1 min-[380px]:gap-2">
