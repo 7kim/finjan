@@ -309,10 +309,13 @@ def test_a_water_refusal_marks_the_tank_low() -> None:
 
     async def scenario() -> None:
         driver = XBloomDriver(factory)
+        heard: list[bool] = []
+        driver.hear_water(heard.append)
         await driver.connect()
         with pytest.raises(MachineRefusedError):
             await driver.load_recipe(RECIPE)
         assert driver.status().water_low is True
+        assert True not in heard  # it isn't the switch's own reading, so no refill follows it
 
     asyncio.run(scenario())
 

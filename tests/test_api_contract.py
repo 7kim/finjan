@@ -166,7 +166,7 @@ def _machine(body: dict[str, Any]) -> None:
     }
 
 
-_NO_WATER_NOTED = {"left_ml": None, "uncertain": False, "full_ml": 946}
+_NO_WATER_NOTED = {"low": False, "left_ml": None, "cups": None, "cup_ml": 240}
 
 
 def _idle(body: dict[str, Any]) -> None:
@@ -3811,45 +3811,43 @@ CASES += [
 ]
 
 
-# --- The water in the tank (#166) ----------------------------------------------
+# --- The water in the tank (#252) ----------------------------------------------
 
 TANK = f"{API_PREFIX}/tank"
 
 
-def _tank(left_ml: int | None) -> Callable[[dict[str, Any]], None]:
-    def check(body: dict[str, Any]) -> None:
-        assert (body["left_ml"], body["full_ml"]) == (left_ml, 946)
-
-    return check
+def _tank(body: dict[str, Any]) -> None:
+    # Earlier cases ran the tank low, filled it and brewed, so only its shape is known.
+    assert body["low"] is False
+    assert body["cup_ml"] == 240
+    assert body["cups"] is None or body["cups"] == max(1, body["left_ml"] // 240)
 
 
 CASES += [
-    Case("read the tank before any refill", "get", TANK, 200, check=_tank(None)),
+    Case("read the tank", "get", TANK, 200, check=_tank),
     Case(
-        "say how much the tank holds",
-        "put",
+        "read the tank for someone with no usual",
+        "get",
         TANK,
         200,
-        json={"ml": 400, "added": False, "profile_id": "brother"},
-        source=FROM_IPHONE,
-        check=_tank(400),
-    ),
-    Case("add water", "put", TANK, 200, json={"ml": 100.5, "added": True}, check=_tank(500)),
-    Case(
-        "add more than a tank holds",
-        "put",
-        TANK,
-        422,
-        json={"ml": 947, "added": True},
-        check=_error("invalid_request"),
+        query={"profile_id": "brother"},
+        check=_tank,
     ),
     Case(
-        "fill the tank for an unknown profile",
-        "put",
+        "read the tank for an unknown profile",
+        "get",
         TANK,
         404,
-        json={"ml": 1, "added": True, "profile_id": "cousin"},
+        query={"profile_id": "cousin"},
         check=_error("profile_not_found"),
+    ),
+    Case(
+        "read the tank for a name that is too long",
+        "get",
+        TANK,
+        422,
+        query={"profile_id": "x" * 33},
+        check=_error("invalid_request"),
     ),
 ]
 

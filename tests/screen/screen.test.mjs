@@ -478,13 +478,35 @@ test("beans running low say so", async () => {
   assert.equal($("beans-left").classList.contains("is-low"), true);
 });
 
-test("the idle screen says about how much water is left, or that it isn't known", async () => {
-  const tank = { left_ml: 466, uncertain: false, full_ml: 946 };
-  const idle = { next_brew: null, beans: null, care: [], tank };
-  const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);
-  assert.equal(page.elements.get("tank-left").textContent, "about 466 ml");
-  const unsaid = await loadScreen(hub(() => assert.fail("must not brew")).fetch);
-  assert.equal(unsaid.elements.get("tank-left").textContent, "unknown");
+test("the idle screen says about how many cups are left, OK, or low", async () => {
+  const left = async (tank) => {
+    const idle = { next_brew: null, beans: null, care: [], tank };
+    const page = await loadScreen(hub(() => assert.fail("must not brew"), undefined, undefined, { idle }).fetch);
+    return page.elements.get("tank-left").textContent;
+  };
+  assert.equal(await left({ low: false, left_ml: 720, cups: 3, cup_ml: 240 }), "About 3 cups");
+  assert.equal(await left({ low: false, left_ml: null, cups: null, cup_ml: 240 }), "OK");
+  assert.equal(await left({ low: true, left_ml: null, cups: null, cup_ml: 240 }), "Low, fill the tank");
+});
+
+test("a person's page and Confirm say what is left in cups of their usual, with nothing to tap", async () => {
+  const tanks = {
+    "/api/v1/tank?profile_id=hakim": { low: false, left_ml: 500, cups: 2, cup_ml: 250 },
+    "/api/v1/tank?profile_id=brother": { low: true, left_ml: null, cups: null, cup_ml: 240 },
+  };
+  const base = hub(() => assert.fail("must not brew"));
+  const fetch = async (url, options) =>
+    url in tanks ? { ok: true, status: 200, json: async () => tanks[url] } : base.fetch(url, options);
+  const page = await loadScreen(fetch);
+  const $ = (id) => page.elements.get(id);
+  await tapName(page, "Hakim");
+  assert.equal($("usual-water").textContent, "Water left: About 2 cups");
+  assert.equal($("confirm-water").textContent, "Water left: About 2 cups");
+  $("not-me").tap();
+  await tapName(page, "Brother");
+  assert.equal($("usual-water").textContent, "Water left: Low, fill the tank");
+  const html = readFileSync(new URL("../../src/finjan/api/pi_screen/index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /id="(open-tank|tank-buttons)"/);
 });
 
 test("care that is due shows on the idle screen, by name", async () => {

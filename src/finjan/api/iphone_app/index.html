@@ -166,16 +166,9 @@
         <div id="tank-panel" class="panel">
           <h3 data-i18n="tank.title">Water tank</h3>
           <button id="open-water-test" class="button secondary" type="button" data-i18n="water_test.open">Test water</button>
-          <ul id="tank-lines" class="lines" aria-live="polite"></ul>
+          <p id="tank-left" aria-live="polite"></p>
+          <p class="note" data-i18n="tank.how">Finjan counts this down by itself. When it says low, fill it to the top.</p>
           <p id="tank-message" class="message" role="alert" hidden></p>
-          <button id="tank-full" class="button secondary" type="button" data-i18n="tank.full">I filled it to the top</button>
-          <div class="field">
-            <label for="tank-ml" class="label" data-i18n="tank.amount">Amount of water (ml)</label>
-            <input id="tank-ml" class="number" type="text" inputmode="numeric" autocomplete="off" aria-describedby="tank-error">
-            <p id="tank-error" class="message field-message" role="alert" hidden></p>
-          </div>
-          <button id="tank-added" class="button secondary" type="button" data-i18n="tank.added">I added this much</button>
-          <button id="tank-holds" class="button secondary" type="button" data-i18n="tank.holds">It holds this much now</button>
         </div>
         <div id="water-panel" class="panel">
           <h3 data-i18n="app.water_title">Water</h3>

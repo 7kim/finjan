@@ -50,6 +50,9 @@ class BrewRow(Base):
     """The weight at the end, as the machine reported it."""
     seconds: Mapped[float | None] = mapped_column(Float)
     """How long the brew ran, as the machine reported it."""
+    poured_ml: Mapped[float | None] = mapped_column(Float)
+    """The water a brew that ended early had poured, as the machine reported it (#252).
+    None for any other brew, and when the machine hadn't said."""
     firmware_version: Mapped[str | None] = mapped_column(String(32))
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

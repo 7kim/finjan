@@ -774,14 +774,10 @@ export interface paths {
         };
         /**
          * About how much water is left in the tank
-         * @description An estimate: the last amount a person gave, less the water of each brew started since. Once the low-water switch reads low it is at most about 270 ml.
+         * @description An estimate the hub keeps by itself. When the machine's low-water switch goes from low to enough, the tank counts as full, and each brew, filter rinse and water test since takes its water off. With `profile_id`, the cups are that person's usual.
          */
         get: operations["getTank"];
-        /**
-         * Record a refill, or correct how much the tank holds
-         * @description It never counts more than a full tank.
-         */
-        put: operations["setTank"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3686,7 +3682,7 @@ export interface components {
              * @description The supplies at their low level or below (#169).
              */
             supplies_low: components["schemas"]["Supply"][];
-            /** @description The estimated water left in the tank (#166). */
+            /** @description The estimated water left in the tank (#252). */
             tank: components["schemas"]["TankWater"];
             screensaver: components["schemas"]["Screensaver"];
         };
@@ -5378,47 +5374,31 @@ export interface components {
          */
         SyncTrigger: "timer" | "on demand";
         /**
-         * TankChange
-         * @description A refill, or a correction.
-         */
-        TankChange: {
-            /**
-             * Ml
-             * @description The amount of water.
-             */
-            ml: number;
-            /**
-             * Added
-             * @description True when this much was poured in; false when the tank holds this much now, as after filling it to the top.
-             */
-            added: boolean;
-            /**
-             * Profile Id
-             * @description Who says so.
-             */
-            profile_id?: string | null;
-        };
-        /**
          * TankWater
-         * @description The water in the machine's tank, as an estimate: the machine has no gauge (#166).
+         * @description The water in the machine's tank, as an estimate: the machine has no gauge (#252).
          */
         TankWater: {
             /**
+             * Low
+             * @description True when the machine's low-water switch last read low.
+             */
+            low: boolean;
+            /**
              * Left Ml
-             * @description About how much is left. `null` until a person says how much is in the tank.
+             * @description About how much is left. `null` while it reads low, and until the hub has seen a first refill.
              */
             left_ml: number | null;
             /**
-             * Uncertain
-             * @description True when a brew ended early since, so it may have taken less than counted.
+             * Cups
+             * @description About how many whole cups that is, at least 1; `null` with `left_ml`.
              */
-            uncertain: boolean;
+            cups: number | null;
             /**
-             * Full Ml
-             * @description What a full tank holds.
-             * @example 946
+             * Cup Ml
+             * @description The water in one of those cups.
+             * @example 240
              */
-            full_ml: number;
+            cup_ml: number;
         };
         /**
          * TasteNote
@@ -8209,50 +8189,15 @@ export interface operations {
     };
     getTank: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whose cups. Left out, a cup is 240 ml. */
+                profile_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TankWater"];
-                };
-            };
-            /** @description Internal Server Error. Codes: `internal_error` */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    setTank: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Where the request comes from: `pi`, `iphone`, `gahwaji`, `mcp`, `widget`, `alexa` or `schedule`. Required, so the activity log never guesses. */
-                "Finjan-Surface": components["schemas"]["Surface"];
-                /** @description The AI involved: `gemini`, `openai`, `claude` or `codex`. Required from `gahwaji`, `mcp` and `widget`; refused from `pi`, `iphone` and `schedule`; either from `alexa`. */
-                "Finjan-AI"?: components["schemas"]["AiName"] | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TankChange"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -8272,7 +8217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Entity. Codes: `invalid_activity_source`, `invalid_request` */
+            /** @description Unprocessable Entity. Codes: `invalid_request` */
             422: {
                 headers: {
                     [name: string]: unknown;

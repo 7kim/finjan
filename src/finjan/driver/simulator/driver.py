@@ -20,6 +20,7 @@ from finjan.driver.interface import (
     MachineStatus,
     MachineUnavailableError,
     RecipeData,
+    WaterListener,
 )
 from finjan.driver.simulator.studio import SimulatedStudio
 
@@ -42,6 +43,7 @@ class SimulatedDriver:
     ) -> None:
         self.studio = studio or SimulatedStudio()
         self._events = EventHub()
+        self._water_listener: WaterListener | None = None
         self._held = False
         self._brew_needs_link = False
         self._release_after_s = release_after_s
@@ -99,6 +101,13 @@ class SimulatedDriver:
     def events(self) -> AsyncIterator[MachineEvent]:
         return self._events.subscribe()
 
+    def hear_water(self, listener: WaterListener) -> None:
+        self._water_listener = listener
+
+    def _tell_water(self) -> None:
+        if self._water_listener is not None:
+            self._water_listener(self.studio.water_low)
+
     # --- The link ---------------------------------------------------------
 
     @property
@@ -127,6 +136,7 @@ class SimulatedDriver:
         self._status = MachineStatus(
             link=LinkState.CONNECTED, firmware_version=firmware, firmware_tested=tested
         )
+        self._tell_water()
         self._events.emit(MachineEvent(EventKind.CONNECTED))
         self._events.emit(MachineEvent(EventKind.FIRMWARE, {"version": firmware, "tested": tested}))
 
@@ -154,6 +164,8 @@ class SimulatedDriver:
         self._events.emit(MachineEvent(EventKind.DISCONNECTED))
 
     def _hear(self, event: MachineEvent) -> None:
+        if event.kind is EventKind.WATER_LEVEL:
+            self._tell_water()
         self._events.emit(event)
         if event.kind in _BREW_ENDS:
             self._brew_needs_link = False

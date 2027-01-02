@@ -1,75 +1,63 @@
-// Tests for the water tank on the iPhone (#166), on a fake page with a fake hub. Every value is fake.
+// Tests for the water left on the iPhone (#252), on a fake page with a fake hub. Every value is fake.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { showTank } from "../../src/finjan/api/iphone_app/tank.js";
-import { tankLines } from "../../src/finjan/api/i18n/strings.js";
+import { tankLeft } from "../../src/finjan/api/i18n/strings.js";
 
-const USUAL = { name: "House omni", water_ml: 240 };
-const TANK = { left_ml: 500, uncertain: false, full_ml: 946 };
+const TANK = { low: false, left_ml: 750, cups: 3, cup_ml: 250 };
+const NOT_SEEN = { ...TANK, left_ml: null, cups: null };
+const LOW = { ...NOT_SEEN, low: true };
 
-async function panel(answer = () => ({ ok: true, data: TANK })) {
+async function panel(answers) {
   const elements = {};
-  const element = () => ({
-    textContent: "",
-    value: "",
-    hidden: false,
-    children: [],
-    replaceChildren(...nodes) {
-      this.children = nodes;
-    },
-  });
-  globalThis.document = { createElement: element };
-  const $ = (id) => (elements[id] ??= element());
-  const sent = [];
-  const call = async (path, options) => {
-    if (options) sent.push([options.method, path, options.body]);
-    return answer(options);
+  const $ = (id) => (elements[id] ??= { textContent: "", hidden: true });
+  const asked = [];
+  const call = async (...sent) => {
+    asked.push(sent);
+    const answer = answers.shift();
+    if (answer === "offline") throw new Error("offline");
+    return { ok: true, data: answer };
   };
-  const tank = showTank({ call, $, profileId: "brother", usual: () => USUAL, lang: () => "en" });
-  await tank.loaded;
-  return { $, sent, lines: () => $("tank-lines").children.map((line) => line.textContent) };
+  const tank = showTank({ call, $, profileId: "brother", lang: () => "en" });
+  await tank.load();
+  return { $, asked, tank };
 }
 
-test("the estimate says so, with whole cups only", () => {
-  const lines = (left_ml, more = {}) => tankLines({ ...TANK, left_ml, ...more }, USUAL, "en");
-  assert.deepEqual(lines(480), ["About 480 ml of water left. This is an estimate.", "Enough for 2 cups of House omni"]);
-  assert.equal(lines(479)[1], "Enough for 1 cup of House omni");
-  assert.equal(lines(239)[1], "Not enough for House omni");
-  assert.equal(lines(480, { uncertain: true })[2], "A brew ended early, so this is less certain.");
-  assert.deepEqual(lines(null), ["Not known until you say how much is in the tank."]);
-  assert.equal(tankLines(TANK, null, "en").length, 1);
-  assert.equal(tankLines(TANK, USUAL, "ar")[1], "يكفي لكوبين من House omni");
-});
-
-test("a full tank is one tap, and an amount is added or corrected", async () => {
-  const { $, sent, lines } = await panel();
-  assert.equal(lines()[1], "Enough for 2 cups of House omni");
-  await $("tank-full").onclick();
-  $("tank-ml").value = "300";
-  await $("tank-added").onclick();
-  assert.equal($("tank-ml").value, "");
-  $("tank-ml").value = "120";
-  await $("tank-holds").onclick();
-  assert.deepEqual(sent.map(([, , body]) => body), [
-    { ml: 946, added: false, profile_id: "brother" },
-    { ml: 300, added: true, profile_id: "brother" },
-    { ml: 120, added: false, profile_id: "brother" },
+test("the water left reads in whole cups, or OK or low, in both languages", () => {
+  const cups = (count, language) => tankLeft({ ...TANK, cups: count }, language);
+  assert.equal(cups(3, "en"), "About 3 cups");
+  assert.equal(cups(1, "en"), "About 1 cup");
+  assert.deepEqual([1, 2, 3, 11].map((count) => cups(count, "ar")), [
+    "نحو كوب واحد",
+    "نحو كوبين",
+    "نحو 3 أكواب",
+    "نحو 11 كوبًا",
   ]);
+  assert.deepEqual([tankLeft(NOT_SEEN, "en"), tankLeft(LOW, "en")], ["OK", "Low, fill the tank"]);
+  assert.deepEqual([tankLeft(NOT_SEEN, "ar"), tankLeft(LOW, "ar")], ["كافٍ", "منخفض، املأ الخزان"]);
+  assert.equal(tankLeft(null, "en"), "");
 });
 
-test("an amount the tank can't hold isn't sent, and a failed save says so", async () => {
-  const { $, sent } = await panel((options) => (options ? { ok: false } : { ok: true, data: TANK }));
-  for (const typed of ["", "abc", "947", "-1"]) {
-    $("tank-ml").value = typed;
-    await $("tank-added").onclick();
-    assert.equal($("tank-error").textContent, "Type a number from 0 to 946.");
-  }
-  assert.deepEqual(sent, []);
-  $("tank-ml").value = "100";
-  await $("tank-added").onclick();
-  assert.equal($("tank-error").hidden, true);
+test("it reads this person's cups, and keeps the last answer when the hub is away", async () => {
+  const { $, asked, tank } = await panel([TANK, "offline", LOW]);
+  assert.deepEqual(asked, [["/tank?profile_id=brother"]]);
+  assert.equal($("tank-left").textContent, "About 3 cups");
+  assert.equal($("tank-message").hidden, true);
+  await tank.load();
+  assert.equal($("tank-left").textContent, "About 3 cups");
   assert.equal($("tank-message").hidden, false);
-  assert.equal($("tank-ml").value, "100");
+  await tank.load();
+  assert.equal($("tank-left").textContent, "Low, fill the tank");
+  assert.equal($("tank-message").hidden, true);
+});
+
+test("there is nothing to fill in, and one line says how it works", () => {
+  const html = readFileSync(new URL("../../src/finjan/api/iphone_app/index.html", import.meta.url), "utf8");
+  const shown = html.slice(html.indexOf('id="tank-panel"'), html.indexOf('id="water-panel"'));
+  assert.doesNotMatch(shown, /<input/);
+  assert.deepEqual(shown.match(/<button id="[^"]+"/g), ['<button id="open-water-test"']);
+  assert.match(shown, /Finjan counts this down by itself\. When it says low, fill it to the top\./);
 });

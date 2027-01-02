@@ -54,7 +54,7 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0048](0048-insights.md) | Each person sees their own cups by recipe and by bean, counted from the brews themselves | Accepted; what "type" means, the rolling periods and what counts as a cup are working defaults |
 | [0049](0049-caffeine-and-cost.md) | A cup's caffeine and cost are estimated from its dose and its bag's price | Accepted; 9 mg per gram, no estimate for tea and not showing guests the cost are working defaults |
 | [0050](0050-care-reminders.md) | Care reminders are worked out from brew history and a last done date | Accepted; the defaults are proposals until #5, and overdue after a week and a 3 day snooze are working defaults |
-| [0051](0051-tank-water.md) | The water left in the tank is an estimate, from what a person filled and what each brew planned | Accepted; the 946 ml tank and the 270 ml cap are still to be measured on the machine |
+| [0051](0051-tank-water.md) | The water left in the tank is an estimate, from what a person filled and what each brew planned | Superseded by 0087 |
 | [0052](0052-one-time-changes.md) | One cup can change the dose and ratio, and the hub scales every pour | Accepted; the taste of a scaled cup is still to be tried on the machine |
 | [0053](0053-decaf-after-the-cut-off.md) | After a person's caffeine cut-off, Finjan suggests decaf and never stops a brew | Accepted; the 5:00 end of the evening and 3% for decaf are working defaults |
 | [0054](0054-bring-your-own-ai.md) | One AI key for the hub, Gemini by default or Claude, tested when saved and used through one interface | Accepted; no working key has been tried yet |
@@ -90,3 +90,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0084](0084-screensaver-modes.md) | The screensaver names a coffee, in one of three modes, with the clock on the machine | Accepted |
 | [0085](0085-one-confirm.md) | One Confirm before a brew says that everything is in place | Accepted |
 | [0086](0086-new-phone-app.md) | The new screens are built with TypeScript, React, Tailwind and shadcn/ui, and the built files are committed | Accepted; to check on an iPhone |
+| [0087](0087-water-counts-itself.md) | The water left counts itself, from the machine's low-water switch | Accepted; to measure on the machine |

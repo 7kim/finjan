@@ -55,6 +55,7 @@ from finjan.driver.interface import (
     MachineUnavailableError,
     NothingLoadedError,
     RecipeData,
+    WaterListener,
 )
 from finjan.driver.link import (
     BleLink,
@@ -130,6 +131,7 @@ class XBloomDriver:
         self._last_heard = 0.0
         self._brew = BrewTracker(clock)
         self._events = EventHub()
+        self._water_listener: WaterListener | None = None
         self._status = MachineStatus(link=LinkState.DISCONNECTED)
 
     # --- The interface ----------------------------------------------------
@@ -238,6 +240,9 @@ class XBloomDriver:
     def events(self) -> AsyncIterator[MachineEvent]:
         return self._events.subscribe()
 
+    def hear_water(self, listener: WaterListener) -> None:
+        self._water_listener = listener
+
     # --- Connect only when needed -----------------------------------------
 
     @contextlib.asynccontextmanager
@@ -295,6 +300,7 @@ class XBloomDriver:
                 return  # it dropped meanwhile, which is already reported
             if info is not None:
                 self._set_status(_status_from(info))
+                self._tell_water()
                 return
             log.warning("The xBloom Studio didn't answer on the open link; connecting again")
             self._link = None
@@ -323,6 +329,7 @@ class XBloomDriver:
             self._link = link
             info = await self._read_info(link)
             self._set_status(_status_from(info))
+            self._tell_water()
             firmware = self._status.firmware_version
             self._heard()
             if self._watch_task is not None:
@@ -478,6 +485,12 @@ class XBloomDriver:
         if self._status.link is LinkState.CONNECTED:
             self._set_status(dataclasses.replace(self._status, water_low=low))
 
+    def _tell_water(self) -> None:
+        """Pass on what the switch itself just read. A refusal over water isn't a reading."""
+        low = self._status.water_low
+        if self._water_listener is not None and low is not None:
+            self._water_listener(low)
+
     async def _on_notification(self, decoded: Mapping[str, object]) -> None:
         self._heard()
         self._events.emit(MachineEvent(EventKind.MACHINE_NOTICE, dict(decoded)))
@@ -489,6 +502,7 @@ class XBloomDriver:
             low = water == 0
             changed = self._status.water_low is not low
             self._set_water_low(low=low)
+            self._tell_water()
             if cmd == LACK_OF_WATER and changed:
                 self._events.emit(MachineEvent(EventKind.WATER_LEVEL, {"low": low}))
         was_brewing = self._brew.active

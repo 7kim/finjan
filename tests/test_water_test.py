@@ -11,7 +11,7 @@ from finjan.core.errors import ReadyCheckNeedsAPersonError
 from finjan.core.profiles import GUEST, HAKIM
 from finjan.core.rinse import WATER_TEST, WaterTestNotNowError
 from finjan.core.sync import LocalRecipeNotFoundError
-from tests.fake_hub import PI, READY, SeededHub, seeded_hub
+from tests.fake_hub import PI, READY, SeededHub, hold_water, seeded_hub
 from tests.test_rinse import idle
 
 
@@ -22,7 +22,7 @@ def seeded(engine: Engine) -> SeededHub:
 
 def test_one_request_pours_water_only_and_is_no_cup(seeded: SeededHub) -> None:
     # The estimate says the tank is nearly empty, and the person says there is water.
-    seeded.hub.set_tank(10, added=False, source=PI)
+    hold_water(seeded, 10)
 
     async def run() -> None:
         started = await seeded.hub.test_water("one", source=PI)

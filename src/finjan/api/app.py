@@ -120,7 +120,6 @@ from finjan.api.models import (
     SupplyList,
     SyncOutcome,
     SyncRunSummary,
-    TankChange,
     TankWater,
     TasteNotes,
     ThisPhone,
@@ -1107,7 +1106,7 @@ def set_low_beans_level(hub: HubDep, source: SourceDep, body: LowBeansLevel) -> 
     )
 
 
-# --- The water in the tank (#166) ---------------------------------------------
+# --- The water in the tank (#252) ---------------------------------------------
 
 
 @router.get(
@@ -1115,26 +1114,18 @@ def set_low_beans_level(hub: HubDep, source: SourceDep, body: LowBeansLevel) -> 
     operation_id="getTank",
     tags=["machine"],
     summary="About how much water is left in the tank",
-    description="An estimate: the last amount a person gave, less the water of each brew "
-    "started since. Once the low-water switch reads low it is at most about 270 ml.",
-    responses=documented(),
+    description="An estimate the hub keeps by itself. When the machine's low-water switch goes "
+    "from low to enough, the tank counts as full, and each brew, filter rinse and water test "
+    "since takes its water off. With `profile_id`, the cups are that person's usual.",
+    responses=documented(ErrorCode.INVALID_REQUEST, ErrorCode.PROFILE_NOT_FOUND),
 )
-def get_tank(hub: HubDep) -> TankWater:
-    return TankWater.from_core(hub.tank())
-
-
-@router.put(
-    "/tank",
-    operation_id="setTank",
-    tags=["machine"],
-    summary="Record a refill, or correct how much the tank holds",
-    description="It never counts more than a full tank.",
-    responses=documented(*_BEAN_WRITE_ERRORS),
-)
-def set_tank(hub: HubDep, source: SourceDep, body: TankChange) -> TankWater:
-    return TankWater.from_core(
-        hub.set_tank(body.ml, body.profile_id, added=body.added, source=source)
-    )
+def get_tank(
+    hub: HubDep,
+    profile_id: Annotated[
+        str | None, Query(max_length=32, description="Whose cups. Left out, a cup is 240 ml.")
+    ] = None,
+) -> TankWater:
+    return TankWater.from_core(hub.tank(profile_id))
 
 
 @router.put(

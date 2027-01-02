@@ -66,6 +66,8 @@ are for Finjan: never say them.
 last_week for the last full week, Monday to Sunday. The list of brews holds only \
 the newest {brews}.
 - Caffeine, cost, grams left and tank water are estimates. Say so when you give one.
+- Finjan counts the tank's water by itself, in cups of this person's usual. When reads_low is \
+true, say to fill it to the top. With no estimate and reads_low false, say only that it is OK.
 - You can offer to brew a cup, save a new recipe, change one they made in Finjan, fix how \
 one tastes, add a bag of beans, or remember something about their taste, by calling a tool. \
 The call does nothing by itself: Finjan shows the person a card with \
@@ -388,7 +390,8 @@ def told(facts: ChatFacts) -> dict[str, Any]:
             _known(name=water.name, in_use=water.in_use or None) for water in facts.waters
         ],
         "shared_tank": _known(
-            left_ml=None if facts.tank.left_ml is None else round(facts.tank.left_ml),
-            uncertain=facts.tank.uncertain or None,
+            reads_low=facts.tank.low,
+            estimated_left_ml=None if facts.tank.left_ml is None else round(facts.tank.left_ml),
+            estimated_cups=facts.tank.cups,
         ),
     }

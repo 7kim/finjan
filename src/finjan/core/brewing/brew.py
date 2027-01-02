@@ -73,7 +73,7 @@ from finjan.core.sync.local import (
     recipe_for_brewing,
     recipe_to_json,
 )
-from finjan.core.tank import cap_low_tank
+from finjan.core.tank import note_switch
 from finjan.core.waters import note_water
 from finjan.driver.interface import (
     BrewErrorReason,
@@ -242,6 +242,7 @@ class Brewer:
         self._driver = driver
         self._ready_check = ready_check
         self._clock = clock
+        driver.hear_water(self._note_switch)
         self._following: set[asyncio.Task[BrewRecord]] = set()
         self._starting = asyncio.Lock()
         """Held from the machine's checks to its start, so no other brew's recipe
@@ -413,8 +414,6 @@ class Brewer:
         try:
             update_brew(self._engine, record.id, firmware_version=status.firmware_version)
             self._check_screen(record, status.machine_state)
-            if status.water_low:
-                self._cap_tank()
             self._check_water(record, checked, status.water_low, ready)
             sent = recipe_to_json(checked.recipe)
             if not blind_test.is_blind(record.account_recipe_id):  # kept out until the reveal
@@ -454,12 +453,13 @@ class Brewer:
         except Exception:
             log.exception("Brew %s started, but its water couldn't be noted", record.id)
 
-    def _cap_tank(self) -> None:
-        """The switch reads low: lower the water estimate (#166). It never stops a brew."""
+    def _note_switch(self, low: bool) -> None:
+        """Keep the low-water switch's reading for the water estimate (#252). It never
+        stops a brew."""
         try:
-            cap_low_tank(self._engine, clock=self._clock)
+            note_switch(self._engine, low, clock=self._clock)
         except Exception:
-            log.exception("The tank reads low, but the water estimate couldn't be lowered")
+            log.exception("The low-water switch's reading couldn't be saved")
 
     def _check_screen(self, record: BrewRecord, state: MachineState | None) -> None:
         if state is MachineState.NOT_ON_STANDBY:
@@ -551,7 +551,6 @@ class Brewer:
             failure = BrewFailure.NOT_ON_STANDBY
         elif CommandRefusal.NO_WATER in reasons:
             failure = BrewFailure.LOW_WATER
-            self._cap_tank()
         elif CommandRefusal.MACHINE_BUSY in reasons:
             failure = BrewFailure.MACHINE_BUSY
         else:
@@ -574,21 +573,18 @@ class Brewer:
         The only thing it ever sends the machine is the one stop of the
         whole-bean check.
         """
-        low = False
+        poured: float | None = None
         try:
             async for event in stream:
-                if event.kind is EventKind.WATER_LEVEL:
-                    low = event.detail.get("low") is True
+                if event.kind is EventKind.WATER:
+                    poured = _float(event.detail.get("ml"))
                 if check.tripped_by(event):
                     failed = await self._stop_on_whole_beans(brew_id)
                     if failed is not None:
                         return failed
                     continue
                 if event.kind in _BREW_ENDS:
-                    ended = self._ended(brew_id, event)
-                    if low:  # after the brew's own water is counted
-                        self._cap_tank()
-                    return ended
+                    return self._ended(brew_id, event, poured)
         finally:
             await _close(stream)
         return get_brew(self._engine, brew_id)  # pragma: no cover - the stream never ends
@@ -637,7 +633,9 @@ class Brewer:
             )
         return None
 
-    def _ended(self, brew_id: int, event: MachineEvent) -> BrewRecord:
+    def _ended(self, brew_id: int, event: MachineEvent, poured: float | None) -> BrewRecord:
+        """Save the end. ``poured`` is the water the machine said it had poured by then, kept
+        for a brew that ended early. After a dropped link it may pour on, so it isn't kept."""
         detail = event.detail
         ended_at = self._clock()
         if event.kind is EventKind.BREW_FINISHED:
@@ -673,6 +671,7 @@ class Brewer:
                 brew_id,
                 status=BrewStatus.STOPPED,
                 message=message,
+                poured_ml=poured,
                 ended_at=ended_at,
             )
         if event.kind is EventKind.BREW_ERROR:
@@ -686,6 +685,7 @@ class Brewer:
                 failure=BrewFailure.MACHINE_ERROR,
                 message=f"{text} {NO_RETRY}",
                 machine_reasons=[str(reason)] if reason is not None else None,
+                poured_ml=poured,
                 ended_at=ended_at,
             )
         log.warning("The link dropped during brew %s", brew_id)

@@ -135,7 +135,8 @@ class ActivityAction(StrEnum):
     WATER_CHOSEN = "water_chosen"
     """A person chose the water every brew is noted with, or none (#54)."""
     TANK_FILLED = "tank_filled"
-    """A person said how much water went in the tank, or is in it (#166)."""
+    """A person said how much water is in the tank (#166). Only in old entries: the hub counts
+    it by itself since #252."""
     CARE_DONE = "care_done"
     """A person marked a care task done, or entered or corrected its date (#58)."""
     CARE_SNOOZED = "care_snoozed"

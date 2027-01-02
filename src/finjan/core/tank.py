@@ -1,11 +1,12 @@
-"""An estimate of the water left in the tank (#166), from refills and brews.
+"""An estimate of the water left in the tank, which the hub keeps by itself (#252).
 
-The xBloom Studio has no water gauge, only a low-water switch. So a person says
-how much is in the tank, and each brew started since takes its recipe's water
-off. It is worked out on each read, so no brew can be counted twice.
+The xBloom Studio has no water gauge, only a low-water switch. When the switch goes from
+low to enough, someone filled the tank, so it counts as full. Each brew, filter rinse and
+water test started since takes its water off. It is worked out on each read, so nothing
+can be counted twice.
 
 The low-water warning (#39) doesn't use this: it goes by the switch alone.
-See ``docs/decisions/0051-tank-water.md``.
+See ``docs/decisions/0087-water-counts-itself.md``.
 """
 
 from collections.abc import Callable
@@ -16,7 +17,6 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from finjan.core import blind_test
-from finjan.core.profiles import require_profile
 from finjan.core.storage import BrewRow, TankRow
 from finjan.core.sync.local import recipe_from_json
 from finjan.driver.interface import LOW_WATER_LEFT_ML
@@ -25,76 +25,70 @@ TANK_ML = 946
 """What a full tank holds, from xBloom's own specifications (32 oz). Not yet measured
 on the machine."""
 
-_SURE = ("started", "finished")
-"""A brew that is running or finished pours its whole recipe. Any other end may not have."""
+CUP_ML = 240
+"""A cup for someone with no usual, for the guest and for the Pi's first screen."""
 
 
 @dataclass(frozen=True)
 class Tank:
     """The water left, as an estimate."""
 
+    low: bool = False
+    """True when the machine's switch last read low. Never worked out from the estimate."""
     left_ml: float | None = None
-    """None until a person first says how much is in the tank. Never below 0."""
-    uncertain: bool = False
-    """True when a brew since then ended early, so it may have taken less than counted."""
+    """None while it reads low, and until the first refill is seen. Never under what a tank
+    has left when the switch trips: it would read low by then."""
+    cup_ml: float = CUP_ML
+    """The water in one cup of the person it is for."""
+
+    @property
+    def cups(self) -> int | None:
+        """About how many whole cups are left: at least 1, or None with no estimate."""
+        return None if self.left_ml is None else max(1, int(self.left_ml // self.cup_ml))
 
 
-def tank(engine: Engine) -> Tank:
-    """The water left now."""
+def tank(engine: Engine, cup_ml: float = CUP_ML) -> Tank:
+    """The water left now, in cups of ``cup_ml``."""
     with Session(engine) as session:
-        return _tank(session)
+        row = session.get(TankRow, 1)
+        if row is None or row.low or row.ml is None or row.at is None:
+            return Tank(low=row is not None and row.low is True, cup_ml=cup_ml)
+        left = row.ml - _used(session, row.at)
+        return Tank(left_ml=max(float(LOW_WATER_LEFT_ML), left), cup_ml=cup_ml)
 
 
-def _tank(session: Session) -> Tank:
-    row = session.get(TankRow, 1)
-    if row is None:
-        return Tank()
+def _used(session: Session, since: datetime) -> float:
+    """The water of every brew started after ``since``, rinses and water tests included."""
     brews = session.execute(
-        select(BrewRow.recipe, BrewRow.status, BrewRow.account_recipe_id).where(
-            BrewRow.started_at > row.at
+        select(BrewRow.recipe, BrewRow.poured_ml, BrewRow.account_recipe_id).where(
+            BrewRow.started_at > since
         )
-    ).all()
-    used = sum(
-        recipe_from_json(recipe).water_ml
-        if recipe is not None
-        # A blind test's cup counts as the larger one until its reveal (#102).
-        else (
-            blind_test.most_water(session, recipe_id).water_ml
-            if blind_test.is_blind(recipe_id)
-            else 0
-        )
-        for recipe, _, recipe_id in brews
     )
-    return Tank(max(0.0, row.ml - used), any(status not in _SURE for _, status, _ in brews))
+    used = 0.0
+    for recipe, poured_ml, recipe_id in brews:
+        if poured_ml is not None:  # it ended early, and the machine said how much it poured
+            used += poured_ml
+        elif recipe is not None:
+            used += recipe_from_json(recipe).water_ml
+        elif blind_test.is_blind(recipe_id):
+            # A blind test's cup counts as the larger one until its reveal (#102).
+            used += blind_test.most_water(session, recipe_id).water_ml
+    return used
 
 
-def _save(session: Session, ml: float, at: datetime) -> None:
-    session.merge(TankRow(id=1, ml=min(max(ml, 0.0), TANK_ML), at=at))
+def note_switch(engine: Engine, low: bool, *, clock: Callable[[], datetime]) -> None:
+    """Save what the low-water switch reads. From low to enough, the tank counts as full.
 
-
-def set_tank(
-    engine: Engine, ml: float, profile_id: str, *, added: bool, clock: Callable[[], datetime]
-) -> tuple[Tank, Tank]:
-    """Save that the tank holds ``ml`` now, or with ``added`` that ``ml`` went in.
-
-    It never holds more than :data:`TANK_ML`. Water added to a tank nobody has measured
-    counts as all there is. Gives the estimate before and after.
-    """
-    require_profile(engine, profile_id)
-    with Session(engine) as session, session.begin():
-        before = _tank(session)
-        _save(session, ml + ((before.left_ml or 0.0) if added else 0.0), clock())
-        session.flush()
-        return before, _tank(session)
-
-
-def cap_low_tank(engine: Engine, *, clock: Callable[[], datetime]) -> None:
-    """The low-water switch reads low, so no more than about 270 ml is left (#39).
-
-    Saved, because the machine's reading is gone once the hub lets the link go. A tank
-    nobody has measured stays unknown.
+    The last reading is kept in the database, so a refill is noticed even when the hub
+    restarted or let the link go in between.
     """
     with Session(engine) as session, session.begin():
-        left = _tank(session).left_ml
-        if left is not None and left > LOW_WATER_LEFT_ML:
-            _save(session, LOW_WATER_LEFT_ML, clock())
+        row = session.get(TankRow, 1)
+        if row is None:
+            session.add(TankRow(id=1, low=low))
+            return
+        if row.low is low:
+            return
+        if row.low:
+            row.ml, row.at = TANK_ML, clock()
+        row.low = low
