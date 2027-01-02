@@ -9,7 +9,7 @@ import math
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivityAction, AiName, Surface
@@ -88,7 +88,6 @@ from finjan.core.recipes import Recipe as CoreRecipe
 from finjan.core.recipes.sort import NO_STATS, RecipeSort, RecipeStats
 from finjan.core.rinse import RinseMl
 from finjan.core.screensaver import ScreensaverMode
-from finjan.core.sent_recipe import SentRecipe as CoreSentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.supplies import MAX_SUPPLY, Supply, SupplyStatus
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
@@ -2639,58 +2638,6 @@ class BlindTestState(ApiModel):
                 for one in results
             ],
         )
-
-
-class RecipeSend(ApiModel):
-    recipe_id: str = RECIPE_ID_FIELD
-    version: AwareDatetime = Field(
-        description="The recipe's `changed_at` as this phone shows it. A recipe changed since "
-        "is refused with `recipe_changed`."
-    )
-
-
-class SentRecipe(ApiModel):
-    """A recipe waiting on the Pi, exactly as it was sent (#179)."""
-
-    id: int = Field(description="New for each send. The Pi names it to brew.")
-    recipe_id: str
-    name: str
-    recipe: RecipeSettings
-    water_ml: float = Field(description="All the water a cup of it takes from the tank.")
-    version: datetime = Field(description="When this version was last changed (UTC).")
-    newer_version: bool = Field(description="True when the saved recipe changed after the send.")
-    expires_at: datetime = Field(description="When it leaves the Pi by itself (UTC).")
-
-
-class SentRecipeState(ApiModel):
-    sent: SentRecipe | None = Field(description="`null` when nothing waits for this person.")
-
-    @classmethod
-    def from_core(cls, state: tuple[CoreSentRecipe, bool] | None) -> Self:
-        if state is None:
-            return cls(sent=None)
-        found, newer = state
-        return cls(
-            sent=SentRecipe(
-                id=found.id,
-                recipe_id=found.recipe_id,
-                name=found.recipe.name,
-                recipe=RecipeSettings.from_core(found.recipe),
-                water_ml=found.recipe.water_ml,
-                version=found.version,
-                newer_version=newer,
-                expires_at=found.expires_at,
-            )
-        )
-
-
-class SentRecipeBrew(ApiModel):
-    """A tap of Brew on the Pi, for the recipe waiting there."""
-
-    sent_id: int = Field(ge=1, description="The `id` of the sent recipe on the Pi's screen.")
-    ready: ReadyAnswer | None = Field(
-        default=None, description="The ready check answer, as for `POST /brews`."
-    )
 
 
 class ChatAnswer(ApiModel):

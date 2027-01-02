@@ -207,6 +207,7 @@ All notable changes to Finjan are recorded here. The format follows
 
 ### Removed
 
+- Send to the Pi (#254), from the phone, the Pi and the API: a brew is two taps away on either screen. Old entries in the activity log still show. Decision 0088.
 - The buttons to fill the tank, add water or correct the amount, the Pi's Water tank page, and `PUT /tank` (#252).
 - The firmware warning on the Pi's screen (#245). The hub still logs the machine's firmware.
 

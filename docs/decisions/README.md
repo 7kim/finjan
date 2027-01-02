@@ -70,7 +70,7 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0064](0064-taste-scores.md) | A cup's sweetness, acidity, bitterness and body are scored 1 to 5, and only what was tapped is kept | Accepted; the Pi's real 5-inch screen is still to check |
 | [0065](0065-recipe-coach.md) | A taste complaint gets one small change, and Finjan makes it, not the AI | Accepted; not tried with a real AI yet |
 | [0066](0066-dial-in-mode.md) | A bean is dialled in with three cups that differ only in grind, planned by Finjan from each rating | Accepted; not tried with real beans yet |
-| [0067](0067-send-to-the-pi.md) | A recipe sent from the iPhone waits 15 minutes on the Pi for its own person, and only the Pi brews it | Accepted; not tried on the real Pi and iPhones yet |
+| [0067](0067-send-to-the-pi.md) | A recipe sent from the iPhone waits 15 minutes on the Pi for its own person, and only the Pi brews it | Superseded by 0088 |
 | [0068](0068-what-should-i-brew.md) | "What should I brew?" is answered by the hub, from ratings, beans, the hour and the caffeine cut-off, with no AI | Accepted; the weights are to be tuned with real ratings |
 | [0069](0069-low-water-not-taken.md) | A recipe the machine doesn't take while its tank reads low is a water problem, not a missing answer | Accepted; to be confirmed on the real machine |
 | [0070](0070-offline-commands.md) | The Pi answers a few fixed chat commands itself, always, so they work with no AI | Accepted |
@@ -91,3 +91,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0085](0085-one-confirm.md) | One Confirm before a brew says that everything is in place | Accepted |
 | [0086](0086-new-phone-app.md) | The new screens are built with TypeScript, React, Tailwind and shadcn/ui, and the built files are committed | Accepted; to check on an iPhone |
 | [0087](0087-water-counts-itself.md) | The water left counts itself, from the machine's low-water switch | Accepted; to measure on the machine |
+| [0088](0088-no-send-to-the-pi.md) | Sending a recipe to the Pi is removed | Accepted |

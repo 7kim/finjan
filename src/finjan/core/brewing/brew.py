@@ -278,7 +278,7 @@ class Brewer:
             profile,
             account_recipe_id,
             self._clock(),
-            one_time=change is not None and change.recipe is None,
+            one_time=change is not None,
         )
         try:
             checked = self._checked_recipe(record, change)

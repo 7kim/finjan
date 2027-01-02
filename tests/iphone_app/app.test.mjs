@@ -737,25 +737,6 @@ test("the phone lists its own profile's recipes, in the sort it keeps", async ()
   delete globalThis.localStorage;
 });
 
-test("Send to the Pi sends the recipe and version on screen, and nothing brews", async () => {
-  const sent = { id: 1, name: "Brother's tea", expires_at: "2026-12-31T08:00:00Z" };
-  const { calls, fetch } = hub({
-    "GET /api/v1/phone": () => answer(200, BROTHERS_PHONE),
-    "PUT /api/v1/phone/sent-recipe": () => answer(200, { sent }),
-    ...RECIPE_ROUTES,
-    ...MACHINE,
-  });
-  const els = await load(fetch);
-  const button = els.get("recipes").children[0].children.find((b) => b.textContent === "Send to the Pi");
-  button.fire("click");
-  await settle();
-  assert.equal(els.get("sent-name").textContent, "Brother's tea");
-  const [change, ...others] = calls.filter((call) => call.method !== "GET");
-  assert.equal(change.url, "/api/v1/phone/sent-recipe");
-  assert.equal(JSON.parse(change.body).recipe_id, listed("name").recipes.find((r) => r.brewable).id);
-  assert.deepEqual(others, []);
-});
-
 test("the recipe list follows the switch into Arabic", async () => {
   const { fetch } = hub({
     "GET /api/v1/phone": () => answer(200, BROTHERS_PHONE),

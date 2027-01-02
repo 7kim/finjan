@@ -66,8 +66,6 @@ from finjan.core.errors import (
     RatingOutOfRangeError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
-    RecipeChangedError,
-    SentRecipeGoneError,
     SharedRecipeNotFoundError,
     SharedRecipeUnreadableError,
     ShareLinkInvalidError,
@@ -200,8 +198,6 @@ CORE_ERRORS: list[tuple[CoreError, ErrorCode, int]] = [
     (UndoTooLateError(), ErrorCode.UNDO_TOO_LATE, 409),
     (DialInNotNowError("Rate it first."), ErrorCode.DIAL_IN_NOT_NOW, 409),
     (BlindTestNotNowError("Not now."), ErrorCode.BLIND_TEST_NOT_NOW, 409),
-    (RecipeChangedError(), ErrorCode.RECIPE_CHANGED, 409),
-    (SentRecipeGoneError(), ErrorCode.SENT_RECIPE_GONE, 409),
     (AiNotConnectedError(), ErrorCode.AI_NOT_CONNECTED, 409),
     (
         ToolInputInvalidError([FieldProblem("recipe_id", "Field required")]),

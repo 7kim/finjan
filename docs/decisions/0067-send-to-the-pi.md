@@ -1,6 +1,6 @@
 # 0067: A recipe sent from the iPhone waits on the Pi, and only the Pi brews it
 
-- Status: Accepted; not tried on the real Pi and iPhones yet.
+- Status: Superseded by [0088](0088-no-send-to-the-pi.md)
 - Date: 31 Dec 2026
 - Ticket: #179
 - Source: issue #179 with the defaults Hakim agreed on 28 Dec 2026, and decision records 0026 (phones), 0032 (the name tap) and 0052 (one cup's changes).

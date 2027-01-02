@@ -152,10 +152,10 @@ class ActivityAction(StrEnum):
     """A person started a blind taste test of two recipes (#102)."""
     BLIND_TEST_STOPPED = "blind_test_stopped"
     RECIPE_SENT = "recipe_sent"
-    """A person sent a recipe from their iPhone to wait on the Pi (#179). Nothing was brewed."""
+    """A person sent a recipe from their iPhone to wait on the Pi (#179). This and the two
+    after it are only in old entries: sending was removed in #254."""
     RECIPE_SEND_CANCELLED = "recipe_send_cancelled"
     RECIPE_SEND_EXPIRED = "recipe_send_expired"
-    """Nobody brewed it on the Pi in time. The entry names the phone that sent it."""
     CUP_RATED = "cup_rated"
     """A person gave the cup from one of their brews a score from 1 to 5 (#55, FR-29).
     A skip writes nothing."""

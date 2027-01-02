@@ -1,5 +1,5 @@
 // A recipe's settings in words, the same on the Pi and the iPhone: Gahwaji's cards (#71), a
-// dial-in's test cups (#93) and a recipe sent to the Pi (#179).
+// dial-in's test cups (#93).
 
 import { changeLine, formatGrams, formatMl, formatNumber, iceLine, t } from "./strings.js";
 

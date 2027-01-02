@@ -58,7 +58,6 @@ surface and the AI are never guessed.
 
 import asyncio
 import contextlib
-import itertools
 import logging
 import random
 from collections import Counter
@@ -165,8 +164,6 @@ from finjan.core.errors import (
     ProfileNotFoundError,
     ReadyCheckNeedsAPersonError,
     ReadyCheckNotAskedError,
-    RecipeChangedError,
-    SentRecipeGoneError,
     SharedRecipeUnreadableError,
     SignInCodeWrongError,
     SyncFailedError,
@@ -280,7 +277,6 @@ from finjan.core.rinse import (
 )
 from finjan.core.screensaver import ScreensaverMode, screensaver_mode, set_screensaver_mode
 from finjan.core.secrets import redact
-from finjan.core.sent_recipe import WAITS_FOR, SentRecipe
 from finjan.core.shared_recipes import SharedRecipePreview, read_qr_code, read_shared_recipe
 from finjan.core.supplies import Supply, SupplyEdit, SupplyStatus, change_supply, supplies
 from finjan.core.sync import (
@@ -558,10 +554,6 @@ class Hub:
         self._noting: set[asyncio.Task[None]] = set()
         self._waiting_entries: dict[int, int] = {}
         """Log entry ids of brew requests still waiting for their brew, by request id."""
-        # ponytail: in memory, so a restart drops it unlogged. A table if 15 minutes grows.
-        self._sent: dict[str, SentRecipe] = {}
-        """The recipe each person sent to wait on the Pi (#179), by profile."""
-        self._sent_ids = itertools.count(1)
         self._ready = _ready_gate(queue)
         """The ready check the queue's brew action runs (#28). None with no machine."""
         self._schedule = schedule
@@ -1299,112 +1291,6 @@ class Hub:
                 if waiting and blind_test.is_blind(request.account_recipe_id):
                     self._brewing().cancel(request.request_id, profile_id)
             blind_test.stop(self._engine, profile_id)
-
-    # --- A recipe sent from the iPhone to the Pi (#179) -----------------------
-
-    def sent_recipe(self, profile_id: str) -> tuple[SentRecipe, bool] | None:
-        """What waits on the Pi for this person, and whether the recipe changed since."""
-        require_profile_with_data(self._engine, profile_id)
-        sent = self._waiting_on_the_pi(profile_id)
-        if sent is None:
-            return None
-        saved = get_local_recipe(self._engine, sent.recipe_id, profile_id)
-        return sent, saved.recipe != sent.recipe
-
-    def _waiting_on_the_pi(self, profile_id: str) -> SentRecipe | None:
-        sent = self._sent.get(profile_id)
-        if sent is None or self._clock() < sent.expires_at:
-            return sent
-        if self._sent.pop(profile_id, None) is sent:
-            noted = _Logged(recipe_id=sent.recipe_id, detail=sent.recipe.name)
-            self._write(ActivityAction.RECIPE_SEND_EXPIRED, sent.source, profile_id, noted, DONE)
-        return None
-
-    async def _expire_sent_recipes(self) -> NoReturn:
-        """Drop and log each one whose time is up, even when no screen asks for it."""
-        while True:
-            await asyncio.sleep(60)
-            for profile_id in list(self._sent):
-                self._waiting_on_the_pi(profile_id)
-
-    def send_recipe(
-        self, profile_id: str, recipe_id: str, version: datetime, *, source: ActivitySource
-    ) -> None:
-        """Show one of the person's own recipes on the Pi, in place of one still waiting.
-
-        Starts nothing. ``version`` is the ``changed_at`` the phone shows. Raises the recipe's
-        errors (not found, not brewable), or ``RecipeChangedError`` if it changed since.
-        """
-        with self._logged(
-            ActivityAction.RECIPE_SENT, source, profile_id, _Logged(recipe_id=recipe_id)
-        ) as logged:
-            require_profile_with_data(self._engine, profile_id)
-            local = get_local_recipe(self._engine, recipe_id, profile_id)
-            logged.detail = local.name
-            if not local.brewable:
-                raise RecipeNotBrewableError(local.name, local.not_brewable_reason or "unknown")
-            if local.changed_at.replace(tzinfo=UTC) != version:
-                raise RecipeChangedError
-            replaced = self._waiting_on_the_pi(profile_id)
-            if replaced is not None:
-                logged.detail += f", in place of {replaced.recipe.name}"
-            self._sent[profile_id] = SentRecipe(
-                id=next(self._sent_ids),
-                recipe_id=recipe_id,
-                recipe=local.recipe,
-                version=version,
-                expires_at=self._clock() + WAITS_FOR,
-                source=source,
-            )
-
-    def cancel_sent_recipe(self, profile_id: str, *, source: ActivitySource) -> None:
-        """Take the person's waiting recipe off the Pi. Raises ``SentRecipeGoneError``."""
-        with self._logged(ActivityAction.RECIPE_SEND_CANCELLED, source, profile_id) as logged:
-            sent = self._waiting_on_the_pi(profile_id)
-            if sent is None:
-                raise SentRecipeGoneError
-            logged.recipe_id, logged.detail = sent.recipe_id, sent.recipe.name
-            self._sent.pop(profile_id, None)
-
-    async def brew_sent_recipe(
-        self,
-        profile_id: str,
-        sent_id: int,
-        key: str,
-        *,
-        source: ActivitySource,
-        ready: ReadyAnswer | None = None,
-    ) -> StartedBrewRequest:
-        """Brew what waits for this person, as it was sent. Only from the Pi's touchscreen.
-
-        An ordinary brew, so it raises as :meth:`start_brew`, and ``SentRecipeGoneError`` when
-        ``sent_id`` isn't what waits. A brew that didn't start leaves it waiting.
-        """
-        _require_the_pi_screen(source)
-        require_profile_with_data(self._engine, profile_id)
-        kept = find_key(self._engine, profile_id, key, self._clock())
-        if kept is not None:
-            return await self.start_brew(
-                kept.account_recipe_id, key, profile_id, source=source, ready=ready
-            )
-        sent = self._waiting_on_the_pi(profile_id)
-        if sent is None or sent.id != sent_id:
-            raise SentRecipeGoneError
-        # Taken before anything awaits, so a second tap can't brew it twice.
-        del self._sent[profile_id]
-        recipe = sent.recipe
-        try:
-            return await self.start_brew(
-                sent.recipe_id,
-                key,
-                profile_id,
-                source=source,
-                ready=ready,
-                change=OneTimeChange(recipe.dose_g, recipe.ratio, recipe=recipe),
-            )
-        except CoreError:
-            self._sent.setdefault(profile_id, sent)
-            raise
 
     # --- The Pi's idle screen (#37) -------------------------------------------
 
@@ -2585,10 +2471,7 @@ class Hub:
         backup (#48) and the weekly restore test (#49). None stops another:
         each catches its own failures. ``at_start`` runs once beside them.
         """
-        timed: list[Coroutine[Any, Any, None]] = [
-            self._sync.run_on_timer(),
-            self._expire_sent_recipes(),
-        ]
+        timed: list[Coroutine[Any, Any, None]] = [self._sync.run_on_timer()]
         if self._at_start is not None:
             timed.append(self._at_start())
         if self._backup is not None:
