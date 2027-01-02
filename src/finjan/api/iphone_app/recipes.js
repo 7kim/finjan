@@ -81,10 +81,10 @@ function keepSort(profileId, sort) {
  *
  * ``call`` is the app's own call to the hub API, ``$`` finds an element by id,
  * ``lang`` gives the app's language now, ``onBrew`` opens a recipe's Confirm screen
- * (#251), ``onAdjust`` opens it to change it for one cup (#171), and ``onSend`` sends one to the Pi (#179). The answer's ``redraw`` shows the
- * panel again in a new language, without asking the hub.
+ * (#251), and ``onAdjust`` opens it to change it for one cup (#171). The answer's ``redraw`` shows the panel
+ * again in a new language, without asking the hub.
  */
-export function showRecipes({ call, $, profileId, lang, onBrew, onAdjust, onSend }) {
+export function showRecipes({ call, $, profileId, lang, onBrew, onAdjust }) {
   let sort = keptSort(profileId);
   let list = null; // the hub's last answer
   let unread = false;
@@ -118,7 +118,7 @@ export function showRecipes({ call, $, profileId, lang, onBrew, onAdjust, onSend
       line.textContent = recipeLine(recipe, sort, lang());
       item.append(name, line);
       if (recipe.brewable) {
-        for (const [key, action] of [["pi.brew", onBrew], ["adjust.open", onAdjust], ["sent.send", onSend]]) {
+        for (const [key, action] of [["pi.brew", onBrew], ["adjust.open", onAdjust]]) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "button secondary";

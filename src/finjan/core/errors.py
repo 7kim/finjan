@@ -149,8 +149,6 @@ class ErrorCode(StrEnum):
     RINSE_NOT_NOW = "rinse_not_now"
     """The filter rinse is off, or the machine isn't free for it (#160)."""
     BLIND_TEST_NOT_NOW = "blind_test_not_now"
-    RECIPE_CHANGED = "recipe_changed"
-    SENT_RECIPE_GONE = "sent_recipe_gone"
     """What a card saved was used, changed or written to xBloom since (#71)."""
     AI_NOT_CONNECTED = "ai_not_connected"
     """No AI has a key saved, so there is none to chat with (#69)."""
@@ -653,24 +651,6 @@ class BlindTestNotNowError(CoreError):
     """A step of a blind taste test whose turn it isn't, or two recipes it can't compare (#102)."""
 
     code = ErrorCode.BLIND_TEST_NOT_NOW
-
-
-class RecipeChangedError(CoreError):
-    """The recipe changed since the phone read it, so it isn't the version on screen (#179)."""
-
-    code = ErrorCode.RECIPE_CHANGED
-
-    def __init__(self) -> None:
-        super().__init__("This recipe changed since your phone read it. Check it, then send again.")
-
-
-class SentRecipeGoneError(CoreError):
-    """No recipe waits on the Pi, or not this one: brewed, cancelled, replaced or out of time."""
-
-    code = ErrorCode.SENT_RECIPE_GONE
-
-    def __init__(self) -> None:
-        super().__init__("That recipe isn't waiting on the Pi any more. Send it again.")
 
 
 class ToolInputInvalidError(CoreError, ValueError):

@@ -29,7 +29,7 @@ export function waterTest({ call, $, lang, path, newKey, requestView, errorView,
     $("water-test-stop").hidden = phase !== "testing";
     $("water-test-stop").disabled = stopping;
     $("water-test-close").hidden = phase === "testing";
-    $("water-test-close").textContent = t(lang(), phase === "ask" ? "sent.cancel" : "pi.done");
+    $("water-test-close").textContent = t(lang(), phase === "ask" ? "editor.cancel" : "pi.done");
   }
 
   function move(to, said = null) {
