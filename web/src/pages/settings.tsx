@@ -17,7 +17,8 @@ import { languageName, useWords } from "@/words";
 
 export interface SettingsProps {
   phone: Schemas["ThisPhone"];
-  onProfile: (profile: Schemas["Profile"]) => void;
+  /** Keep what the hub saved of this person's profile. */
+  onProfile: (changed: Partial<Schemas["Profile"]>) => void;
   onSignOut: () => Promise<void>;
 }
 

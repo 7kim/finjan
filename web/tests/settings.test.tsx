@@ -228,6 +228,14 @@ test("the owner renames a person and saves an xBloom login", async () => {
   ]);
 });
 
+test("settings changed elsewhere show when the app is back on the screen", async () => {
+  await open("", "Settings");
+  screen.getByRole("link", { name: "Filter rinse 60 ml" });
+  answers["GET /phone"] = [200, { phone: PHONE, profile: { ...PROFILE, rinse_ml: 75 }, usual: null }];
+  fireEvent(document, new Event("visibilitychange"));
+  await screen.findByRole("link", { name: "Filter rinse 75 ml" });
+});
+
 test("a page on a phone the Pi removed shows sign-in", async () => {
   answers["GET /phone/taste-notes"] = [401, refused("phone_not_signed_in", "Sign in.")];
   globalThis.location.hash = "#machine/settings/memory";

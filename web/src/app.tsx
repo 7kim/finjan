@@ -52,6 +52,8 @@ export function App() {
       if (closed) return;
       const other = next.at === "signed-in" && next.phone.phone.id !== session.phone.phone.id;
       if (next.at === "signed-out" || other) enter(next);
+      // Today's app or the Pi may have changed this person's settings.
+      else if (next.at === "signed-in") setSession(next);
     };
     document.addEventListener("visibilitychange", shown);
     return () => {
@@ -73,8 +75,12 @@ export function App() {
   }
 
   const profileId = session.at === "signed-in" ? session.phone.profile.id : null;
-  const keepProfile = useCallback((profile: Schemas["Profile"]) => {
-    setSession((now) => (now.at === "signed-in" ? { ...now, phone: { ...now.phone, profile } } : now));
+  const keepProfile = useCallback((changed: Partial<Schemas["Profile"]>) => {
+    setSession((now) =>
+      now.at === "signed-in"
+        ? { ...now, phone: { ...now.phone, profile: { ...now.phone.profile, ...changed } } }
+        : now,
+    );
   }, []);
 
   // The screen changes at once; a signed-in phone also keeps it in its person's profile.
@@ -142,7 +148,7 @@ function Opening() {
 
 interface TabsProps {
   phone: Schemas["ThisPhone"];
-  onProfile: (profile: Schemas["Profile"]) => void;
+  onProfile: (changed: Partial<Schemas["Profile"]>) => void;
   onSignOut: () => Promise<void>;
 }
 

@@ -141,6 +141,17 @@ test("Back on a page opened by its own link stays in the app", async ({ page, re
   expect(new URL(page.url()).pathname).toBe("/next/");
 });
 
+test("Back from a page two steps in goes one step at a time, in the app", async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto("/app/");
+  await page.goto("/next/#machine/settings/rinse");
+  for (const title of ["Settings", "Machine"]) {
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  }
+  expect(new URL(page.url()).pathname).toBe("/next/");
+});
+
 test("one sign-in works for both apps, and signing out ends it", async ({ page, request }) => {
   await signIn(page, request);
   await page.goto("/app/");

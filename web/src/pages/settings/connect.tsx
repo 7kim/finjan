@@ -53,7 +53,7 @@ export function ConnectPage() {
     <Page title={t("connect.title")} back={SETTINGS}>
       <p>{t("connect.note")}</p>
       {failed !== undefined && <Outcome good={false}>{problem(failed)}</Outcome>}
-      {made ? (
+      {made && (
         <Card>
           <Note>{t("connect.run")}</Note>
           <code dir="ltr" className="font-mono text-sm break-all select-all">
@@ -64,11 +64,16 @@ export function ConnectPage() {
             {t("connect.check")}
           </Button>
         </Card>
-      ) : (
-        <Button size="lg" disabled={busy} onClick={() => void make()}>
-          {t("connect.make")}
-        </Button>
       )}
+      {/* Still here with a line made: that one works once, and not for long. */}
+      <Button
+        size="lg"
+        variant={made ? "outline" : "default"}
+        disabled={busy}
+        onClick={() => void make()}
+      >
+        {t("connect.make")}
+      </Button>
       <SmallHeading>{t("connect.computers")}</SmallHeading>
       {found && "error" in found && <Unread error={found.error} onRetry={again} />}
       {computers?.length === 0 && <Note>{t("connect.none")}</Note>}

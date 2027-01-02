@@ -58,7 +58,7 @@ export function PersonPage({ id, phone, onProfile }: SettingsProps & { id: strin
   function keep(changed: Schemas["SetupProfile"]) {
     if (!found || !("data" in found)) return;
     show({ profiles: found.data.profiles.map((one) => (one.id === id ? changed : one)) });
-    if (id === phone.profile.id) onProfile({ ...phone.profile, name: changed.name });
+    if (id === phone.profile.id) onProfile({ name: changed.name });
   }
 
   return (
