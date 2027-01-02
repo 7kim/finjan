@@ -8,10 +8,15 @@ import { formatClock, formatDay, formatGrams, formatMl, hubText } from "@i18n/st
 import { ask, type Result, useRead } from "@/api/ask";
 import { api, FROM_IPHONE, type Schemas, waitUpTo } from "@/api/client";
 import { PressButton } from "@/components/choice";
-import { Note, Outcome, Unread } from "@/components/list";
+import { PlusIcon } from "@/components/icons";
+import { LineLink, Note, Outcome, SmallHeading, Unread } from "@/components/list";
 import { Page } from "@/components/page";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ChangePage } from "@/pages/recipes/change";
+import { LinkPage } from "@/pages/recipes/link";
+import { MadePage } from "@/pages/recipes/made";
+import { NewPage } from "@/pages/recipes/new";
+import { readMade } from "@/pages/recipes/reads";
 import { RecipePage } from "@/pages/recipes/recipe";
 import { type Language, useProblem, useWords } from "@/words";
 
@@ -29,12 +34,19 @@ export interface RecipesProps {
   onUsual: (usual: Schemas["ThisPhone"]["usual"]) => void;
 }
 
-/** The tab, or one recipe in it: `<id>`, or `<id>/change`. */
+/**
+ * The tab, or a page in it: `new`, `link`, `made/<id>` for a recipe made in Finjan, or a recipe
+ * by its id in the xBloom account, `<id>` and `<id>/change`.
+ */
 export function RecipesPage({ at, ...props }: RecipesProps & { at: string }) {
-  const [id = "", page] = at.split("/");
+  const [id = "", ...rest] = at.split("/");
   if (id === "") return <ListPage {...props} />;
+  const { profile } = props.phone;
+  if (id === "new") return <NewPage profileId={profile.id} />;
+  if (id === "link") return <LinkPage profileId={profile.id} />;
+  if (id === "made") return <MadePage at={rest} profile={profile} />;
   const recipeId = decodeURIComponent(id);
-  if (page === "change") return <ChangePage id={recipeId} profileId={props.phone.profile.id} />;
+  if (rest[0] === "change") return <ChangePage id={recipeId} profileId={props.phone.profile.id} />;
   return <RecipePage id={recipeId} {...props} />;
 }
 
@@ -72,6 +84,7 @@ function ListPage({ phone: { profile, usual }, onUsual }: RecipesProps) {
     [profile.id, sort],
   );
   const { found, again } = useRead(read);
+  const made = useRead(useCallback(() => readMade(profile.id), [profile.id]));
   const [syncing, setSyncing] = useState(false);
   const [synced, setSynced] = useState<Result<Schemas["SyncOutcome"]>>();
 
@@ -88,6 +101,7 @@ function ListPage({ phone: { profile, usual }, onUsual }: RecipesProps) {
     );
     setSyncing(false);
     again();
+    made.again();
   }
 
   const list = found && "data" in found ? found.data : undefined;
@@ -97,7 +111,17 @@ function ListPage({ phone: { profile, usual }, onUsual }: RecipesProps) {
     if (newest) onUsual(newest);
   }, [newest, onUsual]);
   return (
-    <Page title={t("tab.recipes")} note={list ? listLine(list, lang, t) : ""}>
+    <Page title={t("tab.recipes")} note={list ? listLine(list, lang, t) : ""}
+      end={
+        <a
+          href="#recipes/new"
+          aria-label={t("editor.new_title")}
+          className={buttonVariants({ variant: "outline", size: "icon" })}
+        >
+          <PlusIcon className="size-6" />
+        </a>
+      }
+    >
       <div role="group" aria-label={t("sort.label")} className="flex flex-wrap gap-2">
         {SORTS.map((one) => (
           <PressButton
@@ -116,9 +140,15 @@ function ListPage({ phone: { profile, usual }, onUsual }: RecipesProps) {
       {found && "error" in found && <Unread error={found.error} onRetry={again} />}
       {list?.sort_note && <Note>{hubText(lang, `sort.note.${list.sort}`, list.sort_note)}</Note>}
       {list && (list.recipes.length > 0 ? <Table list={list} /> : <p>{t("app.no_recipes")}</p>)}
-      <Button variant="outline" disabled={syncing} onClick={() => void sync()}>
-        {t(syncing ? "pi.syncing" : "recipes.sync")}
-      </Button>
+      {list && <Made list={made.found} listed={list.recipes} />}
+      <div className="grid grid-cols-2 gap-2.5">
+        <Button variant="outline" disabled={syncing} onClick={() => void sync()}>
+          {t(syncing ? "pi.syncing" : "recipes.sync")}
+        </Button>
+        <a href="#recipes/link" className={buttonVariants({ variant: "outline" })}>
+          {t("recipes.link")}
+        </a>
+      </div>
       {synced && "data" in synced && (
         <Outcome good>
           {synced.data.added > 0
@@ -128,6 +158,30 @@ function ListPage({ phone: { profile, usual }, onUsual }: RecipesProps) {
       )}
       {synced && "error" in synced && <Outcome good={false}>{problem(synced.error)}</Outcome>}
     </Page>
+  );
+}
+
+/** The recipes made in Finjan that aren't in the xBloom account yet, so not in the list. */
+function Made({
+  list,
+  listed,
+}: {
+  list: Result<Schemas["MadeRecipeList"]> | undefined;
+  listed: Schemas["ListedRecipe"][];
+}) {
+  const { t } = useWords();
+  if (!list) return null;
+  if ("error" in list) return <Note>{t("app.made_unread")}</Note>;
+  const ids = new Set(listed.map(({ id }) => id));
+  const waiting = list.data.recipes.filter(({ xbloom: { account_recipe_id: id } }) => !id || !ids.has(id));
+  if (waiting.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <SmallHeading>{t("app.made_title")}</SmallHeading>
+      {waiting.map(({ id, name, xbloom }) => (
+        <LineLink key={id} to={`recipes/made/${id}`} name={name} line={t(`app.made_xbloom_${xbloom.state}`)} />
+      ))}
+    </section>
   );
 }
 

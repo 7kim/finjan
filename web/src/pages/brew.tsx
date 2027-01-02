@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { cn } from "cn";
-
 import { dayUsed } from "@i18n/recipe_column.js";
 import { formatMl, queueLine } from "@i18n/strings.js";
 
@@ -13,10 +11,9 @@ import { CUP, ownBrew, recipePlan, useBrew } from "@/brew/brew";
 import { cupFacts, readSettings } from "@/brew/recipe";
 import { isOver, requestView } from "@/brew/views";
 import { Facts } from "@/components/facts";
-import { NextIcon } from "@/components/icons";
-import { Card, Note, SmallHeading } from "@/components/list";
+import { Card, LineLink, Note, SmallHeading } from "@/components/list";
 import { Page, SettingsLink } from "@/components/page";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { CheckPage } from "@/pages/brew/check";
 import { CupPage } from "@/pages/brew/cup";
 import { PicksPage } from "@/pages/brew/picks";
@@ -213,35 +210,5 @@ function Recent({ usualId, profileId }: { usualId: string | undefined; profileId
         />
       ))}
     </>
-  );
-}
-
-interface LineLinkProps {
-  name: string;
-  line: string;
-  to?: string;
-  onOpen?: () => void;
-}
-
-/** A card that leads on: a name over a quiet line. */
-function LineLink({ name, line, to, onOpen }: LineLinkProps) {
-  const className = cn(buttonVariants({ variant: "outline" }), "min-h-15 justify-between py-2 text-start");
-  const inside = (
-    <>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <bdi className="text-[17px]">{name}</bdi>
-        <span className="text-sm font-normal text-muted-foreground">{line}</span>
-      </span>
-      <NextIcon className="size-5 shrink-0 rtl:-scale-x-100" />
-    </>
-  );
-  return to ? (
-    <a href={`#${to}`} className={className}>
-      {inside}
-    </a>
-  ) : (
-    <button type="button" className={className} onClick={onOpen}>
-      {inside}
-    </button>
   );
 }

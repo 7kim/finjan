@@ -3,8 +3,8 @@
 // The hub works it out with no AI (decision 0073) and saves nothing. The person says the
 // roast here, sees the recipe and why, and saves it as one of their own or changes it first.
 
-import { madePath } from "./editor_logic.js";
-import { answerProblem, asNewRecipe } from "./shared_logic.js";
+import { madePath } from "../i18n/recipe_editor.js";
+import { answerProblem, asNewRecipe } from "../i18n/shared_recipe.js";
 import { recipeLines } from "../i18n/recipe_lines.js";
 import { t } from "../i18n/strings.js";
 

@@ -5,9 +5,9 @@
 // reads the code with no image library. The hub reads the recipe from xBloom
 // and checks it against the machine's limits; the phone shows what the hub
 // says, and adds the recipe only when the person taps Add (decision 0042).
-// Every word comes from ../i18n/strings.js, in English or Arabic (#31).
+// Every word comes from strings.js, in English or Arabic (#31).
 
-import { formatGrams, formatMl, formatNumber, hubText, t } from "../i18n/strings.js";
+import { formatGrams, formatMl, formatNumber, hubText, t } from "./strings.js";
 
 /** The widest or tallest picture the phone sends, in pixels. The hub takes up to 2000. */
 export const MAX_SIDE = 1600;

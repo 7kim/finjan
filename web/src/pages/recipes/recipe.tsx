@@ -16,6 +16,7 @@ import { Page } from "@/components/page";
 import { buttonVariants } from "@/components/ui/button";
 import { BeforeBrewing, ConfirmButton, InPlace } from "@/pages/brew/check";
 import type { RecipesProps } from "@/pages/recipes";
+import { readMade } from "@/pages/recipes/reads";
 import { readGuestMenu } from "@/pages/settings/reads";
 import { useProblem, useWords, type Word } from "@/words";
 
@@ -32,6 +33,7 @@ export function RecipePage({ id, phone, onProfile, onUsual }: Props) {
   const { profile } = phone;
   const read = useCallback(async (): Promise<Result<Found>> => readRecipe(profile.id, id), [profile.id, id]);
   const { found, again } = useRead(read);
+  const made = useRead(useCallback(() => readMade(profile.id), [profile.id])).found;
   if (!found) return <Page title={t("recipes.recipe")} back={BACK} note={t("settings.opening")} />;
   if ("error" in found) {
     return (
@@ -70,6 +72,10 @@ export function RecipePage({ id, phone, onProfile, onUsual }: Props) {
       </Page>
     );
   }
+  const mine =
+    made && "data" in made
+      ? made.data.recipes.find(({ xbloom }) => xbloom.account_recipe_id === id)
+      : undefined;
   const { dose_g: dose, ratio, ice_g: ice } = settings.settings;
   const plan = recipePlan(recipe);
   return (
@@ -84,10 +90,17 @@ export function RecipePage({ id, phone, onProfile, onUsual }: Props) {
         />
       </Card>
       <Pours settings={settings} />
+      {mine && mine.xbloom.state !== "written" && <Note>{t("recipes.edit_waiting")}</Note>}
       {marks}
       <InPlace ice={ice} />
       <BeforeBrewing plan={plan} profile={profile} dripper={recipe.dripper} />
       <div className="mt-auto flex flex-col gap-2.5">
+        {/* Only one made in Finjan can be edited: the others are xBloom's own. */}
+        {mine && (
+          <a href={`#recipes/made/${mine.id}`} className={buttonVariants({ variant: "outline" })}>
+            {t("recipes.edit")}
+          </a>
+        )}
         <a
           href={`#recipes/${encodeURIComponent(id)}/change`}
           className={buttonVariants({ variant: "outline" })}

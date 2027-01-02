@@ -21,7 +21,7 @@ import {
   shownBags,
   stockLine,
 } from "./beans_logic.js";
-import { localProblems, parseNumber } from "./editor_logic.js";
+import { localProblems, parseNumber } from "../i18n/recipe_editor.js";
 import { bagLine, bagStatus, formatGrams, t } from "../i18n/strings.js";
 
 function element(tag, props = {}) {

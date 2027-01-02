@@ -43,6 +43,7 @@ export const SettingsIcon = icon(
 export const NextIcon = icon(<path d="M9.5 5.5L16 12l-6.5 6.5" />);
 export const TickIcon = icon(<path d="M5 12.5l4.5 4.5L19 7.5" />);
 export const BackIcon = icon(<path d="M14.5 5.5L8 12l6.5 6.5" />);
+export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />);
 export const DropIcon = icon(
   <path d="M12 4c3.5 4.3 5.5 7 5.5 9.8a5.5 5.5 0 0 1-11 0C6.5 11 8.5 8.3 12 4z" />,
 );

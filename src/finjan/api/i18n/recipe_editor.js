@@ -4,9 +4,9 @@
 // reads what was typed and sends it: the hub runs the machine limits check on
 // every save (NFR-01, decision 0006), and its answer names each field that
 // failed, which the editor shows next to that field. So no limit is written
-// here. Every word comes from ../i18n/strings.js, in English or Arabic (#31).
+// here. Every word comes from strings.js, in English or Arabic (#31).
 
-import { formatDay, formatGrams, formatNumber, iceLine, pickLanguage, t } from "../i18n/strings.js";
+import { formatDay, formatGrams, formatNumber, iceLine, pickLanguage, t } from "./strings.js";
 
 /** The cup types and pour patterns the hub takes, as it names them. */
 export const DRIPPERS = ["omni", "other", "xpod", "tea"];

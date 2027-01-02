@@ -57,7 +57,7 @@ screen:
 	node --check src/finjan/api/iphone_app/supplies.js
 	node --check src/finjan/api/iphone_app/tank.js
 	node --check src/finjan/api/iphone_app/made.js
-	node --check src/finjan/api/iphone_app/editor_logic.js
+	node --check src/finjan/api/i18n/recipe_editor.js
 	node --check src/finjan/api/iphone_app/beans.js
 	node --check src/finjan/api/iphone_app/beans_logic.js
 	node --check src/finjan/api/iphone_app/taste.js
@@ -67,7 +67,7 @@ screen:
 	node --check src/finjan/api/iphone_app/insights.js
 	node --check src/finjan/api/iphone_app/rating.js
 	node --check src/finjan/api/iphone_app/shared.js
-	node --check src/finjan/api/iphone_app/shared_logic.js
+	node --check src/finjan/api/i18n/shared_recipe.js
 	node --test 'tests/screen/*.test.mjs' 'tests/iphone_app/*.test.mjs' 'tests/i18n/*.test.mjs'
 
 # Build the new phone app (#255) from web/ into src/finjan/api/phone_app/, which is committed:

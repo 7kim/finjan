@@ -17,7 +17,7 @@ import {
 } from "../../src/finjan/api/iphone_app/beans_logic.js";
 import { bagLine, bagStatus } from "../../src/finjan/api/i18n/strings.js";
 import { showBeans } from "../../src/finjan/api/iphone_app/beans.js";
-import { localProblems } from "../../src/finjan/api/iphone_app/editor_logic.js";
+import { localProblems } from "../../src/finjan/api/i18n/recipe_editor.js";
 
 const BAG = {
   id: 1,

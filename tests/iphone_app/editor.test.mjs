@@ -22,7 +22,7 @@ import {
   saveProblem,
   versionView,
   versionsPath,
-} from "../../src/finjan/api/iphone_app/editor_logic.js";
+} from "../../src/finjan/api/i18n/recipe_editor.js";
 import { showMadeRecipes } from "../../src/finjan/api/iphone_app/made.js";
 
 const APP = new URL("../../src/finjan/api/iphone_app/", import.meta.url);

@@ -15,8 +15,8 @@ import {
   readQrPath,
   scaledSize,
   sharedPath,
-} from "../../src/finjan/api/iphone_app/shared_logic.js";
-import { draftFromForm, formFromRecipe } from "../../src/finjan/api/iphone_app/editor_logic.js";
+} from "../../src/finjan/api/i18n/shared_recipe.js";
+import { draftFromForm, formFromRecipe } from "../../src/finjan/api/i18n/recipe_editor.js";
 import { STRINGS } from "../../src/finjan/api/i18n/strings.js";
 
 const NAMES = /xBloom|Tailscale|Omni|xPod|QR|RPM/g;

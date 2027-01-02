@@ -2,7 +2,7 @@
 //
 // Every move is a plain link, so the browser's own history makes the back gesture work.
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 
 export const TABS = ["brew", "recipes", "gahwaji", "cups", "machine"] as const;
 export type Tab = (typeof TABS)[number];
@@ -35,4 +35,34 @@ export function replaceWith(to: string) {
   // Keep the mark of where the app opened: the page this leads to may have a Back button too.
   globalThis.history.replaceState(globalThis.history.state, "", `#${to}`);
   globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+const kept = new Map<string, unknown>();
+let entries = 0;
+
+/** This place in the history and the page shown there, as a page may take another's place. */
+function here(): string {
+  const state = globalThis.history.state as { entry?: string } | null;
+  const entry = state?.entry ?? `${performance.now()}-${(entries += 1)}`;
+  if (!state?.entry) globalThis.history.replaceState({ ...state, entry }, "");
+  return `${entry} ${globalThis.location.hash}`;
+}
+
+/** What was typed or tapped on a page, there again when the person comes back to it. */
+export function useKept<T>(): [T | undefined, (value: T) => void] {
+  const [place] = useState(here);
+  const [value, setValue] = useState(() => kept.get(place) as T | undefined);
+  const keep = useCallback(
+    (next: T) => {
+      kept.set(place, next);
+      setValue(next);
+    },
+    [place],
+  );
+  return [value, keep];
+}
+
+/** Forget what was kept on a page, as it isn't so any more. */
+export function forgetKept(page: string) {
+  for (const place of kept.keys()) if (place.endsWith(` #${page}`)) kept.delete(place);
 }

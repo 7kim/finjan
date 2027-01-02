@@ -30,7 +30,7 @@ import {
   saveProblem,
   versionView,
   versionsPath,
-} from "./editor_logic.js";
+} from "../i18n/recipe_editor.js";
 import { t } from "../i18n/strings.js";
 
 const NUMBER_FIELDS = ["dose_g", "ratio", "ice_g", "grind", "grinder_speed_rpm"];
