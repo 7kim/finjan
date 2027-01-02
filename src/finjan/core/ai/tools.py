@@ -272,7 +272,8 @@ _ALL: tuple[Tool[Any], ...] = (
     ),
     Tool(
         "read_beans",
-        "Read the household's shared bean bags, waters and tank.",
+        "Read the household's shared bean bags and waters, and an estimate of the water left in "
+        "the tank.",
         NoInput,
         _read_beans,
     ),

@@ -113,7 +113,7 @@ class IdleScreen:
     supplies_low: "tuple[Supply, ...]" = ()
     """The supplies at their low level or below (#169)."""
     tank: "Tank | None" = None
-    """The estimated water left in the tank (#166)."""
+    """The estimated water left in the tank (#252)."""
     screensaver: "ScreensaverMode | None" = None
     """What the screensaver shows. None means both."""
     bag: "BeanBag | None" = None

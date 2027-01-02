@@ -27,7 +27,7 @@ from finjan.core.storage import migrate
 from finjan.core.storage.database import alembic_config
 from finjan.core.sync import LocalRecipeNotFoundError
 from finjan.core.sync.local import recipe_to_json
-from tests.fake_hub import BREWABLE, PI, POUR, READY, SeededHub, seeded_hub
+from tests.fake_hub import BREWABLE, PI, POUR, READY, SeededHub, hold_water, seeded_hub
 
 IPHONE = ActivitySource(Surface.IPHONE)
 BY_AI = ActivitySource(Surface.MCP, AiName.CLAUDE)
@@ -38,7 +38,7 @@ OMNI = DripperType.OMNI
 def seeded(engine: Engine) -> SeededHub:
     seeded = seeded_hub(engine)
     seeded.hub.add_bean_bag(BagDraft("Ethiopia Guji", 250), source=IPHONE)
-    seeded.hub.set_tank(500, added=False, source=IPHONE)
+    hold_water(seeded, 500)
     seeded.hub.set_rinse(HAKIM, 60, source=IPHONE)
     return seeded
 

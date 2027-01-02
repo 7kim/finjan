@@ -76,7 +76,6 @@ import {
   sortRecipes,
   takesBeans,
   unreachableView,
-  tankLeft,
   usualRecipe,
   tooSoon,
 } from "./logic.js";
@@ -98,11 +97,10 @@ import {
   cupInPlace,
   formatDay,
   formatGrams,
-  formatMl,
   formatNumber,
   otherLanguage,
   t,
-  tankLines,
+  tankLeft,
 } from "../i18n/strings.js";
 
 const API = "/api/v1";
@@ -114,7 +112,7 @@ const OWNER = "hakim";
 
 // The views that belong to the person who tapped their name. With no tap for
 // IDLE_MS on one of them, the screen goes back to "Who's brewing?".
-const PERSON_VIEWS = new Set(["home", "confirm", "beans", "adjust", "care", "cups", "tank", "guest-home", "guest-settings", "water-test"]);
+const PERSON_VIEWS = new Set(["home", "confirm", "beans", "adjust", "care", "cups", "guest-home", "guest-settings", "water-test"]);
 
 // The list's sort is kept on this screen between visits (#46, decision 0031).
 const SORT_KEY = "finjan.recipeSort";
@@ -154,7 +152,7 @@ const state = {
   sentOpen: null, // the same, while the confirm screen shows it
   change: null, // another dose and ratio for this one cup (#171)
   bagDose: null, // the dose that would finish the bag in use, when it is short
-  tank: null, // the hub's last answer for the water in the tank (#166)
+  tank: null, // the hub's last answer for the water in the tank (#252)
   stock: null, // the hub's last answer for the bean bags (#52)
   brew: null, // { recipe, key, requestId, ready }
   rating: null, // the offer to rate the finished brew's cup (#55)
@@ -228,56 +226,27 @@ const care = careList({ call, $, lang: () => state.lang, profileId: () => state.
 const tastePath = (brewId) => `/brews/${encodeURIComponent(brewId)}/taste`;
 const cups = cupsList({ call, $, lang: () => state.lang, cupsPath: () => mine("/cups"), tastePath });
 
-// The water in the tank (#166), an estimate. The Pi has no keyboard, so a refill is one
-// of a few amounts; a tap adds again, and the iPhone takes any amount.
-const REFILLS_ML = [100, 250, 500];
-
-function renderTank(problem = null) {
-  const tank = state.tank;
-  const enough = (id, recipe) => {
-    const line = recipe && tank ? tankLines(tank, recipe, state.lang).join(" ") : "";
-    $(id).textContent = line;
-    $(id).hidden = line === "";
-  };
-  enough("usual-water", usualRecipe(state.person, state.recipes));
-  enough("confirm-water", state.selected?.brewable ? state.selected : null);
-  $("tank-line").textContent = tankLines(tank, null, state.lang).join(" ");
-  $("tank-note").textContent = problem ? t(state.lang, problem) : "";
-  $("tank-note").hidden = problem === null;
-  if (!tank) return $("tank-buttons").replaceChildren();
-  const button = (textContent, body) => {
-    const made = document.createElement("button");
-    Object.assign(made, { type: "button", className: "button secondary", textContent });
-    made.addEventListener("click", () => {
-      for (const one of $("tank-buttons").children) one.disabled = true;
-      loadTank({ method: "PUT", body: { ...body, profile_id: state.person?.id ?? null } });
-    });
-    return made;
-  };
-  $("tank-buttons").replaceChildren(
-    button(t(state.lang, "tank.full"), { ml: tank.full_ml, added: false }),
-    ...REFILLS_ML.map((ml) =>
-      button(t(state.lang, "tank.add", { ml: formatMl(ml, state.lang) }), { ml, added: true }),
-    ),
-  );
+// The water left in the tank, as the hub counts it (#252), in cups of this person's usual.
+function renderTank() {
+  const left = tankLeft(state.tank, state.lang);
+  for (const id of ["usual-water", "confirm-water"]) {
+    $(id).textContent = left === "" ? "" : t(state.lang, "tank.line", { left });
+    $(id).hidden = left === "";
+  }
 }
 
-/** Read the estimate, or with ``options`` record a refill, and show the hub's answer. */
-async function loadTank(options) {
+/** Read the estimate. Without an answer the line stays away: an old number could be wrong. */
+async function loadTank() {
+  const person = state.person;
   let answer = null;
   try {
-    answer = await call("/tank", options);
+    answer = await call(`/tank${person ? `?profile_id=${encodeURIComponent(person.id)}` : ""}`);
   } catch {
     answer = null;
   }
-  const taken = Boolean(answer?.ok && answer.data);
-  if (taken) state.tank = answer.data;
-  renderTank(taken ? null : options ? "beans.not_saved" : "tank.unread");
-}
-
-function openTank() {
-  show("tank");
-  loadTank();
+  if (state.person?.id !== person?.id) return; // someone else is here now
+  state.tank = answer?.ok && answer.data ? answer.data : null;
+  renderTank();
 }
 
 function openCare() {
@@ -294,7 +263,7 @@ function show(id) {
   if (state.view !== id) state.shownAt = performance.now();
   state.view = id;
   state.lastTouch = Date.now();
-  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "cups", "tank", "turn", "water-test", "progress"]) {
+  for (const section of ["who", "home", "guest-home", "guest-settings", "confirm", "beans", "adjust", "care", "cups", "turn", "water-test", "progress"]) {
     $(section).hidden = section !== id;
   }
   live.redraw();
@@ -374,6 +343,7 @@ function pickGuest() {
   if (!state.guest) return;
   // The guest keeps no language: the screen stays as it is (decision 0029).
   state.person = state.guest;
+  state.tank = null;
   state.recipes = [];
   state.list = null;
   // No names, history or settings while a guest uses the screen (FR-06).
@@ -451,6 +421,7 @@ function greet() {
 function pickPerson(profile) {
   // The screen changes at once (NFR-19); their recipes follow from the hub.
   state.person = profile;
+  state.tank = null; // it was in the last person's cups
   state.recipes = [];
   state.list = null;
   if (profile.language && profile.language !== state.lang) {
@@ -582,6 +553,8 @@ async function askLink(action) {
   }
   if (!keeping) state.linking = null;
   renderLink();
+  // The machine has just said whether its water is low, so the estimate may have changed.
+  if (!keeping && state.link === "connected") (state.person ? loadTank : loadIdle)();
 }
 
 /** Any touch: the first one opens the link, and later ones keep an open link for longer. */
@@ -807,7 +780,10 @@ async function loadRecipes() {
 }
 
 async function refreshStatus() {
-  if (state.view === "home" || state.view === "confirm") loadSent();
+  if (state.view === "home" || state.view === "confirm") {
+    loadSent();
+    loadTank(); // someone may be filling it right now
+  }
   try {
     const [machine, queue] = await Promise.all([call("/machine"), call("/queue")]);
     const busy = busyView(machine.data, queue.data, state.lang);
@@ -1380,6 +1356,7 @@ async function makeUsual() {
       state.person = answer.data;
       $("usual-note").textContent = t(state.lang, "pi.usual_saved");
       renderRecipes();
+      loadTank(); // it counts in cups of the usual
     } else {
       $("usual-note").textContent = errorView(answer.status, answer.data, state.lang).message;
       showMakeUsual();
@@ -1468,8 +1445,6 @@ function start() {
   $("open-adjust").addEventListener("click", () => openAdjust());
   $("confirm-bag").addEventListener("click", () => openAdjust(state.bagDose));
   $("adjust-back").addEventListener("click", () => show("confirm"));
-  $("open-tank").addEventListener("click", openTank);
-  $("tank-back").addEventListener("click", backHome);
   $("open-cups").addEventListener("click", openCups);
   $("cups-back").addEventListener("click", backHome);
   $("open-care").addEventListener("click", openCare);

@@ -1,6 +1,6 @@
 # 0051: The water left in the tank is an estimate, from what a person filled and what each brew planned
 
-- Status: Accepted; the 946 ml tank and the 270 ml cap are still to be measured on the machine.
+- Status: Superseded by [0087](0087-water-counts-itself.md)
 - Date: 30 Dec 2026
 - Ticket: #166. Spec: extends NFR-23 (decision 0039)
 - Source: issue #166 with the defaults agreed on 28 Dec 2026, and xBloom's specifications.

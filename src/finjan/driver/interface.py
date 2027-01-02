@@ -7,7 +7,7 @@ Nothing here touches Bluetooth. The types are plain Python so that core can
 use them without importing xBloom code.
 """
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
@@ -156,6 +156,9 @@ class BrewErrorReason(StrEnum):
 class DriverError(Exception):
     """Base class for every error the driver raises."""
 
+
+WaterListener = Callable[[bool], None]
+"""Hears the low-water switch: true when the tank reads low."""
 
 LOW_WATER_LEFT_ML = 270
 """About how much water is left in the tank when its low-water switch trips (NFR-23)."""
@@ -371,4 +374,12 @@ class MachineDriver(Protocol):
 
     def events(self) -> AsyncIterator[MachineEvent]:
         """A stream of what the driver sees, from the moment this is called."""
+        ...
+
+    def hear_water(self, listener: WaterListener) -> None:
+        """Call ``listener`` with every reading of the low-water switch: true when it is low.
+
+        On each connect, and whenever the machine says so while the link is open, so a
+        reading may repeat. There is one listener, and it must not raise.
+        """
         ...

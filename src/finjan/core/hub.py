@@ -295,7 +295,7 @@ from finjan.core.sync import (
     list_local_recipes,
 )
 from finjan.core.sync.local import recipe_from_json
-from finjan.core.tank import Tank, set_tank, tank
+from finjan.core.tank import Tank, tank
 from finjan.core.taste import (
     TasteNote,
     add_taste_note,
@@ -1456,25 +1456,18 @@ class Hub:
         ):
             return set_screensaver_mode(self._engine, mode, profile)
 
-    # --- The water in the tank (#166) ---------------------------------------
+    # --- The water in the tank (#252) ---------------------------------------
 
-    def tank(self) -> Tank:
-        """The water left in the tank, as an estimate."""
-        return tank(self._engine)
+    def tank(self, profile_id: str | None = None) -> Tank:
+        """The water left in the tank, as an estimate, in cups of this person's usual.
 
-    def set_tank(
-        self, ml: float, profile_id: str | None = None, *, added: bool, source: ActivitySource
-    ) -> Tank:
-        """Record a refill, or correct how much the tank holds. The log keeps both amounts."""
-        profile = self._profile if profile_id is None else profile_id
-        what = f"added {ml:g} ml" if added else f"holds {ml:g} ml"
-        with self._logged(
-            ActivityAction.TANK_FILLED, source, profile, _Logged(detail=what)
-        ) as logged:
-            before, after = set_tank(self._engine, ml, profile, added=added, clock=self._clock)
-            was = "unknown" if before.left_ml is None else f"{before.left_ml:g} ml"
-            logged.detail = f"{what}: now {after.left_ml:g} ml, was {was}"
-        return after
+        With nobody named, or no usual, a cup is 240 ml. Raises
+        :class:`~finjan.core.errors.ProfileNotFoundError`.
+        """
+        usual = None if profile_id is None else self.usual_recipe(profile_id)
+        if usual is None or not usual.brewable:
+            return tank(self._engine)
+        return tank(self._engine, usual.recipe.water_ml)
 
     # --- Machine care (#58) -------------------------------------------------
 
@@ -2261,7 +2254,7 @@ class Hub:
             totals=[self.insights(profile_id, period) for period in InsightPeriod],
             beans=self.bean_stock(),
             waters=self.waters(),
-            tank=self.tank(),
+            tank=self.tank(profile_id),
         )
 
     def usual_recipe(self, profile_id: str) -> LocalRecipe | None:

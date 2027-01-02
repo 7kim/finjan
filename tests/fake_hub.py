@@ -9,10 +9,12 @@ import asyncio
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import ClassVar, NoReturn
 
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from finjan.core.about import HubInfo
 from finjan.core.activity import ActivitySource, AiName, Surface
@@ -29,7 +31,7 @@ from finjan.core.machine import MachineStatus
 from finjan.core.profiles import ProfileSyncs
 from finjan.core.ready import ReadyAnswer, ReadyGate, ReadyItem, SaidBy
 from finjan.core.secrets import AiKeys, Secret, Secrets, XBloomLogin
-from finjan.core.storage import migrate
+from finjan.core.storage import TankRow, migrate
 from finjan.core.sync import SyncResult
 from finjan.driver.account import AccountPour, AccountRecipe, AccountUnavailableError
 from finjan.driver.shared import NoSharedRecipeError, ShareLinkUnavailableError
@@ -185,6 +187,7 @@ class SeededHub:
     """The running brew's live status, on ``driver``'s events (#35)."""
     shares: FakeSharedRecipes
     """The shared recipes the hub reads share links from (#45)."""
+    engine: Engine
 
     @property
     def studio(self) -> SimulatedStudio:
@@ -259,8 +262,20 @@ def seeded_hub(
         ai=None if secrets_path is None else AiConnections(secrets, secrets_path, FAKE_AIS),
     )
     return SeededHub(
-        hub=hub, account=account, machine=machine, driver=driver, live=live, shares=shares
+        hub=hub,
+        account=account,
+        machine=machine,
+        driver=driver,
+        live=live,
+        shares=shares,
+        engine=engine,
     )
+
+
+def hold_water(seeded: SeededHub, ml: float) -> None:
+    """The tank holds ``ml`` now, as if a refill had been seen a few brews ago."""
+    with Session(seeded.engine) as session, session.begin():
+        session.merge(TankRow(id=1, low=False, ml=ml, at=datetime.now(UTC)))
 
 
 async def until_asked(hub: Hub, request_id: int, within_s: float = 10) -> None:

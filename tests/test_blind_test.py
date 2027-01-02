@@ -30,6 +30,7 @@ from tests.fake_hub import (
     POUR,
     READY,
     SeededHub,
+    hold_water,
     seeded_hub,
 )
 
@@ -66,7 +67,7 @@ def hub_with_both(engine: Engine) -> SeededHub:
     seeded.account.recipes = (QUOKKA, WOMBAT, HEAVY, NOT_BREWABLE)
     assert asyncio.run(seeded.hub.sync_now(source=IPHONE)).ok
     seeded.hub.add_bean_bag(BagDraft("Ethiopia Guji", 250), source=IPHONE)
-    seeded.hub.set_tank(900, added=False, source=IPHONE)
+    hold_water(seeded, 900)
     return seeded
 
 

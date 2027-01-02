@@ -29,7 +29,7 @@ from finjan.core.recipes import (
 )
 from finjan.core.storage import migrate
 from finjan.core.storage.database import alembic_config
-from tests.fake_hub import PI, READY, SeededHub, seeded_hub
+from tests.fake_hub import PI, READY, SeededHub, hold_water, seeded_hub
 
 
 def recipe(*water: float, dose: float = 15, ratio: float = 16) -> Recipe:
@@ -120,7 +120,7 @@ def test_a_changed_cup_is_brewed_and_kept_as_changed(seeded: SeededHub, engine: 
     before = hub.recipe("r-1")
     bag = hub.add_bean_bag(BagDraft(name="Guji", weight_g=250), source=PI)
     hub.use_bean_bag(bag.id, source=PI)
-    hub.set_tank(946, added=False, source=PI)
+    hold_water(seeded, 946)
 
     made = brew(seeded, OneTimeChange(12, 15))
     assert (made.status, made.one_time) == (BrewStatus.FINISHED, True)

@@ -93,7 +93,7 @@ from finjan.core.shared_recipes import SharedRecipePreview as CoreSharedPreview
 from finjan.core.supplies import MAX_SUPPLY, Supply, SupplyStatus
 from finjan.core.sync import LocalRecipe, SyncResult, SyncRun, SyncTrigger
 from finjan.core.sync.local import recipe_from_json
-from finjan.core.tank import TANK_ML, Tank
+from finjan.core.tank import CUP_ML, Tank
 from finjan.core.taste import TasteNote as CoreTasteNote
 from finjan.core.waters import Water as CoreWater
 
@@ -1091,31 +1091,22 @@ def _live_temperature(value: float | str) -> float | str | None:
 
 
 class TankWater(ApiModel):
-    """The water in the machine's tank, as an estimate: the machine has no gauge (#166)."""
+    """The water in the machine's tank, as an estimate: the machine has no gauge (#252)."""
 
+    low: bool = Field(description="True when the machine's low-water switch last read low.")
     left_ml: int | None = Field(
-        description="About how much is left. `null` until a person says how much is in the tank."
+        description="About how much is left. `null` while it reads low, and until the hub has "
+        "seen a first refill."
     )
-    uncertain: bool = Field(
-        description="True when a brew ended early since, so it may have taken less than counted."
+    cups: int | None = Field(
+        description="About how many whole cups that is, at least 1; `null` with `left_ml`."
     )
-    full_ml: int = Field(description="What a full tank holds.", examples=[TANK_ML])
+    cup_ml: float = Field(description="The water in one of those cups.", examples=[CUP_ML])
 
     @classmethod
     def from_core(cls, tank: Tank) -> Self:
         left = None if tank.left_ml is None else int(tank.left_ml)
-        return cls(left_ml=left, uncertain=tank.uncertain, full_ml=TANK_ML)
-
-
-class TankChange(ApiModel):
-    """A refill, or a correction."""
-
-    ml: float = Field(ge=0, le=TANK_ML, allow_inf_nan=False, description="The amount of water.")
-    added: bool = Field(
-        description="True when this much was poured in; false when the tank holds this much now, "
-        "as after filling it to the top."
-    )
-    profile_id: str | None = Field(default=None, max_length=32, description="Who says so.")
+        return cls(low=tank.low, left_ml=left, cups=tank.cups, cup_ml=tank.cup_ml)
 
 
 class NextBrew(ApiModel):
@@ -1194,7 +1185,7 @@ class IdleScreenState(ApiModel):
     supplies_low: list[Supply] = Field(
         description="The supplies at their low level or below (#169)."
     )
-    tank: TankWater = Field(description="The estimated water left in the tank (#166).")
+    tank: TankWater = Field(description="The estimated water left in the tank (#252).")
     screensaver: Screensaver
 
     @classmethod

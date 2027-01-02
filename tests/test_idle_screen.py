@@ -36,7 +36,7 @@ NOW = datetime(2026, 12, 27, 21, 30, tzinfo=UTC)
 TOMORROW_7 = datetime(2026, 12, 28, 3, 0, tzinfo=UTC)  # 7:00 in Dubai
 
 NO_CHOICE = {"mode": "both", "bag": None}
-NO_WATER_NOTED = {"left_ml": None, "uncertain": False, "full_ml": 946}
+NO_WATER_NOTED = {"low": False, "left_ml": None, "cups": None, "cup_ml": 240}
 
 
 class Schedule:

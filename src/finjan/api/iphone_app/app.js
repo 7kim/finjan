@@ -296,12 +296,11 @@ async function showHome(thisPhone) {
   });
   // The shared waters, and the one each brew is noted with (#54).
   const waters = showWaters({ call, $, profileId: thisPhone.profile.id, lang: () => state.lang });
-  // The water left in the tank, and how many of the usual it allows (#166).
+  // The water left in the tank, in cups of the usual (#252).
   const tank = showTank({
     call,
     $,
     profileId: thisPhone.profile.id,
-    usual: () => thisPhone.usual,
     lang: () => state.lang,
   });
   // What the Pi's screensaver shows, for everyone (decision 0084).
@@ -406,6 +405,7 @@ async function showHome(thisPhone) {
     }
     if (state.redraw !== homeRedraw || $("home").hidden) return;
     sent.refresh();
+    tank.load();
     state.redraw();
     // Only while the app is on screen: a phone in a pocket reads nothing, and
     // reads again as soon as it is opened.
