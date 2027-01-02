@@ -280,6 +280,58 @@ main {
   font-size: 18px;
 }
 
+/* The person's own list (#253): one recipe a line, its water, then a last column that
+   follows the order. Each column keeps its width, so the figures line up. */
+#home #recipes {
+  grid-template-columns: 1fr;
+}
+
+.recipe.listed,
+.recipes-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.7em 7em;
+  column-gap: 12px;
+  align-items: center;
+  font-size: 22px;
+}
+
+.recipe.listed .name,
+.recipe.listed .detail {
+  grid-column: 1;
+}
+
+.recipe.listed .figure {
+  grid-row: 1 / span 2;
+}
+
+.recipe.listed .water {
+  grid-column: 2;
+}
+
+.recipe.listed .last {
+  grid-column: 3;
+}
+
+.recipe .figure,
+.recipes-head span {
+  justify-self: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.recipes-head {
+  padding: 0 20px;
+  color: var(--muted);
+}
+
+.recipes-head[hidden] {
+  display: none;
+}
+
+.recipes-head span:first-child {
+  grid-column: 2;
+}
+
 .recipe.not-brewable .name {
   color: var(--muted);
 }

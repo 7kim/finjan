@@ -680,9 +680,11 @@ const listed = (sort, sortNote = null) => ({
     { id: "b-2", name: "Odd one", dripper: "x", brewable: false, not_brewable_reason: "Bad.",
       favourite: false, brews: 0, last_brewed_at: null, rating: null },
     { id: "b-1", name: "Brother's tea", dripper: "tea", brewable: true,
-      not_brewable_reason: null, favourite: true, brews: 3, last_brewed_at: "x", rating: null },
+      not_brewable_reason: null, favourite: true, brews: 3, last_brewed_at: "x", water_ml: 300,
+      rating: null },
   ],
   last_sync: null,
+  today: "2026-12-28",
   sort,
   sort_note: sortNote,
 });
@@ -716,7 +718,9 @@ test("the phone lists its own profile's recipes, in the sort it keeps", async ()
   const items = els.get("recipes").children;
   // The brewable one first; each line says what its place comes from.
   assert.deepEqual(items.map((item) => item.children[0].textContent), ["Brother's tea", "Odd one"]);
-  assert.equal(items[0].children[1].textContent, "Tea · Favourite · Brewed 3 times");
+  assert.equal(items[0].children[1].textContent, "Tea · Favourite");
+  assert.deepEqual(items[0].children.slice(2, 4).map((f) => f.textContent), ["300 ml", "3×"]);
+  assert.equal(els.get("recipes-column").textContent, "Times used");
   assert.equal(kept.get("finjan.recipeSort.brother"), "most_used");
   assert.equal(els.get("sort-note").hidden, true);
 

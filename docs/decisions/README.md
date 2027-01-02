@@ -92,3 +92,4 @@ One short file per design decision (NFR-28). Each says what was decided, why, an
 | [0086](0086-new-phone-app.md) | The new screens are built with TypeScript, React, Tailwind and shadcn/ui, and the built files are committed | Accepted; to check on an iPhone |
 | [0087](0087-water-counts-itself.md) | The water left counts itself, from the machine's low-water switch | Accepted; to measure on the machine |
 | [0088](0088-no-send-to-the-pi.md) | Sending a recipe to the Pi is removed | Accepted |
+| [0089](0089-recipe-list-last-column.md) | The last column of a recipe list follows the order, and the hub names the day | Accepted |

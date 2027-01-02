@@ -330,6 +330,9 @@ class ListedRecipe(RecipeSummary):
     last_brewed_at: datetime | None = Field(
         description="When the newest of those brews started (UTC); `null` if never."
     )
+    last_brewed_on: date | None = Field(
+        description="The day that was in the Pi's own time zone; `null` if never."
+    )
     rating: float | None = Field(
         description="This profile's rating of it: the mean score, from 1 to 5 to one decimal "
         "place, of the cups of it this profile rated; `null` when it has rated none."
@@ -345,6 +348,9 @@ class ListedRecipe(RecipeSummary):
                 "last_brewed_at": None
                 if stats.last_brewed_at is None
                 else _utc(stats.last_brewed_at),
+                "last_brewed_on": None
+                if stats.last_brewed_at is None
+                else _utc(stats.last_brewed_at).astimezone().date(),
                 "rating": stats.rating,
             }
         )
@@ -404,6 +410,9 @@ class RecipeList(ApiModel):
     sort_note: str | None = Field(
         description="A plain line to show when the profile has nothing yet for this sort "
         "(no favourites, brews or ratings), so the list is in name order; `null` otherwise."
+    )
+    today: date = Field(
+        description="Today in the Pi's own time zone, to name the day in `last_brewed_on`."
     )
 
 

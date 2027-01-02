@@ -301,6 +301,7 @@ def _recipe_list(found: CoreRecipeList) -> RecipeList:
         last_sync=None if found.last_sync is None else SyncRunSummary.from_core(found.last_sync),
         sort=found.sort,
         sort_note=found.sort_note,
+        today=found.today,
     )
 
 

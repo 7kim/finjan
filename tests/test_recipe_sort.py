@@ -6,6 +6,7 @@ sort must use only its own. The guest's brews never count for anyone. Every
 value is fake, and nothing reaches a machine.
 """
 
+import time
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -249,6 +250,30 @@ def test_the_api_sorts_each_profiles_list_and_says_why(client: TestClient) -> No
         "2026-12-27T02:00:05Z",
         None,
     )
+
+
+def test_the_days_change_at_midnight_in_the_pis_time_zone(
+    db: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 20:30 UTC on the 27th is already half past midnight on the 28th in Dubai (#253).
+    hub = Hub(
+        db,
+        FakeSync(SyncResult(HAKIM, SyncTrigger.ON_DEMAND, ok=True)),
+        NoMachineDriver(),
+        clock=lambda: datetime(2026, 12, 27, 20, 30, tzinfo=UTC),
+    )
+    monkeypatch.setenv("TZ", "Asia/Dubai")
+    time.tzset()
+    try:
+        with TestClient(create_app(hub, run_background=False)) as client:
+            listed = client.get(f"{API_PREFIX}/recipes", params={"sort": "recent"}).json()
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert listed["today"] == "2026-12-28"
+    days = {r["name"]: r["last_brewed_on"] for r in listed["recipes"]}
+    assert days["Chelbesa"] == "2026-12-27"
+    assert days["Duromina"] is None
 
 
 def test_the_api_marks_each_profiles_own_favourites(client: TestClient) -> None:

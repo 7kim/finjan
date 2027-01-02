@@ -3733,6 +3733,11 @@ export interface components {
              */
             last_brewed_at: string | null;
             /**
+             * Last Brewed On
+             * @description The day that was in the Pi's own time zone; `null` if never.
+             */
+            last_brewed_on: string | null;
+            /**
              * Rating
              * @description This profile's rating of it: the mean score, from 1 to 5 to one decimal place, of the cups of it this profile rated; `null` when it has rated none.
              */
@@ -4626,6 +4631,12 @@ export interface components {
              * @description A plain line to show when the profile has nothing yet for this sort (no favourites, brews or ratings), so the list is in name order; `null` otherwise.
              */
             sort_note: string | null;
+            /**
+             * Today
+             * Format: date
+             * @description Today in the Pi's own time zone, to name the day in `last_brewed_on`.
+             */
+            today: string;
         };
         /**
          * RecipePour

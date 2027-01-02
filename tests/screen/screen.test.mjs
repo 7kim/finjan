@@ -1175,11 +1175,13 @@ const SORTED = {
     { id: "r-2", name: "Odd one", dripper: "x", brewable: false, not_brewable_reason: "Bad grind.",
       favourite: false, brews: 0, last_brewed_at: null, rating: null },
     { id: "r-3", name: "Zed omni", dripper: "omni", brewable: true, not_brewable_reason: null,
-      favourite: true, brews: 4, last_brewed_at: "2026-12-27T06:00:00Z", rating: null },
+      favourite: true, brews: 4, last_brewed_at: "2026-12-27T06:00:00Z",
+      last_brewed_on: "2026-12-27", water_ml: 250, rating: 4.6 },
     { id: "r-1", name: "House omni", dripper: "omni", brewable: true, not_brewable_reason: null,
       favourite: false, brews: 1, last_brewed_at: "2026-12-26T06:00:00Z", rating: null },
   ],
   last_sync: null,
+  today: "2026-12-28",
   sort: "most_used",
   sort_note: null,
 };
@@ -1232,7 +1234,11 @@ test("a sort button lists the recipes in the hub's order and keeps the choice", 
   // In the hub's order, with the one that can't brew still last.
   assert.deepEqual(names, ["Zed omni", "House omni", "Odd one"]);
   const detail = $("recipes").children[0].children[0].children[1].textContent;
-  assert.equal(detail, "Omni dripper · Favourite · Brewed 4 times");
+  assert.equal(detail, "Omni dripper · Favourite");
+  const ends = $("recipes").children.map((item) => item.children[0].children.slice(2).map((f) => f.textContent));
+  assert.deepEqual(ends, [["250 ml", "4×"], ["–", "1×"], ["–", "0×"]]);
+  assert.equal($("recipes-column").textContent, "Times used");
+  assert.equal($("recipes-head").hidden, false);
   assert.equal(kept.get("finjan.recipeSort"), "most_used");
   assert.ok(fake.calls.some((call) => call.url === "/api/v1/profiles/hakim/recipes?sort=most_used"));
   const others = fake.calls.filter((call) => !call.url.includes("/machine/"));
@@ -1277,7 +1283,8 @@ test("in Arabic, the sort buttons, each line and the note read in Arabic", async
   await settle();
   await settle();
   const detail = $("recipes").children[0].children[0].children[1].textContent;
-  assert.equal(detail, "مقطّر Omni · مفضّلة · حُضّرت 4 مرات");
+  assert.equal(detail, "مقطّر Omni · مفضّلة");
+  assert.equal($("recipes-column").textContent, "مرات الاستخدام");
 });
 
 // --- The live brew panel (#36, FR-04) ------------------------------------------

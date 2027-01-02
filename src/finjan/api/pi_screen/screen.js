@@ -86,6 +86,7 @@ import { decafNote } from "../i18n/decaf.js";
 import { rinsePanel } from "../i18n/rinse.js";
 import { waterTest } from "../i18n/water_test.js";
 import { livePanel } from "../i18n/live.js";
+import { columnTitle, figures } from "../i18n/recipe_column.js";
 import { cupLine } from "../i18n/recipe_lines.js";
 import { canRate, showRating } from "./rating.js";
 import { FIRST_ROAST, featured, fit, startSplash, wantsStill, writeCoffee } from "./splash.js";
@@ -654,7 +655,7 @@ function recipeButton(recipe) {
   name.textContent = recipe.name;
   const detail = document.createElement("span");
   detail.className = "detail";
-  detail.textContent = recipeDetail(recipe, state.sort, state.lang);
+  detail.textContent = recipeDetail(recipe, state.lang);
   button.append(name, detail);
   button.addEventListener("click", () => openRecipe(recipe));
   const item = document.createElement("li");
@@ -675,9 +676,20 @@ function renderSorts() {
   $("sort").replaceChildren(...buttons);
 }
 
+/** One line of the person's list: the recipe, its water and the column the order is about. */
+function recipeRow(recipe) {
+  const item = recipeButton(recipe);
+  const button = item.children[0];
+  button.classList.add("listed");
+  button.append(...figures(recipe, state.list.sort, state.list.today, state.lang));
+  return item;
+}
+
 function renderRecipes() {
-  const list = $("recipes");
-  list.replaceChildren(...sortRecipes(state.recipes, state.sort).map((recipe) => recipeButton(recipe)));
+  const rows = state.list === null ? [] : sortRecipes(state.recipes, state.sort).map(recipeRow);
+  $("recipes").replaceChildren(...rows);
+  $("recipes-head").hidden = rows.length === 0;
+  $("recipes-column").textContent = columnTitle(state.list?.sort, state.lang);
   $("no-recipes").hidden = state.recipes.length > 0;
   const note = sortNote(state.list, state.lang);
   $("sort-note").textContent = note ?? "";
